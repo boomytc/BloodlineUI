@@ -16,6 +16,9 @@ pub struct Theme {
     pub success: u32
     pub warning: u32
     pub danger: u32
+    pub success_soft: u32 = 0xe6f4ec
+    pub warning_soft: u32 = 0xfbf1e2
+    pub danger_soft: u32 = 0xfbeaea
 }
 
 /// Set appearance outside the draw loop; the visual language is identical in both appearances.
@@ -23,11 +26,13 @@ pub fn theme(dark: bool) -> Theme {
     if dark {
         Theme { dark: true, page: 0x171a20, panel: 0x20252d, raised: 0x2c343f, text: 0xf0f3f7,
             muted: 0xabb5c3, border: 0x37404c, accent: 0x9bbcf8, on_accent: 0x142742,
-            accent_soft: 0x293b56, success: 0x8dd4ae, warning: 0xf0c27b, danger: 0xf5a3a3 }
+            accent_soft: 0x293b56, success: 0x8dd4ae, warning: 0xf0c27b, danger: 0xf5a3a3,
+            success_soft: 0x1d3328, warning_soft: 0x362b1c, danger_soft: 0x3a2124 }
     } else {
         Theme { dark: false, page: 0xf6f7f9, panel: 0xffffff, raised: 0xecf0f5, text: 0x202933,
             muted: 0x586779, border: 0xd9dfe7, accent: 0x2c5d9e, on_accent: 0xffffff,
-            accent_soft: 0xe2eafa, success: 0x237543, warning: 0x8a5312, danger: 0xb33b3b }
+            accent_soft: 0xe2eafa, success: 0x237543, warning: 0x8a5312, danger: 0xb33b3b,
+            success_soft: 0xe6f4ec, warning_soft: 0xfbf1e2, danger_soft: 0xfbeaea }
     }
 }
 
@@ -41,7 +46,9 @@ pub const SPACE_MD: f32 = 12.0
 pub const SPACE_LG: f32 = 16.0
 pub const SPACE_XL: f32 = 24.0
 pub const ROW_HEIGHT: f32 = 40.0
+pub const INSET_RADIUS: f32 = 4.0
 pub const SURFACE_RADIUS: f32 = 10.0
+pub const POPUP_RADIUS: f32 = 10.0
 pub const META_SIZE: f32 = 13.0
 pub const SECTION_SIZE: f32 = 17.0
 pub const TITLE_SIZE: f32 = 24.0
@@ -53,6 +60,28 @@ pub const CONTROL_INSET: f32 = SPACE_MD
 pub const CONTROL_RADIUS: f32 = 7.0
 pub const BODY_SIZE: f32 = 14.0
 pub const CONTROL_FONT: ui.Font = ui.Font { size_pt: BODY_SIZE, face: ui.FACE_MEDIUM }
+
+/// Unified control density scale: height, padding, type, icon, gap and radius step together.
+@derive(Copy, Eq)
+pub enum ControlSize { Sm, Md, Lg }
+
+@derive(Copy)
+pub struct ControlMetrics {
+    pub height: f32
+    pub inset_x: f32
+    pub font_pt: f32
+    pub icon_pt: f32
+    pub gap: f32
+    pub radius: f32
+}
+
+pub fn control_metrics(size: ControlSize) -> ControlMetrics {
+    match size {
+        .Sm => ControlMetrics { height: 28.0, inset_x: 10.0, font_pt: META_SIZE, icon_pt: 14.0, gap: SPACE_XS, radius: 6.0 }
+        .Md => ControlMetrics { height: CONTROL_HEIGHT, inset_x: CONTROL_INSET, font_pt: BODY_SIZE, icon_pt: 16.0, gap: 6.0, radius: CONTROL_RADIUS }
+        .Lg => ControlMetrics { height: 42.0, inset_x: SPACE_LG, font_pt: 15.0, icon_pt: 18.0, gap: SPACE_SM, radius: 8.0 }
+    }
+}
 
 /// Text typography and wrapping; secondary text remains a legible foreground.
 @derive(Copy)
@@ -86,13 +115,14 @@ pub fn heading<Msg>(mut v: ui.View<Msg>, key: str, value: str, t: Theme, size: f
     v.describe_heading()
 }
 
-/// One filled primary action per view; secondary and ghost preserve hierarchy.
+/// One filled primary action per view; secondary, outline and ghost preserve hierarchy.
 @derive(Copy, Eq)
-pub enum ActionStyle { Primary, Secondary, Ghost, Danger }
+pub enum ActionStyle { Primary, Secondary, Outline, Ghost, Danger }
 
 @derive(Copy)
 pub struct Action {
     pub kind: ActionStyle = .Secondary
+    pub size: ControlSize = .Md
     pub selected: bool = false
     pub disabled: bool = false
     pub full: bool = false
@@ -104,9 +134,15 @@ pub fn action_width<Msg>(mut v: ui.View<Msg>, label: str) -> f32 {
     v.measure_text(label, CONTROL_FONT).ceil() + 2.0 * CONTROL_INSET
 }
 
+priv fn action_height(spec: Action) -> f32 {
+    if spec.height != CONTROL_HEIGHT { spec.height } else { control_metrics(spec.size).height }
+}
+
 priv fn action_style<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, spec: Action) -> ui.StyleId {
+    let m = control_metrics(spec.size)
     let filled = spec.kind == .Primary || spec.kind == .Danger
-    let quiet = spec.kind == .Ghost && !spec.selected
+    let outline = spec.kind == .Outline
+    let quiet = (spec.kind == .Ghost || outline) && !spec.selected
     let base = if quiet { ui.Color.clear() }
         else if spec.disabled { color(t.raised) }
         else if spec.kind == .Danger { color(t.danger) }
@@ -120,14 +156,15 @@ priv fn action_style<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, spec: Action)
         else { t.text }
     // A persistent outline distinguishes selection from hover, including without hue.
     let edge = if spec.selected { color(if spec.disabled { t.muted } else if filled { ink } else { t.accent }) }
+        else if outline { color(t.border) }
         else { ui.Color.clear() }
     let hover = if filled { base.mix_srgb(color(t.text), 0.09) }
         else if quiet { color(t.raised) } else { base.mix_srgb(color(t.accent), 0.06) }
     let press = if filled { base.mix_srgb(color(t.text), 0.18) }
         else if spec.selected { color(t.accent_soft) } else { color(t.border) }
     v.style(ui.Style {
-        bg: .Some(base), color: .Some(color(ink)), font: CONTROL_FONT,
-        radius: CONTROL_RADIUS, pad: ui.Insets.xy(CONTROL_INSET, 0.0), text_trim: .Cap,
+        bg: .Some(base), color: .Some(color(ink)), font: ui.Font { size_pt: m.font_pt, face: ui.FACE_MEDIUM },
+        radius: m.radius, pad: ui.Insets.xy(m.inset_x, 0.0), text_trim: .Cap,
         text_align: .Some(if spec.full && !filled { .Left } else { .Center }),
         border_w: 1.0, border: .Some(edge),
         hover_bg: .Some(if spec.disabled { base } else { hover }),
@@ -139,7 +176,7 @@ priv fn action_style<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, spec: Action)
 
 priv fn draw_action<Msg>(mut v: ui.View<Msg>, key: str, label: str, t: Theme, spec: Action, width: ui.Sizing, move msg: Msg) {
     let st = action_style(mut v, key, t, spec)
-    v.button_box(key, label, width, .Fixed { pt: spec.height }, st, move msg)
+    v.button_box(key, label, width, .Fixed { pt: action_height(spec) }, st, move msg)
     v.describe((if spec.disabled { ui.DISABLED } else { 0u8 }) | (if spec.selected { ui.SELECTABLE | ui.SELECTED } else { 0u8 }), label)
 }
 
@@ -150,10 +187,22 @@ pub fn action<Msg>(mut v: ui.View<Msg>, key: str, label: str, t: Theme, spec: Ac
 
 /// Reserve both captions before a state change (e.g. Save / Saving). The caller owns the gate.
 pub fn action_pair<Msg>(mut v: ui.View<Msg>, key: str, labels: [str; 2], second: bool, t: Theme, spec: Action, move msg: Msg) {
+    let m = control_metrics(spec.size)
+    let font = ui.Font { size_pt: m.font_pt, face: ui.FACE_MEDIUM }
     let width: ui.Sizing = if spec.full { .Fill } else {
-        .Fixed { pt: std.f32.max(action_width(mut v, labels[0]), action_width(mut v, labels[1])) }
+        .Fixed { pt: std.f32.max(v.measure_text(labels[0], font).ceil(), v.measure_text(labels[1], font).ceil()) + 2.0 * m.inset_x }
     }
     draw_action(mut v, key, if second { labels[1] } else { labels[0] }, t, spec, width, move msg)
+}
+
+/// Shared elevated surface for anchored menus, popovers, command palettes and dialogs.
+pub fn popup_surface_style<Msg>(mut v: ui.View<Msg>, t: Theme, overlay: bool = false) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0,
+        radius: POPUP_RADIUS, shadow_blur: if t.dark { 18.0 } else { 14.0 },
+        shadow_dy: 6.0, shadow_alpha: if t.dark { 0.42 } else { 0.14 },
+        fade_enter: true, enter_dy: 4.0, overlay
+    })
 }
 
 /// A single hairline used only for structural separation.

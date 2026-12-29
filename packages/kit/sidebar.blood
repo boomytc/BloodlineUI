@@ -32,9 +32,10 @@ pub fn sidebar_group<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, 
             }
             v.on_click(move open)
             v.describe(ui.SELECTABLE | (if current { ui.SELECTED } else { 0u8 }), label)
-            action_pair(mut v, "toggle", ["›", "⌄"], expanded, t, Action { kind: .Ghost }, toggle.clone())
+            icon_button(mut v, "toggle", if expanded { .ChevronDown } else { .ChevronRight },
+                if expanded { "Collapse $label" } else { "Expand $label" }, t,
+                Action { kind: .Ghost, size: .Sm }, toggle.clone())
             v.describe(if expanded { ui.EXPANDED } else { 0u8 }, label)
-            v.describe_click_label(if expanded { "Collapse $label" } else { "Expand $label" })
             v.on_key(if expanded { .Left } else { .Right }, ui.Mods {}, move toggle)
         }
         if expanded {
