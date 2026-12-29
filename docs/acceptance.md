@@ -1,5 +1,38 @@
 # 本地原生验收
 
+## 桌面组件扩展与矢量原语验收（2026-12-29，Blood 0.0.26）
+
+在 macOS arm64、Blood 0.0.26（`.blood/toolchains/0.0.26/`）上，于 `a0a0a76` 基线之上扩展统一控件尺寸阶梯（`ControlSize`）、语义软底色令牌、23 种画布绘制矢量图标、桌面原语、5 个新场景族（18 种新设计）以及 Studio `Cmd+K` 快速跳转面板。全程使用官方 Blood 0.0.26 标准 UI API，无新增外部依赖，组件绘制保持无状态。
+
+### 场景覆盖
+
+| 类别 | 场景族 | 设计数 |
+|---|---:|---:|
+| 导航与布局 | 6 | 19 |
+| 表单与控件 | 6 | 24 |
+| 数据与内容 | 6 | 19 |
+| 反馈与打断 | 6 | 23 |
+| 专业工作流 | 6 | 18 |
+| 合计 | 30 | 103 |
+
+### 实测结果
+
+| 项目 | 结果 |
+|---|---|
+| `python3 scripts/catalog.py --check` | 通过（30 类场景、103 种设计） |
+| `blood check` / `blood lint` | 通过 / 0 条提示 |
+| `blood test` | 39/39 通过（0 失败、0 跳过、0 拒绝；含无头 `ui.Scene` 交互与 380 点窄窗检查） |
+| `./start.sh --build-only` | 通过（核验 11 个依赖；Studio 可执行文件 2,168,911 字节） |
+| `python3 scripts/contrast.py` | 64 组全部通过（浅色 32 组最低 4.70∶1 `success`/`accent_soft`，深色 32 组最低 5.46∶1 `muted`/`accent_soft`） |
+| `python3 scripts/interactions.py` | 59/59 通过（原有 34 项 + 新增 25 项，覆盖全部 18 种新设计与 Studio `Cmd+K` 快速跳转） |
+| `python3 scripts/verify.py` | 238/238 张有效 PNG（亮/暗 1200×800 目录页与全部 103 种设计 + 30 张 640×800 窄窗代表图） |
+
+人工复查亮色、暗色及 640×800 窄窗截图（覆盖目录页、全部 18 种新设计、模态框、步进器及数据控件）。复查中定位并修复了两处排版问题：`popover_panel` 密度切换条改用 `toggle_group(..., .Sm)` 消除卡片右侧溢出，`WorkspaceBar` 宽窗文件列加宽至 268 点消除文件名后缀断词折行；修复后全量重跑构建、测试、交互探针与截图并复验通过。
+
+### 验证边界
+
+本轮交互与无头测试均通过原生 `ui.Scene` 驱动。尚未在本轮提交前重跑独立外部包消费构建（需在提交进入本地 Git 历史后按 `HEAD` 引用核验），亦未验收前台物理键鼠、系统输入法候选窗口、VoiceOver、签名分发或 Windows/Linux 平台。
+
 ## Blood 0.0.26 升级复验（2026-12-29）
 
 在 macOS 27.3 arm64 上从 `fcb45e7` 和 0.0.25 重建基线。按[官方发行说明](https://github.com/anomalyco/blood/releases/tag/v0.0.26)核对 `UPGRADE.md`、`api-diff.txt` 和 macOS arm64 压缩包，压缩包 SHA-256 为 `d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028`。保留旧工具链，新版在 `.blood/toolchains/0.0.26/`。

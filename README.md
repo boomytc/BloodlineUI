@@ -1,6 +1,6 @@
 # BloodlineUI
 
-An independent native design system for Blood desktop apps. 25 interaction scenarios, 85 purpose-built designs, light and dark appearance, and a native interactive component studio. MIT licensed.
+An independent native design system for Blood desktop apps. 30 interaction scenarios, 103 purpose-built designs, light and dark appearance, and a native interactive component studio. MIT licensed.
 
 BloodlineUI 是面向桌面应用的原创 Blood 原生设计系统。使用 Blood 0.0.26 官方标准 UI API 构建，不依赖 WebView、前端框架或第三方组件库。
 
@@ -32,13 +32,13 @@ mkdir -p artifacts
 ./start.sh --scene pattern:data-record-columns
 ```
 
-旧版通过 `git archive` 从本地提交构建，临时源码和构建缓存随进程退出清理。新版在 960 点起显示固定侧栏，点击大类进入目录，点击右侧箭头独立展开或收起。当前分组收起后，点击高亮父项可重新显示当前示例。可切换到 `pattern:data-history-trend` 选取折线上的一天，或到 `pattern:flow-active-queue` 取消、重试并核验输出名。[布局与复验记录](docs/grid.md)
+旧版通过 `git archive` 从本地提交构建，临时源码和构建缓存随进程退出清理。新版在 960 点起显示固定侧栏，点击大类进入目录，点击右侧箭头独立展开或收起；也可按 `Cmd+K` 或点击搜索入口打开快速跳转命令面板，按名称或分组直达任意设计。当前分组收起后，点击高亮父项可重新显示当前示例。可切换到 `pattern:data-history-trend` 选取折线上的一天，或到 `pattern:flow-active-queue` 取消、重试并核验输出名。[布局与复验记录](docs/grid.md)
 
 ## 使用组件
 
-`packages/kit` 是可独立消费的 Git 包，`gallery` 是组件工作室，并非运行时依赖。参照各公开函数、目录及画廊效果选择合适的组件组合。通过场景语义选择不同交互设计，而不是靠装饰风格决定。
+`packages/kit` 是可独立消费的 Git 包，`gallery` 是组件工作室，并非运行时依赖。组件包提供基础令牌（`Theme` 语义软底色、`ControlSize` 统一尺寸阶梯、`popup_surface_style`）、原生矢量图标（`IconGlyph`、`icon`、`icon_button`）、桌面基础件（`badge`、`kbd`、`avatar`、`avatar_group`、`spinner`、`skeleton`、`toggle_group`、`status_line`）以及覆盖导航与弹层、表单与结构化输入、数据表格与折叠、分层反馈及专业工作流的 30 类场景组件。参照各公开函数、目录及画廊效果选择合适的组件组合，通过场景语义选择不同交互设计，而不是靠装饰风格决定。
 
-使用高级搜索 `form_advanced_search` 时，泛型调用方需声明 `Msg: std.Storable`。组件包的 `caps` 为空，Studio 只声明 `.Env` 和 `.Stdio`，原生窗口由 `ui.WindowHost` 提供。
+部分组合输入与交互回调的泛型组件（如 `form_advanced_search`、`command_palette`、`form_combobox`、`data_table`、`pagination` 等）要求调用方消息类型满足 `std.Storable`（按签名需要可含 `std.Clone`）。组件包的 `caps` 为空，Studio 只声明 `.Env` 和 `.Stdio`，原生窗口由 `ui.WindowHost` 提供。
 
 先将下方示例保存为独立应用目录中的 `main.blood`。在该目录中指定 Blood 0.0.26 编译器并构建应用。
 
