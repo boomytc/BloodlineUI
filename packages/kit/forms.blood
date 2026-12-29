@@ -313,7 +313,7 @@ pub fn form_scoped_search<Msg>(mut v: ui.View<Msg>, key: str, query: str, scopes
 }
 
 /// Keep uncommon query conditions collapsed until explicitly opened, and apply once.
-pub fn form_advanced_search<Msg>(mut v: ui.View<Msg>, key: str, query: str, expanded: bool, t: Theme, edit: (move str) -> Msg,
+pub fn form_advanced_search<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, query: str, expanded: bool, t: Theme, edit: (move str) -> Msg,
     move disclose: Msg, move apply: Msg, move reset: Msg, body: (mut ui.View<Msg>) -> ()) {
     v.col(key, ui.Box { gap: 12.0 }) { mut v =>
         form_search_field(mut v, "search", query, "Search projects", t, edit)

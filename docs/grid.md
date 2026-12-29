@@ -1,14 +1,14 @@
 # Studio 布局对照与本机验收
 
-原始布局验收使用 macOS 和 Blood 0.0.24，基线 `464f64e`，新版代码 `afaa4ad`。保留 25 类场景、85 个设计及原有场景 ID。新增的导航和数字基础控件不单独计入设计数。当前工作区使用 Blood 0.0.25，三张改后截图均与下表逐字节一致，详见[升级复验](acceptance.md)。
+原始布局验收使用 macOS 和 Blood 0.0.24，基线 `464f64e`，新版代码 `afaa4ad`。保留 25 类场景、85 个设计及原有场景 ID。新增的导航和数字基础控件不单独计入设计数。下表保留原始布局归档。Blood 0.0.25 的三张改后截图与归档逐字节一致。当前 0.0.26 的文字边缘有像素差异，详见[升级复验](acceptance.md)。
 
 ## 同一场景，1200 × 800
 
 | 观察点 | 改前 | 改后 |
 |---|---|---|
-| 记录表 | [原始截图](grid/records-before.png) | [当前截图](grid/records-after.png) |
-| 趋势图，深色 | [原始截图](grid/trend-dark-before.png) | [当前截图](grid/trend-dark-after.png) |
-| 输出名核验队列 | [原始截图](grid/flow-active-queue-before.png) | [当前截图](grid/flow-active-queue-after.png) |
+| 记录表 | [原始截图](grid/records-before.png) | [改后归档](grid/records-after.png) |
+| 趋势图，深色 | [原始截图](grid/trend-dark-before.png) | [改后归档](grid/trend-dark-after.png) |
+| 输出名核验队列 | [原始截图](grid/flow-active-queue-before.png) | [改后归档](grid/flow-active-queue-after.png) |
 
 ![记录列表与工具条](grid/records-after.png)
 
@@ -19,7 +19,7 @@
 
 ## 复现
 
-从仓库根目录运行，需在本地 Git 历史中保留基线提交。去掉 `--snap` 可交互试用，关闭一个窗口后再打开另一个。旧版使用临时源码快照与独立构建缓存，不切换当前分支。可分别用 `BLOOD_BEFORE` 和 `BLOOD` 指定 0.0.24 和 0.0.25 的可执行文件。
+从仓库根目录运行，需在本地 Git 历史中保留基线提交。去掉 `--snap` 可交互试用，关闭一个窗口后再打开另一个。旧版使用临时源码快照与独立构建缓存，不切换当前分支。可分别用 `BLOOD_BEFORE` 和 `BLOOD` 指定 0.0.24 和 0.0.26 的可执行文件。
 
 ```sh
 mkdir -p artifacts/grid
@@ -33,7 +33,7 @@ python3 scripts/interactions.py --output artifacts/grid/interactions
 python3 scripts/verify.py --output artifacts/grid/verification
 ```
 
-## 验证范围
+## 原始布局验收范围（Blood 0.0.24）
 
 - 本机 `blood check`、`blood lint`（零提示）、`blood test --guard`（16/16）和 `./start.sh` 构建通过。几何断言检查 380、640、959、960、1200、1440 点宽度下的内容宽度与表头、数值列位置。键盘断言覆盖展开、折叠、焦点及草稿保留。另测 1200 点宽窗口中的 320、680 点窄栏，核对正负值共用零点、零值无填充和读数不越界。
 - 197/197 张原生离屏 PNG 通过尺寸、文件完整性与渲染返回值检查，包括 85 个设计的两种外观、两张目录和 25 张 640 点宽代表图。另抽查 380 点窄窗、959 与 960 点断点两侧、1440 点深色批量页。只对代表性界面做了人工视觉检查。分别从基线与新版代码重建记录表、深色趋势图和核验队列，6 张 PNG 均与上表对应的文件逐字节一致。

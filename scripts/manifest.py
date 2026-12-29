@@ -25,6 +25,7 @@ print(f'''Package {{
     name: "{a.name}"
     entry: "{a.name}.main"
     toolchain: "{pins[0]}"
+    caps: []
     deps: [
         Dep {{ name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }}
         Dep {{ name: "ui.app", source: .Blood, allow_ffi: true }}

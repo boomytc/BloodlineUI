@@ -2,7 +2,7 @@
 # Run the original Studio with the same options and working directory as ./start.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-unset BLOOD_TOOLCHAIN
+unset BLOOD_TOOLCHAIN BLOOD_STD_STORE BLOOD_OBJ_CACHE BLOOD_PKG_CACHE
 base=464f64ec2daec1b6e10dfa0d2ce4b4710fa7aa5c
 snapshot="$(mktemp -d "${TMPDIR:-/tmp}/bloodlineui-before.XXXXXX")"
 trap 'rm -rf "$snapshot"' EXIT
@@ -22,7 +22,8 @@ if [[ ! -x "$BLOOD" ]] || ! actual="$("$BLOOD" --version)" || [[ "$actual " != "
 fi
 (
   cd "$snapshot/source"
-  export BLOOD BLOOD_DB="$snapshot/store"
+  export BLOOD BLOOD_DB="$snapshot/store" BLOOD_CACHE_DIR="$snapshot/cache"
+  export BLOOD_PKG_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/bloodlineui-native-0.0.24/packages"
   "$BLOOD" pkg fetch >&2
   ./start.sh --build-only
 )
