@@ -32,9 +32,8 @@ priv fn route_target<Msg>(mut v: ui.View<Msg>, key: str, title: str, label: str,
             // Reserve the mark column so a change of selection cannot reflow the label.
             v.row("indicator", ui.Box { w: .Fixed { pt: SPACE_LG }, h: .Fixed { pt: SPACE_LG }, align: .Center, justify: .Center }) { mut v =>
                 if active || blocked || kind == .Drill {
-                    text(mut v, "mark", if active { "✓" } else if blocked { "−" } else { "›" }, t,
-                        Text { size: 16.0, ink: .Some(if active && !blocked { t.accent } else { t.muted }) })
-                    v.decorative()
+                    let glyph: IconGlyph = if active { .Check } else if blocked { .Minus } else { .ChevronRight }
+                    icon(mut v, "mark", glyph, 14.0, if active && !blocked { t.accent } else { t.muted })
                 }
             }
         }
@@ -178,9 +177,7 @@ priv fn file_row<Msg>(mut v: ui.View<Msg>, file: OpenFile, current: str, full: b
     v.row(file.id, ui.Box { w: width, align: .Center, gap: SPACE_XS }) { mut v =>
         route_target(mut v, "file", file.title, file.title, file.id == current, false, width, if full { .List } else { .Centered }, t, move select)
         if !file.protected {
-            action(mut v, "close-file", "×", t, Action { kind: .Ghost }, move close)
-            v.describe_click_label(file.close_title)
-            v.describe(0u8, file.close_title)
+            icon_button(mut v, "close-file", .Close, file.close_title, t, Action { kind: .Ghost, size: .Sm }, move close)
         }
     }
 }
@@ -234,8 +231,7 @@ pub fn location_chain<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, ancestor
         let entry = ancestors[i]
         v.row(entry.id, ui.Box { w: if wrap { .Fill } else { .Hug }, align: .Center, gap: SPACE_XS, min_h: CONTROL_HEIGHT }) { mut v =>
             if i > 0 {
-                text(mut v, "separator", "›", t, Text { muted: true })
-                v.decorative()
+                icon(mut v, "separator", .ChevronRight, 13.0, t.muted)
             }
             if i + 1 == ancestors.len() {
                 text(mut v, "current", entry.title, t, Text { strong: true, fill: wrap })
@@ -268,16 +264,17 @@ pub struct TreeEntry {
 pub fn hierarchy_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, entries: [TreeEntry], selected: str, t: Theme, select: (u64) -> Msg, toggle: (u64) -> Msg) {
     v.col(key, ui.Box { gap: SPACE_XS }) { mut v =>
         if entries.is_empty() { text(mut v, "empty", "No items", t, Text { muted: true }) }
-        let indent = std.f32.max(action_width(mut v, "›"), action_width(mut v, "⌄"))
+        let indent: f32 = control_metrics(.Sm).height
         for i in 0..entries.len() {
             let d = entries[i]
             v.row(d.id, ui.Box { align: .Center, gap: SPACE_XS, pad: ui.Insets { left: std.num.min(d.level, 4u64).to_f32() * SPACE_LG } }) { mut v =>
                 if d.folder {
-                    action_pair(mut v, "disclosure", ["›", "⌄"], d.expanded, t, Action { kind: .Ghost }, toggle(i))
+                    icon_button(mut v, "disclosure", if d.expanded { .ChevronDown } else { .ChevronRight },
+                        if d.expanded { "Collapse ${d.title}" } else { "Expand ${d.title}" }, t,
+                        Action { kind: .Ghost, size: .Sm }, toggle(i))
                     v.describe(if d.expanded { ui.EXPANDED } else { 0u8 }, d.disclosure_title)
-                    v.describe_click_label(if d.expanded { "Collapse ${d.title}" } else { "Expand ${d.title}" })
                     v.on_key(if d.expanded { .Left } else { .Right }, ui.Mods {}, toggle(i))
-                } else { v.spacer("indent", .Fixed { pt: indent }, .Fixed { pt: CONTROL_HEIGHT }) }
+                } else { v.spacer("indent", .Fixed { pt: indent }, .Fixed { pt: indent }) }
                 route_target(mut v, "select", d.title, d.title, selected == d.id, false, .Fill, if d.folder { .Branch } else { .List }, t, select(i))
                 if d.folder { v.on_key(if d.expanded { .Left } else { .Right }, ui.Mods {}, toggle(i)) }
             }
@@ -399,6 +396,273 @@ pub fn expandable_commands<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k
                     command_entry(mut v, options[i], .Ghost, selected(i), t, true)
                     v.on_key(.Escape, ui.Mods {}, toggle.clone())
                 }
+            }
+        }
+    }
+}
+
+/// One searchable command inside a command palette.
+pub struct PaletteCommand {
+    pub id: str
+    pub title: str
+    pub group: str = ""
+    pub shortcut: str = ""
+    pub unavailable: bool = false
+}
+
+priv fn nav_fold(value: str) -> str {
+    let out = ""
+    for ch in value.chars() { out.push_scalar(std.text.fold_char(ch)) }
+    move out
+}
+
+/// Case-insensitive substring match against command title, group, or shortcut.
+pub fn palette_match(cmd: PaletteCommand, query: str) -> bool {
+    let q = nav_fold(query.trim())
+    q.is_empty() || nav_fold(cmd.title).contains(q) || nav_fold(cmd.group).contains(q) || nav_fold(cmd.shortcut).contains(q)
+}
+
+priv fn palette_enabled_pos(commands: [PaletteCommand], matched: Vec<u64>, target: u64) -> Option<u64> {
+    if matched.is_empty() { return .None }
+    let clamped = std.num.min(target, matched.len() - 1)
+    if !commands[matched[clamped]].unavailable { return .Some(clamped) }
+    for step in 1..matched.len() {
+        let forward = (clamped + step) % matched.len()
+        if !commands[matched[forward]].unavailable { return .Some(forward) }
+    }
+    .None
+}
+
+priv fn palette_step_enabled(commands: [PaletteCommand], matched: Vec<u64>, current: u64, forward: bool) -> u64 {
+    let n = matched.len()
+    if n <= 1 { return 0u64 }
+    for step in 1..n {
+        let pos = if forward { (current + step) % n } else { (current + n - step) % n }
+        if !commands[matched[pos]].unavailable { return pos }
+    }
+    current
+}
+
+/// Keyboard-first command palette with grouped results, shortcut caps, and Escape dismissal.
+pub fn command_palette<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, query: str, commands: [PaletteCommand], highlighted: u64, t: Theme,
+    edit: (move str) -> Msg, highlight: (u64) -> Msg, run: (u64) -> Msg, move close: Msg) {
+    let matched: Vec<u64> = []
+    for i in 0..commands.len() {
+        if palette_match(commands[i], query) { matched.push(i) }
+    }
+    let active_opt = palette_enabled_pos(commands, matched, highlighted)
+    let active_pos = active_opt ?? 0u64
+    let prev_pos = if active_opt.is_some() { palette_step_enabled(commands, matched, active_pos, false) } else { 0u64 }
+    let next_pos = if active_opt.is_some() { palette_step_enabled(commands, matched, active_pos, true) } else { 0u64 }
+    v.col(key, ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: popup_surface_style(mut v, t) }) { mut v =>
+        v.row("search", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
+            icon(mut v, "icon", .Search, 16.0, t.muted)
+            v.field("query", "Type a command or search", query,
+                ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL_HEIGHT }, style: field_style(mut v, t, false) }, edit)
+            v.on_key(.Escape, ui.Mods {}, close.clone())
+            if active_opt is .Some(pos) {
+                v.on_key(.Up, ui.Mods {}, highlight(prev_pos))
+                v.on_key(.Down, ui.Mods {}, highlight(next_pos))
+                v.on_key(.Enter, ui.Mods {}, run(matched[pos]))
+            }
+            if !query.is_empty() {
+                icon_button(mut v, "clear", .Close, "Clear search", t, Action { kind: .Ghost, size: .Sm }, edit(""))
+            }
+            kbd(mut v, "esc", "Esc", t)
+        }
+        divider(mut v, "rule", t, false)
+        if matched.is_empty() {
+            v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
+                text(mut v, "note", "No matching commands", t, Text { muted: true, fill: true })
+                v.describe_live_polite()
+            }
+        } else {
+            v.scroll("results", ui.Box { max_h: 280.0, gap: 2.0, style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
+                let last_group = ""
+                for pos in 0..matched.len() {
+                    let idx = matched[pos]
+                    let cmd = commands[idx]
+                    if !cmd.group.is_empty() && cmd.group != last_group {
+                        if !last_group.is_empty() { divider(mut v, "gsep-$pos", t, false) }
+                        v.row("group-$pos", ui.Box { pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS) }) { mut v =>
+                            text(mut v, "name", cmd.group, t, Text { size: META_SIZE, muted: true, strong: true })
+                        }
+                        last_group = cmd.group.clone()
+                    }
+                    let selected = active_opt == .Some(pos)
+                    let st = v.style(ui.Style {
+                        radius: CONTROL_RADIUS, focus_for: if cmd.unavailable { ui.Id.none() } else { v.scope_id().child(cmd.id) },
+                        bg: .Some(if selected && !cmd.unavailable { color(t.accent_soft) } else { ui.Color.clear() }),
+                        hover_bg: .Some(if cmd.unavailable { ui.Color.clear() } else if selected { color(t.accent_soft) } else { color(t.raised) }),
+                        pressed_bg: .Some(if cmd.unavailable { ui.Color.clear() } else { color(t.accent_soft) })
+                    })
+                    v.row(cmd.id, ui.Box { min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st }) { mut v =>
+                        text(mut v, "title", cmd.title, t, Text { fill: true, muted: cmd.unavailable, ink: if selected && !cmd.unavailable { .Some(t.accent) } else { .None } })
+                        if !cmd.shortcut.is_empty() { kbd(mut v, "shortcut", cmd.shortcut, t) }
+                    }
+                    if !cmd.unavailable {
+                        v.on_click(run(idx))
+                        v.on_key(.Up, ui.Mods {}, highlight(palette_step_enabled(commands, matched, pos, false)))
+                        v.on_key(.Down, ui.Mods {}, highlight(palette_step_enabled(commands, matched, pos, true)))
+                        v.on_key(.Escape, ui.Mods {}, close.clone())
+                    }
+                    v.describe(ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }) | (if cmd.unavailable { ui.DISABLED } else { 0u8 }), cmd.title)
+                }
+            }
+        }
+    }
+}
+
+/// One row inside an anchored action menu, supporting sections, checkmarks, shortcuts and danger tone.
+pub struct MenuAction {
+    pub id: str
+    pub title: str
+    pub section: str = ""
+    pub shortcut: str = ""
+    pub checked: bool = false
+    pub danger: bool = false
+    pub unavailable: bool = false
+}
+
+/// Anchored action menu with persistent trigger state, fixed checkmark lane, and shared popup surface.
+pub fn action_menu<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, trigger_label: str, opened: bool, items: [MenuAction], t: Theme,
+    move toggle: Msg, choose: (u64) -> Msg, move close: Msg) {
+    v.col(key, ui.Box { gap: SPACE_XS, align: .Start }) { mut v =>
+        v.row("trigger", ui.Box { w: .Hug, min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center,
+            pad: ui.Insets.xy(CONTROL_INSET, 0.0),
+            style: v.style(ui.Style {
+                bg: .Some(if opened { color(t.accent_soft) } else { ui.Color.clear() }),
+                border: .Some(color(if opened { t.accent } else { t.border })), border_w: 1.0, radius: CONTROL_RADIUS,
+                hover_bg: .Some(color(if opened { t.accent_soft } else { t.raised })),
+                pressed_bg: .Some(color(t.accent_soft)),
+                focus_for: v.scope_id().child("trigger")
+            }) }) { mut v =>
+            text(mut v, "label", trigger_label, t, Text { strong: true, ink: if opened { .Some(t.accent) } else { .None } })
+            icon(mut v, "chevron", if opened { .ChevronUp } else { .ChevronDown }, 14.0, if opened { t.accent } else { t.muted })
+        }
+        v.on_click(toggle.clone())
+        v.describe(if opened { ui.EXPANDED } else { 0u8 }, trigger_label)
+        if opened { v.on_key(.Escape, ui.Mods {}, close.clone()) }
+        if opened && !items.is_empty() {
+            v.col("popup", ui.Box { min_w: 220.0, max_w: 320.0, gap: 2.0, pad: ui.Insets.all(SPACE_XS), style: popup_surface_style(mut v, t) }) { mut v =>
+                let last_section = ""
+                for i in 0..items.len() {
+                    let item = items[i]
+                    if !item.section.is_empty() && item.section != last_section {
+                        if i > 0 { divider(mut v, "sep-$i", t, false) }
+                        v.row("sec-$i", ui.Box { pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS) }) { mut v =>
+                            text(mut v, "name", item.section, t, Text { size: 12.0, muted: true, strong: true })
+                        }
+                        last_section = item.section.clone()
+                    } else if i > 0 && item.danger && !items[i - 1].danger {
+                        divider(mut v, "dsep-$i", t, false)
+                    }
+                    let ink = if item.unavailable { t.muted } else if item.danger { t.danger } else { t.text }
+                    let st = v.style(ui.Style {
+                        radius: INSET_RADIUS + 2.0, focus_for: if item.unavailable { ui.Id.none() } else { v.scope_id().child(item.id) },
+                        bg: .Some(ui.Color.clear()),
+                        hover_bg: .Some(if item.unavailable { ui.Color.clear() } else if item.danger { color(t.danger_soft) } else { color(t.raised) }),
+                        pressed_bg: .Some(if item.unavailable { ui.Color.clear() } else if item.danger { color(t.danger_soft) } else { color(t.accent_soft) })
+                    })
+                    v.row(item.id, ui.Box { min_h: 34.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, SPACE_XS), style: st }) { mut v =>
+                        v.row("check-lane", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center }) { mut v =>
+                            if item.checked { icon(mut v, "mark", .Check, 14.0, if item.unavailable { t.muted } else { t.accent }) }
+                        }
+                        text(mut v, "title", item.title, t, Text { fill: true, ink: .Some(ink) })
+                        if !item.shortcut.is_empty() { kbd(mut v, "shortcut", item.shortcut, t) }
+                    }
+                    if !item.unavailable {
+                        v.on_click(choose(i))
+                        v.on_key(.Escape, ui.Mods {}, close.clone())
+                    }
+                    v.describe((if item.unavailable { ui.DISABLED } else { 0u8 }) | (if item.checked { ui.CHECKED } else { 0u8 }), item.title)
+                }
+            }
+            v.on_key(.Escape, ui.Mods {}, move close)
+        }
+    }
+}
+
+/// Clamp split ratios to valid caller bounds without inverting panes.
+pub fn resizable_clamp(ratio: f32, min_ratio: f32, max_ratio: f32) -> f32 {
+    let lo = std.f32.clamp(if min_ratio.is_finite() { min_ratio } else { 0.2 }, 0.15, 0.85)
+    let hi = std.f32.clamp(if max_ratio.is_finite() { max_ratio } else { 0.8 }, lo, 0.85)
+    let r = if ratio.is_finite() { ratio } else { 0.35 }
+    std.f32.clamp(r, lo, hi)
+}
+
+/// Two panes separated by a draggable and keyboard-adjustable resize handle. Stacks on narrow widths.
+pub fn resizable_split<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, ratio: f32, min_ratio: f32, max_ratio: f32, t: Theme,
+    resize: (f32) -> Msg, first: (mut ui.View<Msg>) -> (), second: (mut ui.View<Msg>) -> (), available: f32 = 0.0) {
+    let width = toolbar_width(mut v, available)
+    let r = resizable_clamp(ratio, min_ratio, max_ratio)
+    let lo = resizable_clamp(min_ratio, 0.15, 0.85)
+    let hi = resizable_clamp(max_ratio, lo, 0.85)
+    if width < 560.0 {
+        v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
+            v.col("first", ui.Box { gap: SPACE_SM }) { mut v => first(mut v) }
+            divider(mut v, "rule", t, false)
+            v.col("second", ui.Box { gap: SPACE_SM }) { mut v => second(mut v) }
+        }
+        return
+    }
+    let tracks: [ui.GridTrack; 3] = [.Fr { n: r }, .Fixed { pt: 12.0 }, .Fr { n: 1.0 - r }]
+    let total = std.f32.max(120.0, width - 12.0)
+    let g = v.open_grid(key, ui.Box { gap: 0.0 }, tracks)
+    defer v.end(move g)
+    v.col("first", ui.Box { gap: SPACE_SM, pad: ui.Insets { right: SPACE_SM } }) { mut v => first(mut v) }
+    v.col("handle", ui.Box { w: .Fixed { pt: 12.0 }, h: .Fill, align: .Center, justify: .Center,
+        style: v.style(ui.Style {
+            radius: INSET_RADIUS, focus_for: v.scope_id().child("handle"),
+            hover_bg: .Some(color(t.raised)), pressed_bg: .Some(color(t.accent_soft))
+        }) }) { mut v =>
+        v.rect("grip", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fixed { pt: 36.0 },
+            style: v.style(ui.Style { bg: .Some(color(t.border)), radius: 1.0 }) })
+        v.decorative()
+    }
+    v.describe(0u8, "Resize split panes (${(r * 100.0).round().to_u64()}%)")
+    v.describe_range(r, lo, hi, true, true)
+    v.on_drag { ev =>
+        if ev.kind == .Cancel { .None }
+        else { .Some(resize(resizable_clamp(r + ev.dx / total, lo, hi))) }
+    }
+    v.on_key(.Left, ui.Mods {}, resize(resizable_clamp(r - 0.05, lo, hi)))
+    v.on_key(.Right, ui.Mods {}, resize(resizable_clamp(r + 0.05, lo, hi)))
+    v.on_key(.Home, ui.Mods {}, resize(lo))
+    v.on_key(.End, ui.Mods {}, resize(hi))
+    v.col("second", ui.Box { gap: SPACE_SM, pad: ui.Insets { left: SPACE_SM } }) { mut v => second(mut v) }
+}
+
+/// Non-nested edge sheet anchored beside or above the main surface, dismissed via Escape or scrim.
+pub fn drawer_sheet<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, title: str, width: f32, t: Theme,
+    move close: Msg, main: (mut ui.View<Msg>) -> (), sheet: (mut ui.View<Msg>) -> (), available: f32 = 0.0) {
+    let stage = toolbar_width(mut v, available)
+    let sheet_w = std.f32.min(std.f32.max(240.0, width), std.f32.max(240.0, stage - 32.0))
+    let full_sheet = stage < sheet_w + 120.0
+    v.stack(key, ui.Box { min_h: 260.0 }) { mut v =>
+        v.col("main", ui.Box { gap: SPACE_MD }) { mut v => main(mut v) }
+        if open {
+            v.row("layer", ui.Box { h: .Fill, justify: .End,
+                style: v.style(ui.Style { bg: .Some(color(t.page).with_alpha(if t.dark { 0.62 } else { 0.45 })), radius: SURFACE_RADIUS, fade_enter: true }) }) { mut v =>
+                if !full_sheet {
+                    v.col("scrim", ui.Box { w: .Fill, h: .Fill }) { mut _v => () }
+                    v.on_click(close.clone())
+                    v.describe(0u8, "Dismiss $title")
+                }
+                v.col("sheet", ui.Box { w: if full_sheet { .Fill } else { .Fixed { pt: sheet_w } }, h: .Fill, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG),
+                    style: popup_surface_style(mut v, t) }) { mut v =>
+                    v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
+                        heading(mut v, "title", title, t, SECTION_SIZE)
+                        icon_button(mut v, "close", .Close, "Close $title", t, Action { kind: .Ghost, size: .Sm }, close.clone())
+                        v.on_key(.Escape, ui.Mods {}, close.clone())
+                    }
+                    divider(mut v, "rule", t, false)
+                    v.scroll("body", ui.Box { h: .Fill, gap: SPACE_SM, style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
+                        sheet(mut v)
+                    }
+                }
+                v.describe_dialog()
+                v.on_key(.Escape, ui.Mods {}, move close)
             }
         }
     }

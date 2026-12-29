@@ -355,20 +355,18 @@ pub fn form_stepper<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: u64, 
     let at = std.num.clamp(value, minimum, high)
     let font = ui.Font { size_pt: SECTION_SIZE, face: ui.FACE_MONO }
     let widest = if unit.is_empty() { "$high" } else { "$high $unit" }
-    let controls = action_width(mut v, "−") + action_width(mut v, "+") + 2.0 * SPACE_SM
+    let controls = 2.0 * CONTROL_HEIGHT + 2.0 * SPACE_SM
     let span = std.f32.max(240.0, controls + v.measure_text(widest, font).ceil() + 2.0 * CONTROL_INSET)
     v.col(key, ui.Box { gap: SPACE_SM }) { mut v =>
         text(mut v, "label", label, t, Text { strong: true })
         v.row("stepper", ui.Box { align: .Center, max_w: span, gap: SPACE_SM }) { mut v =>
-            action(mut v, "decrease", "−", t, Action { disabled: at <= minimum }, change(if at > minimum { at - 1 } else { minimum }))
-            v.describe_click_label("Decrease $label")
+            icon_button(mut v, "decrease", .Minus, "Decrease $label", t, Action { disabled: at <= minimum }, change(if at > minimum { at - 1 } else { minimum }))
             v.row("number", ui.Box { w: .Fill, min_h: CONTROL_HEIGHT, align: .Center, justify: .Center, style: v.style(ui.Style { radius: CONTROL_RADIUS, bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0 }) }) { mut v =>
                 v.text_box("value", if unit.is_empty() { "$at" } else { "$at $unit" }, .Fill, .Hug,
                     v.style(ui.Style { font, text_align: .Some(.Center), color: .Some(color(t.text)) }))
                 v.describe_live_polite()
             }
-            action(mut v, "increase", "+", t, Action { disabled: at >= high }, change(if at < high { at + 1 } else { high }))
-            v.describe_click_label("Increase $label")
+            icon_button(mut v, "increase", .Plus, "Increase $label", t, Action { disabled: at >= high }, change(if at < high { at + 1 } else { high }))
         }
     }
 }
@@ -548,6 +546,331 @@ pub fn form_guarded_setting<Msg>(mut v: ui.View<Msg>, key: str, title: str, cons
             }
         } else {
             v.row("stage", ui.Box {}) { mut v => action(mut v, "stage", "$verb…", t, Action {}, move stage) }
+        }
+    }
+}
+
+/// Filterable select / combobox choosing one option from a longer list in a shared popup surface.
+pub fn form_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, label: str, placeholder: str, options: [FormOption],
+    selected: Option<u64>, query: str, opened: bool, t: Theme,
+    move toggle: Msg, edit: (move str) -> Msg, choose: (u64) -> Msg, move close: Msg) {
+    let caption = if selected is .Some(ix) && ix < options.len() { options[ix].title.clone() } else { placeholder.clone() }
+    let has_selection = selected is .Some(ix) && ix < options.len()
+    v.col(key, ui.Box { gap: SPACE_XS }) { mut v =>
+        text(mut v, "label", label, t, Text { strong: true })
+        v.row("trigger", ui.Box { min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, 0.0),
+            style: v.style(ui.Style {
+                bg: .Some(color(t.panel)), border: .Some(color(if opened { t.accent } else { t.border })), border_w: 1.0,
+                radius: CONTROL_RADIUS, hover_bg: .Some(color(t.raised)), pressed_bg: .Some(color(t.accent_soft)),
+                focus_for: v.scope_id().child("trigger")
+            }) }) { mut v =>
+            text(mut v, "value", caption, t, Text { fill: true, muted: !has_selection })
+            icon(mut v, "chevron", if opened { .ChevronUp } else { .ChevronDown }, 14.0, if opened { t.accent } else { t.muted })
+        }
+        v.on_click(move toggle)
+        v.describe(if opened { ui.EXPANDED } else { 0u8 }, label)
+        if opened { v.on_key(.Escape, ui.Mods {}, close.clone()) }
+        if opened {
+            let first_enabled: Option<u64> = .None
+            for i in 0..options.len() {
+                if !options[i].disabled && form_match(options[i], query) {
+                    first_enabled = .Some(i)
+                    break
+                }
+            }
+            v.col("popup", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_SM), style: popup_surface_style(mut v, t) }) { mut v =>
+                v.row("filter", ui.Box { gap: SPACE_XS, align: .Center }) { mut v =>
+                    icon(mut v, "search-icon", .Search, 14.0, t.muted)
+                    v.field("query", "Filter options", query,
+                        ui.FieldSpec { w: .Fill, h: .Fixed { pt: 32.0 }, style: field_style(mut v, t, false) }, edit)
+                    v.on_key(.Escape, ui.Mods {}, close.clone())
+                    if first_enabled is .Some(top) {
+                        v.on_key(.Enter, ui.Mods {}, choose(top))
+                    }
+                    if !query.is_empty() {
+                        icon_button(mut v, "clear", .Close, "Clear filter", t, Action { kind: .Ghost, size: .Sm }, edit(""))
+                    }
+                }
+                divider(mut v, "rule", t, false)
+                v.scroll("options", ui.Box { max_h: 220.0, gap: 2.0, style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
+                    let matches = 0u64
+                    for i in 0..options.len() {
+                        let item = options[i]
+                        if !form_match(item, query) { continue }
+                        matches += 1
+                        let active = selected == .Some(i)
+                        let st = v.style(ui.Style {
+                            radius: INSET_RADIUS + 2.0,
+                            focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.key) },
+                            bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
+                            hover_bg: .Some(if item.disabled { ui.Color.clear() } else if active { color(t.accent_soft) } else { color(t.raised) }),
+                            pressed_bg: .Some(if item.disabled { ui.Color.clear() } else { color(t.accent_soft) })
+                        })
+                        v.row(item.key, ui.Box { min_h: 36.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, SPACE_XS), style: st }) { mut v =>
+                            v.row("check-lane", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center }) { mut v =>
+                                if active { icon(mut v, "check", .Check, 14.0, t.accent) }
+                            }
+                            v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                                text(mut v, "title", item.title, t, Text { fill: true, muted: item.disabled, ink: if active { .Some(t.accent) } else { .None } })
+                                if !item.detail.is_empty() { text(mut v, "detail", item.detail, t, Text { fill: true, muted: true, size: 12.0 }) }
+                            }
+                        }
+                        if !item.disabled {
+                            v.on_click(choose(i))
+                            v.on_key(.Escape, ui.Mods {}, close.clone())
+                        }
+                        v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }) | (if item.disabled { ui.DISABLED } else { 0u8 }), item.title)
+                    }
+                    if matches == 0 {
+                        text(mut v, "empty", "No matching options", t, Text { muted: true, fill: true })
+                        v.describe_live_polite()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Civil calendar date with real leap-year and day-of-week calculations.
+@derive(Copy, Eq)
+pub struct CalendarDate {
+    pub year: u64
+    pub month: u64
+    pub day: u64
+}
+
+pub fn calendar_days_in_month(year: u64, month: u64) -> u64 {
+    if month == 0 || month > 12 { return 30 }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+    let lengths: [u64; 12] = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    lengths[month - 1]
+}
+
+/// Returns 0 for Sunday through 6 for Saturday (Sakamoto's civil calendar algorithm).
+pub fn calendar_weekday(year: u64, month: u64, day: u64) -> u64 {
+    if month == 0 || month > 12 || year == 0 { return 0 }
+    let offsets: [u64; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4]
+    let y = if month < 3 { year - 1 } else { year }
+    (y + y / 4 - y / 100 + y / 400 + offsets[month - 1] + day) % 7
+}
+
+pub fn calendar_step_month(year: u64, month: u64, delta: i64) -> (u64, u64) {
+    let m = std.num.clamp(month, 1u64, 12u64)
+    let total = year.to_i64() * 12 + (m - 1).to_i64() + delta
+    if total < 12 { return (1u64, 1u64) }
+    ((total / 12).to_u64(), (total % 12 + 1).to_u64())
+}
+
+priv fn pad2(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+pub fn calendar_format_iso(d: CalendarDate) -> str {
+    "${d.year}-${pad2(d.month)}-${pad2(d.day)}"
+}
+
+priv fn calendar_month_name(month: u64) -> str {
+    let names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    names[std.num.clamp(month, 1u64, 12u64) - 1].clone()
+}
+
+/// Interactive civil calendar grid with month navigation, today highlight, and exact date readout.
+pub fn form_calendar<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, view_year: u64, view_month: u64,
+    selected: CalendarDate, today: CalendarDate, t: Theme,
+    move prev_month: Msg, move next_month: Msg, pick: (CalendarDate) -> Msg) {
+    let year = std.num.max(1u64, view_year)
+    let month = std.num.clamp(view_month, 1u64, 12u64)
+    let days = calendar_days_in_month(year, month)
+    let first_dow = calendar_weekday(year, month, 1)
+    let cols: [ui.GridTrack; 7] = [.Fr { n: 1.0 }; 7]
+    let weekdays = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
+    v.col(key, ui.Box { max_w: 336.0, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD),
+        style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS }) }) { mut v =>
+        v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
+            icon_button(mut v, "prev", .ChevronLeft, "Previous month", t, Action { kind: .Ghost, size: .Sm }, move prev_month)
+            v.row("month", ui.Box { w: .Fill, justify: .Center }) { mut v =>
+                text(mut v, "label", "${calendar_month_name(month)} $year", t, Text { strong: true })
+            }
+            icon_button(mut v, "next", .ChevronRight, "Next month", t, Action { kind: .Ghost, size: .Sm }, move next_month)
+        }
+        v.grid("weekdays", ui.Box { gap: SPACE_XS }, cols) { mut v =>
+            for d in 0..7 {
+                v.row("w-$d", ui.Box { h: .Fixed { pt: 24.0 }, align: .Center, justify: .Center }) { mut v =>
+                    text(mut v, "lbl", weekdays[d], t, Text { size: 12.0, muted: true, strong: true })
+                }
+            }
+        }
+        v.grid("days", ui.Box { gap: SPACE_XS }, cols) { mut v =>
+            for blank in 0..first_dow {
+                v.spacer("pad-$blank", .Fill, .Fixed { pt: 34.0 })
+            }
+            for day in 1..(days + 1) {
+                let candidate = CalendarDate { year, month, day }
+                let is_selected = candidate == selected
+                let is_today = candidate == today
+                let bg = if is_selected { color(t.accent) } else { ui.Color.clear() }
+                let ink = if is_selected { t.on_accent } else if is_today { t.accent } else { t.text }
+                let border = if is_today && !is_selected { color(t.accent) } else { ui.Color.clear() }
+                let st = v.style(ui.Style {
+                    bg: .Some(bg), color: .Some(color(ink)),
+                    font: ui.Font { size_pt: BODY_SIZE, face: if is_selected || is_today { ui.FACE_SEMIBOLD } else { ui.FACE_MONO } },
+                    radius: CONTROL_RADIUS, text_align: .Some(.Center), text_trim: .Cap,
+                    border_w: 1.0, border: .Some(border),
+                    hover_bg: .Some(if is_selected { bg.mix_srgb(color(t.text), 0.09) } else { color(t.raised) }),
+                    pressed_bg: .Some(if is_selected { bg.mix_srgb(color(t.text), 0.18) } else { color(t.accent_soft) }),
+                    focus_for: v.scope_id().child("d-$day")
+                })
+                v.button_box("d-$day", "$day", .Fill, .Fixed { pt: 34.0 }, st, pick(candidate))
+                v.describe(ui.SELECTABLE | (if is_selected { ui.SELECTED } else { 0u8 }), calendar_format_iso(candidate))
+            }
+        }
+        divider(mut v, "rule", t, false)
+        v.row("footer", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
+            icon(mut v, "cal", .Calendar, 14.0, t.muted)
+            text(mut v, "selected", "Selected", t, Text { size: META_SIZE, muted: true })
+            v.spacer("push", .Fill, .Hug)
+            text(mut v, "iso", calendar_format_iso(selected), t, Text { size: META_SIZE, mono: true, strong: true })
+        }
+    }
+}
+
+/// Normalize typed or pasted OTP text to bounded ASCII characters.
+pub fn otp_normalize(raw: str, length: u64, digits_only: bool) -> str {
+    let limit = std.num.clamp(length, 4u64, 8u64)
+    let out = ""
+    for ch in raw.chars() {
+        if out.len() >= limit { break }
+        let digit = ch >= '0' && ch <= '9'
+        let alpha = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+        if digit { out.push_scalar(ch) }
+        else if !digits_only && alpha { out.push_scalar(std.text.fold_char(ch)) }
+    }
+    move out
+}
+
+/// Fixed-length verification code with distinct character cells backed by one native field.
+pub fn form_otp<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str, length: u64, digits_only: bool, error: str, t: Theme, edit: (move str) -> Msg) {
+    let count = std.num.clamp(length, 4u64, 8u64)
+    let clean = otp_normalize(value, count, digits_only)
+    let invalid = !error.is_empty()
+    v.col(key, ui.Box { gap: SPACE_SM, max_w: 360.0 }) { mut v =>
+        v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
+            text(mut v, "label", label, t, Text { strong: true, fill: true })
+            text(mut v, "progress", "${clean.len()} / $count", t, Text { size: META_SIZE, mono: true, muted: true })
+        }
+        let tracks: [ui.GridTrack; 8] = [.Fr { n: 1.0 }; 8]
+        v.grid("cells", ui.Box { gap: SPACE_SM }, tracks[0..count]) { mut v =>
+            for i in 0..count {
+                let filled = i < clean.len()
+                let active = i == clean.len()
+                let ch = if filled { clean[i..(i + 1)] } else { "" }
+                let edge = if invalid { t.danger } else if active { t.accent } else { t.border }
+                v.row("cell-$i", ui.Box { h: .Fixed { pt: 46.0 }, align: .Center, justify: .Center,
+                    style: v.style(ui.Style {
+                        bg: .Some(color(if filled { t.panel } else { t.raised })),
+                        border: .Some(color(edge)), border_w: if active || invalid { 1.5 } else { 1.0 },
+                        radius: CONTROL_RADIUS
+                    }) }) { mut v =>
+                    text(mut v, "digit", if filled { ch } else if active { "_" } else { "" }, t,
+                        Text { size: 20.0, mono: true, strong: true, ink: .Some(if filled { t.text } else { t.accent }) })
+                }
+                v.decorative()
+            }
+        }
+        v.field("input", label, clean, ui.FieldSpec { h: .Fixed { pt: CONTROL_HEIGHT }, style: field_style(mut v, t, invalid) }, edit)
+        if invalid {
+            text(mut v, "error", error, t, Text { size: META_SIZE, ink: .Some(t.danger), fill: true })
+            v.describe_live_polite()
+        }
+    }
+}
+
+/// Format a real keyboard chord into a portable shortcut string, ignoring bare Escape and unmodified non-function keys.
+pub fn shortcut_format(key: ui.KeyIn, mods: ui.Mods) -> Option<str> {
+    let has_accel = mods.cmd || mods.ctrl || mods.opt
+    let base = match key {
+        .Escape => return .None
+        .F { n } => "F$n"
+        _ => {
+            if !has_accel { return .None }
+            match key {
+                .Enter => "Return"
+                .Tab => "Tab"
+                .Space => "Space"
+                .Backspace => "Backspace"
+                .Delete => "Delete"
+                .Home => "Home"
+                .End => "End"
+                .PageUp => "PageUp"
+                .PageDown => "PageDown"
+                .Left => "Left"
+                .Right => "Right"
+                .Up => "Up"
+                .Down => "Down"
+                .Char { ch } => {
+                    if ch < 33u32 || ch > 126u32 { return .None }
+                    let upper = if ch >= 97u32 && ch <= 122u32 { ch - 32u32 } else { ch }
+                    let s = ""
+                    s.push_scalar(upper)
+                    move s
+                }
+                .Escape | .F { n: _ } | .Insert | .Hotkey { id: _ } => return .None
+            }
+        }
+    }
+    let out = ""
+    if mods.ctrl { out = "${out}Ctrl+" }
+    if mods.opt { out = "${out}Opt+" }
+    if mods.shift { out = "${out}Shift+" }
+    if mods.cmd { out = "${out}Cmd+" }
+    .Some("${out}$base")
+}
+
+/// Interactive keyboard shortcut recorder displaying formatted keycaps and real key capture.
+pub fn form_shortcut<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, value: str, recording: bool, t: Theme,
+    move start: Msg, move cancel: Msg, capture: (move str) -> Msg, move clear: Msg) {
+    v.col(key, ui.Box { gap: SPACE_SM }) { mut v =>
+        text(mut v, "label", label, t, Text { strong: true })
+        v.row("row", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
+            v.row("capture", ui.Box { w: .Fill, min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center,
+                pad: ui.Insets.xy(CONTROL_INSET, 0.0),
+                style: v.style(ui.Style {
+                    bg: .Some(color(if recording { t.accent_soft } else { t.panel })),
+                    border: .Some(color(if recording { t.accent } else { t.border })), border_w: if recording { 1.5 } else { 1.0 },
+                    radius: CONTROL_RADIUS, hover_bg: .Some(color(if recording { t.accent_soft } else { t.raised })),
+                    focus_for: v.scope_id().child("capture")
+                }) }) { mut v =>
+                icon(mut v, "kb", .Keyboard, 16.0, if recording { t.accent } else { t.muted })
+                if recording {
+                    text(mut v, "prompt", "Press keys (Esc to cancel)…", t, Text { fill: true, ink: .Some(t.accent), strong: true })
+                    v.describe_live_polite()
+                } else if !value.is_empty() {
+                    kbd(mut v, "current", value, t)
+                    v.spacer("push", .Fill, .Hug)
+                    text(mut v, "hint", "Click to change", t, Text { size: META_SIZE, muted: true })
+                } else {
+                    text(mut v, "empty", "Click to record shortcut", t, Text { fill: true, muted: true })
+                }
+            }
+            v.on_click(if recording { cancel.clone() } else { start.clone() })
+            v.describe(if recording { ui.SELECTED } else { 0u8 }, if value.is_empty() { "$label, not set" } else { "$label, $value" })
+            if recording {
+                v.on_input { move ev =>
+                    match ev.kind {
+                        .Key { key: k, repeat: false } => {
+                            if k == .Escape { return .Send(cancel.clone()) }
+                            if k == .Tab && !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.opt { return .Pass }
+                            if (k == .Backspace || k == .Delete) && !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.opt && !ev.mods.shift {
+                                return .Send(clear.clone())
+                            }
+                            if shortcut_format(k, ev.mods) is .Some(formatted) {
+                                return .Send(capture(move formatted))
+                            }
+                            .Take
+                        }
+                        _ => .Pass
+                    }
+                }
+            }
+            action(mut v, "clear", "Clear", t, Action { kind: .Ghost, disabled: value.is_empty() && !recording }, move clear)
         }
     }
 }

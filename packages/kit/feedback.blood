@@ -394,6 +394,128 @@ pub fn context_inspector<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key
     }
 }
 
+/// Severity tone for non-blocking toast stack entries.
+@derive(Copy, Eq)
+pub enum ToastLevel { Info, Success, Warning, Danger }
+
+/// One non-blocking notification in a caller-owned toast stack.
+pub struct ToastEntry {
+    pub id: u64
+    pub title: str
+    pub detail: str = ""
+    pub level: ToastLevel = .Info
+    pub action_label: str = ""
+}
+
+/// Bounded stack of up to four non-blocking toasts with semantic icon, optional action and dismiss control.
+pub fn toast_stack<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [ToastEntry], t: Theme,
+    on_action: (u64) -> Msg, on_dismiss: (u64) -> Msg) {
+    v.col(key, ui.Box { gap: SPACE_SM, max_w: 440.0 }) { mut v =>
+        if items.is_empty() {
+            text(mut v, "empty", "No active notifications", t, Text { muted: true })
+            return
+        }
+        let shown = std.num.min(items.len(), 4u64)
+        for i in 0..shown {
+            let item = items[i]
+            let (glyph, ink): (IconGlyph, u32) = match item.level {
+                .Info => (.Info, t.accent)
+                .Success => (.Success, t.success)
+                .Warning => (.Warning, t.warning)
+                .Danger => (.Error, t.danger)
+            }
+            v.row_ix(item.id, ui.Box { gap: SPACE_MD, align: .Center, pad: ui.Insets.all(SPACE_MD), style: popup_surface_style(mut v, t) }) { mut v =>
+                icon(mut v, "tone", glyph, 18.0, ink)
+                v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                    text(mut v, "title", item.title, t, Text { strong: true, fill: true })
+                    if !item.detail.is_empty() { text(mut v, "detail", item.detail, t, Text { size: META_SIZE, muted: true, fill: true }) }
+                }
+                v.describe_live_polite()
+                if !item.action_label.is_empty() {
+                    action(mut v, "act", item.action_label, t, Action { kind: .Outline, size: .Sm }, on_action(item.id))
+                }
+                icon_button(mut v, "dismiss", .Close, "Dismiss ${item.title}", t, Action { kind: .Ghost, size: .Sm }, on_dismiss(item.id))
+            }
+        }
+    }
+}
+
+/// Known-shape loading surface with a real spinner header; replaces cleanly with live content when ready.
+pub fn loading_skeleton<Msg>(mut v: ui.View<Msg>, key: str, loading: bool, status_label: str, row_count: u64, t: Theme,
+    content: (mut ui.View<Msg>) -> ()) {
+    v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
+        if loading {
+            v.row("header", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
+                spinner(mut v, "spin", 16.0, t.accent)
+                text(mut v, "status", status_label, t, Text { muted: true, fill: true })
+                v.describe_live_polite()
+            }
+            skeleton_rows(mut v, "rows", std.num.clamp(row_count, 1u64, 6u64), t)
+        } else {
+            v.col("ready", ui.Box { gap: SPACE_SM, style: v.style(ui.Style { fade_enter: true }) }) { mut v =>
+                content(mut v)
+            }
+        }
+    }
+}
+
+/// Anchored contextual popover sharing the unified popup surface and Escape dismissal.
+pub fn popover_panel<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, trigger_label: str, open: bool, title: str, t: Theme,
+    move toggle: Msg, move close: Msg, body: (mut ui.View<Msg>) -> ()) {
+    v.col(key, ui.Box { gap: SPACE_XS, align: .Start }) { mut v =>
+        action(mut v, "trigger", trigger_label, t, Action { kind: .Outline, selected: open }, toggle.clone())
+        v.describe(if open { ui.EXPANDED } else { 0u8 }, trigger_label)
+        if open { v.on_key(.Escape, ui.Mods {}, close.clone()) }
+        if open {
+            v.col("popover", ui.Box { w: .Hug, min_w: 260.0, max_w: 360.0, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: popup_surface_style(mut v, t) }) { mut v =>
+                v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
+                    text(mut v, "title", title, t, Text { strong: true, fill: true })
+                    icon_button(mut v, "close", .Close, "Close $title", t, Action { kind: .Ghost, size: .Sm }, close.clone())
+                    v.on_key(.Escape, ui.Mods {}, close.clone())
+                }
+                divider(mut v, "rule", t, false)
+                body(mut v)
+            }
+            v.on_key(.Escape, ui.Mods {}, move close)
+        }
+    }
+}
+
+/// Title, consequence and confirmation semantics for a single non-nested decision dialog.
+pub struct ModalSpec {
+    pub title: str
+    pub description: str = ""
+    pub confirm_label: str
+    pub destructive: bool = false
+}
+
+/// Single focused decision dialog over a scrim. Never nest modals inside modals.
+pub fn modal_dialog<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, spec: ModalSpec, t: Theme,
+    move cancel: Msg, move confirm: Msg, body: (mut ui.View<Msg>) -> ()) {
+    if !open { return }
+    v.col(key, ui.Box { pad: ui.Insets.all(SPACE_LG), align: .Center, justify: .Center,
+        style: v.style(ui.Style { bg: .Some(color(t.page).with_alpha(if t.dark { 0.65 } else { 0.45 })), radius: SURFACE_RADIUS, fade_enter: true }) }) { mut v =>
+        v.col("dialog", ui.Box { max_w: 440.0, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG), style: popup_surface_style(mut v, t) }) { mut v =>
+            v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
+                heading(mut v, "title", spec.title, t, SECTION_SIZE)
+                icon_button(mut v, "close", .Close, "Close ${spec.title}", t, Action { kind: .Ghost, size: .Sm }, cancel.clone())
+                v.on_key(.Escape, ui.Mods {}, cancel.clone())
+            }
+            if !spec.description.is_empty() { text(mut v, "description", spec.description, t, Text { muted: true, fill: true }) }
+            body(mut v)
+            divider(mut v, "rule", t, false)
+            v.row("actions", ui.Box { gap: SPACE_SM, justify: .End }) { mut v =>
+                action(mut v, "cancel", "Cancel", t, Action { kind: .Ghost }, cancel.clone())
+                v.on_key(.Escape, ui.Mods {}, cancel.clone())
+                action(mut v, "confirm", spec.confirm_label, t, Action { kind: if spec.destructive { .Danger } else { .Primary } }, move confirm)
+                v.on_key(.Escape, ui.Mods {}, cancel.clone())
+            }
+        }
+        v.describe_dialog()
+        v.on_key(.Escape, ui.Mods {}, move cancel)
+    }
+}
+
 test "task fraction reports unknown totals and does not invent completion" {
     let unknown = TaskCount { name: "unknown", finished: 9, total: 0 }
     let start = TaskCount { name: "new", finished: 0, total: 4 }

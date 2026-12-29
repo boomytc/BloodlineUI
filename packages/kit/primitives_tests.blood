@@ -1,0 +1,695 @@
+namespace bloodlineui
+
+test "avatar initials extract up to two words cleanly" {
+    assert avatar_initials("Mina Park") == "MP"
+    assert avatar_initials("Noah") == "N"
+    assert avatar_initials("  Aria   Lin  Chen ") == "AL"
+    assert avatar_initials("   ") == "?"
+}
+
+test "palette matching checks title, group and shortcut case-insensitively" {
+    let cmd = PaletteCommand { id: "export", title: "Export PDF", group: "File", shortcut: "Shift+Cmd+E" }
+    assert palette_match(cmd, "")
+    assert palette_match(cmd, "pdf")
+    assert palette_match(cmd, "FILE")
+    assert palette_match(cmd, "cmd+e")
+    assert !palette_match(cmd, "settings")
+}
+
+test "resizable split clamping honors bounds and rejects non-finite ratios" {
+    assert resizable_clamp(0.1, 0.25, 0.75) == 0.25
+    assert resizable_clamp(0.9, 0.25, 0.75) == 0.75
+    assert resizable_clamp(0.45, 0.25, 0.75) == 0.45
+    assert resizable_clamp(0.0 / 0.0, 0.25, 0.75) == 0.35
+}
+
+test "civil calendar math handles leap years, weekdays and month stepping" {
+    assert calendar_days_in_month(2024, 2) == 29
+    assert calendar_days_in_month(2026, 2) == 28
+    assert calendar_days_in_month(2000, 2) == 29
+    assert calendar_days_in_month(1900, 2) == 28
+    assert calendar_days_in_month(2026, 12) == 31
+    // 2026-12-29 is a Tuesday (2).
+    assert calendar_weekday(2026, 12, 29) == 2
+    assert calendar_weekday(2026, 12, 1) == 2
+    assert calendar_step_month(2026, 1, -1) == (2025, 12)
+    assert calendar_step_month(2026, 12, 1) == (2027, 1)
+    assert calendar_format_iso(CalendarDate { year: 2026, month: 4, day: 7 }) == "2026-04-07"
+}
+
+test "otp normalization filters invalid characters and clamps length" {
+    assert otp_normalize("12-34 5678", 6, true) == "123456"
+    assert otp_normalize("ab12!c3", 6, true) == "123"
+    assert otp_normalize("Ab-12C9", 6, false) == "ab12c9"
+    assert otp_normalize("1234567890", 2, true) == "1234"
+}
+
+test "shortcut formatting requires accelerators for non-function keys and ignores bare Escape or Tab" {
+    assert shortcut_format(.Escape, ui.Mods {}).is_none()
+    assert shortcut_format(.Tab, ui.Mods {}).is_none()
+    assert shortcut_format(.Char { ch: 107u32 }, ui.Mods {}).is_none()
+    assert shortcut_format(.Char { ch: 107u32 }, ui.Mods { cmd: true }) == .Some("Cmd+K")
+    assert shortcut_format(.Char { ch: 112u32 }, ui.Mods { cmd: true, shift: true }) == .Some("Shift+Cmd+P")
+    assert shortcut_format(.Space, ui.Mods { ctrl: true }) == .Some("Ctrl+Space")
+    assert shortcut_format(.F { n: 5u8 }, ui.Mods {}) == .Some("F5")
+}
+
+test "pagination windows produce compact deterministic ellipses" {
+    let short = pagination_slots(2, 5)
+    assert short.len() == 5
+    let mid = pagination_slots(6, 12)
+    // 1, ..., 5, 6, 7, ..., 12 -> 7 slots
+    assert mid.len() == 7
+    assert mid[0] == .Page { number: 1 }
+    assert mid[1] == .Ellipsis
+    assert mid[3] == .Page { number: 6 }
+    assert mid[5] == .Ellipsis
+    assert mid[6] == .Page { number: 12 }
+    let edge = pagination_slots(1, 12)
+    assert edge[0] == .Page { number: 1 } && edge[1] == .Page { number: 2 } && edge[2] == .Ellipsis
+}
+
+test "diff helpers classify hunks, parse start line numbers and count changes accurately" {
+    let patch = "@@ -12,3 +40,4 @@\n context\n-old\n+new1\n+new2"
+    assert diff_line_kind("@@ -12,3 +40,4 @@") == .Hunk
+    assert diff_hunk_starts("@@ -12,3 +40,4 @@") == .Some((12u64, 40u64))
+    assert diff_hunk_starts("@@ -7 +9 @@ fn x") == .Some((7u64, 9u64))
+    assert diff_hunk_starts("+new1").is_none()
+    assert diff_line_kind("+new1") == .Added
+    assert diff_line_kind("-old") == .Removed
+    assert diff_line_kind(" context") == .Context
+    assert diff_counts(patch) == (2u64, 1u64)
+}
+
+@derive(Copy)
+priv struct SplitProbe { ratio: f32 = 0.4 }
+@derive(Copy)
+priv enum SplitMsg { Resize(f32) }
+
+impl ui.App<SplitMsg> for SplitProbe {
+    fn draw(s: SplitProbe, mut v: ui.View<SplitMsg>) {
+        let t = theme(false)
+        resizable_split(mut v, "split", s.ratio, 0.25, 0.75, t, { r => .Resize(r) },
+            { mut v => text(mut v, "left", "Left", t, Text {}) },
+            { mut v => text(mut v, "right", "Right", t, Text {}) }, 800.0)
+    }
+    fn on(mut s: SplitProbe, msg: SplitMsg, mut _cmds: ui.Cmds<SplitMsg>) {
+        match msg { .Resize(r) => s.ratio = r }
+    }
+}
+
+test "resizable split adjusts via keyboard and clamps to bounds" {
+    let model = SplitProbe {}
+    let scene = ui.Scene.open<SplitMsg>(128, 800.0, 400.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(model, mut shell, ui.OutlineText {})
+    let handle = ui.key("split").child("handle")
+    assert scene.rect_of(handle).is_some()
+    scene.input(mut model, .Focus { id: handle })
+    scene.input(mut model, .Key { key: .Right })
+    assert std.f32.abs(model.ratio - 0.45) < 0.001
+    scene.input(mut model, .Key { key: .Home })
+    assert std.f32.abs(model.ratio - 0.25) < 0.001
+    scene.input(mut model, .Key { key: .End })
+    assert std.f32.abs(model.ratio - 0.75) < 0.001
+}
+
+priv struct PaletteProbe {
+    query: str = ""
+    highlighted: u64 = 0
+    ran: i64 = -1
+    closed: bool = false
+}
+
+priv enum PaletteMsg {
+    Query(str)
+    Highlight(u64)
+    Run(u64)
+    Close
+}
+
+impl ui.App<PaletteMsg> for PaletteProbe {
+    fn draw(s: PaletteProbe, mut v: ui.View<PaletteMsg>) {
+        let t = theme(false)
+        let cmds = [
+            PaletteCommand { id: "new", title: "New file", group: "File", shortcut: "Cmd+N" },
+            PaletteCommand { id: "locked", title: "Archive", group: "File", unavailable: true },
+            PaletteCommand { id: "export", title: "Export PDF", group: "File", shortcut: "Cmd+E" }
+        ]
+        command_palette(mut v, "pal", s.query, cmds, s.highlighted, t,
+            { move q => .Query(move q) }, { i => .Highlight(i) }, { i => .Run(i) }, .Close)
+    }
+    fn on(mut s: PaletteProbe, msg: PaletteMsg, mut _cmds: ui.Cmds<PaletteMsg>) {
+        match msg {
+            .Query(q) => { s.query = q.clone(); s.highlighted = 0 }
+            .Highlight(i) => s.highlighted = i
+            .Run(i) => s.ran = i.to_i64()
+            .Close => s.closed = true
+        }
+    }
+}
+
+test "command palette filters, skips unavailable items on arrows, runs on Enter and closes on Escape" {
+    let m = PaletteProbe {}
+    let scene = ui.Scene.open<PaletteMsg>(256, 600.0, 500.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let query = ui.key("pal").child("search").child("query")
+    scene.input(mut m, .Focus { id: query })
+    // Down from index 0 should skip unavailable index 1 and highlight index 2.
+    scene.input(mut m, .Key { key: .Down })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.highlighted == 2
+    scene.input(mut m, .Key { key: .Enter })
+    assert m.ran == 2
+    // Up wraps back to index 0, skipping unavailable index 1.
+    scene.input(mut m, .Key { key: .Up })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.highlighted == 0
+    // Filtering narrows results and Enter executes the matching command.
+    scene.input(mut m, .Commit { text: "pdf", composed: false })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(ui.key("pal").child("results").child("export")).is_some()
+    assert scene.rect_of(ui.key("pal").child("results").child("new")).is_none()
+    scene.input(mut m, .Key { key: .Escape })
+    assert m.closed
+}
+
+@derive(Copy)
+priv struct MenuProbe {
+    opened: bool = false
+    chosen: i64 = -1
+}
+@derive(Copy)
+priv enum MenuMsg { Toggle, Pick(u64), Close }
+
+impl ui.App<MenuMsg> for MenuProbe {
+    fn draw(s: MenuProbe, mut v: ui.View<MenuMsg>) {
+        let t = theme(false)
+        let items = [
+            MenuAction { id: "rename", title: "Rename", section: "Edit" },
+            MenuAction { id: "delete", title: "Delete", danger: true }
+        ]
+        action_menu(mut v, "menu", "Actions", s.opened, items, t, .Toggle, { i => .Pick(i) }, .Close)
+    }
+    fn on(mut s: MenuProbe, msg: MenuMsg, mut _cmds: ui.Cmds<MenuMsg>) {
+        match msg {
+            .Toggle => s.opened = !s.opened
+            .Pick(i) => { s.chosen = i.to_i64(); s.opened = false }
+            .Close => s.opened = false
+        }
+    }
+}
+
+test "action menu opens, selects an entry and dismisses on Escape" {
+    let m = MenuProbe {}
+    let scene = ui.Scene.open<MenuMsg>(256, 600.0, 500.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let trigger = ui.key("menu").child("trigger")
+    scene.input(mut m, .Activate { id: trigger })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.opened && scene.rect_of(ui.key("menu").child("popup").child("rename")).is_some()
+    scene.input(mut m, .Focus { id: trigger })
+    scene.input(mut m, .Key { key: .Escape })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert !m.opened
+    scene.input(mut m, .Activate { id: trigger })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: ui.key("menu").child("popup").child("delete") })
+    assert m.chosen == 1 && !m.opened
+}
+
+@derive(Copy)
+priv struct DrawerProbe { open: bool = true, width: f32 = 800.0 }
+@derive(Copy)
+priv enum DrawerMsg { Close }
+
+impl ui.App<DrawerMsg> for DrawerProbe {
+    fn draw(s: DrawerProbe, mut v: ui.View<DrawerMsg>) {
+        let t = theme(false)
+        drawer_sheet(mut v, "drawer", s.open, "Settings", 300.0, t, .Close,
+            { mut v => text(mut v, "body", "Main", t, Text {}) },
+            { mut v => text(mut v, "inside", "Sheet", t, Text {}) }, s.width)
+    }
+    fn on(mut s: DrawerProbe, msg: DrawerMsg, mut _cmds: ui.Cmds<DrawerMsg>) {
+        match msg { .Close => s.open = false }
+    }
+}
+
+test "drawer sheet dismisses on Escape and adapts to narrow 380pt width" {
+    let m = DrawerProbe {}
+    let scene = ui.Scene.open<DrawerMsg>(256, 800.0, 400.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(ui.key("drawer").child("layer").child("scrim")).is_some()
+    let close_btn = ui.key("drawer").child("layer").child("sheet").child("header").child("close")
+    scene.input(mut m, .Focus { id: close_btn })
+    scene.input(mut m, .Key { key: .Escape })
+    assert !m.open
+    // Narrow 380pt width fills the sheet without a dead scrim strip or overflow.
+    let narrow = DrawerProbe { open: true, width: 380.0 }
+    let nscene = ui.Scene.open<DrawerMsg>(256, 380.0, 400.0)
+    nscene.prefer(.Instant)
+    let _ = nscene.step_outline(narrow, mut shell, ui.OutlineText {})
+    assert nscene.rect_of(ui.key("drawer").child("layer").child("scrim")).is_none()
+    let .Some(r) = nscene.rect_of(ui.key("drawer").child("layer").child("sheet")) else { assert false; return }
+    assert r.x >= 0.0 && r.x + r.w <= 381.0
+}
+
+priv struct ComboProbe {
+    opened: bool = false
+    query: str = ""
+    picked: Option<u64> = .Some(0u64)
+}
+priv enum ComboMsg { Toggle, Filter(str), Pick(u64), Close }
+
+impl ui.App<ComboMsg> for ComboProbe {
+    fn draw(s: ComboProbe, mut v: ui.View<ComboMsg>) {
+        let t = theme(false)
+        let opts = [
+            FormOption { key: "us", title: "US West" },
+            FormOption { key: "eu", title: "EU Central" },
+            FormOption { key: "jp", title: "Asia Tokyo" }
+        ]
+        form_combobox(mut v, "combo", "Region", "Select", opts, s.picked, s.query, s.opened, t,
+            .Toggle, { move q => .Filter(move q) }, { i => .Pick(i) }, .Close)
+    }
+    fn on(mut s: ComboProbe, msg: ComboMsg, mut _cmds: ui.Cmds<ComboMsg>) {
+        match msg {
+            .Toggle => s.opened = !s.opened
+            .Filter(q) => s.query = q.clone()
+            .Pick(i) => { s.picked = .Some(i); s.opened = false; s.query = "" }
+            .Close => s.opened = false
+        }
+    }
+}
+
+test "form combobox filters options and selects top match via Enter or click" {
+    let m = ComboProbe {}
+    let scene = ui.Scene.open<ComboMsg>(256, 600.0, 500.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: ui.key("combo").child("trigger") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.opened
+    let q = ui.key("combo").child("popup").child("filter").child("query")
+    scene.input(mut m, .Focus { id: q })
+    scene.input(mut m, .Commit { text: "tokyo", composed: false })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(ui.key("combo").child("popup").child("options").child("jp")).is_some()
+    scene.input(mut m, .Key { key: .Enter })
+    assert m.picked == .Some(2u64) && !m.opened
+}
+
+@derive(Copy)
+priv struct CalProbe {
+    year: u64 = 2026
+    month: u64 = 12
+    sel: CalendarDate = CalendarDate { year: 2026, month: 12, day: 31 }
+}
+@derive(Copy)
+priv enum CalMsg { Prev, Next, Pick(CalendarDate) }
+
+impl ui.App<CalMsg> for CalProbe {
+    fn draw(s: CalProbe, mut v: ui.View<CalMsg>) {
+        let t = theme(false)
+        form_calendar(mut v, "cal", s.year, s.month, s.sel, CalendarDate { year: 2026, month: 12, day: 29 }, t,
+            .Prev, .Next, { d => .Pick(d) })
+    }
+    fn on(mut s: CalProbe, msg: CalMsg, mut _cmds: ui.Cmds<CalMsg>) {
+        match msg {
+            .Prev => { let (y, m) = calendar_step_month(s.year, s.month, -1); s.year = y; s.month = m }
+            .Next => { let (y, m) = calendar_step_month(s.year, s.month, 1); s.year = y; s.month = m }
+            .Pick(d) => s.sel = d
+        }
+    }
+}
+
+test "form calendar picks days, steps months and fits within 380pt" {
+    let m = CalProbe {}
+    let scene = ui.Scene.open<CalMsg>(256, 380.0, 500.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(r) = scene.rect_of(ui.key("cal")) else { assert false; return }
+    assert r.x >= 0.0 && r.x + r.w <= 381.0
+    scene.input(mut m, .Activate { id: ui.key("cal").child("days").child("d-15") })
+    assert m.sel == CalendarDate { year: 2026, month: 12, day: 15 }
+    scene.input(mut m, .Activate { id: ui.key("cal").child("header").child("next") })
+    assert m.year == 2027 && m.month == 1
+    scene.input(mut m, .Activate { id: ui.key("cal").child("header").child("prev") })
+    assert m.year == 2026 && m.month == 12
+}
+
+priv struct OtpProbe { value: str = "" }
+priv enum OtpMsg { Edit(str) }
+
+impl ui.App<OtpMsg> for OtpProbe {
+    fn draw(s: OtpProbe, mut v: ui.View<OtpMsg>) {
+        form_otp(mut v, "otp", "Code", s.value, 6, true, "", theme(false), { move x => .Edit(move x) })
+    }
+    fn on(mut s: OtpProbe, msg: OtpMsg, mut _cmds: ui.Cmds<OtpMsg>) {
+        match msg { .Edit(x) => s.value = otp_normalize(x, 6, true) }
+    }
+}
+
+test "form otp normalizes input through native field and fits within 380pt" {
+    let m = OtpProbe {}
+    let scene = ui.Scene.open<OtpMsg>(256, 380.0, 400.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(r) = scene.rect_of(ui.key("otp")) else { assert false; return }
+    assert r.x >= 0.0 && r.x + r.w <= 381.0
+    let inp = ui.key("otp").child("input")
+    scene.input(mut m, .Focus { id: inp })
+    scene.input(mut m, .Commit { text: "12a-34b567", composed: false })
+    assert m.value == "123456"
+}
+
+priv struct ShortcutProbe {
+    value: str = "Cmd+K"
+    recording: bool = false
+}
+priv enum ShortcutMsg { Start, Cancel, Capture(str), Clear }
+
+impl ui.App<ShortcutMsg> for ShortcutProbe {
+    fn draw(s: ShortcutProbe, mut v: ui.View<ShortcutMsg>) {
+        form_shortcut(mut v, "sc", "Command palette", s.value, s.recording, theme(false),
+            .Start, .Cancel, { move x => .Capture(move x) }, .Clear)
+    }
+    fn on(mut s: ShortcutProbe, msg: ShortcutMsg, mut _cmds: ui.Cmds<ShortcutMsg>) {
+        match msg {
+            .Start => s.recording = true
+            .Cancel => s.recording = false
+            .Capture(x) => { s.value = x.clone(); s.recording = false }
+            .Clear => { s.value = ""; s.recording = false }
+        }
+    }
+}
+
+test "form shortcut records modified chords, cancels on Escape, ignores bare Tab and clears" {
+    let m = ShortcutProbe {}
+    let scene = ui.Scene.open<ShortcutMsg>(256, 500.0, 300.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let cap = ui.key("sc").child("row").child("capture")
+    scene.input(mut m, .Activate { id: cap })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.recording
+    scene.input(mut m, .Focus { id: cap })
+    // Bare Tab must not be captured as a shortcut.
+    scene.input(mut m, .Key { key: .Tab })
+    assert m.recording && m.value == "Cmd+K"
+    // Escape cancels recording without changing value.
+    scene.input(mut m, .Focus { id: cap })
+    scene.input(mut m, .Key { key: .Escape })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert !m.recording && m.value == "Cmd+K"
+    // Re-enter recording and capture Shift+Cmd+P.
+    scene.input(mut m, .Activate { id: cap })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Focus { id: cap })
+    scene.input(mut m, .Key { key: .Char { ch: 'p' }, mods: ui.Mods { cmd: true, shift: true } })
+    assert !m.recording && m.value == "Shift+Cmd+P"
+    // Clear button empties shortcut.
+    scene.input(mut m, .Activate { id: ui.key("sc").child("row").child("clear") })
+    assert m.value.is_empty()
+}
+
+@derive(Copy)
+priv struct TableProbe {
+    sort_col: Option<u64> = .None
+    sort_order: SortOrder = .None
+    sel0: bool = true
+    sel1: bool = false
+    width: f32 = 800.0
+}
+@derive(Copy)
+priv enum TableMsg { Sort(u64), ToggleRow(u64), ToggleAll }
+
+impl ui.App<TableMsg> for TableProbe {
+    fn draw(s: TableProbe, mut v: ui.View<TableMsg>) {
+        let cols = [
+            TableColumn { id: "name", title: "Name", sortable: true },
+            TableColumn { id: "size", title: "Size", numeric: true, sortable: true, width: 80.0 }
+        ]
+        let rows = [
+            TableRow { id: 0, cells: ["Alpha", "10 KB"], status: "Ready", status_tone: .Success, selected: s.sel0 },
+            TableRow { id: 1, cells: ["Beta", "24 KB"], status: "Draft", status_tone: .Warning, selected: s.sel1 }
+        ]
+        data_table(mut v, "tbl", cols, rows, s.sort_col, s.sort_order, theme(false),
+            { c => .Sort(c) }, { id => .ToggleRow(id) }, .ToggleAll, s.width)
+    }
+    fn on(mut s: TableProbe, msg: TableMsg, mut _cmds: ui.Cmds<TableMsg>) {
+        match msg {
+            .Sort(c) => {
+                if s.sort_col == .Some(c) && s.sort_order == .Asc { s.sort_order = .Desc }
+                else { s.sort_col = .Some(c); s.sort_order = .Asc }
+            }
+            .ToggleRow(id) => if id == 0 { s.sel0 = !s.sel0 } else { s.sel1 = !s.sel1 }
+            .ToggleAll => {
+                let all = s.sel0 && s.sel1
+                s.sel0 = !all
+                s.sel1 = !all
+            }
+        }
+    }
+}
+
+test "data table sorts, toggles select-all and fits 380pt compact layout" {
+    let m = TableProbe {}
+    let scene = ui.Scene.open<TableMsg>(256, 800.0, 500.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: ui.key("tbl").child("header").child("col-name") })
+    assert m.sort_col == .Some(0u64) && m.sort_order == .Asc
+    scene.input(mut m, .Activate { id: ui.key("tbl").child("header").child("select-all") })
+    assert m.sel0 && m.sel1
+    scene.input(mut m, .Activate { id: ui.key("tbl").child("header").child("select-all") })
+    assert !m.sel0 && !m.sel1
+    // Narrow 380pt compact fallback stays inside viewport.
+    let narrow = TableProbe { width: 380.0 }
+    let nscene = ui.Scene.open<TableMsg>(256, 380.0, 500.0)
+    nscene.prefer(.Instant)
+    let _ = nscene.step_outline(narrow, mut shell, ui.OutlineText {})
+    let .Some(r) = nscene.rect_of(ui.key("tbl")) else { assert false; return }
+    assert r.x >= 0.0 && r.x + r.w <= 381.0
+}
+
+@derive(Copy)
+priv struct PagerProbe { page: u64 = 5, width: f32 = 800.0 }
+@derive(Copy)
+priv enum PagerMsg { Go(u64) }
+
+impl ui.App<PagerMsg> for PagerProbe {
+    fn draw(s: PagerProbe, mut v: ui.View<PagerMsg>) {
+        pagination(mut v, "pager", s.page, 12, "Showing 81-100 of 238", theme(false), { p => .Go(p) }, s.width)
+    }
+    fn on(mut s: PagerProbe, msg: PagerMsg, mut _cmds: ui.Cmds<PagerMsg>) {
+        match msg { .Go(p) => s.page = p }
+    }
+}
+
+test "pagination navigates via page buttons, arrows and collapses in narrow mode" {
+    let m = PagerProbe {}
+    let scene = ui.Scene.open<PagerMsg>(256, 800.0, 200.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: ui.key("pager").child("pages").child("p-6") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.page == 6
+    let next = ui.key("pager").child("pages").child("next")
+    scene.input(mut m, .Focus { id: next })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.page == 7
+    let narrow = PagerProbe { page: 5, width: 380.0 }
+    let nscene = ui.Scene.open<PagerMsg>(256, 380.0, 200.0)
+    nscene.prefer(.Instant)
+    let _ = nscene.step_outline(narrow, mut shell, ui.OutlineText {})
+    assert nscene.rect_of(ui.key("pager").child("pages").child("compact")).is_some()
+}
+
+@derive(Copy)
+priv struct AccProbe { mask: u64 = 1u64 }
+@derive(Copy)
+priv enum AccMsg { Toggle(u64) }
+
+impl ui.App<AccMsg> for AccProbe {
+    fn draw(s: AccProbe, mut v: ui.View<AccMsg>) {
+        let items = [
+            AccordionEntry { id: "a", title: "First", body: "Alpha" },
+            AccordionEntry { id: "b", title: "Second", body: "Beta" }
+        ]
+        accordion(mut v, "acc", items, s.mask, theme(false), { i => .Toggle(i) })
+    }
+    fn on(mut s: AccProbe, msg: AccMsg, mut _cmds: ui.Cmds<AccMsg>) {
+        match msg { .Toggle(i) => s.mask = s.mask ^ (1u64 << i) }
+    }
+}
+
+test "accordion toggles multiple sections by click and arrow keys" {
+    let m = AccProbe {}
+    let scene = ui.Scene.open<AccMsg>(256, 600.0, 400.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(ui.key("acc").child("a").child("body")).is_some()
+    assert scene.rect_of(ui.key("acc").child("b").child("body")).is_none()
+    let b_trig = ui.key("acc").child("b").child("trigger")
+    scene.input(mut m, .Focus { id: b_trig })
+    scene.input(mut m, .Key { key: .Right })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.mask == 3u64 && scene.rect_of(ui.key("acc").child("b").child("body")).is_some()
+    scene.input(mut m, .Activate { id: ui.key("acc").child("a").child("trigger") })
+    assert m.mask == 2u64
+}
+
+@derive(Copy)
+priv struct FeedbackProbe {
+    toast_alive: bool = true
+    acted: bool = false
+    loading: bool = true
+    pop_open: bool = false
+    dialog_open: bool = false
+    confirmed: bool = false
+}
+@derive(Copy)
+priv enum FeedbackMsg { ToastAct, ToastDismiss, ToggleLoad, TogglePop, ClosePop, OpenDialog, CloseDialog, ConfirmDialog }
+
+impl ui.App<FeedbackMsg> for FeedbackProbe {
+    fn draw(s: FeedbackProbe, mut v: ui.View<FeedbackMsg>) {
+        let t = theme(false)
+        v.col("wrap", ui.Box { gap: SPACE_SM }) { mut v =>
+            let toasts: Vec<ToastEntry> = []
+            if s.toast_alive { toasts.push(ToastEntry { id: 1, title: "Archived", level: .Info, action_label: "Undo" }) }
+            toast_stack(mut v, "toasts", toasts, t, { _ => .ToastAct }, { _ => .ToastDismiss })
+            action(mut v, "toggle-load", "Toggle load", t, Action {}, .ToggleLoad)
+            action(mut v, "open-dlg", "Open dialog", t, Action {}, .OpenDialog)
+            loading_skeleton(mut v, "skel", s.loading, "Loading…", 2, t) { mut v =>
+                text(mut v, "live", "Ready content", t, Text {})
+            }
+            popover_panel(mut v, "pop", "Settings", s.pop_open, "Quick settings", t, .TogglePop, .ClosePop) { mut v =>
+                text(mut v, "body", "Popover body", t, Text {})
+            }
+            modal_dialog(mut v, "dlg", s.dialog_open, ModalSpec { title: "Archive?", confirm_label: "Archive", destructive: true }, t,
+                .CloseDialog, .ConfirmDialog) { mut v =>
+                text(mut v, "detail", "Confirm archive", t, Text {})
+            }
+        }
+    }
+    fn on(mut s: FeedbackProbe, msg: FeedbackMsg, mut _cmds: ui.Cmds<FeedbackMsg>) {
+        match msg {
+            .ToastAct => s.acted = true
+            .ToastDismiss => s.toast_alive = false
+            .ToggleLoad => s.loading = !s.loading
+            .TogglePop => s.pop_open = !s.pop_open
+            .ClosePop => s.pop_open = false
+            .OpenDialog => s.dialog_open = true
+            .CloseDialog => s.dialog_open = false
+            .ConfirmDialog => { s.confirmed = true; s.dialog_open = false }
+        }
+    }
+}
+
+test "toast stack, loading skeleton, popover panel and modal dialog handle actions and Escape" {
+    let m = FeedbackProbe { dialog_open: true }
+    let scene = ui.Scene.open<FeedbackMsg>(512, 800.0, 800.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let wrap = ui.key("wrap")
+    // Toast action + dismiss.
+    scene.input(mut m, .Activate { id: wrap.child("toasts").index(1).child("act") })
+    assert m.acted
+    scene.input(mut m, .Activate { id: wrap.child("toasts").index(1).child("dismiss") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert !m.toast_alive && scene.rect_of(wrap.child("toasts").child("empty")).is_some()
+    // Skeleton -> ready toggle via action message.
+    assert scene.rect_of(wrap.child("skel").child("rows")).is_some()
+    scene.input(mut m, .Activate { id: wrap.child("toggle-load") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert !m.loading && scene.rect_of(wrap.child("skel").child("ready").child("live")).is_some()
+    // Popover open + Escape dismiss.
+    scene.input(mut m, .Activate { id: wrap.child("pop").child("trigger") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.pop_open && scene.rect_of(wrap.child("pop").child("popover")).is_some()
+    scene.input(mut m, .Focus { id: wrap.child("pop").child("popover").child("header").child("close") })
+    scene.input(mut m, .Key { key: .Escape })
+    assert !m.pop_open
+    // Modal dialog Escape dismiss from cancel button, then reopen and confirm.
+    scene.input(mut m, .Focus { id: wrap.child("dlg").child("dialog").child("actions").child("cancel") })
+    scene.input(mut m, .Key { key: .Escape })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert !m.dialog_open
+    scene.input(mut m, .Activate { id: wrap.child("open-dlg") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: wrap.child("dlg").child("dialog").child("actions").child("confirm") })
+    assert m.confirmed && !m.dialog_open
+}
+
+@derive(Copy)
+priv struct ChromeProbe {
+    design: FlowDesign = .WorkspaceBar
+    selected: u64 = 0
+    option: u64 = 0
+    width: f32 = 380.0
+}
+@derive(Copy)
+priv enum ChromeMsg { Select(u64), Mode(u64) }
+
+impl ui.App<ChromeMsg> for ChromeProbe {
+    fn draw(s: ChromeProbe, mut v: ui.View<ChromeMsg>) {
+        let items: Vec<FlowItem> = [
+            FlowItem { id: 0, label: "a.blood", summary: "Ln 12", content: "@@ -12,2 +12,3 @@\n-old\n+new\n+more" },
+            FlowItem { id: 1, label: "b.blood", summary: "Ln 4", content: "# Heading\n> Callout\n- Item\n` code" }
+        ]
+        let spec = FlowSpec { title: "Workspace", choices: ["Edit", "Preview", "Split"], metric: "0 warnings", status: "UTF-8", available: s.width, items: move items }
+        workflow(mut v, "wf", s.design, spec, FlowView { selected: s.selected, option: s.option }, theme(false)) { move ev =>
+            match ev {
+                .Select { id } => .Select(id)
+                .Option { index } => .Mode(index)
+                _ => .Select(s.selected)
+            }
+        }
+    }
+    fn on(mut s: ChromeProbe, msg: ChromeMsg, mut _cmds: ui.Cmds<ChromeMsg>) {
+        match msg {
+            .Select(id) => s.selected = id
+            .Mode(i) => s.option = i
+        }
+    }
+}
+
+test "DiffViewer, RichNotes and WorkspaceBar switch state and fit 380pt without overflow" {
+    let shell = ui.FakeShell {}
+    for design in [FlowDesign.DiffViewer, FlowDesign.RichNotes, FlowDesign.WorkspaceBar] {
+        let m = ChromeProbe { design, width: 380.0 }
+        let scene = ui.Scene.open<ChromeMsg>(512, 380.0, 800.0)
+        scene.prefer(.Instant)
+        let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+        let .Some(r) = scene.rect_of(ui.key("wf")) else { assert false; return }
+        assert r.x >= 0.0 && r.x + r.w <= 381.0
+        if design == .WorkspaceBar {
+            let .Some(sl) = scene.rect_of(ui.key("wf").child("status-line")) else { assert false; return }
+            assert sl.x >= 0.0 && sl.x + sl.w <= 381.0
+            scene.input(mut m, .Activate { id: ui.key("wf").child("chrome-top").child("modes").child("mode-2") })
+            assert m.option == 2
+        } else if design == .DiffViewer {
+            scene.input(mut m, .Activate { id: ui.key("wf").child("split").child("files").child("file-1") })
+            assert m.selected == 1
+        } else {
+            scene.input(mut m, .Activate { id: ui.key("wf").child("reader").child("outline").child("sec-1") })
+            assert m.selected == 1
+        }
+    }
+}

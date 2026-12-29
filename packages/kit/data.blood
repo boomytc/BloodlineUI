@@ -77,8 +77,8 @@ priv fn data_semantic<Msg>(mut v: ui.View<Msg>, label: str, chosen: bool, enable
 
 priv fn data_check<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, chosen: bool, enabled: bool = true) {
     v.row(key, ui.Box { w: .Fixed { pt: DATA_MARK }, h: .Fixed { pt: DATA_MARK }, align: .Center, justify: .Center }) { mut v =>
-        text(mut v, "tick", if !enabled { "−" } else if chosen { "✓" } else { "›" }, t, Text { ink: .Some(if chosen { t.accent } else { t.muted }), size: 16.0 })
-        v.decorative()
+        let glyph: IconGlyph = if !enabled { .Minus } else if chosen { .Check } else { .ChevronRight }
+        icon(mut v, "tick", glyph, 14.0, if chosen { t.accent } else { t.muted })
     }
 }
 
@@ -324,8 +324,7 @@ pub fn details<Msg>(mut v: ui.View<Msg>, key: str, title: str, fields: [Fact], e
                         text(mut v, "name", field.name, t, Text { strong: true, fill: true })
                         data_end(mut v, "value", field.value, t.muted)
                         if expandable {
-                            text(mut v, "disclosure", if open { "−" } else { "+" }, t, Text { strong: true, muted: true })
-                            v.decorative()
+                            icon(mut v, "disclosure", if open { .Minus } else { .Plus }, 14.0, t.muted)
                         }
                     }
                     if expandable {
@@ -534,6 +533,358 @@ pub fn history<Msg>(mut v: ui.View<Msg>, key: str, points: [Observation], chosen
             }
             v.on_click(select(p.id))
             data_semantic(mut v, "${p.label}, ${p.readout}, ${p.context}", p.id == chosen, true)
+        }
+    }
+}
+
+/// Sort direction for sortable data table columns.
+@derive(Copy, Eq)
+pub enum SortOrder { None, Asc, Desc }
+
+/// Column schema for a structured multi-column data table.
+pub struct TableColumn {
+    pub id: str
+    pub title: str
+    pub numeric: bool = false
+    pub sortable: bool = false
+    pub width: f32 = 0.0
+}
+
+/// One row in a data table; callers own ordering, selection and filtering.
+pub struct TableRow {
+    pub id: u64
+    pub cells: Vec<str>
+    pub status: str = ""
+    pub status_tone: BadgeTone = .Neutral
+    pub selected: bool = false
+    pub disabled: bool = false
+}
+
+@derive(Copy, Eq)
+priv enum TableCheck { Unchecked, Checked, Indeterminate }
+
+priv fn data_table_checkbox<Msg>(mut v: ui.View<Msg>, key: str, visible_label: str, accessible_label: str,
+    state: TableCheck, disabled: bool, t: Theme, move msg: Msg) {
+    let active = state != .Unchecked
+    let box_bg = if disabled { color(t.raised) } else if active { color(t.accent) } else { color(t.panel) }
+    let box_edge = if disabled { color(t.border) } else if active { color(t.accent) } else { color(t.muted) }
+    let mark_ink = if disabled { t.muted } else { t.on_accent }
+    let row_st = v.style(ui.Style {
+        radius: INSET_RADIUS,
+        hover_bg: if disabled { .None } else { .Some(color(t.raised)) },
+        pressed_bg: if disabled { .None } else { .Some(color(t.accent_soft)) },
+        focus_for: if disabled { ui.Id.none() } else { v.scope_id().child(key) }
+    })
+    v.row(key, ui.Box { w: .Hug, min_h: 28.0, gap: SPACE_SM, align: .Center,
+        pad: ui.Insets.xy(if visible_label.is_empty() { 4.0 } else { SPACE_XS }, 2.0), style: row_st }) { mut v =>
+        v.row("box", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center,
+            style: v.style(ui.Style { bg: .Some(box_bg), border: .Some(box_edge), border_w: 1.0, radius: INSET_RADIUS }) }) { mut v =>
+            match state {
+                .Checked => icon(mut v, "mark", .Check, 12.0, mark_ink)
+                .Indeterminate => icon(mut v, "mark", .Minus, 12.0, mark_ink)
+                .Unchecked => ()
+            }
+        }
+        v.decorative()
+        if !visible_label.is_empty() {
+            text(mut v, "label", visible_label, t, Text { strong: true, muted: disabled })
+        }
+    }
+    if !disabled { v.on_click(move msg) }
+    let state_desc = match state {
+        .Checked => accessible_label
+        .Indeterminate => "$accessible_label (mixed)"
+        .Unchecked => accessible_label
+    }
+    let flags = ui.SELECTABLE | (if state == .Checked { ui.CHECKED | ui.SELECTED } else { 0u8 }) | (if disabled { ui.DISABLED } else { 0u8 })
+    v.describe(flags, state_desc)
+}
+
+/// Multi-column sortable data table with select-all indeterminate checkbox, status badges, and narrow fallback.
+pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [TableColumn], rows: [TableRow],
+    sort_col: Option<u64>, sort_order: SortOrder, t: Theme,
+    on_sort: (u64) -> Msg, on_toggle_row: (u64) -> Msg, move on_toggle_all: Msg, available: f32 = 0.0) {
+    let width = data_width(mut v, available)
+    let compact = width < 520.0
+    let enabled_total = 0u64
+    let selected_total = 0u64
+    let has_status = false
+    for r in rows {
+        if !r.status.is_empty() { has_status = true }
+        if !r.disabled {
+            enabled_total += 1
+            if r.selected { selected_total += 1 }
+        }
+    }
+    let all_state: TableCheck = if enabled_total > 0 && selected_total == enabled_total { .Checked }
+        else if selected_total > 0 { .Indeterminate } else { .Unchecked }
+    v.col(key, ui.Box { style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS }) }) { mut v =>
+        if rows.is_empty() {
+            v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
+                text(mut v, "note", "No rows to display", t, Text { muted: true, fill: true })
+            }
+            return
+        }
+        v.row("header", ui.Box { min_h: ROW_HEIGHT, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS),
+            style: v.style(ui.Style { bg: .Some(color(t.raised)), radii: .Some(ui.CornerRadii.new(SURFACE_RADIUS - 1.0, SURFACE_RADIUS - 1.0, 0.0, 0.0)) }) }) { mut v =>
+            data_table_checkbox(mut v, "select-all",
+                if compact { "Select all ($selected_total/$enabled_total)" } else { "" },
+                "Select all rows ($selected_total of $enabled_total selected)",
+                all_state, enabled_total == 0, t, move on_toggle_all)
+            if !compact {
+                for c in 0..columns.len() {
+                    let col = columns[c]
+                    let active = sort_col == .Some(c) && sort_order != .None
+                    let w: ui.Sizing = if col.width > 0.0 { .Fixed { pt: col.width } } else { .Fill }
+                    if col.sortable {
+                        let st = v.style(ui.Style {
+                            radius: INSET_RADIUS, hover_bg: .Some(color(t.panel)), pressed_bg: .Some(color(t.accent_soft)),
+                            focus_for: v.scope_id().child("col-${col.id}")
+                        })
+                        v.row("col-${col.id}", ui.Box { w, min_h: 28.0, gap: SPACE_XS, align: .Center,
+                            justify: if col.numeric { .End } else { .Start }, pad: ui.Insets.xy(SPACE_XS, 0.0), style: st }) { mut v =>
+                            text(mut v, "title", col.title, t, Text { size: META_SIZE, strong: true, ink: .Some(if active { t.accent } else { t.muted }) })
+                            if active {
+                                icon(mut v, "sort", if sort_order == .Asc { .SortAsc } else { .SortDesc }, 13.0, t.accent)
+                            }
+                        }
+                        v.on_click(on_sort(c))
+                        let dir_desc = if !active { "" } else if sort_order == .Asc { ", sorted ascending" } else { ", sorted descending" }
+                        v.describe(if active { ui.SELECTED } else { 0u8 }, "Sort by ${col.title}${dir_desc}")
+                    } else {
+                        v.row("col-${col.id}", ui.Box { w, align: .Center, justify: if col.numeric { .End } else { .Start } }) { mut v =>
+                            text(mut v, "title", col.title, t, Text { size: META_SIZE, strong: true, muted: true })
+                        }
+                    }
+                }
+                if has_status {
+                    v.row("col-status", ui.Box { w: .Fixed { pt: 92.0 }, justify: .End }) { mut v =>
+                        text(mut v, "title", "Status", t, Text { size: META_SIZE, strong: true, muted: true })
+                    }
+                }
+            }
+        }
+        divider(mut v, "head-rule", t, false)
+        for i in 0..rows.len() {
+            if i > 0 { divider(mut v, "rule-${rows[i].id}", t, false) }
+            let row = rows[i]
+            let is_last = i + 1 == rows.len()
+            let row_label = if !row.cells.is_empty() { row.cells[0].clone() } else { "Row ${row.id}" }
+            let row_bg = if row.selected && !row.disabled { color(t.accent_soft) } else { ui.Color.clear() }
+            let bottom_r = SURFACE_RADIUS - 1.0
+            let st = v.style(ui.Style {
+                bg: .Some(row_bg),
+                radii: if is_last { .Some(ui.CornerRadii.new(0.0, 0.0, bottom_r, bottom_r)) } else { .None },
+                hover_bg: if row.disabled || row.selected { .None } else { .Some(color(t.raised)) }
+            })
+            if compact {
+                v.col_ix(row.id, ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM), style: st }) { mut v =>
+                    v.row("top", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
+                        data_table_checkbox(mut v, "pick", row_label, "Select $row_label",
+                            if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id))
+                        v.spacer("push", .Fill, .Hug)
+                        if !row.status.is_empty() { badge(mut v, "status", row.status, row.status_tone, t) }
+                    }
+                    for c in 1..std.num.min(columns.len(), row.cells.len()) {
+                        v.row("meta-$c", ui.Box { gap: SPACE_SM, align: .Center, pad: ui.Insets { left: 26.0 } }) { mut v =>
+                            text(mut v, "k", columns[c].title, t, Text { size: META_SIZE, muted: true, fill: true })
+                            text(mut v, "v", row.cells[c], t, Text { size: META_SIZE, mono: columns[c].numeric, muted: row.disabled })
+                        }
+                    }
+                }
+            } else {
+                v.row_ix(row.id, ui.Box { min_h: ROW_HEIGHT, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st }) { mut v =>
+                    data_table_checkbox(mut v, "pick", "", "Select $row_label",
+                        if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id))
+                    for c in 0..columns.len() {
+                        let col = columns[c]
+                        let val = if c < row.cells.len() { row.cells[c] } else { "—" }
+                        let w: ui.Sizing = if col.width > 0.0 { .Fixed { pt: col.width } } else { .Fill }
+                        if col.numeric {
+                            number(mut v, "c-$c", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, w)
+                        } else {
+                            v.row("c-$c", ui.Box { w, align: .Center }) { mut v =>
+                                text(mut v, "v", val, t, Text { fill: true, strong: c == 0, muted: row.disabled || c > 0 })
+                            }
+                        }
+                    }
+                    if has_status {
+                        v.row("c-status", ui.Box { w: .Fixed { pt: 92.0 }, justify: .End }) { mut v =>
+                            if !row.status.is_empty() { badge(mut v, "status", row.status, row.status_tone, t) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Deterministic page window entry for pagination controls.
+@derive(Copy, Eq)
+pub enum PageSlot { Page { number: u64 }, Ellipsis }
+
+/// Compute compact page window with first, last, current ±1, and ellipses when total > 7.
+pub fn pagination_slots(current: u64, total: u64) -> Vec<PageSlot> {
+    let out: Vec<PageSlot> = []
+    if total == 0 { return move out }
+    let cur = std.num.clamp(current, 1u64, total)
+    if total <= 7 {
+        for p in 1..(total + 1) { out.push(.Page { number: p }) }
+        return move out
+    }
+    out.push(.Page { number: 1 })
+    let lo = std.num.max(2u64, if cur > 1 { cur - 1 } else { 2u64 })
+    let hi = std.num.min(total - 1, cur + 1)
+    if lo > 2 { out.push(.Ellipsis) }
+    for p in lo..(hi + 1) { out.push(.Page { number: p }) }
+    if hi + 1 < total { out.push(.Ellipsis) }
+    out.push(.Page { number: total })
+    move out
+}
+
+/// Page navigation bar with smart ellipses, tabular item range, keyboard Left/Right, and compact mode.
+pub fn pagination<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, current: u64, total_pages: u64,
+    range_label: str, t: Theme, go: (u64) -> Msg, available: f32 = 0.0) {
+    let total = std.num.max(1u64, total_pages)
+    let cur = std.num.clamp(current, 1u64, total)
+    let width = data_width(mut v, available)
+    let compact = width < 480.0
+    let slots = pagination_slots(cur, total)
+    let prev = if cur > 1 { cur - 1 } else { 1u64 }
+    let next = if cur < total { cur + 1 } else { total }
+    let box = ui.Box { gap: SPACE_SM, align: .Center }
+    let root = if compact { v.open_col(key, box) } else { v.open_row(key, box) }
+    if !range_label.is_empty() {
+        text(mut v, "range", range_label, t, Text { size: META_SIZE, muted: true, mono: true })
+        if !compact { v.spacer("push", .Fill, .Hug) }
+    }
+    v.row("pages", ui.Box { w: .Hug, gap: SPACE_XS, align: .Center }) { mut v =>
+        icon_button(mut v, "prev", .ChevronLeft, "Previous page", t, Action { kind: .Outline, size: .Sm, disabled: cur <= 1 }, go(prev))
+        if cur > 1 { v.on_key(.Left, ui.Mods {}, go(prev)) }
+        if cur < total { v.on_key(.Right, ui.Mods {}, go(next)) }
+        if compact {
+            text(mut v, "compact", "Page $cur of $total", t, Text { size: META_SIZE, mono: true, strong: true })
+        } else {
+            for i in 0..slots.len() {
+                match slots[i] {
+                    .Ellipsis => {
+                        v.row("gap-$i", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v =>
+                            text(mut v, "dots", "…", t, Text { muted: true })
+                            v.decorative()
+                        }
+                    }
+                    .Page { number } => {
+                        let active = number == cur
+                        action(mut v, "p-$number", "$number", t,
+                            Action { kind: if active { .Primary } else { .Ghost }, size: .Sm, selected: active }, go(number))
+                        v.describe_click_label("Page $number")
+                        if cur > 1 { v.on_key(.Left, ui.Mods {}, go(prev)) }
+                        if cur < total { v.on_key(.Right, ui.Mods {}, go(next)) }
+                    }
+                }
+            }
+        }
+        icon_button(mut v, "next", .ChevronRight, "Next page", t, Action { kind: .Outline, size: .Sm, disabled: cur >= total }, go(next))
+        if cur > 1 { v.on_key(.Left, ui.Mods {}, go(prev)) }
+        if cur < total { v.on_key(.Right, ui.Mods {}, go(next)) }
+    }
+    v.end(move root)
+}
+
+/// One collapsible disclosure section.
+pub struct AccordionEntry {
+    pub id: str
+    pub title: str
+    pub meta: str = ""
+    pub body: str
+    pub disabled: bool = false
+}
+
+/// Stacked collapsible sections supporting single-open or multi-open caller policies via open_mask.
+pub fn accordion<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [AccordionEntry], open_mask: u64, t: Theme, toggle: (u64) -> Msg) {
+    let inner_r = SURFACE_RADIUS - SPACE_XS
+    v.col(key, ui.Box { pad: ui.Insets.all(SPACE_XS), style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS }) }) { mut v =>
+        if items.is_empty() {
+            v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
+                text(mut v, "note", "No sections", t, Text { muted: true })
+            }
+            return
+        }
+        for i in 0..items.len() {
+            if i > 0 { divider(mut v, "rule-$i", t, false) }
+            let item = items[i]
+            let bit = 1u64 << std.num.min(i, 62u64)
+            let open = !item.disabled && (open_mask & bit) != 0u64
+            v.col(item.id, ui.Box { gap: 0.0 }) { mut v =>
+                let st = v.style(ui.Style {
+                    radius: inner_r, focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child("trigger") },
+                    hover_bg: if item.disabled { .None } else { .Some(color(t.raised)) },
+                    pressed_bg: if item.disabled { .None } else { .Some(color(t.accent_soft)) }
+                })
+                v.row("trigger", ui.Box { min_h: ROW_HEIGHT + 4.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM), style: st }) { mut v =>
+                    icon(mut v, "chevron", if open { .ChevronDown } else { .ChevronRight }, 14.0, if open { t.accent } else { t.muted })
+                    text(mut v, "title", item.title, t, Text { fill: true, strong: true, muted: item.disabled, ink: if open { .Some(t.accent) } else { .None } })
+                    if !item.meta.is_empty() { text(mut v, "meta", item.meta, t, Text { size: META_SIZE, muted: true }) }
+                }
+                if !item.disabled {
+                    v.on_click(toggle(i))
+                    v.on_key(if open { .Left } else { .Right }, ui.Mods {}, toggle(i))
+                }
+                v.describe((if open { ui.EXPANDED } else { 0u8 }) | (if item.disabled { ui.DISABLED } else { 0u8 }), item.title)
+                if open {
+                    v.col("body", ui.Box { pad: ui.Insets { left: CONTROL_INSET + 22.0, right: CONTROL_INSET, bottom: SPACE_MD, top: SPACE_XS },
+                        style: v.style(ui.Style { fade_enter: true, enter_dy: 3.0 }) }) { mut v =>
+                        text(mut v, "copy", item.body, t, Text { fill: true, muted: true })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One person entry for member and presence lists.
+pub struct Member {
+    pub id: u64
+    pub name: str
+    pub role: str
+    pub status: str = ""
+    pub status_tone: BadgeTone = .Neutral
+}
+
+/// Member list pairing a compact avatar group summary with selectable member rows and semantic badges.
+pub fn member_list<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, members: [Member], selected: u64, t: Theme, select: (u64) -> Msg) {
+    let names: Vec<str> = []
+    for m in members { names.push(m.name.clone()) }
+    v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
+        v.row("summary", ui.Box { gap: SPACE_MD, align: .Center }) { mut v =>
+            avatar_group(mut v, "avatars", names, 4, 30.0, t)
+            text(mut v, "count", "${members.len()} members", t, Text { size: META_SIZE, muted: true })
+        }
+        v.col("rows", ui.Box { pad: ui.Insets.all(SPACE_XS), style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS }) }) { mut v =>
+            let inner_r = SURFACE_RADIUS - SPACE_XS
+            for i in 0..members.len() {
+                if i > 0 { divider(mut v, "rule-${members[i].id}", t, false) }
+                let m = members[i]
+                let chosen = m.id == selected
+                let id = v.scope_id().index(m.id)
+                let st = v.style(ui.Style {
+                    radius: inner_r, focus_for: id,
+                    bg: .Some(if chosen { color(t.accent_soft) } else { ui.Color.clear() }),
+                    hover_bg: .Some(color(if chosen { t.accent_soft } else { t.raised })),
+                    pressed_bg: .Some(color(t.accent_soft))
+                })
+                v.row_ix(m.id, ui.Box { min_h: 54.0, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM), style: st }) { mut v =>
+                    avatar(mut v, "avatar", avatar_initials(m.name), 32.0, t, chosen)
+                    v.col("identity", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                        text(mut v, "name", m.name, t, Text { strong: true, fill: true })
+                        text(mut v, "role", m.role, t, Text { size: META_SIZE, muted: true, fill: true })
+                    }
+                    if !m.status.is_empty() { badge(mut v, "status", m.status, m.status_tone, t) }
+                    data_check(mut v, "indicator", t, chosen, true)
+                }
+                v.on_click(select(m.id))
+                data_semantic(mut v, "${m.name}, ${m.role}, ${m.status}", chosen, true)
+            }
         }
     }
 }

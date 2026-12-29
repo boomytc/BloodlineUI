@@ -7,7 +7,8 @@ pub enum FlowDesign {
     Queue, BatchSelection, BatchStatus,
     Dialogue, TaskReview, Brief,
     Terminal, LogStream, ChangeReview,
-    ImportList, ExportForm, OutlineEditor
+    ImportList, ExportForm, OutlineEditor,
+    DiffViewer, RichNotes, WorkspaceBar
 }
 
 /// Independent of row selection. For example, a failed job can still be retried.
@@ -118,6 +119,7 @@ pub fn workflow_ready(design: FlowDesign, spec: FlowSpec, state: FlowView) -> bo
         .Comparison => spec.items.len() == 2 && !spec.items[0].blocked && !spec.items[1].blocked && flow_target(spec, state.selected)
         .Timeline | .AssetShelf => flow_target(spec, state.selected)
         .Queue | .BatchStatus | .LogStream => !spec.items.is_empty()
+        .DiffViewer | .RichNotes | .WorkspaceBar => !spec.items.is_empty()
     }
 }
 
@@ -180,10 +182,16 @@ priv fn flow_row<Msg>(mut v: ui.View<Msg>, key: str, item: FlowItem, selected: b
         pressed_bg: if item.blocked { .None } else { .Some(color(t.accent_soft)) } })
     v.row(key, ui.Box { style, gap: SPACE_SM, align: .Center, min_h: ROW_HEIGHT, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
         if check {
-            v.col("indicator", ui.Box { w: .Fixed { pt: 16.0 } }) { mut v =>
-                text(mut v, "mark", if item.marked { "✓" } else if item.blocked { "–" } else { "□" }, t, Text { ink: .Some(if active { t.accent } else { t.muted }) })
-                v.decorative()
+            v.row("indicator", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center,
+                style: v.style(ui.Style {
+                    radius: INSET_RADIUS, border_w: 1.0,
+                    border: .Some(color(if item.marked { t.accent } else if item.blocked { t.border } else { t.muted })),
+                    bg: .Some(if item.marked { color(t.accent_soft) } else { ui.Color.clear() })
+                }) }) { mut v =>
+                if item.marked { icon(mut v, "mark", .Check, 12.0, t.accent) }
+                else if item.blocked { icon(mut v, "mark", .Minus, 12.0, t.muted) }
             }
+            v.decorative()
         }
         text(mut v, "label", item.label, t, Text { fill: true, ink: .Some(if item.blocked { t.muted } else if active { t.accent } else { t.text }) })
         if !item.summary.is_empty() {
@@ -395,7 +403,7 @@ priv fn flow_plan<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpec, 
                     flow_row(mut v, "choose", item, item.marked, true, t, emit)
                     flow_item_action(mut v, item, t, emit)
                 }
-                flow_body(mut v, "diff", item.content, t, true)
+                flow_diff_block(mut v, "diff", item.content, t)
             }
         }
     } else { flow_checklist(mut v, spec, t, emit) }
@@ -413,6 +421,208 @@ priv fn flow_plan<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpec, 
     v.end(move g)
 }
 
+/// Line classification for structured unified diff rendering.
+@derive(Copy, Eq)
+pub enum DiffLineKind { Context, Added, Removed, Hunk }
+
+pub fn diff_line_kind(line: str) -> DiffLineKind {
+    if line.starts_with("@@") { .Hunk }
+    else if line.starts_with("+") { .Added }
+    else if line.starts_with("-") { .Removed }
+    else { .Context }
+}
+
+/// Count added and removed lines in a unified diff snippet.
+pub fn diff_counts(content: str) -> (u64, u64) {
+    let added = 0u64
+    let removed = 0u64
+    for line in content.split("\n") {
+        match diff_line_kind(line) {
+            .Added => added += 1
+            .Removed => removed += 1
+            _ => ()
+        }
+    }
+    (added, removed)
+}
+
+priv fn parse_hunk_num(token: str) -> Option<u64> {
+    if token.len() < 2 { return .None }
+    let value = 0u64
+    let seen = false
+    for ch in token[1..token.len()].chars() {
+        if ch >= '0' && ch <= '9' {
+            if value > 1000000000u64 { return .None }
+            value = value * 10u64 + (ch - '0').to_u64()
+            seen = true
+        } else { break }
+    }
+    if seen { .Some(value) } else { .None }
+}
+
+/// Parse unified diff hunk header (`@@ -old,len +new,len @@`) into `(old_start, new_start)`.
+pub fn diff_hunk_starts(line: str) -> Option<(u64, u64)> {
+    if !line.starts_with("@@") { return .None }
+    let old_start: Option<u64> = .None
+    let new_start: Option<u64> = .None
+    for tok in line.split(" ") {
+        if tok.starts_with("-") && old_start.is_none() { old_start = parse_hunk_num(tok) }
+        else if tok.starts_with("+") && new_start.is_none() { new_start = parse_hunk_num(tok) }
+    }
+    if old_start is .Some(a) && new_start is .Some(b) { .Some((a, b)) } else { .None }
+}
+
+priv fn flow_diff_block<Msg>(mut v: ui.View<Msg>, key: str, content: str, t: Theme) {
+    if content.is_empty() { return }
+    let lines = content.split("\n")
+    v.col(key, ui.Box { style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: CONTROL_RADIUS, clip_children: true }) }) { mut v =>
+        let old_n = 1u64
+        let new_n = 1u64
+        for i in 0..lines.len() {
+            let line = lines[i]
+            let kind = diff_line_kind(line)
+            if kind == .Hunk {
+                if diff_hunk_starts(line) is .Some((a, b)) { old_n = a; new_n = b }
+            }
+            let bg = match kind {
+                .Added => color(t.success_soft)
+                .Removed => color(t.danger_soft)
+                .Hunk => color(t.accent_soft)
+                .Context => ui.Color.clear()
+            }
+            let ink = match kind {
+                .Added => t.success
+                .Removed => t.danger
+                .Hunk => t.accent
+                .Context => t.text
+            }
+            let left_no = match kind { .Removed | .Context => "$old_n", _ => "" }
+            let right_no = match kind { .Added | .Context => "$new_n", _ => "" }
+            if kind == .Removed || kind == .Context { old_n += 1 }
+            if kind == .Added || kind == .Context { new_n += 1 }
+            v.row_ix(i, ui.Box { min_h: 24.0, gap: SPACE_SM, align: .Start, pad: ui.Insets.xy(SPACE_SM, 3.0),
+                style: v.style(ui.Style { bg: .Some(bg) }) }) { mut v =>
+                if kind != .Hunk {
+                    number(mut v, "old", left_no, 12.0, t.muted, .Fixed { pt: 22.0 })
+                    number(mut v, "new", right_no, 12.0, t.muted, .Fixed { pt: 22.0 })
+                }
+                text(mut v, "code", line, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(ink) })
+            }
+        }
+    }
+}
+
+priv fn flow_rich_block<Msg>(mut v: ui.View<Msg>, key: str, content: str, t: Theme) {
+    if content.is_empty() { return }
+    let lines = content.split("\n")
+    v.col(key, ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_LG),
+        style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS }) }) { mut v =>
+        for i in 0..lines.len() {
+            let line = lines[i]
+            if line.trim().is_empty() { continue }
+            if line.starts_with("# ") {
+                heading(mut v, "h-$i", line[2..line.len()], t, SECTION_SIZE)
+            } else if line.starts_with("> ") {
+                v.row("q-$i", ui.Box { gap: SPACE_SM, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM),
+                    style: v.style(ui.Style { bg: .Some(color(t.accent_soft)), radius: CONTROL_RADIUS }) }) { mut v =>
+                    icon(mut v, "info", .Info, 15.0, t.accent)
+                    text(mut v, "copy", line[2..line.len()], t, Text { fill: true, ink: .Some(t.text) })
+                }
+            } else if line.starts_with("` ") {
+                v.row("c-$i", ui.Box { pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM),
+                    style: v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, radius: CONTROL_RADIUS }) }) { mut v =>
+                    text(mut v, "code", line[2..line.len()], t, Text { fill: true, mono: true, size: META_SIZE })
+                }
+            } else if line.starts_with("- ") {
+                v.row("b-$i", ui.Box { gap: SPACE_SM, align: .Center, pad: ui.Insets { left: SPACE_SM } }) { mut v =>
+                    v.rect("dot", ui.Box { w: .Fixed { pt: 5.0 }, h: .Fixed { pt: 5.0 }, style: v.style(ui.Style { bg: .Some(color(t.accent)), radius: 2.5 }) })
+                    v.decorative()
+                    text(mut v, "item", line[2..line.len()], t, Text { fill: true })
+                }
+            } else {
+                text(mut v, "p-$i", line, t, Text { fill: true })
+            }
+        }
+    }
+}
+
+priv fn flow_workspace_chrome<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpec, state: FlowView, t: Theme, emit: (move FlowEvent) -> Msg from {}) -> () from {} {
+    if spec.items.is_empty() { flow_meta(mut v, "empty", spec.empty_label, t); return }
+    let width = flow_width(mut v, spec)
+    let wide = width >= 720.0
+    let narrow_bar = width < 480.0
+    if design == .DiffViewer {
+        let bar = if narrow_bar { v.open_col("toolbar", ui.Box { gap: SPACE_SM, align: .Start }) }
+            else { v.open_row("toolbar", ui.Box { gap: SPACE_SM, align: .Center }) }
+        flow_options(mut v, spec, state, t, emit, 180.0)
+        if !narrow_bar { v.spacer("push", .Fill, .Hug) }
+        v.row("counts", ui.Box { w: .Hug, gap: SPACE_SM, align: .Center }) { mut v =>
+            for item in spec.items {
+                if item.id == state.selected {
+                    let (a, d) = diff_counts(item.content)
+                    badge(mut v, "added", "+$a", .Success, t)
+                    badge(mut v, "removed", "−$d", .Danger, t)
+                }
+            }
+        }
+        v.end(move bar)
+        let g = if wide { v.open_row("split", ui.Box { gap: SPACE_LG }) } else { v.open_col("split", ui.Box { gap: SPACE_MD }) }
+        defer v.end(move g)
+        v.col("files", ui.Box { w: if wide { .Fixed { pt: 220.0 } } else { .Fill }, gap: SPACE_XS }) { mut v =>
+            for item in spec.items { flow_row(mut v, "file-${item.id}", item, item.id == state.selected, false, t, emit) }
+        }
+        v.col("diff", ui.Box { gap: SPACE_SM }) { mut v =>
+            for item in spec.items {
+                if item.id == state.selected { flow_diff_block(mut v, "patch-${item.id}", item.content, t) }
+            }
+        }
+    } else if design == .RichNotes {
+        let g = if wide { v.open_row("reader", ui.Box { gap: SPACE_LG }) } else { v.open_col("reader", ui.Box { gap: SPACE_MD }) }
+        defer v.end(move g)
+        v.col("outline", ui.Box { w: if wide { .Fixed { pt: 210.0 } } else { .Fill }, gap: SPACE_XS }) { mut v =>
+            for item in spec.items { flow_row(mut v, "sec-${item.id}", item, item.id == state.selected, false, t, emit) }
+        }
+        v.col("document", ui.Box { gap: SPACE_SM }) { mut v =>
+            for item in spec.items {
+                if item.id == state.selected { flow_rich_block(mut v, "body-${item.id}", item.content, t) }
+            }
+        }
+    } else {
+        let toggles: Vec<ToggleItem> = []
+        let active: Vec<bool> = []
+        for i in 0..spec.choices.len() {
+            toggles.push(ToggleItem { id: "mode-$i", label: spec.choices[i].clone() })
+            active.push(i == state.option)
+        }
+        let bar = if narrow_bar { v.open_col("chrome-top", ui.Box { gap: SPACE_SM, align: .Start }) }
+            else { v.open_row("chrome-top", ui.Box { gap: SPACE_SM, align: .Center }) }
+        toggle_group(mut v, "modes", toggles, active, t, { i => emit(.Option { index: i }) }, if narrow_bar { .Sm } else { .Md })
+        if !narrow_bar { v.spacer("push", .Fill, .Hug) }
+        v.row("indicators", ui.Box { w: .Hug, gap: SPACE_SM, align: .Center }) { mut v =>
+            if !spec.metric.is_empty() { badge(mut v, "diag", spec.metric, if spec.blocked { .Warning } else { .Success }, t) }
+            kbd(mut v, "shortcut", "Cmd+K", t)
+        }
+        v.end(move bar)
+        let g = if wide { v.open_row("panes", ui.Box { gap: SPACE_MD }) } else { v.open_col("panes", ui.Box { gap: SPACE_SM }) }
+        v.col("index", ui.Box { w: if wide { .Fixed { pt: 268.0 } } else { .Fill }, gap: SPACE_XS }) { mut v =>
+            for item in spec.items { flow_row(mut v, "item-${item.id}", item, item.id == state.selected, false, t, emit) }
+        }
+        v.col("editor", ui.Box { gap: SPACE_SM }) { mut v =>
+            for item in spec.items {
+                if item.id == state.selected { flow_rich_block(mut v, "surface-${item.id}", item.content, t) }
+            }
+        }
+        v.end(move g)
+        let active_name = ""
+        let active_meta = ""
+        for item in spec.items {
+            if item.id == state.selected { active_name = item.label.clone(); active_meta = item.summary.clone() }
+        }
+        let mode_label = if state.option < spec.choices.len() { spec.choices[state.option].clone() } else { "Default" }
+        status_line(mut v, "status-line", [active_name, mode_label], [active_meta, spec.status.clone()], t, width)
+    }
+}
+
 /// One controlled surface. Editing shortcuts belong to the focused field. Run and pause
 /// use a separate event so neither conflicts with marking an item or activating a row.
 pub fn workflow<Msg>(mut v: ui.View<Msg>, key: str, design: FlowDesign, spec: FlowSpec, state: FlowView, t: Theme, emit: (move FlowEvent) -> Msg from {}) -> () from {} {
@@ -428,13 +638,25 @@ pub fn workflow<Msg>(mut v: ui.View<Msg>, key: str, design: FlowDesign, spec: Fl
             .AssetShelf | .OutlineEditor | .Terminal | .ExportForm => flow_browser(mut v, design, spec, state, ready, t, emit)
             .Queue | .BatchStatus | .LogStream | .TaskReview => flow_monitor(mut v, design, spec, state, ready, t, emit)
             .BatchSelection | .ChangeReview | .ImportList | .Brief => flow_plan(mut v, design, spec, state, ready, t, emit)
+            .DiffViewer | .RichNotes | .WorkspaceBar => flow_workspace_chrome(mut v, design, spec, state, t, emit)
             .Dialogue => {
                 if spec.items.is_empty() { flow_meta(mut v, "empty", spec.empty_label, t) }
                 for item in spec.items {
-                    v.col("message-${item.id}", ui.Box { gap: 4.0 }) { mut v =>
-                        text(mut v, "speaker", item.label, t, Text { strong: true })
+                    v.col("message-${item.id}", ui.Box { gap: 6.0, pad: ui.Insets.all(SPACE_MD),
+                        style: v.style(ui.Style { bg: .Some(color(t.panel)), radius: CONTROL_RADIUS }) }) { mut v =>
+                        v.row("author", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
+                            avatar(mut v, "avatar", avatar_initials(item.label), 24.0, t, item.label == "Assistant")
+                            text(mut v, "speaker", item.label, t, Text { strong: true })
+                        }
                         flow_body(mut v, "message", item.content, t, false)
                         flow_item_action(mut v, item, t, emit)
+                    }
+                }
+                if state.running {
+                    v.row("streaming", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
+                        spinner(mut v, "spin", 14.0, t.accent)
+                        text(mut v, "label", "Generating reply…", t, Text { size: META_SIZE, muted: true })
+                        v.describe_live_polite()
                     }
                 }
                 flow_meta(mut v, "status", spec.status, t)
