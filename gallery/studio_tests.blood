@@ -1,12 +1,15 @@
 namespace studio
 
+priv fn studio_root() -> ui.Id { ui.key("studio").child("root") }
+priv fn studio_palette_id() -> ui.Id { ui.key("studio").child("palette-layer").child("center").child("palette-frame").child("quick-jump") }
+
 test "scene catalog has named, unique and inspectable alternatives" {
     let unique = Set.new<str>()
     for i in 0..SLUGS.len() {
         assert unique.insert(SLUGS[i].clone())
         assert !TITLES[i].is_empty() && !FAMILIES[i].is_empty() && !USES[i].is_empty()
     }
-    assert SLUGS.len() >= 75
+    assert SLUGS.len() >= 103
 }
 
 test "opening a design resets local work but keeps the appearance" {
@@ -29,7 +32,7 @@ test "every design builds a native semantic layout at regular and narrow widths"
             let shell = ui.FakeShell {}
             scene.prefer(.Instant)
             let _ = scene.step_outline(model, mut shell, ui.OutlineText {})
-            let body = ui.key("root").child("body").child("content")
+            let body = studio_root().child("body").child("content")
             assert scene.rect_of(body.child("live")).is_some()
             assert scene.rect_of(body.child("variants").child(name)).is_some()
             assert scene.a11y_count() > 0
@@ -44,7 +47,7 @@ test "disclosing a group keeps keyboard focus, location and draft" {
     let shell = ui.FakeShell {}
     scene.prefer(.Instant)
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    let groups = ui.key("root").child("sidebar").child("groups")
+    let groups = studio_root().child("sidebar").child("groups")
     let forms = groups.child("forms").child("header")
     scene.input(mut m, .Activate { id: forms.child("toggle") })
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
@@ -78,7 +81,7 @@ test "studio keeps heading, demo and numeric columns on a common grid" {
         let shell = ui.FakeShell {}
         scene.prefer(.Instant)
         let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-        let root = ui.key("root")
+        let root = studio_root()
         let content = root.child("body").child("content")
         let list = content.child("live").child("records")
         let .Some(rect) = scene.rect_of(list) else { assert false; return }
@@ -92,5 +95,64 @@ test "studio keeps heading, demo and numeric columns on a common grid" {
             let .Some(b) = scene.rect_of(list.index(0).child("date")) else { assert false; return }
             assert a.x == b.x && a.w == b.w
         }
+    }
+}
+
+test "studio quick-jump command palette supports Cmd+K, Escape, filtering and navigation" {
+    let m = studio_model(false, "")
+    let scene = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    // Cmd+K opens quick jump and focuses the query field.
+    scene.input(mut m, .Key { key: .Char { ch: 'k' }, mods: ui.Mods { cmd: true } })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.palette_open
+    let palette = studio_palette_id()
+    let query = palette.child("search").child("query")
+    assert scene.rect_of(query).is_some()
+    // Cmd+K while open toggles it closed.
+    scene.input(mut m, .Key { key: .Char { ch: 'k' }, mods: ui.Mods { cmd: true } })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert !m.palette_open
+    // Re-open via sidebar trigger, close with Escape.
+    let trigger = studio_root().child("sidebar").child("jump")
+    assert scene.rect_of(trigger).is_some()
+    scene.input(mut m, .Activate { id: trigger })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.palette_open
+    scene.input(mut m, .Key { key: .Escape })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert !m.palette_open
+    // Re-open, filter, and activate a destination across groups.
+    scene.input(mut m, .Activate { id: trigger })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Focus { id: query })
+    scene.input(mut m, .Commit { text: "Calendar picker", composed: false })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let target = palette.child("results").child("pattern:form-calendar")
+    assert scene.rect_of(target).is_some()
+    scene.input(mut m, .Activate { id: target })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert !m.palette_open && m.scene == "pattern:form-calendar" && m.group == 1
+}
+
+test "new desktop patterns fit within 380pt narrow viewport without horizontal overflow" {
+    let patterns = [
+        "pattern:nav-command-palette", "pattern:nav-action-menu", "pattern:nav-resizable-split", "pattern:nav-drawer-sheet",
+        "pattern:form-combobox", "pattern:form-calendar", "pattern:form-otp", "pattern:form-shortcut",
+        "pattern:data-table", "pattern:data-pagination", "pattern:data-accordion", "pattern:data-avatars",
+        "pattern:feedback-toast-stack", "pattern:feedback-skeleton", "pattern:feedback-popover-dialog",
+        "pattern:flow-diff-viewer", "pattern:flow-rich-notes", "pattern:flow-workspace-bar"
+    ]
+    for slug in patterns {
+        let m = studio_model(false, slug)
+        let scene = ui.Scene.open<Msg>(1400, 380.0, 800.0)
+        let shell = ui.FakeShell {}
+        scene.prefer(.Instant)
+        let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+        let live = studio_root().child("body").child("content").child("live")
+        let .Some(r) = scene.rect_of(live) else { assert false; return }
+        assert r.x >= 0.0 && r.x + r.w <= 381.0 && r.h > 0.0
     }
 }

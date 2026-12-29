@@ -53,8 +53,20 @@ priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
             }
         } else if !strip {
             v.row("order", ui.Box { gap: bloodlineui.SPACE_SM, align: .Center }) { mut v =>
-                bloodlineui.action_pair(mut v, "sort", ["Newest first ↓", "Oldest first ↑"], s.pattern_flags[0], t,
-                    bloodlineui.Action {}, .PatternToggle { index: 0 })
+                let sort_w = std.f32.max(bloodlineui.action_width(mut v, "Newest first"), bloodlineui.action_width(mut v, "Oldest first")) + 20.0
+                let sort_st = v.style(ui.Style {
+                    bg: .Some(bloodlineui.color(t.raised)), radius: bloodlineui.CONTROL_RADIUS, border_w: 1.0,
+                    border: .Some(ui.Color.clear()), hover_bg: .Some(bloodlineui.color(t.raised).mix_srgb(bloodlineui.color(t.accent), 0.06)),
+                    pressed_bg: .Some(bloodlineui.color(t.border)), pressed_border: .Some(bloodlineui.color(t.accent)),
+                    focus_for: v.scope_id().child("sort")
+                })
+                v.row("sort", ui.Box { w: .Fixed { pt: sort_w }, h: .Fixed { pt: bloodlineui.CONTROL_HEIGHT }, gap: 6.0, align: .Center, justify: .Center,
+                    pad: ui.Insets.xy(bloodlineui.CONTROL_INSET, 0.0), style: sort_st }) { mut v =>
+                    bloodlineui.text(mut v, "label", if s.pattern_flags[0] { "Oldest first" } else { "Newest first" }, t, bloodlineui.Text {})
+                    bloodlineui.icon(mut v, "dir", if s.pattern_flags[0] { .SortAsc } else { .SortDesc }, 14.0, t.text)
+                }
+                v.on_click(.PatternToggle { index: 0 })
+                v.describe(0u8, if s.pattern_flags[0] { "Oldest first" } else { "Newest first" })
                 v.describe_click_label(if s.pattern_flags[0] { "Sort newest first" } else { "Sort oldest first" })
                 bloodlineui.action(mut v, "recent", "This week", t, bloodlineui.Action { selected: s.pattern_flags[1] }, .PatternToggle { index: 1 })
                 if inline {
@@ -127,6 +139,59 @@ priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
         let criteria = ["Access", "Capacity", "Synchronization"]
         let layout: bloodlineui.CompareLayout = match scene { "pattern:data-compare-scores" => bloodlineui.CompareLayout.Scores, "pattern:data-compare-choices" => .Choices, _ => .Attributes }
         bloodlineui.compare(mut v, "compare", alternatives, criteria, s.pattern_choice, layout, t, { id => .PatternChoose { value: id } }, width)
+    } else if scene == "pattern:data-table" {
+        let columns = [
+            bloodlineui.TableColumn { id: "name", title: "Release", sortable: true },
+            bloodlineui.TableColumn { id: "owner", title: "Owner", sortable: true, width: 110.0 },
+            bloodlineui.TableColumn { id: "size", title: "Size", numeric: true, sortable: true, width: 88.0 }
+        ]
+        let base_rows = [
+            bloodlineui.TableRow { id: 0, cells: ["BloodlineUI 0.1.0", "Mina", "1.9 MB"], status: "Signed", status_tone: .Success, selected: s.pattern_flags[0] },
+            bloodlineui.TableRow { id: 1, cells: ["Studio macOS arm64", "Noah", "2.0 MB"], status: "Verified", status_tone: .Accent, selected: s.pattern_flags[1] },
+            bloodlineui.TableRow { id: 2, cells: ["Icon metrics pack", "Lena", "42 KB"], status: "Draft", status_tone: .Warning, selected: s.pattern_flags[2] },
+            bloodlineui.TableRow { id: 3, cells: ["Legacy 0.0.24 archive", "Kai", "1.8 MB"], status: "Archived", status_tone: .Neutral, selected: s.pattern_flags[3] }
+        ]
+        let sort_col: Option<u64> = if s.pattern_choice == 0 { .None } else { .Some(s.pattern_choice - 1) }
+        let sort_order: bloodlineui.SortOrder = if s.pattern_choice == 0 { .None } else if s.pattern_secondary % 2 == 0 { .Asc } else { .Desc }
+        let ordered: Vec<bloodlineui.TableRow> = []
+        let order_ix: [u64; 4] = if sort_col == .Some(2) && sort_order == .Asc { [2, 3, 0, 1] }
+            else if sort_col == .Some(2) && sort_order == .Desc { [1, 0, 3, 2] }
+            else if sort_col == .Some(1) && sort_order == .Asc { [3, 2, 0, 1] }
+            else if sort_col == .Some(1) && sort_order == .Desc { [1, 0, 2, 3] }
+            else if sort_col == .Some(0) && sort_order == .Asc { [0, 2, 3, 1] }
+            else if sort_col == .Some(0) && sort_order == .Desc { [1, 3, 2, 0] }
+            else { [0, 1, 2, 3] }
+        for idx in order_ix { ordered.push(base_rows[idx].clone()) }
+        bloodlineui.data_table(mut v, "table", columns, ordered, sort_col, sort_order, t,
+            { col => if s.pattern_choice == col + 1 { .PatternSecondary { value: s.pattern_secondary + 1 } } else { .PatternChoose { value: col + 1 } } },
+            { id => .PatternToggle { index: id } },
+            .PatternAction { label: "toggle-all" }, width)
+    } else if scene == "pattern:data-pagination" {
+        let page = std.num.clamp(if s.pattern_choice == 0 { 1u64 } else { s.pattern_choice }, 1u64, 12u64)
+        let start = (page - 1) * 20 + 1
+        let end = std.num.min(238u64, page * 20)
+        bloodlineui.surface(mut v, "page-summary", t, ui.Box { gap: bloodlineui.SPACE_SM, pad: ui.Insets.all(bloodlineui.SPACE_LG) }) { mut v =>
+            bloodlineui.heading(mut v, "title", "Audit log — Page $page", t, bloodlineui.SECTION_SIZE)
+            bloodlineui.text(mut v, "detail", "Entries $start through $end of 238 verified records.", t, bloodlineui.Text { muted: true, fill: true })
+        }
+        bloodlineui.pagination(mut v, "pager", page, 12, "Showing $start–$end of 238", t, { p => .PatternChoose { value: p } }, width)
+    } else if scene == "pattern:data-accordion" {
+        let sections = [
+            bloodlineui.AccordionEntry { id: "tokens", title: "Semantic color tokens", meta: "16 roles", body: "Colors resolve from Theme roles (page, panel, raised, accent, success, warning, danger) rather than raw hex literals at call sites." },
+            bloodlineui.AccordionEntry { id: "geometry", title: "Concentric corner radii", meta: "4 / 7 / 10 pt", body: "Outer surfaces use 10 pt, controls use 7 pt, and inset chips or badges use 4 pt so nested boundaries share one optical center." },
+            bloodlineui.AccordionEntry { id: "keyboard", title: "Keyboard and screen-reader roles", meta: "Required", body: "Every control participates in native focus traversal, supports Space or Enter activation, and announces expanded or selected states." }
+        ]
+        let mask = (if s.pattern_flags[0] { 1u64 } else { 0u64 }) | (if s.pattern_flags[1] { 2u64 } else { 0u64 }) | (if s.pattern_flags[2] { 4u64 } else { 0u64 })
+        bloodlineui.accordion(mut v, "accordion", sections, mask, t) { i => .PatternToggle { index: i } }
+    } else if scene == "pattern:data-avatars" {
+        let members = [
+            bloodlineui.Member { id: 0, name: "Mina Park", role: "Design systems", status: "Active", status_tone: .Success },
+            bloodlineui.Member { id: 1, name: "Noah Chen", role: "Native renderer", status: "In review", status_tone: .Accent },
+            bloodlineui.Member { id: 2, name: "Lena Ortiz", role: "Accessibility", status: "Away", status_tone: .Warning },
+            bloodlineui.Member { id: 3, name: "Kai Sato", role: "Release engineering", status: "Offline", status_tone: .Neutral },
+            bloodlineui.Member { id: 4, name: "Aria Lin", role: "Documentation", status: "Active", status_tone: .Success }
+        ]
+        bloodlineui.member_list(mut v, "members", members, s.pattern_choice, t) { id => .PatternChoose { value: id } }
     } else {
         let points = [
             bloodlineui.Observation { id: 0, label: "Mon 7 Dec", value: 18.0, readout: "18 files", context: "Research documents added" },

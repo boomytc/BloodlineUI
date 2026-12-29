@@ -1,6 +1,6 @@
 {
-  "scene_count": 85,
-  "families": 25,
+  "scene_count": 103,
+  "families": 30,
   "groups": [
     "navigation",
     "forms",
@@ -141,6 +141,42 @@
       "title": "More actions",
       "use": "Show occasional actions only when needed.",
       "api": "bloodlineui.expandable_commands",
+      "example": "gallery/patterns/navigation.blood",
+      "group": "navigation"
+    },
+    {
+      "family": "Navigation / Workspace and overlays",
+      "slug": "pattern:nav-command-palette",
+      "title": "Command palette",
+      "use": "Search and run commands or jump to a section from the keyboard.",
+      "api": "bloodlineui.command_palette",
+      "example": "gallery/patterns/navigation.blood",
+      "group": "navigation"
+    },
+    {
+      "family": "Navigation / Workspace and overlays",
+      "slug": "pattern:nav-action-menu",
+      "title": "Action menu",
+      "use": "Keep secondary commands and toggles in an anchored menu.",
+      "api": "bloodlineui.action_menu",
+      "example": "gallery/patterns/navigation.blood",
+      "group": "navigation"
+    },
+    {
+      "family": "Navigation / Workspace and overlays",
+      "slug": "pattern:nav-resizable-split",
+      "title": "Resizable split",
+      "use": "Drag or nudge the divider to balance two working panes.",
+      "api": "bloodlineui.resizable_split",
+      "example": "gallery/patterns/navigation.blood",
+      "group": "navigation"
+    },
+    {
+      "family": "Navigation / Workspace and overlays",
+      "slug": "pattern:nav-drawer-sheet",
+      "title": "Side sheet",
+      "use": "Open supplementary settings beside the canvas without leaving it.",
+      "api": "bloodlineui.drawer_sheet",
       "example": "gallery/patterns/navigation.blood",
       "group": "navigation"
     },
@@ -325,6 +361,42 @@
       "group": "forms"
     },
     {
+      "family": "Forms / Structured inputs",
+      "slug": "pattern:form-combobox",
+      "title": "Filterable select",
+      "use": "Pick one option from a longer list by typing to narrow it.",
+      "api": "bloodlineui.form_combobox",
+      "example": "gallery/patterns/forms.blood",
+      "group": "forms"
+    },
+    {
+      "family": "Forms / Structured inputs",
+      "slug": "pattern:form-calendar",
+      "title": "Calendar picker",
+      "use": "Choose a civil date directly from a monthly grid.",
+      "api": "bloodlineui.form_calendar",
+      "example": "gallery/patterns/forms.blood",
+      "group": "forms"
+    },
+    {
+      "family": "Forms / Structured inputs",
+      "slug": "pattern:form-otp",
+      "title": "Verification code",
+      "use": "Enter or paste a fixed-length one-time security code.",
+      "api": "bloodlineui.form_otp",
+      "example": "gallery/patterns/forms.blood",
+      "group": "forms"
+    },
+    {
+      "family": "Forms / Structured inputs",
+      "slug": "pattern:form-shortcut",
+      "title": "Shortcut recorder",
+      "use": "Capture a keyboard shortcut with modifiers in place.",
+      "api": "bloodlineui.form_shortcut",
+      "example": "gallery/patterns/forms.blood",
+      "group": "forms"
+    },
+    {
       "family": "Data / Records",
       "slug": "pattern:data-record-readable",
       "title": "Reading rows",
@@ -456,6 +528,42 @@
       "title": "Event history",
       "use": "Trace the people and events behind each change.",
       "api": "bloodlineui.history · HistoryLayout.Events",
+      "example": "gallery/patterns/data.blood",
+      "group": "data"
+    },
+    {
+      "family": "Data / Tables and disclosure",
+      "slug": "pattern:data-table",
+      "title": "Sortable data table",
+      "use": "Sort columns, select rows in bulk, and scan status badges.",
+      "api": "bloodlineui.data_table",
+      "example": "gallery/patterns/data.blood",
+      "group": "data"
+    },
+    {
+      "family": "Data / Tables and disclosure",
+      "slug": "pattern:data-pagination",
+      "title": "Paged collection",
+      "use": "Step across a large collection with stable page windows.",
+      "api": "bloodlineui.pagination",
+      "example": "gallery/patterns/data.blood",
+      "group": "data"
+    },
+    {
+      "family": "Data / Tables and disclosure",
+      "slug": "pattern:data-accordion",
+      "title": "Disclosure sections",
+      "use": "Expand one or several reference sections in place.",
+      "api": "bloodlineui.accordion",
+      "example": "gallery/patterns/data.blood",
+      "group": "data"
+    },
+    {
+      "family": "Data / Tables and disclosure",
+      "slug": "pattern:data-avatars",
+      "title": "People and presence",
+      "use": "Scan contributors with initials avatars, roles, and status.",
+      "api": "bloodlineui.member_list",
       "example": "gallery/patterns/data.blood",
       "group": "data"
     },
@@ -640,6 +748,33 @@
       "group": "feedback"
     },
     {
+      "family": "Feedback / Layered notices",
+      "slug": "pattern:feedback-toast-stack",
+      "title": "Toast stack",
+      "use": "Stack non-blocking notices with inline recovery actions.",
+      "api": "bloodlineui.toast_stack",
+      "example": "gallery/patterns/feedback.blood",
+      "group": "feedback"
+    },
+    {
+      "family": "Feedback / Layered notices",
+      "slug": "pattern:feedback-skeleton",
+      "title": "Loading skeleton",
+      "use": "Hold the real layout shape while content loads.",
+      "api": "bloodlineui.loading_skeleton",
+      "example": "gallery/patterns/feedback.blood",
+      "group": "feedback"
+    },
+    {
+      "family": "Feedback / Layered notices",
+      "slug": "pattern:feedback-popover-dialog",
+      "title": "Popover and dialog",
+      "use": "Choose an anchored popover for quick edits or a single dialog for a decision.",
+      "api": "bloodlineui.popover_panel",
+      "example": "gallery/patterns/feedback.blood",
+      "group": "feedback"
+    },
+    {
       "family": "Workflow / Media and timeline",
       "slug": "pattern:flow-cutline",
       "title": "Clip sequence",
@@ -771,6 +906,33 @@
       "title": "Outline editor",
       "use": "Edit several sections independently and save one at a time.",
       "api": "bloodlineui.workflow · FlowDesign.OutlineEditor",
+      "example": "gallery/patterns/workflows.blood",
+      "group": "workflows"
+    },
+    {
+      "family": "Workflow / Workspace chrome",
+      "slug": "pattern:flow-diff-viewer",
+      "title": "Diff viewer",
+      "use": "Inspect unified code hunks with line numbers and change counts.",
+      "api": "bloodlineui.workflow · FlowDesign.DiffViewer",
+      "example": "gallery/patterns/workflows.blood",
+      "group": "workflows"
+    },
+    {
+      "family": "Workflow / Workspace chrome",
+      "slug": "pattern:flow-rich-notes",
+      "title": "Structured notes",
+      "use": "Read formatted headings, callouts, lists, and code blocks beside an outline.",
+      "api": "bloodlineui.workflow · FlowDesign.RichNotes",
+      "example": "gallery/patterns/workflows.blood",
+      "group": "workflows"
+    },
+    {
+      "family": "Workflow / Workspace chrome",
+      "slug": "pattern:flow-workspace-bar",
+      "title": "Workspace chrome",
+      "use": "Switch view modes with a toggle group and monitor live status below.",
+      "api": "bloodlineui.workflow · FlowDesign.WorkspaceBar",
       "example": "gallery/patterns/workflows.blood",
       "group": "workflows"
     }

@@ -158,5 +158,29 @@
     "use": "Inspect a file while keeping its controls in reach.",
     "api": "bloodlineui.context_inspector",
     "example": "gallery/patterns/feedback.blood"
+  },
+  {
+    "family": "Feedback / Layered notices",
+    "slug": "pattern:feedback-toast-stack",
+    "title": "Toast stack",
+    "use": "Stack non-blocking notices with inline recovery actions.",
+    "api": "bloodlineui.toast_stack",
+    "example": "gallery/patterns/feedback.blood"
+  },
+  {
+    "family": "Feedback / Layered notices",
+    "slug": "pattern:feedback-skeleton",
+    "title": "Loading skeleton",
+    "use": "Hold the real layout shape while content loads.",
+    "api": "bloodlineui.loading_skeleton",
+    "example": "gallery/patterns/feedback.blood"
+  },
+  {
+    "family": "Feedback / Layered notices",
+    "slug": "pattern:feedback-popover-dialog",
+    "title": "Popover and dialog",
+    "use": "Choose an anchored popover for quick edits or a single dialog for a decision.",
+    "api": "bloodlineui.popover_panel",
+    "example": "gallery/patterns/feedback.blood"
   }
 ]

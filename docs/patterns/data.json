@@ -118,5 +118,37 @@
     "use": "Trace the people and events behind each change.",
     "api": "bloodlineui.history · HistoryLayout.Events",
     "example": "gallery/patterns/data.blood"
+  },
+  {
+    "family": "Data / Tables and disclosure",
+    "slug": "pattern:data-table",
+    "title": "Sortable data table",
+    "use": "Sort columns, select rows in bulk, and scan status badges.",
+    "api": "bloodlineui.data_table",
+    "example": "gallery/patterns/data.blood"
+  },
+  {
+    "family": "Data / Tables and disclosure",
+    "slug": "pattern:data-pagination",
+    "title": "Paged collection",
+    "use": "Step across a large collection with stable page windows.",
+    "api": "bloodlineui.pagination",
+    "example": "gallery/patterns/data.blood"
+  },
+  {
+    "family": "Data / Tables and disclosure",
+    "slug": "pattern:data-accordion",
+    "title": "Disclosure sections",
+    "use": "Expand one or several reference sections in place.",
+    "api": "bloodlineui.accordion",
+    "example": "gallery/patterns/data.blood"
+  },
+  {
+    "family": "Data / Tables and disclosure",
+    "slug": "pattern:data-avatars",
+    "title": "People and presence",
+    "use": "Scan contributors with initials avatars, roles, and status.",
+    "api": "bloodlineui.member_list",
+    "example": "gallery/patterns/data.blood"
   }
 ]

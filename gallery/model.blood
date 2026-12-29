@@ -5,6 +5,10 @@ priv enum Msg {
     Open { id: str }
     Group { index: u64 }
     ToggleGroup { index: u64 }
+    TogglePalette
+    ClosePalette
+    PaletteQuery { value: str }
+    PaletteHighlight { index: u64 }
     Reset
     PatternChoose { value: u64 }
     PatternSecondary { value: u64 }
@@ -22,6 +26,9 @@ priv struct Model {
     group: u64 = 0
     expanded: [bool; 5] = [false; 5]
     scene: str = ""
+    palette_open: bool = false
+    palette_query: str = ""
+    palette_index: u64 = 0
     pattern_choice: u64 = 0
     pattern_secondary: u64 = 0
     pattern_flags: [bool; 32] = [false; 32]
@@ -53,9 +60,17 @@ priv fn fresh(mut s: Model) {
     s.pattern_aux_text = ""
     s.pattern_progress = 0.0
     s.pattern_last = ""
+    if s.scene == "pattern:nav-resizable-split" { s.pattern_progress = 38.0 }
+    if s.scene == "pattern:nav-action-menu" || s.scene == "pattern:nav-drawer-sheet" { s.pattern_flags[0] = true }
     if s.scene == "pattern:form-interval" { s.pattern_progress = 20.0; s.pattern_secondary = 80 }
-    if s.scene == "pattern:form-form-review" { s.pattern_flags[0] = true }
+    if s.scene == "pattern:form-form-review" || s.scene == "pattern:form-combobox" { s.pattern_flags[0] = true }
     if s.scene == "pattern:form-schedule" { s.pattern_text = "2026-12-28"; s.pattern_aux_text = "09:30" }
+    if s.scene == "pattern:form-calendar" { s.pattern_choice = 202612; s.pattern_secondary = 20261231 }
+    if s.scene == "pattern:form-otp" { s.pattern_text = "482" }
+    if s.scene == "pattern:form-shortcut" { s.pattern_text = "Cmd+K" }
+    if s.scene == "pattern:data-table" || s.scene == "pattern:data-accordion" { s.pattern_flags[0] = true }
+    if s.scene == "pattern:data-pagination" { s.pattern_choice = 5 }
+    if s.scene == "pattern:feedback-skeleton" || s.scene == "pattern:feedback-popover-dialog" { s.pattern_flags[0] = true }
 }
 
 // Command-line scenes and tests use the same navigation path as the directory.
@@ -66,10 +81,28 @@ priv fn studio_model(dark: bool, id: str) -> Model {
     move s
 }
 
-priv fn on(mut s: Model, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+priv fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Appearance => s.theme = bloodlineui.theme(!s.theme.dark)
+        .TogglePalette => {
+            s.palette_open = !s.palette_open
+            s.palette_query = ""
+            s.palette_index = 0
+            if s.palette_open {
+                cmds.focus(ui.key("studio").child("palette-layer").child("center").child("palette-frame").child("quick-jump").child("search").child("query"))
+            }
+        }
+        .ClosePalette => {
+            s.palette_open = false
+            s.palette_query = ""
+            s.palette_index = 0
+        }
+        .PaletteQuery(value) => { s.palette_query = value.clone(); s.palette_index = 0 }
+        .PaletteHighlight(index) => s.palette_index = index
         .Open(id) => {
+            s.palette_open = false
+            s.palette_query = ""
+            s.palette_index = 0
             if id == s.scene { return }
             if index_of(id) is .Some(i) {
                 s.group = group_for(i)
@@ -92,9 +125,19 @@ priv fn on(mut s: Model, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
         }
         .Reset => fresh(mut s)
         .PatternChoose(value) => s.pattern_choice = value
-        .PatternSecondary(value) => s.pattern_secondary = value
+        .PatternSecondary(value) => {
+            s.pattern_secondary = value
+            if s.scene == "pattern:form-combobox" {
+                s.pattern_flags[0] = false
+                s.pattern_text = ""
+            }
+        }
         .PatternToggle(index) => if index < 32 { s.pattern_flags[index] = !s.pattern_flags[index] }
-        .PatternText(value) => s.pattern_text = value.clone()
+        .PatternText(value) => {
+            s.pattern_text = value.clone()
+            if s.scene == "pattern:nav-command-palette" { s.pattern_choice = 0 }
+            if s.scene == "pattern:form-shortcut" { s.pattern_flags[0] = false; s.pattern_last = "Recorded ${value}" }
+        }
         .PatternAuxText(value) => s.pattern_aux_text = value.clone()
         .PatternSaveFlags => { s.pattern_saved_flags = s.pattern_flags; s.pattern_last = "Saved"; if s.scene == "pattern:form-advanced-search" { s.pattern_aux_text = s.pattern_text.clone() } }
         .PatternRestoreFlags => { s.pattern_flags = s.pattern_saved_flags; s.pattern_last = "Restored" }
@@ -106,6 +149,26 @@ priv fn on(mut s: Model, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
                 if label == "Invert selection" { for i in 0..3 { s.pattern_flags[i] = !s.pattern_flags[i] } }
                 if label == "Clear selection" { for i in 0..4 { s.pattern_flags[i] = false } }
             }
+            if s.scene == "pattern:data-table" {
+                if label == "toggle-all" {
+                    let all_on = s.pattern_flags[0] && s.pattern_flags[1] && s.pattern_flags[2] && s.pattern_flags[3]
+                    for i in 0..4 { s.pattern_flags[i] = !all_on }
+                    return
+                }
+            }
+            if s.scene == "pattern:feedback-popover-dialog" {
+                if label == "open-dialog" { s.pattern_flags[0] = false; s.pattern_flags[1] = true; return }
+                if label == "close-dialog" { s.pattern_flags[1] = false; return }
+                if label == "confirm-dialog" { s.pattern_flags[1] = false; s.pattern_last = "Archive completed"; return }
+                if label == "toggle-popover" { s.pattern_flags[1] = false; s.pattern_flags[0] = !s.pattern_flags[0]; return }
+            }
+            if s.scene == "pattern:form-shortcut" && label == "clear-shortcut" {
+                s.pattern_text = ""
+                s.pattern_flags[0] = false
+                s.pattern_last = "Shortcut cleared"
+                return
+            }
+            if s.scene == "pattern:nav-action-menu" { s.pattern_flags[0] = false }
             s.pattern_last = label.clone()
         }
     }

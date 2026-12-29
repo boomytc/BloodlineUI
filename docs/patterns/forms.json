@@ -158,5 +158,37 @@
     "use": "Review what a reset removes before committing.",
     "api": "bloodlineui.form_guarded_setting",
     "example": "gallery/patterns/forms.blood"
+  },
+  {
+    "family": "Forms / Structured inputs",
+    "slug": "pattern:form-combobox",
+    "title": "Filterable select",
+    "use": "Pick one option from a longer list by typing to narrow it.",
+    "api": "bloodlineui.form_combobox",
+    "example": "gallery/patterns/forms.blood"
+  },
+  {
+    "family": "Forms / Structured inputs",
+    "slug": "pattern:form-calendar",
+    "title": "Calendar picker",
+    "use": "Choose a civil date directly from a monthly grid.",
+    "api": "bloodlineui.form_calendar",
+    "example": "gallery/patterns/forms.blood"
+  },
+  {
+    "family": "Forms / Structured inputs",
+    "slug": "pattern:form-otp",
+    "title": "Verification code",
+    "use": "Enter or paste a fixed-length one-time security code.",
+    "api": "bloodlineui.form_otp",
+    "example": "gallery/patterns/forms.blood"
+  },
+  {
+    "family": "Forms / Structured inputs",
+    "slug": "pattern:form-shortcut",
+    "title": "Shortcut recorder",
+    "use": "Capture a keyboard shortcut with modifiers in place.",
+    "api": "bloodlineui.form_shortcut",
+    "example": "gallery/patterns/forms.blood"
   }
 ]

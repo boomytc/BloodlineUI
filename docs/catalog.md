@@ -1,6 +1,6 @@
 # BloodlineUI 场景索引
 
-共 25 类场景、85 种设计。每一种设计可在原生 Studio 运行，或查看相应 API。
+共 30 类场景、103 种设计。每一种设计可在原生 Studio 运行，或查看相应 API。
 
 ## Navigation
 
@@ -21,6 +21,10 @@
 | Commands | Command header | `bloodlineui.command_header` | Keep frequent actions beside the review command. |
 | Commands | Batch commands | `bloodlineui.batch_command_bar` | Select documents to reveal group actions. |
 | Commands | More actions | `bloodlineui.expandable_commands` | Show occasional actions only when needed. |
+| Workspace and overlays | Command palette | `bloodlineui.command_palette` | Search and run commands or jump to a section from the keyboard. |
+| Workspace and overlays | Action menu | `bloodlineui.action_menu` | Keep secondary commands and toggles in an anchored menu. |
+| Workspace and overlays | Resizable split | `bloodlineui.resizable_split` | Drag or nudge the divider to balance two working panes. |
+| Workspace and overlays | Side sheet | `bloodlineui.drawer_sheet` | Open supplementary settings beside the canvas without leaving it. |
 
 ## Forms
 
@@ -46,6 +50,10 @@
 | Preferences and access | Permission draft | `bloodlineui.form_permissions` | Save or discard permission changes together. |
 | Preferences and access | Exclusive policy | `bloodlineui.form_policy` | Compare a new sync policy with the saved one. |
 | Preferences and access | Guarded reset | `bloodlineui.form_guarded_setting` | Review what a reset removes before committing. |
+| Structured inputs | Filterable select | `bloodlineui.form_combobox` | Pick one option from a longer list by typing to narrow it. |
+| Structured inputs | Calendar picker | `bloodlineui.form_calendar` | Choose a civil date directly from a monthly grid. |
+| Structured inputs | Verification code | `bloodlineui.form_otp` | Enter or paste a fixed-length one-time security code. |
+| Structured inputs | Shortcut recorder | `bloodlineui.form_shortcut` | Capture a keyboard shortcut with modifiers in place. |
 
 ## Data
 
@@ -66,6 +74,10 @@
 | History and charts | Measured bars | `bloodlineui.history · HistoryLayout.Bars` | Compare daily file counts from zero. |
 | History and charts | Trend line | `bloodlineui.history · HistoryLayout.Trend` | Select a point to inspect the change that day. |
 | History and charts | Event history | `bloodlineui.history · HistoryLayout.Events` | Trace the people and events behind each change. |
+| Tables and disclosure | Sortable data table | `bloodlineui.data_table` | Sort columns, select rows in bulk, and scan status badges. |
+| Tables and disclosure | Paged collection | `bloodlineui.pagination` | Step across a large collection with stable page windows. |
+| Tables and disclosure | Disclosure sections | `bloodlineui.accordion` | Expand one or several reference sections in place. |
+| Tables and disclosure | People and presence | `bloodlineui.member_list` | Scan contributors with initials avatars, roles, and status. |
 
 ## Feedback
 
@@ -91,6 +103,9 @@
 | On-demand information | Technical detail | `bloodlineui.details_toggle` | Reveal diagnostic details on request. |
 | On-demand information | Finite guidance | `bloodlineui.walkthrough` | Offer a short guide with a way out at each step. |
 | On-demand information | Responsive inspector | `bloodlineui.context_inspector` | Inspect a file while keeping its controls in reach. |
+| Layered notices | Toast stack | `bloodlineui.toast_stack` | Stack non-blocking notices with inline recovery actions. |
+| Layered notices | Loading skeleton | `bloodlineui.loading_skeleton` | Hold the real layout shape while content loads. |
+| Layered notices | Popover and dialog | `bloodlineui.popover_panel` | Choose an anchored popover for quick edits or a single dialog for a decision. |
 
 ## Workflows
 
@@ -111,3 +126,6 @@
 | Documents and files | Import verification | `bloodlineui.workflow · FlowDesign.ImportList` | Import supported files into a temporary library and undo a selection. |
 | Documents and files | Export form | `bloodlineui.workflow · FlowDesign.ExportForm` | Choose a format and handle name conflicts before adding an export. |
 | Documents and files | Outline editor | `bloodlineui.workflow · FlowDesign.OutlineEditor` | Edit several sections independently and save one at a time. |
+| Workspace chrome | Diff viewer | `bloodlineui.workflow · FlowDesign.DiffViewer` | Inspect unified code hunks with line numbers and change counts. |
+| Workspace chrome | Structured notes | `bloodlineui.workflow · FlowDesign.RichNotes` | Read formatted headings, callouts, lists, and code blocks beside an outline. |
+| Workspace chrome | Workspace chrome | `bloodlineui.workflow · FlowDesign.WorkspaceBar` | Switch view modes with a toggle group and monitor live status below. |

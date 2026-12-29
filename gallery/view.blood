@@ -37,9 +37,10 @@ priv fn directory(s: Model, mut v: ui.View<Msg>, available: f32) {
             let end = family_end(first)
             if GROUPS[first] == GROUP_KEYS[s.group] {
                 v.col(FAMILY_NAMES[first], ui.Box { pad: ui.Insets { bottom: bloodlineui.SPACE_XS },
-                    style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.panel)), radius: bloodlineui.SURFACE_RADIUS }) }) { mut v =>
-                    v.col("title", ui.Box { pad: ui.Insets.xy(INSET, INSET) }) { mut v =>
+                    style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.panel)), border: .Some(bloodlineui.color(t.border)), border_w: 1.0, radius: bloodlineui.SURFACE_RADIUS }) }) { mut v =>
+                    v.row("title", ui.Box { pad: ui.Insets.xy(INSET, INSET), align: .Center, gap: bloodlineui.SPACE_SM }) { mut v =>
                         bloodlineui.heading(mut v, "name", FAMILY_NAMES[first], t, bloodlineui.SECTION_SIZE)
+                        bloodlineui.badge(mut v, "size", "${end - first}", .Neutral, t)
                     }
                     bloodlineui.divider(mut v, "edge", t, false)
                     for i in first..end { directory_row(mut v, i, t) }
@@ -109,11 +110,21 @@ priv fn preview(s: Model, mut v: ui.View<Msg>, i: u64, available: f32) {
     while first > 0 && FAMILIES[first - 1] == FAMILIES[i] { first -= 1 }
     let end = family_end(first)
     let title = v.measure_text(FAMILY_NAMES[i], ui.Font { size_pt: bloodlineui.TITLE_SIZE, face: ui.FACE_SEMIBOLD })
-    let controls = bloodlineui.action_width(mut v, "‹ Browse") + bloodlineui.action_width(mut v, "Reset demo")
+    let controls = bloodlineui.action_width(mut v, "Browse") + 18.0 + bloodlineui.action_width(mut v, "Reset demo")
     let narrow = title + controls + 3.0 * INSET > available
     v.row("location", ui.Box { gap: INSET, align: .Center, pad: ui.Insets { left: if narrow { 0.0 } else { INSET } } }) { mut v =>
         if !narrow { bloodlineui.heading(mut v, "family", FAMILY_NAMES[i], t, bloodlineui.TITLE_SIZE) }
-        bloodlineui.action(mut v, "back", "‹ Browse", t, bloodlineui.Action { kind: .Ghost }, .Open { id: "" })
+        v.row("back", ui.Box { w: .Hug, h: .Fixed { pt: bloodlineui.CONTROL_HEIGHT }, gap: bloodlineui.SPACE_XS, align: .Center,
+            pad: ui.Insets.xy(INSET, 0.0),
+            style: v.style(ui.Style {
+                radius: bloodlineui.CONTROL_RADIUS, hover_bg: .Some(bloodlineui.color(t.raised)),
+                pressed_bg: .Some(bloodlineui.color(t.border)), focus_for: v.scope_id().child("back")
+            }) }) { mut v =>
+            bloodlineui.icon(mut v, "chevron", .ChevronLeft, 14.0, t.text)
+            bloodlineui.text(mut v, "label", "Browse", t, bloodlineui.Text { strong: false })
+        }
+        v.on_click(.Open { id: "" })
+        v.describe(0u8, "Browse")
         if narrow { v.spacer("space", .Fill, .Hug) }
         bloodlineui.action(mut v, "reset", "Reset demo", t, bloodlineui.Action { kind: .Ghost }, .Reset)
     }
@@ -138,6 +149,37 @@ priv fn navbar(s: Model, mut v: ui.View<Msg>, available: f32) {
     links(mut v, "groups", GROUP_KEYS, GROUP_LABELS, s.group, available, inset, s.theme, |i| .Group { index: i })
 }
 
+priv fn studio_palette(s: Model, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let commands: Vec<bloodlineui.PaletteCommand> = []
+    for i in 0..SLUGS.len() {
+        commands.push(bloodlineui.PaletteCommand {
+            id: SLUGS[i].clone(),
+            title: "${TITLES[i]} — ${FAMILY_NAMES[i]}",
+            group: GROUP_LABELS[group_for(i)].clone()
+        })
+    }
+    v.stack("palette-layer", ui.Box { w: .Fill, h: .Fill,
+        style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.page).with_alpha(if t.dark { 0.65 } else { 0.45 })), fade_enter: true, overlay: true, blocks_input: true }) }) { mut v =>
+        v.key(.Escape, ui.Mods {}, .ClosePalette)
+        v.key(.Char { ch: 'k' }, ui.Mods { cmd: true }, .TogglePalette)
+        v.col("scrim", ui.Box { w: .Fill, h: .Fill }) { mut _v => () }
+        v.on_click(.ClosePalette)
+        v.describe(0u8, "Dismiss quick jump")
+        v.col("center", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(bloodlineui.SPACE_LG, 56.0), align: .Center }) { mut v =>
+            v.col("palette-frame", ui.Box { max_w: 560.0,
+                style: v.style(ui.Style { overlay: true, blocks_input: true }) }) { mut v =>
+                bloodlineui.command_palette(mut v, "quick-jump", s.palette_query, commands, s.palette_index, t,
+                    { move value => .PaletteQuery { value: move value } },
+                    { index => .PaletteHighlight { index } },
+                    { index => .Open { id: SLUGS[index].clone() } },
+                    .ClosePalette)
+            }
+            v.describe_dialog()
+        }
+    }
+}
+
 priv fn draw(s: Model, mut v: ui.View<Msg>) {
     let t = s.theme
     let width = v.width()
@@ -146,41 +188,48 @@ priv fn draw(s: Model, mut v: ui.View<Msg>) {
     let available = studio_body_width(width)
     let wide = width >= SIDEBAR_MIN
     let box = ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.page)) }) }
-    let root = if wide { v.open_row("root", box) } else { v.open_col("root", box) }
-    if wide {
-        sidebar(s, mut v)
-        bloodlineui.divider(mut v, "rail-edge", t, true)
-    } else {
-        let brand = v.measure_text("BloodlineUI", ui.Font { size_pt: 19.0, face: ui.FACE_SEMIBOLD }).ceil()
-        let modes = ["Dark mode", "Light mode"]
-        let mode = std.f32.max(bloodlineui.action_width(mut v, modes[0]), bloodlineui.action_width(mut v, modes[1]))
-        let room = available - brand - mode - INSET - 24.0
-        let compact = room < 370.0
-        v.col("header", ui.Box { gap: 4.0, pad: ui.Insets.xy(gutter, 10.0),
-            style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.panel)) }) }) { mut v =>
-            v.row("top", ui.Box { align: .Center, gap: 12.0, pad: ui.Insets { left: INSET } }) { mut v =>
-                bloodlineui.text(mut v, "brand", "BloodlineUI", t, bloodlineui.Text { size: 19.0, strong: true })
-                if compact { v.spacer("space", .Fill, .Hug) }
-                else { navbar(s, mut v, room) }
-                bloodlineui.action_pair(mut v, "appearance", modes, t.dark, t,
-                    bloodlineui.Action { kind: .Ghost }, .Appearance)
-            }
-            if compact { navbar(s, mut v, available) }
-        }
-        bloodlineui.divider(mut v, "top-edge", t, false)
-    }
-    v.col("body", ui.Box { h: .Fill }) { mut v =>
-        if index_of(s.scene) is .Some(i) {
-            v.scroll("content", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.xy(gutter, if wide { 20.0 } else { INSET }) }) { mut v =>
-                preview(s, mut v, i, available)
-            }
+    v.stack("studio", ui.Box { h: .Fill }) { mut v =>
+        let root = if wide { v.open_row("root", box) } else { v.open_col("root", box) }
+        if wide {
+            sidebar(s, mut v)
+            bloodlineui.divider(mut v, "rail-edge", t, true)
         } else {
-            v.scroll(GROUP_KEYS[s.group], ui.Box { h: .Fill, gap: bloodlineui.SPACE_XL, pad: ui.Insets.xy(gutter, 24.0) }) { mut v =>
-                directory(s, mut v, available)
+            let brand = v.measure_text("BloodlineUI", ui.Font { size_pt: 19.0, face: ui.FACE_SEMIBOLD }).ceil()
+            let modes = ["Dark mode", "Light mode"]
+            let mode = std.f32.max(bloodlineui.action_width(mut v, modes[0]), bloodlineui.action_width(mut v, modes[1]))
+            let room = available - brand - mode - INSET - 60.0
+            let compact = room < 370.0
+            v.col("header", ui.Box { gap: 4.0, pad: ui.Insets.xy(gutter, 10.0),
+                style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.panel)) }) }) { mut v =>
+                v.row("top", ui.Box { align: .Center, gap: 8.0, pad: ui.Insets { left: INSET } }) { mut v =>
+                    bloodlineui.text(mut v, "brand", "BloodlineUI", t, bloodlineui.Text { size: 19.0, strong: true })
+                    if compact { v.spacer("space", .Fill, .Hug) }
+                    else { navbar(s, mut v, room) }
+                    bloodlineui.icon_button(mut v, "jump", .Search, "Jump to pattern", t, bloodlineui.Action { kind: .Ghost, size: .Sm }, .TogglePalette)
+                    bloodlineui.action_pair(mut v, "appearance", modes, t.dark, t,
+                        bloodlineui.Action { kind: .Ghost }, .Appearance)
+                }
+                if compact { navbar(s, mut v, available) }
+            }
+            bloodlineui.divider(mut v, "top-edge", t, false)
+        }
+        v.col("body", ui.Box { h: .Fill }) { mut v =>
+            if index_of(s.scene) is .Some(i) {
+                v.scroll("content", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.xy(gutter, if wide { 20.0 } else { INSET }),
+                    style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
+                    preview(s, mut v, i, available)
+                }
+            } else {
+                v.scroll(GROUP_KEYS[s.group], ui.Box { h: .Fill, gap: bloodlineui.SPACE_XL, pad: ui.Insets.xy(gutter, 24.0),
+                    style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
+                    directory(s, mut v, available)
+                }
             }
         }
+        v.end(move root)
+        v.key(.Char { ch: 'k' }, ui.Mods { cmd: true }, .TogglePalette)
+        if s.palette_open { studio_palette(s, mut v) }
     }
-    v.end(move root)
 }
 
 impl ui.App<Msg> for Model {

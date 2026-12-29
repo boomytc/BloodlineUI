@@ -53,10 +53,24 @@ priv fn sidebar(s: Model, mut v: ui.View<Msg>) {
     let t = s.theme
     v.col("sidebar", ui.Box { w: .Fixed { pt: SIDEBAR_WIDTH }, h: .Fill, pad: ui.Insets.all(INSET),
         style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.panel)) }) }) { mut v =>
-        v.row("brand", ui.Box { pad: ui.Insets.xy(INSET, 0.0), h: .Fixed { pt: 48.0 }, align: .Center }) { mut v =>
-            bloodlineui.text(mut v, "name", "BloodlineUI", t, bloodlineui.Text { size: 19.0, strong: true })
+        v.row("brand", ui.Box { pad: ui.Insets.xy(INSET, 0.0), h: .Fixed { pt: 48.0 }, align: .Center, gap: bloodlineui.SPACE_SM }) { mut v =>
+            bloodlineui.text(mut v, "name", "BloodlineUI", t, bloodlineui.Text { size: 19.0, strong: true, fill: true })
+            bloodlineui.badge(mut v, "count", "${SLUGS.len()}", .Neutral, t)
         }
-        v.scroll("groups", ui.Box { h: .Fill, gap: LINK_GAP, pad: ui.Insets.xy(0.0, bloodlineui.SPACE_SM) }) { mut v =>
+        v.row("jump", ui.Box { min_h: 34.0, gap: bloodlineui.SPACE_SM, align: .Center, pad: ui.Insets.xy(INSET, 0.0),
+            style: v.style(ui.Style {
+                bg: .Some(bloodlineui.color(t.raised)), border: .Some(bloodlineui.color(t.border)), border_w: 1.0,
+                radius: bloodlineui.CONTROL_RADIUS, hover_bg: .Some(bloodlineui.color(t.accent_soft)),
+                pressed_bg: .Some(bloodlineui.color(t.accent_soft)), focus_for: v.scope_id().child("jump")
+            }) }) { mut v =>
+            bloodlineui.icon(mut v, "icon", .Search, 14.0, t.muted)
+            bloodlineui.text(mut v, "label", "Jump to pattern", t, bloodlineui.Text { size: bloodlineui.META_SIZE, muted: true, fill: true })
+            bloodlineui.kbd(mut v, "shortcut", "Cmd+K", t)
+        }
+        v.on_click(.TogglePalette)
+        v.describe(0u8, "Jump to pattern (Cmd+K)")
+        v.scroll("groups", ui.Box { h: .Fill, gap: LINK_GAP, pad: ui.Insets.xy(0.0, bloodlineui.SPACE_SM),
+            style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
             for g in 0..GROUP_KEYS.len() {
                 let current = g == s.group && (s.scene.is_empty() || !s.expanded[g])
                 let state = bloodlineui.SidebarGroup { current, expanded: s.expanded[g] }

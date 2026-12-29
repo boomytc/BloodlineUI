@@ -255,6 +255,54 @@ priv fn pattern_forms(s: Model, mut v: ui.View<Msg>, scene: str) {
                         .PatternToggle { index: 0 }, .PatternToggle { index: 0 }, .PatternAction { label: "Reset local settings" })
                 } else { form_feedback(mut v, t, "Default settings restored") }
             }
+            "pattern:form-combobox" => {
+                let regions = [
+                    bloodlineui.FormOption { key: "us-west", title: "US West (Oregon)", detail: "Low latency for North America" },
+                    bloodlineui.FormOption { key: "eu-central", title: "EU Central (Frankfurt)", detail: "GDPR regional residency" },
+                    bloodlineui.FormOption { key: "ap-east", title: "Asia Pacific (Singapore)", detail: "Regional mirror for East Asia" },
+                    bloodlineui.FormOption { key: "ap-northeast", title: "Asia Pacific (Tokyo)", detail: "High-bandwidth archive node" },
+                    bloodlineui.FormOption { key: "local", title: "Local machine only", detail: "Offline storage without sync", disabled: false }
+                ]
+                let picked: Option<u64> = if s.pattern_secondary > 0 && s.pattern_secondary <= regions.len() { .Some(s.pattern_secondary - 1) } else { .Some(0u64) }
+                bloodlineui.form_combobox(mut v, "region", "Storage region", "Select a region", regions, picked, s.pattern_text, s.pattern_flags[0], t,
+                    .PatternToggle { index: 0 },
+                    { move value => .PatternText { value: move value } },
+                    { idx => .PatternSecondary { value: idx + 1 } },
+                    .PatternToggle { index: 0 })
+            }
+            "pattern:form-calendar" => {
+                let ym = if s.pattern_choice >= 100 { s.pattern_choice } else { 202612u64 }
+                let view_y = ym / 100
+                let view_m = ym % 100
+                let sel_raw = if s.pattern_secondary >= 10000 { s.pattern_secondary } else { 20261229u64 }
+                let sel = bloodlineui.CalendarDate { year: sel_raw / 10000, month: (sel_raw / 100) % 100, day: sel_raw % 100 }
+                let today = bloodlineui.CalendarDate { year: 2026, month: 12, day: 29 }
+                let (py, pm) = bloodlineui.calendar_step_month(view_y, view_m, -1)
+                let (ny, nm) = bloodlineui.calendar_step_month(view_y, view_m, 1)
+                bloodlineui.form_calendar(mut v, "calendar", view_y, view_m, sel, today, t,
+                    .PatternChoose { value: py * 100 + pm },
+                    .PatternChoose { value: ny * 100 + nm },
+                    { d => .PatternSecondary { value: d.year * 10000 + d.month * 100 + d.day } })
+            }
+            "pattern:form-otp" => {
+                let clean = bloodlineui.otp_normalize(s.pattern_text, 6, true)
+                let err = if clean.len() == 6 && clean == "000000" { "Code expired. Request a new code." } else { "" }
+                bloodlineui.form_otp(mut v, "otp", "Six-digit verification code", s.pattern_text, 6, true, err, t,
+                    { move value => .PatternText { value: move value } })
+                if clean.len() == 6 && err.is_empty() {
+                    form_feedback(mut v, t, "Code $clean ready to verify")
+                }
+            }
+            "pattern:form-shortcut" => {
+                bloodlineui.form_shortcut(mut v, "shortcut", "Open command palette", s.pattern_text, s.pattern_flags[0], t,
+                    .PatternToggle { index: 0 },
+                    .PatternToggle { index: 0 },
+                    { move value => .PatternText { value: move value } },
+                    .PatternAction { label: "clear-shortcut" })
+                if !s.pattern_last.is_empty() {
+                    bloodlineui.text(mut v, "status", s.pattern_last, t, bloodlineui.Text { muted: true })
+                }
+            }
             _ => ()
         }
     }

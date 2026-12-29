@@ -279,7 +279,7 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
                 v.row(docs[i].id, ui.Box { gap: bloodlineui.SPACE_SM, align: .Center, pad: ui.Insets.xy(bloodlineui.CONTROL_INSET, bloodlineui.SPACE_SM), min_h: bloodlineui.ROW_HEIGHT, style }) { mut v =>
                     v.row("box", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center,
                         style: v.style(ui.Style { border_w: 1.0, border: .Some(bloodlineui.color(if checked { t.accent } else { t.muted })), radius: 4.0 }) }) { mut v =>
-                        if checked { bloodlineui.text(mut v, "check", "✓", t, bloodlineui.Text { ink: .Some(t.accent) }) }
+                        if checked { bloodlineui.icon(mut v, "check", .Check, 12.0, t.accent) }
                     }
                     v.decorative()
                     bloodlineui.text(mut v, "title", docs[i].title, t, bloodlineui.Text { fill: true })
@@ -298,6 +298,77 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
             bloodlineui.expandable_commands(mut v, "commands", s.pattern_flags[1], commands, primary, t,
                 .PatternToggle { index: 1 }, .PatternToggle { index: ix + 3 }, { i => nav_review_change(i, ix) })
             nav_review_body(s, mut v, t, ix)
+        }
+        "pattern:nav-command-palette" => {
+            let palette_cmds = [
+                bloodlineui.PaletteCommand { id: "new-doc", title: "New document", group: "File", shortcut: "Cmd+N" },
+                bloodlineui.PaletteCommand { id: "export", title: "Export as PDF", group: "File", shortcut: "Shift+Cmd+E" },
+                bloodlineui.PaletteCommand { id: "toggle-sidebar", title: "Toggle sidebar", group: "View", shortcut: "Cmd+B" },
+                bloodlineui.PaletteCommand { id: "appearance", title: "Switch appearance", group: "View", shortcut: "Cmd+D" },
+                bloodlineui.PaletteCommand { id: "reset-layout", title: "Reset workspace layout", group: "Workspace" },
+                bloodlineui.PaletteCommand { id: "archive", title: "Archive project", group: "Workspace", unavailable: true }
+            ]
+            bloodlineui.command_palette(mut v, "palette", s.pattern_text, palette_cmds, s.pattern_choice, t,
+                { move value => .PatternText { value: move value } },
+                { value => .PatternChoose { value } },
+                { idx => .PatternAction { label: "Ran: ${palette_cmds[idx].title}" } },
+                .PatternText { value: "" })
+            if !s.pattern_last.is_empty() {
+                bloodlineui.text(mut v, "receipt", s.pattern_last, t, bloodlineui.Text { ink: .Some(t.success), fill: true })
+                v.describe_live_polite()
+            }
+        }
+        "pattern:nav-action-menu" => {
+            let menu_items = [
+                bloodlineui.MenuAction { id: "rename", title: "Rename document…", section: "Document", shortcut: "F2" },
+                bloodlineui.MenuAction { id: "duplicate", title: "Duplicate", section: "Document", shortcut: "Cmd+D" },
+                bloodlineui.MenuAction { id: "wrap", title: "Word wrap", section: "View", checked: s.pattern_flags[1] },
+                bloodlineui.MenuAction { id: "numbers", title: "Line numbers", section: "View", checked: !s.pattern_flags[2] },
+                bloodlineui.MenuAction { id: "delete", title: "Move to Trash…", danger: true }
+            ]
+            bloodlineui.action_menu(mut v, "menu", "Document actions", s.pattern_flags[0], menu_items, t,
+                .PatternToggle { index: 0 },
+                { idx => match idx {
+                    2 => .PatternToggle { index: 1 }
+                    3 => .PatternToggle { index: 2 }
+                    _ => .PatternAction { label: "Selected: ${menu_items[idx].title}" }
+                } },
+                .PatternToggle { index: 0 })
+            if !s.pattern_last.is_empty() {
+                bloodlineui.text(mut v, "receipt", s.pattern_last, t, bloodlineui.Text { muted: true, fill: true })
+                v.describe_live_polite()
+            }
+        }
+        "pattern:nav-resizable-split" => {
+            let ratio = std.f32.clamp(s.pattern_progress / 100.0, 0.2, 0.75)
+            bloodlineui.resizable_split(mut v, "split", ratio, 0.22, 0.72, t,
+                { next => .PatternProgress { value: next * 100.0 } },
+                { mut v =>
+                    bloodlineui.heading(mut v, "left-title", "Outline (${(ratio * 100.0).round().to_u64()}%)", t, bloodlineui.SECTION_SIZE)
+                    bloodlineui.route_index(mut v, "docs", docs, docs[ix].id, t) { i => .PatternChoose { value: i } }
+                },
+                { mut v =>
+                    bloodlineui.surface(mut v, "paper", t, ui.Box { gap: bloodlineui.SPACE_SM, pad: ui.Insets.all(bloodlineui.SPACE_LG) }) { mut v =>
+                        nav_doc(mut v, t, ix)
+                    }
+                }, studio_stage_width(v.width()))
+        }
+        "pattern:nav-drawer-sheet" => {
+            bloodlineui.drawer_sheet(mut v, "drawer", s.pattern_flags[0], "Document settings", 300.0, t,
+                .PatternToggle { index: 0 },
+                { mut v =>
+                    bloodlineui.surface(mut v, "canvas", t, ui.Box { gap: bloodlineui.SPACE_MD, pad: ui.Insets.all(bloodlineui.SPACE_LG) }) { mut v =>
+                        nav_doc(mut v, t, ix)
+                        bloodlineui.action(mut v, "open-sheet", "Open document settings", t, bloodlineui.Action { kind: .Outline }, .PatternToggle { index: 0 })
+                    }
+                },
+                { mut v =>
+                    let rows = [
+                        bloodlineui.FormPreference { key: "sync", title: "Offline cache", consequence: "Keep a local copy on this Mac.", enabled: !s.pattern_flags[1] },
+                        bloodlineui.FormPreference { key: "comments", title: "Show comments", consequence: "Display inline review threads.", enabled: s.pattern_flags[2] }
+                    ]
+                    bloodlineui.form_preferences(mut v, "prefs", rows, t) { i => .PatternToggle { index: i + 1 } }
+                }, studio_stage_width(v.width()))
         }
         _ => ()
     }

@@ -445,6 +445,51 @@ priv fn flow_message(s: Model, design: bloodlineui.FlowDesign, spec: bloodlineui
     }
 }
 
+priv fn flow_chrome_demo(s: Model, scene: str, mut state: bloodlineui.FlowView) -> (bloodlineui.FlowDesign, bloodlineui.FlowSpec) {
+    if scene == "pattern:flow-diff-viewer" {
+        let compact = state.option == 1
+        let items: Vec<bloodlineui.FlowItem> = [
+            bloodlineui.FlowItem {
+                id: 0, label: "packages/kit/foundation.blood", summary: "+3 −1",
+                content: if compact {
+                    "@@ -14,3 +14,5 @@\n-    pub danger: u32\n+    pub danger: u32\n+    pub success_soft: u32 = 0xe6f4ec\n+    pub danger_soft: u32 = 0xfbeaea"
+                } else {
+                    "@@ -12,5 +12,7 @@ pub struct Theme {\n     pub success: u32\n     pub warning: u32\n-    pub danger: u32\n+    pub danger: u32\n+    pub success_soft: u32 = 0xe6f4ec\n+    pub warning_soft: u32 = 0xfbf1e2\n+    pub danger_soft: u32 = 0xfbeaea\n }"
+                }
+            },
+            bloodlineui.FlowItem {
+                id: 1, label: "packages/kit/sidebar.blood", summary: "+2 −2",
+                content: "@@ -33,4 +33,4 @@\n-            action_pair(mut v, \"toggle\", [\"›\", \"⌄\"], expanded, t, Action { kind: .Ghost }, toggle.clone())\n+            icon_button(mut v, \"toggle\", if expanded { .ChevronDown } else { .ChevronRight }, label, t, Action { kind: .Ghost, size: .Sm }, toggle.clone())\n             v.describe(if expanded { ui.EXPANDED } else { 0u8 }, label)"
+            }
+        ]
+        if state.selected >= items.len() { state.selected = 0 }
+        return (.DiffViewer, bloodlineui.FlowSpec { title: "Unified diff viewer", choices: ["Full context", "Compact hunks"], items: move items })
+    }
+    if scene == "pattern:flow-rich-notes" {
+        let items: Vec<bloodlineui.FlowItem> = [
+            bloodlineui.FlowItem {
+                id: 0, label: "Architecture", summary: "Overview",
+                content: "# Stateless Draw Contract\nBloodlineUI components read caller-owned state during draw and emit semantic messages on interaction.\n> Host applications own async I/O, persistence, and authorization boundaries.\n- Zero external UI framework dependencies\n- Direct native Metal rendering via Blood 0.0.26\n` ./start.sh --scene pattern:flow-rich-notes --dark"
+            },
+            bloodlineui.FlowItem {
+                id: 1, label: "Motion & Contrast", summary: "Verification",
+                content: "# Measurable Visual Quality\nEvery foreground and background token pair meets WCAG AA 4.5:1 in both light and dark appearances.\n> Reduced motion collapses springs and transitions to instant state changes.\n- Drawn vector icons replace inconsistent font glyphs\n- Shared popup surface keeps menus and dialogs consistent\n` python3 scripts/contrast.py"
+            }
+        ]
+        if state.selected >= items.len() { state.selected = 0 }
+        return (.RichNotes, bloodlineui.FlowSpec { title: "Design specification", items: move items })
+    }
+    let items: Vec<bloodlineui.FlowItem> = [
+        bloodlineui.FlowItem { id: 0, label: "foundation.blood", summary: "Ln 42, Col 9", content: "# Theme & Control Scale\nUnified Sm / Md / Lg sizing with concentric 4 / 7 / 10 pt corner radii.\n` pub fn control_metrics(size: ControlSize) -> ControlMetrics" },
+        bloodlineui.FlowItem { id: 1, label: "primitives.blood", summary: "Ln 118, Col 1", content: "# Vector Icons & Primitives\nDrawn geometric glyphs, badges, kbd caps, avatars, spinners and skeletons.\n` pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, size: f32, ink: u32)" }
+    ]
+    if state.selected >= items.len() { state.selected = 0 }
+    (.WorkspaceBar, bloodlineui.FlowSpec {
+        title: "Desktop workspace", choices: ["Edit", "Preview", "Split"],
+        metric: "0 warnings", status: "UTF-8 · Blood 0.0.26", items: move items
+    })
+}
+
 priv fn pattern_workflows(s: Model, mut v: ui.View<Msg>, scene: str) {
     let state = bloodlineui.FlowView { selected: s.pattern_choice, option: s.pattern_secondary, draft: s.pattern_text.clone(),
         fraction: s.pattern_progress, running: s.pattern_flags[31] }
@@ -454,6 +499,7 @@ priv fn pattern_workflows(s: Model, mut v: ui.View<Msg>, scene: str) {
         "pattern:flow-chat" | "pattern:flow-terminal" => flow_history_demo(s, scene == "pattern:flow-chat", mut state)
         "pattern:flow-brief" | "pattern:flow-task-review" | "pattern:flow-log-stream" | "pattern:flow-change-review" => flow_review_demo(s, scene, mut state)
         "pattern:flow-import-verify" | "pattern:flow-export-form" | "pattern:flow-outline" => flow_files_demo(s, scene, mut state)
+        "pattern:flow-diff-viewer" | "pattern:flow-rich-notes" | "pattern:flow-workspace-bar" => flow_chrome_demo(s, scene, mut state)
         _ => return
     }
     spec.available = studio_stage_width(v.width())

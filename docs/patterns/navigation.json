@@ -118,5 +118,37 @@
     "use": "Show occasional actions only when needed.",
     "api": "bloodlineui.expandable_commands",
     "example": "gallery/patterns/navigation.blood"
+  },
+  {
+    "family": "Navigation / Workspace and overlays",
+    "slug": "pattern:nav-command-palette",
+    "title": "Command palette",
+    "use": "Search and run commands or jump to a section from the keyboard.",
+    "api": "bloodlineui.command_palette",
+    "example": "gallery/patterns/navigation.blood"
+  },
+  {
+    "family": "Navigation / Workspace and overlays",
+    "slug": "pattern:nav-action-menu",
+    "title": "Action menu",
+    "use": "Keep secondary commands and toggles in an anchored menu.",
+    "api": "bloodlineui.action_menu",
+    "example": "gallery/patterns/navigation.blood"
+  },
+  {
+    "family": "Navigation / Workspace and overlays",
+    "slug": "pattern:nav-resizable-split",
+    "title": "Resizable split",
+    "use": "Drag or nudge the divider to balance two working panes.",
+    "api": "bloodlineui.resizable_split",
+    "example": "gallery/patterns/navigation.blood"
+  },
+  {
+    "family": "Navigation / Workspace and overlays",
+    "slug": "pattern:nav-drawer-sheet",
+    "title": "Side sheet",
+    "use": "Open supplementary settings beside the canvas without leaving it.",
+    "api": "bloodlineui.drawer_sheet",
+    "example": "gallery/patterns/navigation.blood"
   }
 ]

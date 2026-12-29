@@ -118,5 +118,29 @@
     "use": "Edit several sections independently and save one at a time.",
     "api": "bloodlineui.workflow · FlowDesign.OutlineEditor",
     "example": "gallery/patterns/workflows.blood"
+  },
+  {
+    "family": "Workflow / Workspace chrome",
+    "slug": "pattern:flow-diff-viewer",
+    "title": "Diff viewer",
+    "use": "Inspect unified code hunks with line numbers and change counts.",
+    "api": "bloodlineui.workflow · FlowDesign.DiffViewer",
+    "example": "gallery/patterns/workflows.blood"
+  },
+  {
+    "family": "Workflow / Workspace chrome",
+    "slug": "pattern:flow-rich-notes",
+    "title": "Structured notes",
+    "use": "Read formatted headings, callouts, lists, and code blocks beside an outline.",
+    "api": "bloodlineui.workflow · FlowDesign.RichNotes",
+    "example": "gallery/patterns/workflows.blood"
+  },
+  {
+    "family": "Workflow / Workspace chrome",
+    "slug": "pattern:flow-workspace-bar",
+    "title": "Workspace chrome",
+    "use": "Switch view modes with a toggle group and monitor live status below.",
+    "api": "bloodlineui.workflow · FlowDesign.WorkspaceBar",
+    "example": "gallery/patterns/workflows.blood"
   }
 ]

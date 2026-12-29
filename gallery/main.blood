@@ -2,7 +2,7 @@ namespace studio
 
 priv fn path_id(path: str) -> ui.Id {
     let parts = path.split("/")
-    let id = ui.key(parts[0])
+    let id = if parts[0] == "studio" { ui.key("studio") } else { ui.key("studio").child(parts[0]) }
     for i in 1..parts.len() {
         let part = parts[i]
         if part.starts_with("#") && part.len() > 1 {
@@ -30,7 +30,7 @@ priv fn capture(mut s: Model, opts: CaptureOptions) -> u8 needs { ui.WindowHost,
     let w = ui.Window.open(opts.width, opts.height, "BloodlineUI Studio", theme_mode(s.theme.dark), .Headless { scale: .Scale1x })
     if !w.is_open() { return 3 }
     defer w.close()
-    let scene = ui.Scene.open<Msg>(1200, opts.width, opts.height)
+    let scene = ui.Scene.open<Msg>(2048, opts.width, opts.height)
     scene.prefer(.Instant)
     let kind = scene.step_host(s, mut w)
     let _ = w.present_offscreen(mut scene, kind, true)

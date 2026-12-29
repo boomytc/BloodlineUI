@@ -174,6 +174,57 @@ priv fn pattern_feedback(s: Model, mut v: ui.View<Msg>, scene: str) {
                     bloodlineui.text(mut v, "size", "1024 × 768 pixels", t, bloodlineui.Text { muted: true })
                 })
             }
+            "pattern:feedback-toast-stack" => {
+                let all = [
+                    bloodlineui.ToastEntry { id: 0, title: "Workspace exported", detail: "Saved to release-bundle.zip", level: .Success },
+                    bloodlineui.ToastEntry { id: 1, title: "Draft archived", detail: "Moved Meeting notes.md to Archive", level: .Info, action_label: "Undo" },
+                    bloodlineui.ToastEntry { id: 2, title: "Offline mirror stale", detail: "Last synced 3 hours ago", level: .Warning, action_label: "Retry" }
+                ]
+                let visible: Vec<bloodlineui.ToastEntry> = []
+                for item in all {
+                    if !s.pattern_flags[item.id] { visible.push(item.clone()) }
+                }
+                bloodlineui.toast_stack(mut v, "toasts", visible, t,
+                    { id => .PatternAction { label: if id == 1 { "Undid archive" } else { "Retried sync" } } },
+                    { id => .PatternToggle { index: id } })
+                if visible.len() < all.len() {
+                    bloodlineui.action(mut v, "restore", "Restore sample toasts", t, bloodlineui.Action { kind: .Outline }, .Reset)
+                }
+                if !s.pattern_last.is_empty() {
+                    bloodlineui.text(mut v, "receipt", s.pattern_last, t, bloodlineui.Text { ink: .Some(t.success), fill: true })
+                    v.describe_live_polite()
+                }
+            }
+            "pattern:feedback-skeleton" => {
+                bloodlineui.action_pair(mut v, "toggle-load", ["Show skeleton", "Finish loading"], s.pattern_flags[0], t,
+                    bloodlineui.Action { kind: .Outline }, .PatternToggle { index: 0 })
+                bloodlineui.loading_skeleton(mut v, "loader", s.pattern_flags[0], "Loading workspace records…", 3, t) { mut v =>
+                    fb_demo_files(s, mut v)
+                }
+            }
+            "pattern:feedback-popover-dialog" => {
+                v.row("triggers", ui.Box { gap: bloodlineui.SPACE_SM, align: .Center }) { mut v =>
+                    bloodlineui.action(mut v, "open-dialog", "Archive workspace…", t, bloodlineui.Action { kind: .Outline }, .PatternAction { label: "open-dialog" })
+                    if !s.pattern_last.is_empty() {
+                        bloodlineui.badge(mut v, "done", s.pattern_last, .Success, t)
+                    }
+                }
+                bloodlineui.popover_panel(mut v, "pop", "Display density", s.pattern_flags[0], "Quick settings", t,
+                    .PatternAction { label: "toggle-popover" }, .PatternAction { label: "toggle-popover" }) { mut v =>
+                    let opts = [
+                        bloodlineui.ToggleItem { id: "compact", label: "Compact" },
+                        bloodlineui.ToggleItem { id: "standard", label: "Standard" },
+                        bloodlineui.ToggleItem { id: "comfortable", label: "Comfortable" }
+                    ]
+                    let active = [s.pattern_choice == 0, s.pattern_choice == 1, s.pattern_choice == 2]
+                    bloodlineui.toggle_group(mut v, "density", opts, active, t, { v => .PatternChoose { value: v } }, .Sm)
+                }
+                bloodlineui.modal_dialog(mut v, "dialog", s.pattern_flags[1],
+                    bloodlineui.ModalSpec { title: "Archive workspace?", description: "Archived projects become read-only until restored.", confirm_label: "Archive", destructive: true }, t,
+                    .PatternAction { label: "close-dialog" }, .PatternAction { label: "confirm-dialog" }) { mut v =>
+                    bloodlineui.text(mut v, "scope", "Affects 14 documents in Research.", t, bloodlineui.Text { strong: true, fill: true })
+                }
+            }
             _ => ()
         }
     }
