@@ -38,28 +38,29 @@ pub fn task_counter<Msg>(mut v: ui.View<Msg>, key: str, task: TaskCount, t: Them
         v.row("status", ui.Box { align: .Center, gap: 8.0, min_h: CONTROL_HEIGHT }) { mut v =>
             fb_title(mut v, "task", task.name, t)
             if move stop is .Some(msg) {
-                if !done { fb_button(mut v, "stop", "Cancel task", t, .Ghost, move msg) }
+                if !done { fb_button(mut v, "stop", tr(t, "Cancel task", "取消任务"), t, .Ghost, move msg) }
             }
         }
         if task.fraction() is .Some(amount) {
             let finished = std.num.min(task.finished, task.total)
             // Reserve the final ratio from the first frame, even when the count grows by a digit.
             let total = task.total
+            let done_word = tr(t, "complete", "已完成")
             let span = v.measure_text("$total/$total", ui.Font { size_pt: METRIC_SIZE, face: ui.FACE_MONO })
-            let caption = v.measure_text("complete", ui.Font { size_pt: BODY_SIZE })
+            let caption = v.measure_text(done_word, ui.Font { size_pt: BODY_SIZE })
             let ink = if done { t.success } else { t.text }
             if span + SPACE_SM + caption > width {
-                text(mut v, "count", "$finished / $total complete", t, Text { mono: true, fill: true, ink: .Some(ink) })
+                text(mut v, "count", tr(t, "$finished / $total complete", "已完成 $finished / $total"), t, Text { mono: true, fill: true, ink: .Some(ink) })
             } else {
                 v.row("count", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
                     number(mut v, "ratio", "$finished/$total", METRIC_SIZE, ink, .Fixed { pt: span.ceil() })
-                    text(mut v, "label", "complete", t, Text { muted: true, fill: true })
+                    text(mut v, "label", done_word, t, Text { muted: true, fill: true })
                 }
             }
             v.describe_live_polite()
             progress(mut v, "progress", amount, t, width)
         } else {
-            text(mut v, "count", if task.finished == 0 { "In progress" } else { "${task.finished} complete so far" }, t, Text { muted: true })
+            text(mut v, "count", if task.finished == 0 { tr(t, "In progress", "进行中") } else { tr(t, "${task.finished} complete so far", "已完成 ${task.finished} 项") }, t, Text { muted: true })
             v.describe_live_polite()
             v.spacer("pending", .Fill, .Fixed { pt: 6.0 })
         }
@@ -74,7 +75,7 @@ pub fn request_wait<Msg>(mut v: ui.View<Msg>, key: str, name: str, note: str, t:
             v.describe_live_polite()
             fb_note(mut v, "explain", note, t)
         }
-        fb_button(mut v, "stop", "Stop waiting", t, .Ghost, move stop)
+        fb_button(mut v, "stop", tr(t, "Stop waiting", "停止等待"), t, .Ghost, move stop)
     }
 }
 
@@ -84,7 +85,7 @@ pub fn task_steps<Msg>(mut v: ui.View<Msg>, key: str, stages: [str], finished: u
         for i in 0..stages.len() {
             let done = i < finished
             let active = i == finished
-            let state = if done { "Done" } else if active { "In progress" } else { "Queued" }
+            let state = if done { tr(t, "Done", "已完成") } else if active { tr(t, "In progress", "进行中") } else { tr(t, "Queued", "排队中") }
             v.row_ix(i, ui.Box { align: .Center, min_h: ROW_HEIGHT, gap: SPACE_SM }) { mut v =>
                 text(mut v, "label", stages[i], t, Text { fill: true, muted: !done && !active })
                 text(mut v, "state", state, t, Text { ink: .Some(if done { t.success } else if active { t.accent } else { t.muted }) })
@@ -92,7 +93,7 @@ pub fn task_steps<Msg>(mut v: ui.View<Msg>, key: str, stages: [str], finished: u
             }
         }
         if move stop is .Some(msg) {
-            if finished < stages.len() { fb_button(mut v, "stop", "Cancel remaining", t, .Ghost, move msg) }
+            if finished < stages.len() { fb_button(mut v, "stop", tr(t, "Cancel remaining", "取消剩余步骤"), t, .Ghost, move msg) }
         }
     }
 }
@@ -102,10 +103,10 @@ pub fn task_tray<Msg>(mut v: ui.View<Msg>, key: str, label: str, active: u64, qu
     v.col(key, ui.Box { gap: 8.0 }) { mut v =>
         v.row("summary", ui.Box { align: .Center, gap: 12.0 }) { mut v =>
             text(mut v, "label", label, t, Text { strong: true })
-            let status = if active == 0 && queued == 0 { "No pending tasks" } else if queued == 0 { "$active active" } else { "$active active, $queued queued" }
+            let status = if active == 0 && queued == 0 { tr(t, "No pending tasks", "无待处理任务") } else if queued == 0 { tr(t, "$active active", "$active 项进行中") } else { tr(t, "$active active, $queued queued", "$active 项进行中，$queued 项排队中") }
             text(mut v, "status", status, t, Text { fill: true, muted: true })
             v.describe_live_polite()
-            fb_disclosure(mut v, "toggle", ["Show tasks", "Hide tasks"], expanded, t, move toggle)
+            fb_disclosure(mut v, "toggle", [tr(t, "Show tasks", "展开任务"), tr(t, "Hide tasks", "收起任务")], expanded, t, move toggle)
         }
         if expanded {
             divider(mut v, "edge", t, false)
@@ -134,10 +135,10 @@ pub fn empty_start<Msg>(mut v: ui.View<Msg>, key: str, spec: EmptyStartSpec, t: 
 /// A zero-result filter state preserves the user's active query and exposes its removal.
 pub fn no_matches<Msg>(mut v: ui.View<Msg>, key: str, query: str, t: Theme, move clear: Msg) {
     v.col(key, ui.Box { gap: 12.0 }) { mut v =>
-        fb_title(mut v, "title", "No matching results", t)
+        fb_title(mut v, "title", tr(t, "No matching results", "无匹配结果"), t)
         v.row("query", ui.Box { gap: 8.0, align: .Center }) { mut v =>
             text(mut v, "query", query, t, Text { fill: true, muted: true })
-            fb_button(mut v, "clear", "Clear filter", t, .Secondary, move clear)
+            fb_button(mut v, "clear", tr(t, "Clear filter", "清除筛选"), t, .Secondary, move clear)
         }
     }
 }
@@ -147,12 +148,12 @@ pub fn refresh_recovery<Msg>(mut v: ui.View<Msg>, key: str, reason: str, retryin
     v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
         v.row("failure", ui.Box { gap: 12.0, align: .Center, min_h: 60.0 }) { mut v =>
             v.col("summary", ui.Box { gap: SPACE_XS }) { mut v =>
-                text(mut v, "title", if retrying { "Refreshing" } else { "Refresh failed" }, t,
+                text(mut v, "title", if retrying { tr(t, "Refreshing", "正在刷新") } else { tr(t, "Refresh failed", "刷新失败") }, t,
                     Text { strong: true, ink: .Some(if retrying { t.text } else { t.danger }) })
                 v.describe_live_polite()
                 fb_note(mut v, "reason", reason, t)
             }
-            action_pair(mut v, "retry", ["Retry refresh", "Retrying"], retrying, t, Action { disabled: retrying }, move retry)
+            action_pair(mut v, "retry", [tr(t, "Retry refresh", "重试刷新"), tr(t, "Retrying", "正在重试")], retrying, t, Action { disabled: retrying }, move retry)
         }
         body(mut v)
     }
@@ -162,10 +163,10 @@ pub fn refresh_recovery<Msg>(mut v: ui.View<Msg>, key: str, reason: str, retryin
 pub fn connection_strip<Msg>(mut v: ui.View<Msg>, key: str, available: str, reconnecting: bool, t: Theme, move retry: Msg) {
     v.row(key, ui.Box { gap: 12.0, align: .Center, min_h: 60.0 }) { mut v =>
         v.col("summary", ui.Box { gap: SPACE_XS }) { mut v =>
-            text(mut v, "offline", "Offline", t, Text { strong: true, ink: .Some(t.warning) })
+            text(mut v, "offline", tr(t, "Offline", "已离线"), t, Text { strong: true, ink: .Some(t.warning) })
             fb_note(mut v, "available", available, t)
         }
-        action_pair(mut v, "connect", ["Reconnect", "Connecting"], reconnecting, t, Action { disabled: reconnecting }, move retry)
+        action_pair(mut v, "connect", [tr(t, "Reconnect", "重新连接"), tr(t, "Connecting", "连接中")], reconnecting, t, Action { disabled: reconnecting }, move retry)
         v.describe_live_polite()
     }
 }
@@ -175,7 +176,7 @@ pub fn acknowledgement<Msg>(mut v: ui.View<Msg>, key: str, message: str, t: Them
     v.row(key, ui.Box { align: .Center, gap: SPACE_SM, pad: ui.Insets.all(12.0), style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: 8.0 }) }) { mut v =>
         text(mut v, "done", message, t, Text { fill: true, ink: .Some(t.success), strong: true })
         v.describe_live_polite()
-        fb_button(mut v, "dismiss", "Dismiss", t, .Ghost, move dismiss)
+        fb_button(mut v, "dismiss", tr(t, "Dismiss", "关闭"), t, .Ghost, move dismiss)
     }
 }
 
@@ -185,10 +186,10 @@ pub fn reversal_strip<Msg>(mut v: ui.View<Msg>, key: str, notice: str, can_undo:
         fb_title(mut v, "notice", notice, t)
         v.describe_live_polite()
         v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-            if can_undo { fb_button(mut v, "undo", "Undo", t, .Secondary, move undo) }
-            else { text(mut v, "expired", "Undo unavailable", t, Text { muted: true }) }
+            if can_undo { fb_button(mut v, "undo", tr(t, "Undo", "撤销"), t, .Secondary, move undo) }
+            else { text(mut v, "expired", tr(t, "Undo unavailable", "无法撤销"), t, Text { muted: true }) }
             v.spacer("space", .Fill, .Hug)
-            fb_button(mut v, "dismiss", "Dismiss", t, .Ghost, move dismiss)
+            fb_button(mut v, "dismiss", tr(t, "Dismiss", "关闭"), t, .Ghost, move dismiss)
         }
     }
 }
@@ -206,7 +207,7 @@ pub fn action_needed<Msg>(mut v: ui.View<Msg>, key: str, spec: RequiredActionSpe
     v.col(key, ui.Box { gap: SPACE_SM }) { mut v =>
         text(mut v, "title", spec.title, t, Text { fill: true, strong: true, ink: .Some(t.warning) })
         fb_note(mut v, "cause", spec.cause, t)
-        action_pair(mut v, "resolve", [spec.resolve_label.clone(), "Working…"], spec.pending, t, Action { kind: .Primary, disabled: spec.pending }, move resolve)
+        action_pair(mut v, "resolve", [spec.resolve_label.clone(), tr(t, "Working…", "处理中…")], spec.pending, t, Action { kind: .Primary, disabled: spec.pending }, move resolve)
         v.describe_live_polite()
     }
 }
@@ -236,12 +237,12 @@ pub fn event_history<Msg>(mut v: ui.View<Msg>, key: str, notices: [EventNotice],
                 v.col("open", ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, 10.0), style }) { mut v =>
                     v.row("heading", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
                         fb_title(mut v, "title", item.title, t)
-                        if item.unread { text(mut v, "unread", "Unread", t, Text { ink: .Some(t.accent) }) }
+                        if item.unread { text(mut v, "unread", tr(t, "Unread", "未读"), t, Text { ink: .Some(t.accent) }) }
                     }
                     fb_note(mut v, "detail", item.detail, t)
                 }
                 v.on_click(send(i))
-                v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }), if item.unread { "Unread ${item.title}" } else { item.title })
+                v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }), if item.unread { tr(t, "Unread ${item.title}", "未读 ${item.title}") } else { item.title })
             }
         }
     }
@@ -252,7 +253,7 @@ pub fn quick_decision<Msg>(mut v: ui.View<Msg>, key: str, title: str, action_lab
     v.col(key, ui.Box { gap: SPACE_SM }) { mut v =>
         fb_title(mut v, "question", title, t)
         v.row("actions", ui.Box { justify: .End, gap: 8.0 }) { mut v =>
-            fb_button(mut v, "cancel", "Cancel", t, .Ghost, move cancel)
+            fb_button(mut v, "cancel", tr(t, "Cancel", "取消"), t, .Ghost, move cancel)
             fb_button(mut v, "proceed", action_label, t, .Primary, move proceed)
         }
     }
@@ -268,7 +269,7 @@ pub fn impact_review<Msg>(mut v: ui.View<Msg>, key: str, title: str, impact: str
         }
         divider(mut v, "edge", t, false)
         v.row("actions", ui.Box { justify: .End, gap: 8.0 }) { mut v =>
-            fb_button(mut v, "cancel", "Keep items", t, .Ghost, move cancel)
+            fb_button(mut v, "cancel", tr(t, "Keep items", "保留项目"), t, .Ghost, move cancel)
             action(mut v, "proceed", label, t, Action { kind: .Danger, disabled: affected.len() == 0 }, move proceed)
         }
     }
@@ -293,12 +294,12 @@ pub fn phrase_gate<Msg>(mut v: ui.View<Msg>, key: str, spec: PhraseGateSpec, t: 
         fb_note(mut v, "consequence", spec.consequence, t)
         let missing = spec.phrase.trim().is_empty()
         let mismatch = !spec.draft.is_empty() && !spec.phrase.starts_with(spec.draft)
-        let prompt = if missing { "Confirmation unavailable" } else { "Type ${spec.phrase}" }
-        let error = if !missing && mismatch { "Match the letters, case and spacing." } else { "" }
+        let prompt = if missing { tr(t, "Confirmation unavailable", "当前不可确认") } else { tr(t, "Type ${spec.phrase}", "请输入 ${spec.phrase}") }
+        let error = if !missing && mismatch { tr(t, "Match the letters, case and spacing.", "请完全匹配字符、大小写和空格。") } else { "" }
         let field = FormField { key: "phrase", label: move prompt, value: spec.draft.clone(), error: move error, disabled: missing }
         form_editor(mut v, field.key, field, t, edit)
         v.row("actions", ui.Box { justify: .End, gap: 8.0 }) { mut v =>
-            fb_button(mut v, "cancel", "Cancel", t, .Ghost, move cancel)
+            fb_button(mut v, "cancel", tr(t, "Cancel", "取消"), t, .Ghost, move cancel)
             action(mut v, "confirm", spec.confirm_label, t, Action { kind: .Danger, disabled: !exact_approval(spec.phrase, spec.draft) }, move proceed)
         }
     }
@@ -307,12 +308,12 @@ pub fn phrase_gate<Msg>(mut v: ui.View<Msg>, key: str, spec: PhraseGateSpec, t: 
 /// A conflict between a current version and an unsaved recoverable version.
 pub fn version_resolution<Msg>(mut v: ui.View<Msg>, key: str, current: str, recovered: str, t: Theme, move keep: Msg, move restore: Msg) {
     v.col(key, ui.Box { gap: 12.0 }) { mut v =>
-        fb_title(mut v, "title", "Recover unsaved changes?", t)
+        fb_title(mut v, "title", tr(t, "Recover unsaved changes?", "是否恢复未保存的更改？"), t)
         text(mut v, "current", current, t, Text { fill: true })
-        fb_button(mut v, "keep", "Keep current", t, .Ghost, move keep)
+        fb_button(mut v, "keep", tr(t, "Keep current", "保留当前版本"), t, .Ghost, move keep)
         divider(mut v, "versions", t, false)
         text(mut v, "recovered", recovered, t, Text { fill: true })
-        fb_button(mut v, "restore", "Restore draft", t, .Primary, move restore)
+        fb_button(mut v, "restore", tr(t, "Restore draft", "恢复草稿"), t, .Primary, move restore)
     }
 }
 
@@ -321,7 +322,7 @@ pub fn local_help<Msg>(mut v: ui.View<Msg>, key: str, title: str, explanation: s
     v.col(key, ui.Box { gap: 8.0 }) { mut v =>
         v.row("setting", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
             text(mut v, "label", title, t, Text { fill: true, strong: true })
-            fb_disclosure(mut v, "help", ["Help", "Hide help"], shown, t, move toggle)
+            fb_disclosure(mut v, "help", [tr(t, "Help", "说明"), tr(t, "Hide help", "隐藏说明")], shown, t, move toggle)
         }
         if shown { fb_note(mut v, "answer", explanation, t) }
     }
@@ -330,7 +331,7 @@ pub fn local_help<Msg>(mut v: ui.View<Msg>, key: str, title: str, explanation: s
 /// Diagnostic detail disclosure. The body is not mounted when closed.
 pub fn details_toggle<Msg>(mut v: ui.View<Msg>, key: str, label: str, expanded: bool, t: Theme, move toggle: Msg, body: (mut ui.View<Msg>) -> ()) {
     v.col(key, ui.Box { gap: SPACE_SM }) { mut v =>
-        action(mut v, "toggle", if expanded { "Hide details" } else { label }, t, Action { kind: .Ghost, full: true }, move toggle)
+        action(mut v, "toggle", if expanded { tr(t, "Hide details", "隐藏详情") } else { label }, t, Action { kind: .Ghost, full: true }, move toggle)
         v.describe(if expanded { ui.EXPANDED } else { 0u8 }, "")
         if expanded {
             v.col("details", ui.Box { gap: 6.0, pad: ui.Insets.all(12.0), style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: 8.0, fade_enter: true }) }) { mut v => body(mut v) }
@@ -349,15 +350,15 @@ pub fn walkthrough<Msg>(mut v: ui.View<Msg>, key: str, pages: [GuidePage], at: u
     if at >= pages.len() { return }
     v.col(key, ui.Box { gap: 12.0, pad: ui.Insets.all(12.0), style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: 8.0 }) }) { mut v =>
         v.row("position", ui.Box { align: .Center }) { mut v =>
-            text(mut v, "count", "${at + 1} of ${pages.len()}", t, Text { muted: true, fill: true })
-            fb_button(mut v, "exit", "Skip guide", t, .Ghost, move exit)
+            text(mut v, "count", tr(t, "${at + 1} of ${pages.len()}", "第 ${at + 1} / ${pages.len()} 步"), t, Text { muted: true, fill: true })
+            fb_button(mut v, "exit", tr(t, "Skip guide", "跳过引导"), t, .Ghost, move exit)
         }
         fb_title(mut v, "title", pages[at].heading, t)
         v.describe_live_polite()
         fb_note(mut v, "instruction", pages[at].instruction, t)
         v.row("navigation", ui.Box { justify: .End, gap: 8.0 }) { mut v =>
-            action(mut v, "back", "Back", t, Action { kind: .Ghost, disabled: at == 0 }, move previous)
-            action_pair(mut v, "next", ["Next", "Done"], at + 1 == pages.len(), t, Action { kind: .Primary }, move next)
+            action(mut v, "back", tr(t, "Back", "上一步"), t, Action { kind: .Ghost, disabled: at == 0 }, move previous)
+            action_pair(mut v, "next", [tr(t, "Next", "下一步"), tr(t, "Done", "完成")], at + 1 == pages.len(), t, Action { kind: .Primary }, move next)
         }
     }
 }
@@ -366,7 +367,7 @@ pub fn walkthrough<Msg>(mut v: ui.View<Msg>, key: str, pages: [GuidePage], at: u
 pub fn context_inspector<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, name: str, expanded: bool, t: Theme, move toggle: Msg, content: (mut ui.View<Msg>) -> (), details: (mut ui.View<Msg>) -> ()) {
     v.col(key, ui.Box { gap: 12.0 }) { mut v =>
         v.row("toolbar", ui.Box { justify: .End }) { mut v =>
-            fb_disclosure(mut v, "toggle", ["Show inspector", "Hide inspector"], expanded, t, move toggle)
+            fb_disclosure(mut v, "toggle", [tr(t, "Show inspector", "显示检查器"), tr(t, "Hide inspector", "隐藏检查器")], expanded, t, move toggle)
         }
         if v.width() < 680.0 {
             v.col("workspace", ui.Box { gap: 12.0 }) { mut v =>
@@ -412,7 +413,7 @@ pub fn toast_stack<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [Toa
     on_action: (u64) -> Msg, on_dismiss: (u64) -> Msg) {
     v.col(key, ui.Box { gap: SPACE_SM, max_w: 440.0 }) { mut v =>
         if items.is_empty() {
-            text(mut v, "empty", "No active notifications", t, Text { muted: true })
+            text(mut v, "empty", tr(t, "No active notifications", "暂无通知"), t, Text { muted: true })
             return
         }
         let shown = std.num.min(items.len(), 4u64)
@@ -434,7 +435,7 @@ pub fn toast_stack<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [Toa
                 if !item.action_label.is_empty() {
                     action(mut v, "act", item.action_label, t, Action { kind: .Outline, size: .Sm }, on_action(item.id))
                 }
-                icon_button(mut v, "dismiss", .Close, "Dismiss ${item.title}", t, Action { kind: .Ghost, size: .Sm }, on_dismiss(item.id))
+                icon_button(mut v, "dismiss", .Close, tr(t, "Dismiss ${item.title}", "关闭 ${item.title}"), t, Action { kind: .Ghost, size: .Sm }, on_dismiss(item.id))
             }
         }
     }
@@ -470,7 +471,7 @@ pub fn popover_panel<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, trigger_labe
             v.col("popover", ui.Box { w: .Hug, min_w: 260.0, max_w: 360.0, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: popup_surface_style(mut v, t) }) { mut v =>
                 v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
                     text(mut v, "title", title, t, Text { strong: true, fill: true })
-                    icon_button(mut v, "close", .Close, "Close $title", t, Action { kind: .Ghost, size: .Sm }, close.clone())
+                    icon_button(mut v, "close", .Close, tr(t, "Close $title", "关闭 $title"), t, Action { kind: .Ghost, size: .Sm }, close.clone())
                     v.on_key(.Escape, ui.Mods {}, close.clone())
                 }
                 divider(mut v, "rule", t, false)
@@ -498,14 +499,14 @@ pub fn modal_dialog<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, s
         v.col("dialog", ui.Box { max_w: 440.0, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG), style: popup_surface_style(mut v, t) }) { mut v =>
             v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
                 heading(mut v, "title", spec.title, t, SECTION_SIZE)
-                icon_button(mut v, "close", .Close, "Close ${spec.title}", t, Action { kind: .Ghost, size: .Sm }, cancel.clone())
+                icon_button(mut v, "close", .Close, tr(t, "Close ${spec.title}", "关闭 ${spec.title}"), t, Action { kind: .Ghost, size: .Sm }, cancel.clone())
                 v.on_key(.Escape, ui.Mods {}, cancel.clone())
             }
             if !spec.description.is_empty() { text(mut v, "description", spec.description, t, Text { muted: true, fill: true }) }
             body(mut v)
             divider(mut v, "rule", t, false)
             v.row("actions", ui.Box { gap: SPACE_SM, justify: .End }) { mut v =>
-                action(mut v, "cancel", "Cancel", t, Action { kind: .Ghost }, cancel.clone())
+                action(mut v, "cancel", tr(t, "Cancel", "取消"), t, Action { kind: .Ghost }, cancel.clone())
                 v.on_key(.Escape, ui.Mods {}, cancel.clone())
                 action(mut v, "confirm", spec.confirm_label, t, Action { kind: if spec.destructive { .Danger } else { .Primary } }, move confirm)
                 v.on_key(.Escape, ui.Mods {}, cancel.clone())

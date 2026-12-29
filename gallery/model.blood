@@ -2,6 +2,7 @@ namespace studio
 
 priv enum Msg {
     Appearance
+    Language
     Open { id: str }
     Group { index: u64 }
     ToggleGroup { index: u64 }
@@ -74,8 +75,8 @@ priv fn fresh(mut s: Model) {
 }
 
 // Command-line scenes and tests use the same navigation path as the directory.
-priv fn studio_model(dark: bool, id: str) -> Model {
-    let s = Model { theme: bloodlineui.theme(dark) }
+priv fn studio_model(dark: bool, id: str, locale: bloodlineui.Locale = .En) -> Model {
+    let s = Model { theme: bloodlineui.theme(dark, locale) }
     let cmds = ui.Cmds.new<Msg>()
     on(mut s, .Open { id: id.clone() }, mut cmds)
     move s
@@ -83,7 +84,8 @@ priv fn studio_model(dark: bool, id: str) -> Model {
 
 priv fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
-        .Appearance => s.theme = bloodlineui.theme(!s.theme.dark)
+        .Appearance => s.theme = bloodlineui.theme(!s.theme.dark, s.theme.locale)
+        .Language => s.theme = s.theme.with_locale(if s.theme.locale == .Zh { .En } else { .Zh })
         .TogglePalette => {
             s.palette_open = !s.palette_open
             s.palette_query = ""

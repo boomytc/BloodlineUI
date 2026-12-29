@@ -5,6 +5,11 @@ test "avatar initials extract up to two words cleanly" {
     assert avatar_initials("Noah") == "N"
     assert avatar_initials("  Aria   Lin  Chen ") == "AL"
     assert avatar_initials("   ") == "?"
+    assert avatar_initials("Émile Zola") == "ÉZ"
+    assert avatar_initials("朴米娜") == "朴"
+    assert avatar_initials("林 安") == "林"
+    assert avatar_initials("林 A") == "林"
+    assert avatar_initials("A 林") == "A"
 }
 
 test "palette matching checks title, group and shortcut case-insensitively" {

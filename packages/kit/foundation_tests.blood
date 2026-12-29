@@ -89,3 +89,15 @@ test "long units and large totals keep controls inside a narrow window" {
     assert button.x == before.x && button.x + button.w <= 380.0 - SPACE_LG
     assert value.x + value.w <= button.x && count.x + count.w <= 380.0 - SPACE_LG
 }
+
+test "theme locale defaults to English and switches without altering appearance tokens" {
+    let light_en = theme(false)
+    assert light_en.locale == .En && !light_en.dark
+    assert tr(light_en, "Cancel", "取消") == "Cancel"
+    let light_zh = light_en.with_locale(.Zh)
+    assert light_zh.locale == .Zh && !light_zh.dark && light_zh.accent == light_en.accent
+    assert tr(light_zh, "Cancel", "取消") == "取消"
+    let dark_zh = theme(true, .Zh)
+    assert dark_zh.locale == .Zh && dark_zh.dark
+    assert dark_zh.with_locale(.En).dark && dark_zh.with_locale(.En).locale == .En
+}

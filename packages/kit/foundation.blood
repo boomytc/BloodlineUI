@@ -1,5 +1,9 @@
 namespace bloodlineui
 
+/// Supported interface languages. Callers hold the active locale on Theme.
+@derive(Copy, Eq)
+pub enum Locale { En, Zh }
+
 /// Semantic values for a calm native desktop surface. RGB values are encoded sRGB.
 @derive(Copy)
 pub struct Theme {
@@ -19,21 +23,32 @@ pub struct Theme {
     pub success_soft: u32 = 0xe6f4ec
     pub warning_soft: u32 = 0xfbf1e2
     pub danger_soft: u32 = 0xfbeaea
+    pub locale: Locale = .En
 }
 
-/// Set appearance outside the draw loop; the visual language is identical in both appearances.
-pub fn theme(dark: bool) -> Theme {
+/// Set appearance and language outside the draw loop; the visual language is identical in both appearances.
+pub fn theme(dark: bool, locale: Locale = .En) -> Theme {
     if dark {
         Theme { dark: true, page: 0x171a20, panel: 0x20252d, raised: 0x2c343f, text: 0xf0f3f7,
             muted: 0xabb5c3, border: 0x37404c, accent: 0x9bbcf8, on_accent: 0x142742,
             accent_soft: 0x293b56, success: 0x8dd4ae, warning: 0xf0c27b, danger: 0xf5a3a3,
-            success_soft: 0x1d3328, warning_soft: 0x362b1c, danger_soft: 0x3a2124 }
+            success_soft: 0x1d3328, warning_soft: 0x362b1c, danger_soft: 0x3a2124, locale }
     } else {
         Theme { dark: false, page: 0xf6f7f9, panel: 0xffffff, raised: 0xecf0f5, text: 0x202933,
             muted: 0x586779, border: 0xd9dfe7, accent: 0x2c5d9e, on_accent: 0xffffff,
             accent_soft: 0xe2eafa, success: 0x237543, warning: 0x8a5312, danger: 0xb33b3b,
-            success_soft: 0xe6f4ec, warning_soft: 0xfbf1e2, danger_soft: 0xfbeaea }
+            success_soft: 0xe6f4ec, warning_soft: 0xfbf1e2, danger_soft: 0xfbeaea, locale }
     }
+}
+
+/// Return a copy of the theme with the requested interface language.
+pub fn Theme.with_locale(t: Theme, locale: Locale) -> Theme {
+    Theme { locale, ..t }
+}
+
+/// Pick localized copy based on the active Theme locale.
+pub fn tr(t: Theme, en: str, zh: str) -> str {
+    if t.locale == .Zh { zh.clone() } else { en.clone() }
 }
 
 /// Convert encoded sRGB into the native renderer color.

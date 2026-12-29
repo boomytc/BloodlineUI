@@ -8,6 +8,7 @@ test "scene catalog has named, unique and inspectable alternatives" {
     for i in 0..SLUGS.len() {
         assert unique.insert(SLUGS[i].clone())
         assert !TITLES[i].is_empty() && !FAMILIES[i].is_empty() && !USES[i].is_empty()
+        assert !TITLES_ZH[i].is_empty() && !FAMILY_NAMES_ZH[i].is_empty() && !USES_ZH[i].is_empty()
     }
     assert SLUGS.len() >= 103
 }
@@ -155,4 +156,154 @@ test "new desktop patterns fit within 380pt narrow viewport without horizontal o
         let .Some(r) = scene.rect_of(live) else { assert false; return }
         assert r.x >= 0.0 && r.x + r.w <= 381.0 && r.h > 0.0
     }
+}
+
+test "switching between English and Chinese preserves draft, supports Chinese quick-jump and fits narrow viewports" {
+    let m = studio_model(false, "pattern:form-quick")
+    m.pattern_text = "Studio"
+    let scene = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let lang_btn = studio_root().child("sidebar").child("footer").child("language")
+    assert scene.rect_of(lang_btn).is_some()
+    scene.input(mut m, .Activate { id: lang_btn })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.theme.locale == .Zh && !m.theme.dark && m.scene == "pattern:form-quick" && m.pattern_text == "Studio"
+    // Quick-jump filters Chinese titles in Chinese mode.
+    scene.input(mut m, .Key { key: .Char { ch: 'k' }, mods: ui.Mods { cmd: true } })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let palette = studio_palette_id()
+    let query = palette.child("search").child("query")
+    scene.input(mut m, .Focus { id: query })
+    scene.input(mut m, .Commit { text: "日历选择器", composed: false })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let target = palette.child("results").child("pattern:form-calendar")
+    assert scene.rect_of(target).is_some()
+    scene.input(mut m, .Activate { id: target })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert !m.palette_open && m.scene == "pattern:form-calendar" && m.theme.locale == .Zh
+    // Narrow viewport toggle switches back to English without overflow.
+    let narrow = ui.Scene.open<Msg>(1600, 380.0, 800.0)
+    narrow.prefer(.Instant)
+    let _ = narrow.step_outline(m, mut shell, ui.OutlineText {})
+    let live = studio_root().child("body").child("content").child("live")
+    let .Some(r) = narrow.rect_of(live) else { assert false; return }
+    assert r.x >= 0.0 && r.x + r.w <= 381.0 && r.h > 0.0
+    let narrow_lang = studio_root().child("header").child("top").child("language")
+    assert narrow.rect_of(narrow_lang).is_some()
+    narrow.input(mut m, .Activate { id: narrow_lang })
+    let _ = narrow.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.theme.locale == .En && m.scene == "pattern:form-calendar"
+}
+
+test "narrow header drops navbar cleanly instead of wrapping inside top row at 760pt in ZH and EN" {
+    let shell = ui.FakeShell {}
+    for locale in [bloodlineui.Locale.En, bloodlineui.Locale.Zh] {
+        let saw_compact = false
+        let saw_inline = false
+        for width in [380.0f32, 560.0f32, 640.0f32, 720.0f32, 760.0f32, 820.0f32, 900.0f32, 959.0f32] {
+            let m = studio_model(false, "", locale)
+            let scene = ui.Scene.open<Msg>(1600, width, 800.0)
+            scene.prefer(.Instant)
+            let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+            let header = studio_root().child("header")
+            let top = header.child("top")
+            let .Some(top_rect) = scene.rect_of(top) else { assert false; return }
+            assert top_rect.h <= bloodlineui.CONTROL_HEIGHT + 4.0
+            assert top_rect.x >= 0.0 && top_rect.x + top_rect.w <= width + 1.0
+            if scene.rect_of(top.child("groups")) is .Some(inline_nav) {
+                saw_inline = true
+                assert inline_nav.h <= bloodlineui.CONTROL_HEIGHT + 2.0
+                assert inline_nav.x + inline_nav.w <= width + 1.0
+                assert scene.rect_of(header.child("groups")).is_none()
+            } else {
+                saw_compact = true
+                let .Some(below_nav) = scene.rect_of(header.child("groups")) else { assert false; return }
+                assert below_nav.y >= top_rect.y + top_rect.h
+                assert below_nav.x >= 0.0 && below_nav.x + below_nav.w <= width + 1.0
+            }
+        }
+        assert saw_compact && saw_inline
+    }
+}
+
+test "mid-interaction language switching updates receipts and preserves untouched outline sections" {
+    let cmds = ui.Cmds.new<Msg>()
+    let shell = ui.FakeShell {}
+
+    // 1. flow-outline: edit section 0 in EN, switch to ZH, verify sections 1 & 2 stay localized and unedited.
+    let outline = studio_model(false, "pattern:flow-outline", .En)
+    let st = bloodlineui.FlowView {}
+    let (design, spec) = flow_files_demo(outline, "pattern:flow-outline", mut st)
+    let draft_msg = flow_message(outline, design, spec, st, .Draft { id: 0, value: "Custom overview" })
+    on(mut outline, move draft_msg, mut cmds)
+    on(mut outline, .Language, mut cmds)
+    let zh_st = bloodlineui.FlowView {}
+    let (zh_design, zh_spec) = flow_files_demo(outline, "pattern:flow-outline", mut zh_st)
+    assert zh_st.draft == "Custom overview"
+    assert zh_spec.items[0].summary == "已修改"
+    assert zh_spec.items[1].content == "选择源素材与导出预设。" && zh_spec.items[1].summary.is_empty()
+    assert zh_spec.items[2].content == "逐项核验输出文件名。" && zh_spec.items[2].summary.is_empty()
+    let save_msg = flow_message(outline, zh_design, zh_spec, zh_st, .Perform)
+    on(mut outline, move save_msg, mut cmds)
+    on(mut outline, .Language, mut cmds)
+    let en_st = bloodlineui.FlowView {}
+    let (_, en_spec) = flow_files_demo(outline, "pattern:flow-outline", mut en_st)
+    assert en_spec.blocked && en_spec.items[0].content == "Custom overview" && en_spec.items[0].summary.is_empty()
+    assert en_spec.items[1].content == "Choose a source and preset." && en_spec.items[1].summary.is_empty()
+    assert en_spec.items[2].content == "Verify output names." && en_spec.items[2].summary.is_empty()
+
+    // 2. flow-brief: commit in EN, switch to ZH, verify receipt re-localizes and duplicate submit stays blocked.
+    let brief = studio_model(false, "pattern:flow-brief", .En)
+    on(mut brief, .PatternText { value: "Ship release" }, mut cmds)
+    on(mut brief, .PatternToggle { index: 0 }, mut cmds)
+    on(mut brief, .PatternSecondary { value: 1 }, mut cmds)
+    let b_en = bloodlineui.FlowView { option: brief.pattern_secondary, draft: brief.pattern_text.clone() }
+    let (b_design, b_spec) = flow_review_demo(brief, "pattern:flow-brief", mut b_en)
+    let commit_brief = flow_message(brief, b_design, b_spec, b_en, .Perform)
+    on(mut brief, move commit_brief, mut cmds)
+    on(mut brief, .Language, mut cmds)
+    let b_zh = bloodlineui.FlowView { option: brief.pattern_secondary, draft: brief.pattern_text.clone() }
+    let (_, b_zh_spec) = flow_review_demo(brief, "pattern:flow-brief", mut b_zh)
+    assert b_zh_spec.blocked
+    assert b_zh.receipt.contains("生成待审草稿") && b_zh.receipt.contains("参考来源：工作坊笔记")
+
+    // 3. flow-task-review: approve in EN keeps canonical pattern_last and localizes receipt on ZH toggle.
+    let review = studio_model(false, "pattern:flow-task-review", .En)
+    on(mut review, .PatternSecondary { value: 3 }, mut cmds)
+    let r_en = bloodlineui.FlowView { option: review.pattern_secondary }
+    let (r_design, r_spec) = flow_review_demo(review, "pattern:flow-task-review", mut r_en)
+    let approve = flow_message(review, r_design, r_spec, r_en, .Perform)
+    on(mut review, move approve, mut cmds)
+    assert review.pattern_last == "Local draft"
+    on(mut review, .Language, mut cmds)
+    let r_zh = bloodlineui.FlowView { option: review.pattern_secondary }
+    let (_, _) = flow_review_demo(review, "pattern:flow-task-review", mut r_zh)
+    assert r_zh.receipt.starts_with("本地草稿\n") && r_zh.receipt.contains("包含开场")
+
+    // 4. nav-command-palette & nav-action-menu: canonical EN pattern_last with dynamic ZH receipts.
+    let pal = studio_model(false, "pattern:nav-command-palette", .En)
+    let pscene = ui.Scene.open<Msg>(1600, 1200.0, 800.0)
+    pscene.prefer(.Instant)
+    let _ = pscene.step_outline(pal, mut shell, ui.OutlineText {})
+    let export_row = studio_root().child("body").child("content").child("live").child("palette").child("results").child("export")
+    pscene.input(mut pal, .Activate { id: export_row })
+    assert pal.pattern_last == "Ran: Export as PDF"
+    assert nav_palette_receipt(pal.pattern_last, pal.theme) == "Ran: Export as PDF"
+    on(mut pal, .Language, mut cmds)
+    let _ = pscene.step_outline(pal, mut shell, ui.OutlineText {})
+    assert nav_palette_receipt(pal.pattern_last, pal.theme) == "已执行：导出为 PDF"
+
+    let menu = studio_model(false, "pattern:nav-action-menu", .En)
+    let mscene = ui.Scene.open<Msg>(1600, 1200.0, 800.0)
+    mscene.prefer(.Instant)
+    let _ = mscene.step_outline(menu, mut shell, ui.OutlineText {})
+    let rename_row = studio_root().child("body").child("content").child("live").child("menu").child("popup").child("rename")
+    mscene.input(mut menu, .Activate { id: rename_row })
+    assert menu.pattern_last == "Selected: Rename document…"
+    assert nav_menu_receipt(menu.pattern_last, menu.theme) == "Selected: Rename document…"
+    on(mut menu, .Language, mut cmds)
+    let _ = mscene.step_outline(menu, mut shell, ui.OutlineText {})
+    assert nav_menu_receipt(menu.pattern_last, menu.theme) == "已选择：重命名文档…"
 }

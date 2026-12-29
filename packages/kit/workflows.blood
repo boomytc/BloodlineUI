@@ -38,7 +38,7 @@ pub struct FlowSpec {
     pub reserve_label: str = ""
     pub pause: str = ""
     pub input_label: str = ""
-    pub empty_label: str = "No items"
+    pub empty_label: str = ""
     pub status: str = ""
     pub blocked: bool = false
     pub choices_locked: bool = false
@@ -79,6 +79,10 @@ priv fn flow_fraction(f: f32) -> f32 {
 
 priv fn flow_width<Msg>(mut v: ui.View<Msg>, spec: FlowSpec) -> f32 {
     if spec.available.is_finite() && spec.available > 0.0 { spec.available } else { v.width() }
+}
+
+priv fn flow_empty(spec: FlowSpec, t: Theme) -> str {
+    if spec.empty_label.is_empty() { tr(t, "No items", "暂无项目") } else { spec.empty_label.clone() }
 }
 
 priv fn flow_meta<Msg>(mut v: ui.View<Msg>, key: str, value: str, t: Theme) {
@@ -164,12 +168,12 @@ priv fn flow_options<Msg>(mut v: ui.View<Msg>, spec: FlowSpec, state: FlowView, 
 priv fn flow_item_action<Msg>(mut v: ui.View<Msg>, item: FlowItem, t: Theme, emit: (move FlowEvent) -> Msg from {}) -> () from {} {
     let label = match item.action {
         .None => return
-        .Cancel => "Cancel"
-        .Retry => "Retry"
-        .Undo => "Undo"
-        .Reuse => "Reuse"
+        .Cancel => tr(t, "Cancel", "取消")
+        .Retry => tr(t, "Retry", "重试")
+        .Undo => tr(t, "Undo", "撤销")
+        .Reuse => tr(t, "Reuse", "复用")
     }
-    action_pair(mut v, "handle", [label.clone(), "Cancel"], false, t, Action {}, emit(.Item { id: item.id, action: item.action }))
+    action_pair(mut v, "handle", [label.clone(), tr(t, "Cancel", "取消")], false, t, Action {}, emit(.Item { id: item.id, action: item.action }))
 }
 
 /// One hit region includes the status, label and selection indicator.
@@ -214,7 +218,7 @@ priv fn flow_row<Msg>(mut v: ui.View<Msg>, key: str, item: FlowItem, selected: b
 }
 
 priv fn flow_checklist<Msg>(mut v: ui.View<Msg>, spec: FlowSpec, t: Theme, emit: (move FlowEvent) -> Msg from {}) -> () from {} {
-    if spec.items.is_empty() { flow_meta(mut v, "empty", spec.empty_label, t); return }
+    if spec.items.is_empty() { flow_meta(mut v, "empty", flow_empty(spec, t), t); return }
     v.col("selection", ui.Box { gap: 4.0 }) { mut v =>
         for item in spec.items {
             v.row("mark-${item.id}", ui.Box { gap: 8.0, align: .Center }) { mut v =>
@@ -252,7 +256,7 @@ priv fn flow_position<Msg>(mut v: ui.View<Msg>, spec: FlowSpec, state: FlowView,
         v.stack("scrub", ui.Box { h: .Fixed { pt: 28.0 } }) { mut v =>
             let owner = v.scope_id().child("control")
             let style = v.style(ui.Style { color: .Some(ui.Color.clear()), bg: .Some(ui.Color.clear()), focus_for: owner, radius: 5.0 })
-            v.button_box("control", "Seek position", .Fill, .Fill, style, emit(.Position { value: flow_fraction(f + step) }))
+            v.button_box("control", tr(t, "Seek position", "定位进度"), .Fill, .Fill, style, emit(.Position { value: flow_fraction(f + step) }))
             v.describe(0, label)
             v.describe_range(f, 0.0, 1.0, true, true)
             v.on_drag { ev =>
@@ -284,11 +288,11 @@ priv fn flow_inspect<Msg>(mut v: ui.View<Msg>, spec: FlowSpec, state: FlowView, 
             return
         }
     }
-    flow_meta(mut v, "empty", spec.empty_label, t)
+    flow_meta(mut v, "empty", flow_empty(spec, t), t)
 }
 
 priv fn flow_media<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpec, state: FlowView, ready: bool, t: Theme, emit: (move FlowEvent) -> Msg from {}) -> () from {} {
-    if spec.items.is_empty() { flow_meta(mut v, "empty", spec.empty_label, t); return }
+    if spec.items.is_empty() { flow_meta(mut v, "empty", flow_empty(spec, t), t); return }
     if design == .Timeline {
         let cols: Vec<ui.GridTrack> = []
         for item in spec.items { cols.push(.Fr { n: std.f32.max(0.0001, flow_fraction(item.fraction)) }) }
@@ -364,9 +368,9 @@ priv fn flow_monitor<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpe
         text(mut v, "overall", spec.status, t, Text { size: TITLE_SIZE, strong: true, fill: true })
         flow_meter(mut v, "overall-bar", state.fraction, t)
     } else { flow_meta(mut v, "status", spec.status, t) }
-    if spec.items.is_empty() { flow_meta(mut v, "empty", spec.empty_label, t) }
+    if spec.items.is_empty() { flow_meta(mut v, "empty", flow_empty(spec, t), t) }
     // Keep summaries aligned as jobs change from actionable to complete.
-    let slot = action_width(mut v, "Cancel")
+    let slot = action_width(mut v, tr(t, "Cancel", "取消"))
     let reserve = jobs
     for item in spec.items { if item.action != .None { reserve = true } }
     for item in spec.items {
@@ -396,7 +400,7 @@ priv fn flow_monitor<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpe
 priv fn flow_plan<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpec, state: FlowView, ready: bool, t: Theme, emit: (move FlowEvent) -> Msg from {}) -> () from {} {
     if design == .Brief { flow_edit(mut v, state, spec, ready, false, t, emit) }
     if design == .ChangeReview {
-        if spec.items.is_empty() { flow_meta(mut v, "empty", spec.empty_label, t) }
+        if spec.items.is_empty() { flow_meta(mut v, "empty", flow_empty(spec, t), t) }
         for item in spec.items {
             v.col("patch-${item.id}", ui.Box { gap: 6.0 }) { mut v =>
                 v.row("file", ui.Box { gap: 8.0, align: .Center }) { mut v =>
@@ -415,7 +419,7 @@ priv fn flow_plan<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpec, 
     let g = if flow_width(mut v, spec) >= 480.0 { v.open_row("total", box) } else { v.open_col("total", ui.Box { gap: SPACE_SM }) }
     v.row("count", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
         number(mut v, "total", "$n", SECTION_SIZE, t.text, .Hug)
-        text(mut v, "label", "selected", t, Text { muted: true })
+        text(mut v, "label", tr(t, "selected", "已选"), t, Text { muted: true })
     }
     flow_submit(mut v, spec, ready, t, emit)
     v.end(move g)
@@ -547,7 +551,7 @@ priv fn flow_rich_block<Msg>(mut v: ui.View<Msg>, key: str, content: str, t: The
 }
 
 priv fn flow_workspace_chrome<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpec, state: FlowView, t: Theme, emit: (move FlowEvent) -> Msg from {}) -> () from {} {
-    if spec.items.is_empty() { flow_meta(mut v, "empty", spec.empty_label, t); return }
+    if spec.items.is_empty() { flow_meta(mut v, "empty", flow_empty(spec, t), t); return }
     let width = flow_width(mut v, spec)
     let wide = width >= 720.0
     let narrow_bar = width < 480.0
@@ -618,7 +622,7 @@ priv fn flow_workspace_chrome<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec
         for item in spec.items {
             if item.id == state.selected { active_name = item.label.clone(); active_meta = item.summary.clone() }
         }
-        let mode_label = if state.option < spec.choices.len() { spec.choices[state.option].clone() } else { "Default" }
+        let mode_label = if state.option < spec.choices.len() { spec.choices[state.option].clone() } else { tr(t, "Default", "默认") }
         status_line(mut v, "status-line", [active_name, mode_label], [active_meta, spec.status.clone()], t, width)
     }
 }
@@ -640,12 +644,12 @@ pub fn workflow<Msg>(mut v: ui.View<Msg>, key: str, design: FlowDesign, spec: Fl
             .BatchSelection | .ChangeReview | .ImportList | .Brief => flow_plan(mut v, design, spec, state, ready, t, emit)
             .DiffViewer | .RichNotes | .WorkspaceBar => flow_workspace_chrome(mut v, design, spec, state, t, emit)
             .Dialogue => {
-                if spec.items.is_empty() { flow_meta(mut v, "empty", spec.empty_label, t) }
+                if spec.items.is_empty() { flow_meta(mut v, "empty", flow_empty(spec, t), t) }
                 for item in spec.items {
                     v.col("message-${item.id}", ui.Box { gap: 6.0, pad: ui.Insets.all(SPACE_MD),
                         style: v.style(ui.Style { bg: .Some(color(t.panel)), radius: CONTROL_RADIUS }) }) { mut v =>
                         v.row("author", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
-                            avatar(mut v, "avatar", avatar_initials(item.label), 24.0, t, item.label == "Assistant")
+                            avatar(mut v, "avatar", avatar_initials(item.label), 24.0, t, item.label == "Assistant" || item.label == "助手")
                             text(mut v, "speaker", item.label, t, Text { strong: true })
                         }
                         flow_body(mut v, "message", item.content, t, false)
@@ -655,7 +659,7 @@ pub fn workflow<Msg>(mut v: ui.View<Msg>, key: str, design: FlowDesign, spec: Fl
                 if state.running {
                     v.row("streaming", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
                         spinner(mut v, "spin", 14.0, t.accent)
-                        text(mut v, "label", "Generating reply…", t, Text { size: META_SIZE, muted: true })
+                        text(mut v, "label", tr(t, "Generating reply…", "正在生成回复…"), t, Text { size: META_SIZE, muted: true })
                         v.describe_live_polite()
                     }
                 }

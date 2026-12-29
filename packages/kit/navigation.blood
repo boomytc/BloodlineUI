@@ -63,7 +63,7 @@ pub fn route_rail<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, routes: [Des
 /// Full-width destination list with readable names and one selectable target per row.
 pub fn route_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, routes: [Destination], selected: str, t: Theme, choose: (u64) -> Msg) {
     v.col(key, ui.Box { gap: SPACE_XS }) { mut v =>
-        if routes.is_empty() { text(mut v, "empty", "No items", t, Text { muted: true }) }
+        if routes.is_empty() { text(mut v, "empty", tr(t, "No items", "暂无项目"), t, Text { muted: true }) }
         for i in 0..routes.len() {
             let d = routes[i]
             route_target(mut v, d.id, d.title, d.title, d.id == selected, d.unavailable, .Fill, .List, t, choose(i))
@@ -92,8 +92,8 @@ priv fn mode_group<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, routes: [De
 pub fn folding_sidebar<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, opened: bool, width: f32, t: Theme, move toggle: Msg, index: (mut ui.View<Msg>) -> (), content: (mut ui.View<Msg>) -> ()) {
     let compact = v.width() < width + 350.0
     v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
-        action_pair(mut v, "sidebar-toggle", ["Show sidebar", "Hide sidebar"], opened, t, Action { kind: .Ghost }, toggle.clone())
-        v.describe(if opened { ui.EXPANDED } else { 0u8 }, "Sidebar")
+        action_pair(mut v, "sidebar-toggle", [tr(t, "Show sidebar", "显示侧栏"), tr(t, "Hide sidebar", "隐藏侧栏")], opened, t, Action { kind: .Ghost }, toggle.clone())
+        v.describe(if opened { ui.EXPANDED } else { 0u8 }, tr(t, "Sidebar", "侧栏"))
         if opened { v.on_key(.Escape, ui.Mods {}, move toggle) }
         // Keep the document under the same scope when the panel folds or a split stacks.
         let split = if compact { v.open_col("split", ui.Box { gap: SPACE_MD }) } else { v.open_row("split", ui.Box { gap: SPACE_LG }) }
@@ -111,7 +111,7 @@ pub fn context_pane<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, visible: bool
     let compact = v.width() < width + 350.0
     v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
         v.row("tools", ui.Box { justify: .End }) { mut v =>
-            action_pair(mut v, "inspector-toggle", ["Inspect", "Hide inspector"], visible, t, Action { kind: .Ghost }, toggle.clone())
+            action_pair(mut v, "inspector-toggle", [tr(t, "Inspect", "显示检查器"), tr(t, "Hide inspector", "隐藏检查器")], visible, t, Action { kind: .Ghost }, toggle.clone())
             v.describe(if visible { ui.EXPANDED } else { 0u8 }, title)
             if visible { v.on_key(.Escape, ui.Mods {}, toggle.clone()) }
         }
@@ -161,7 +161,7 @@ pub struct OpenFile {
     /// Displayed filename.
     pub title: str
     /// Specific accessible close command supplied with the document.
-    pub close_title: str = "Close document"
+    pub close_title: str = ""
     /// Pinned or otherwise protected from close.
     pub protected: bool = false
 }
@@ -177,7 +177,8 @@ priv fn file_row<Msg>(mut v: ui.View<Msg>, file: OpenFile, current: str, full: b
     v.row(file.id, ui.Box { w: width, align: .Center, gap: SPACE_XS }) { mut v =>
         route_target(mut v, "file", file.title, file.title, file.id == current, false, width, if full { .List } else { .Centered }, t, move select)
         if !file.protected {
-            icon_button(mut v, "close-file", .Close, file.close_title, t, Action { kind: .Ghost, size: .Sm }, move close)
+            let close_label = if file.close_title.is_empty() { tr(t, "Close document", "关闭文档") } else { file.close_title.clone() }
+            icon_button(mut v, "close-file", .Close, close_label, t, Action { kind: .Ghost, size: .Sm }, move close)
         }
     }
 }
@@ -197,14 +198,14 @@ pub fn document_strip<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, files: [
 /// Open documents as rows, for long file names or when the index must remain visible.
 pub fn document_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, files: [OpenFile], current: str, t: Theme, select: (u64) -> Msg, close: (u64) -> Msg) {
     v.col(key, ui.Box { gap: SPACE_XS }) { mut v =>
-        if files.is_empty() { text(mut v, "empty", "No open documents", t, Text { muted: true }) }
+        if files.is_empty() { text(mut v, "empty", tr(t, "No open documents", "暂无打开的文档"), t, Text { muted: true }) }
         for i in 0..files.len() { file_row(mut v, files[i], current, true, t, select(i), close(i)) }
     }
 }
 
 /// Two independent document panes, each with its own selection. No hidden synchronized scroll.
 pub fn comparison_workspace<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, files: [Destination], a: str, b: str, t: Theme, choose_a: (u64) -> Msg, choose_b: (u64) -> Msg, left: (mut ui.View<Msg>) -> (), right: (mut ui.View<Msg>) -> ()) {
-    if files.is_empty() { text(mut v, key, "No open documents", t, Text { muted: true }); return }
+    if files.is_empty() { text(mut v, key, tr(t, "No open documents", "暂无打开的文档"), t, Text { muted: true }); return }
     let compact = v.width() < 680.0
     let width = if compact { v.width() - 56.0 } else { (v.width() - 89.0) / 2.0 }
     let split = if compact { v.open_col(key, ui.Box { gap: SPACE_LG }) } else { v.open_row(key, ui.Box { gap: SPACE_LG }) }
@@ -257,22 +258,23 @@ pub struct TreeEntry {
     /// Children currently visible.
     pub expanded: bool = false
     /// Context-specific accessible disclosure name.
-    pub disclosure_title: str = "Expand or collapse folder"
+    pub disclosure_title: str = ""
 }
 
 /// Expand/collapse and select are independent operations, not a double-click convention.
 pub fn hierarchy_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, entries: [TreeEntry], selected: str, t: Theme, select: (u64) -> Msg, toggle: (u64) -> Msg) {
     v.col(key, ui.Box { gap: SPACE_XS }) { mut v =>
-        if entries.is_empty() { text(mut v, "empty", "No items", t, Text { muted: true }) }
+        if entries.is_empty() { text(mut v, "empty", tr(t, "No items", "暂无项目"), t, Text { muted: true }) }
         let indent: f32 = control_metrics(.Sm).height
         for i in 0..entries.len() {
             let d = entries[i]
             v.row(d.id, ui.Box { align: .Center, gap: SPACE_XS, pad: ui.Insets { left: std.num.min(d.level, 4u64).to_f32() * SPACE_LG } }) { mut v =>
                 if d.folder {
+                    let disc = if d.disclosure_title.is_empty() { tr(t, "Expand or collapse folder", "展开或收起文件夹") } else { d.disclosure_title.clone() }
                     icon_button(mut v, "disclosure", if d.expanded { .ChevronDown } else { .ChevronRight },
-                        if d.expanded { "Collapse ${d.title}" } else { "Expand ${d.title}" }, t,
+                        if d.expanded { tr(t, "Collapse ${d.title}", "收起 ${d.title}") } else { tr(t, "Expand ${d.title}", "展开 ${d.title}") }, t,
                         Action { kind: .Ghost, size: .Sm }, toggle(i))
-                    v.describe(if d.expanded { ui.EXPANDED } else { 0u8 }, d.disclosure_title)
+                    v.describe(if d.expanded { ui.EXPANDED } else { 0u8 }, disc)
                     v.on_key(if d.expanded { .Left } else { .Right }, ui.Mods {}, toggle(i))
                 } else { v.spacer("indent", .Fixed { pt: indent }, .Fixed { pt: indent }) }
                 route_target(mut v, "select", d.title, d.title, selected == d.id, false, .Fill, if d.folder { .Branch } else { .List }, t, select(i))
@@ -286,7 +288,7 @@ pub fn hierarchy_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, entries
 pub fn level_browser<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, location: str, at_top: bool, children: [Destination], t: Theme, move back: Msg, enter: (u64) -> Msg) {
     v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
         v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
-            action(mut v, "parent", "Back", t, Action { kind: .Ghost, disabled: at_top }, back.clone())
+            action(mut v, "parent", tr(t, "Back", "返回"), t, Action { kind: .Ghost, disabled: at_top }, back.clone())
             heading(mut v, "location", location, t, SECTION_SIZE)
         }
         v.col("children", ui.Box { gap: SPACE_XS }) { mut v =>
@@ -358,7 +360,8 @@ pub fn batch_command_bar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key
     let width = toolbar_width(mut v, available) - 2.0 * SPACE_XS
     let span = command_span(mut v, commands)
     let label = v.measure_text(selection_label, ui.Font { size_pt: BODY_SIZE, face: ui.FACE_SEMIBOLD }).ceil()
-    let tools = label + CONTROL_INSET + SPACE_SM + action_width(mut v, "Clear selection")
+    let clear_label = tr(t, "Clear selection", "清除选择")
+    let tools = label + CONTROL_INSET + SPACE_SM + action_width(mut v, clear_label)
     let inline = tools + SPACE_XS + span <= width
     let box = ui.Box { gap: SPACE_XS, pad: ui.Insets.all(SPACE_XS),
         style: v.style(ui.Style { bg: .Some(color(t.panel)), radius: SURFACE_RADIUS, fade_enter: true }) }
@@ -366,7 +369,7 @@ pub fn batch_command_bar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key
     v.row("selection", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
         v.col("count", ui.Box { pad: ui.Insets { left: CONTROL_INSET } }) { mut v => text(mut v, "selected", selection_label, t, Text { strong: true, fill: true }) }
         v.describe_live_polite()
-        action(mut v, "clear", "Clear selection", t, Action { kind: .Ghost }, clear.clone())
+        action(mut v, "clear", clear_label, t, Action { kind: .Ghost }, clear.clone())
         v.on_key(.Escape, ui.Mods {}, clear.clone())
     }
     let items = if span > width { v.open_col("commands", ui.Box { gap: SPACE_XS }) } else { v.open_row("commands", ui.Box { w: if inline { .Hug } else { .Fill }, gap: SPACE_XS }) }
@@ -381,12 +384,14 @@ pub fn batch_command_bar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key
 /// Secondary actions stay behind disclosure and expand in the flow near their trigger.
 pub fn expandable_commands<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, opened: bool, options: [CommandEntry], primary: CommandEntry, t: Theme, move toggle: Msg, move commit: Msg, selected: (u64) -> Msg) {
     v.col(key, ui.Box { gap: SPACE_SM }) { mut v =>
-        let stack = command_width(mut v, primary) + action_width(mut v, "Fewer actions") + SPACE_SM > v.width() - 56.0
+        let more_label = tr(t, "More actions", "更多操作")
+        let fewer_label = tr(t, "Fewer actions", "收起操作")
+        let stack = command_width(mut v, primary) + std.f32.max(action_width(mut v, more_label), action_width(mut v, fewer_label)) + SPACE_SM > v.width() - 56.0
         let bar = if stack { v.open_col("toolbar", ui.Box { gap: SPACE_SM }) } else { v.open_row("toolbar", ui.Box { gap: SPACE_SM }) }
         command_entry(mut v, primary, .Primary, move commit, t)
         if !options.is_empty() {
-            action_pair(mut v, "more", ["More actions", "Fewer actions"], opened, t, Action { kind: .Ghost }, toggle.clone())
-            v.describe(if opened { ui.EXPANDED } else { 0u8 }, "Secondary actions")
+            action_pair(mut v, "more", [more_label, fewer_label], opened, t, Action { kind: .Ghost }, toggle.clone())
+            v.describe(if opened { ui.EXPANDED } else { 0u8 }, tr(t, "Secondary actions", "次要操作"))
             if opened { v.on_key(.Escape, ui.Mods {}, toggle.clone()) }
         }
         v.end(move bar)
@@ -457,7 +462,7 @@ pub fn command_palette<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: 
     v.col(key, ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: popup_surface_style(mut v, t) }) { mut v =>
         v.row("search", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
             icon(mut v, "icon", .Search, 16.0, t.muted)
-            v.field("query", "Type a command or search", query,
+            v.field("query", tr(t, "Type a command or search", "输入命令或搜索"), query,
                 ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL_HEIGHT }, style: field_style(mut v, t, false) }, edit)
             v.on_key(.Escape, ui.Mods {}, close.clone())
             if active_opt is .Some(pos) {
@@ -466,14 +471,14 @@ pub fn command_palette<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: 
                 v.on_key(.Enter, ui.Mods {}, run(matched[pos]))
             }
             if !query.is_empty() {
-                icon_button(mut v, "clear", .Close, "Clear search", t, Action { kind: .Ghost, size: .Sm }, edit(""))
+                icon_button(mut v, "clear", .Close, tr(t, "Clear search", "清除搜索"), t, Action { kind: .Ghost, size: .Sm }, edit(""))
             }
             kbd(mut v, "esc", "Esc", t)
         }
         divider(mut v, "rule", t, false)
         if matched.is_empty() {
             v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
-                text(mut v, "note", "No matching commands", t, Text { muted: true, fill: true })
+                text(mut v, "note", tr(t, "No matching commands", "无匹配命令"), t, Text { muted: true, fill: true })
                 v.describe_live_polite()
             }
         } else {
@@ -620,7 +625,7 @@ pub fn resizable_split<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: 
             style: v.style(ui.Style { bg: .Some(color(t.border)), radius: 1.0 }) })
         v.decorative()
     }
-    v.describe(0u8, "Resize split panes (${(r * 100.0).round().to_u64()}%)")
+    v.describe(0u8, tr(t, "Resize split panes (${(r * 100.0).round().to_u64()}%)", "调整分栏比例（${(r * 100.0).round().to_u64()}%）"))
     v.describe_range(r, lo, hi, true, true)
     v.on_drag { ev =>
         if ev.kind == .Cancel { .None }
@@ -647,13 +652,13 @@ pub fn drawer_sheet<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, t
                 if !full_sheet {
                     v.col("scrim", ui.Box { w: .Fill, h: .Fill }) { mut _v => () }
                     v.on_click(close.clone())
-                    v.describe(0u8, "Dismiss $title")
+                    v.describe(0u8, tr(t, "Dismiss $title", "关闭 $title"))
                 }
                 v.col("sheet", ui.Box { w: if full_sheet { .Fill } else { .Fixed { pt: sheet_w } }, h: .Fill, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG),
                     style: popup_surface_style(mut v, t) }) { mut v =>
                     v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
                         heading(mut v, "title", title, t, SECTION_SIZE)
-                        icon_button(mut v, "close", .Close, "Close $title", t, Action { kind: .Ghost, size: .Sm }, close.clone())
+                        icon_button(mut v, "close", .Close, tr(t, "Close $title", "关闭 $title"), t, Action { kind: .Ghost, size: .Sm }, close.clone())
                         v.on_key(.Escape, ui.Mods {}, close.clone())
                     }
                     divider(mut v, "rule", t, false)

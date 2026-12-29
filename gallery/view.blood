@@ -2,8 +2,25 @@ namespace studio
 
 priv const GROUP_KEYS: [str; 5] = ["navigation", "forms", "data", "feedback", "workflows"]
 priv const GROUP_LABELS: [str; 5] = ["Navigation", "Forms", "Data", "Feedback", "Workflows"]
+priv const GROUP_LABELS_ZH: [str; 5] = ["导航与布局", "表单与控件", "数据与内容", "反馈与打断", "专业工作流"]
 priv const LINK_GAP: f32 = bloodlineui.SPACE_XS
 priv const INSET: f32 = bloodlineui.CONTROL_INSET
+
+priv fn group_label(t: bloodlineui.Theme, g: u64) -> str {
+    if t.locale == .Zh { GROUP_LABELS_ZH[g].clone() } else { GROUP_LABELS[g].clone() }
+}
+
+priv fn family_name(t: bloodlineui.Theme, i: u64) -> str {
+    if t.locale == .Zh { FAMILY_NAMES_ZH[i].clone() } else { FAMILY_NAMES[i].clone() }
+}
+
+priv fn pattern_title(t: bloodlineui.Theme, i: u64) -> str {
+    if t.locale == .Zh { TITLES_ZH[i].clone() } else { TITLES[i].clone() }
+}
+
+priv fn pattern_use(t: bloodlineui.Theme, i: u64) -> str {
+    if t.locale == .Zh { USES_ZH[i].clone() } else { USES[i].clone() }
+}
 
 priv fn family_end(first: u64) -> u64 {
     let end = first + 1
@@ -16,12 +33,13 @@ priv fn directory_row(mut v: ui.View<Msg>, i: u64, t: bloodlineui.Theme) {
         radius: bloodlineui.CONTROL_RADIUS, hover_bg: .Some(bloodlineui.color(t.raised)),
         pressed_bg: .Some(bloodlineui.color(t.accent_soft)), focus_for: v.scope_id().child(SLUGS[i])
     })
+    let title = pattern_title(t, i)
     v.row(SLUGS[i], ui.Box { min_h: bloodlineui.ROW_HEIGHT, gap: bloodlineui.SPACE_SM, align: .Center,
         pad: ui.Insets.xy(INSET, 6.0), style }) { mut v =>
-        bloodlineui.text(mut v, "label", TITLES[i], t, bloodlineui.Text { fill: true })
+        bloodlineui.text(mut v, "label", title, t, bloodlineui.Text { fill: true })
     }
     v.on_click(.Open { id: SLUGS[i].clone() })
-    v.describe(0, TITLES[i])
+    v.describe(0, title)
 }
 
 priv fn directory(s: Model, mut v: ui.View<Msg>, available: f32) {
@@ -29,7 +47,7 @@ priv fn directory(s: Model, mut v: ui.View<Msg>, available: f32) {
     let count: u64 = if available >= 880.0 { 3 } else if available >= 560.0 { 2 } else { 1 }
     let tracks = [ui.GridTrack.Fr { n: 1.0 }; 3]
     v.col("title", ui.Box { pad: ui.Insets.xy(INSET, 0.0) }) { mut v =>
-        bloodlineui.heading(mut v, "name", GROUP_LABELS[s.group], t, bloodlineui.TITLE_SIZE)
+        bloodlineui.heading(mut v, "name", group_label(t, s.group), t, bloodlineui.TITLE_SIZE)
     }
     v.grid("families", ui.Box { gap: bloodlineui.SPACE_LG }, tracks[0..count]) { mut v =>
         let first = 0u64
@@ -39,7 +57,7 @@ priv fn directory(s: Model, mut v: ui.View<Msg>, available: f32) {
                 v.col(FAMILY_NAMES[first], ui.Box { pad: ui.Insets { bottom: bloodlineui.SPACE_XS },
                     style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.panel)), border: .Some(bloodlineui.color(t.border)), border_w: 1.0, radius: bloodlineui.SURFACE_RADIUS }) }) { mut v =>
                     v.row("title", ui.Box { pad: ui.Insets.xy(INSET, INSET), align: .Center, gap: bloodlineui.SPACE_SM }) { mut v =>
-                        bloodlineui.heading(mut v, "name", FAMILY_NAMES[first], t, bloodlineui.SECTION_SIZE)
+                        bloodlineui.heading(mut v, "name", family_name(t, first), t, bloodlineui.SECTION_SIZE)
                         bloodlineui.badge(mut v, "size", "${end - first}", .Neutral, t)
                     }
                     bloodlineui.divider(mut v, "edge", t, false)
@@ -109,11 +127,14 @@ priv fn preview(s: Model, mut v: ui.View<Msg>, i: u64, available: f32) {
     let first = i
     while first > 0 && FAMILIES[first - 1] == FAMILIES[i] { first -= 1 }
     let end = family_end(first)
-    let title = v.measure_text(FAMILY_NAMES[i], ui.Font { size_pt: bloodlineui.TITLE_SIZE, face: ui.FACE_SEMIBOLD })
-    let controls = bloodlineui.action_width(mut v, "Browse") + 18.0 + bloodlineui.action_width(mut v, "Reset demo")
+    let fam = family_name(t, i)
+    let browse_label = bloodlineui.tr(t, "Browse", "返回目录")
+    let reset_label = bloodlineui.tr(t, "Reset demo", "重置示例")
+    let title = v.measure_text(fam, ui.Font { size_pt: bloodlineui.TITLE_SIZE, face: ui.FACE_SEMIBOLD })
+    let controls = bloodlineui.action_width(mut v, browse_label) + 18.0 + bloodlineui.action_width(mut v, reset_label)
     let narrow = title + controls + 3.0 * INSET > available
     v.row("location", ui.Box { gap: INSET, align: .Center, pad: ui.Insets { left: if narrow { 0.0 } else { INSET } } }) { mut v =>
-        if !narrow { bloodlineui.heading(mut v, "family", FAMILY_NAMES[i], t, bloodlineui.TITLE_SIZE) }
+        if !narrow { bloodlineui.heading(mut v, "family", fam, t, bloodlineui.TITLE_SIZE) }
         v.row("back", ui.Box { w: .Hug, h: .Fixed { pt: bloodlineui.CONTROL_HEIGHT }, gap: bloodlineui.SPACE_XS, align: .Center,
             pad: ui.Insets.xy(INSET, 0.0),
             style: v.style(ui.Style {
@@ -121,22 +142,24 @@ priv fn preview(s: Model, mut v: ui.View<Msg>, i: u64, available: f32) {
                 pressed_bg: .Some(bloodlineui.color(t.border)), focus_for: v.scope_id().child("back")
             }) }) { mut v =>
             bloodlineui.icon(mut v, "chevron", .ChevronLeft, 14.0, t.text)
-            bloodlineui.text(mut v, "label", "Browse", t, bloodlineui.Text { strong: false })
+            bloodlineui.text(mut v, "label", browse_label, t, bloodlineui.Text { strong: false })
         }
         v.on_click(.Open { id: "" })
-        v.describe(0u8, "Browse")
+        v.describe(0u8, browse_label)
         if narrow { v.spacer("space", .Fill, .Hug) }
-        bloodlineui.action(mut v, "reset", "Reset demo", t, bloodlineui.Action { kind: .Ghost }, .Reset)
+        bloodlineui.action(mut v, "reset", reset_label, t, bloodlineui.Action { kind: .Ghost }, .Reset)
     }
     if narrow {
         v.col("family", ui.Box { pad: ui.Insets.xy(INSET, 0.0) }) { mut v =>
-            bloodlineui.heading(mut v, "name", FAMILY_NAMES[i], t, bloodlineui.TITLE_SIZE)
+            bloodlineui.heading(mut v, "name", fam, t, bloodlineui.TITLE_SIZE)
         }
     }
-    links(mut v, "variants", SLUGS[first..end], TITLES[first..end], i - first, available, INSET, t,
+    let variant_labels: Vec<str> = []
+    for j in first..end { variant_labels.push(pattern_title(t, j)) }
+    links(mut v, "variants", SLUGS[first..end], variant_labels, i - first, available, INSET, t,
         |j| .Open { id: SLUGS[first + j].clone() })
     v.col("guide", ui.Box { pad: ui.Insets.xy(INSET, 0.0), gap: 12.0 }) { mut v =>
-        bloodlineui.text(mut v, "use", USES[i], t, bloodlineui.Text { muted: true, fill: true })
+        bloodlineui.text(mut v, "use", pattern_use(t, i), t, bloodlineui.Text { muted: true, fill: true })
         bloodlineui.divider(mut v, "edge", t, false)
     }
     v.col("live", ui.Box { gap: 12.0, min_h: 150.0, pad: ui.Insets { left: INSET, right: INSET, top: 8.0 } }) { mut v =>
@@ -144,9 +167,18 @@ priv fn preview(s: Model, mut v: ui.View<Msg>, i: u64, available: f32) {
     }
 }
 
+priv fn links_row_width<Msg>(mut v: ui.View<Msg>, labels: [str], inset: f32) -> f32 {
+    let total = 0.0
+    for label in labels {
+        total += v.measure_text(label, bloodlineui.CONTROL_FONT).ceil() + 2.0 * inset + LINK_GAP
+    }
+    if total > 0.0 { total - LINK_GAP } else { 0.0 }
+}
+
 priv fn navbar(s: Model, mut v: ui.View<Msg>, available: f32) {
     let inset = if available < 430.0 { 6.0 } else { INSET }
-    links(mut v, "groups", GROUP_KEYS, GROUP_LABELS, s.group, available, inset, s.theme, |i| .Group { index: i })
+    let labels = if s.theme.locale == .Zh { GROUP_LABELS_ZH } else { GROUP_LABELS }
+    links(mut v, "groups", GROUP_KEYS, labels, s.group, available, inset, s.theme, |i| .Group { index: i })
 }
 
 priv fn studio_palette(s: Model, mut v: ui.View<Msg>) {
@@ -155,8 +187,8 @@ priv fn studio_palette(s: Model, mut v: ui.View<Msg>) {
     for i in 0..SLUGS.len() {
         commands.push(bloodlineui.PaletteCommand {
             id: SLUGS[i].clone(),
-            title: "${TITLES[i]} — ${FAMILY_NAMES[i]}",
-            group: GROUP_LABELS[group_for(i)].clone()
+            title: "${pattern_title(t, i)} — ${family_name(t, i)}",
+            group: group_label(t, group_for(i))
         })
     }
     v.stack("palette-layer", ui.Box { w: .Fill, h: .Fill,
@@ -165,7 +197,7 @@ priv fn studio_palette(s: Model, mut v: ui.View<Msg>) {
         v.key(.Char { ch: 'k' }, ui.Mods { cmd: true }, .TogglePalette)
         v.col("scrim", ui.Box { w: .Fill, h: .Fill }) { mut _v => () }
         v.on_click(.ClosePalette)
-        v.describe(0u8, "Dismiss quick jump")
+        v.describe(0u8, bloodlineui.tr(t, "Dismiss quick jump", "关闭快速跳转"))
         v.col("center", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(bloodlineui.SPACE_LG, 56.0), align: .Center }) { mut v =>
             v.col("palette-frame", ui.Box { max_w: 560.0,
                 style: v.style(ui.Style { overlay: true, blocks_input: true }) }) { mut v =>
@@ -195,17 +227,22 @@ priv fn draw(s: Model, mut v: ui.View<Msg>) {
             bloodlineui.divider(mut v, "rail-edge", t, true)
         } else {
             let brand = v.measure_text("BloodlineUI", ui.Font { size_pt: 19.0, face: ui.FACE_SEMIBOLD }).ceil()
-            let modes = ["Dark mode", "Light mode"]
+            let modes = [bloodlineui.tr(t, "Dark mode", "深色模式"), bloodlineui.tr(t, "Light mode", "浅色模式")]
+            let lang_modes = ["中文", "EN"]
             let mode = std.f32.max(bloodlineui.action_width(mut v, modes[0]), bloodlineui.action_width(mut v, modes[1]))
-            let room = available - brand - mode - INSET - 60.0
-            let compact = room < 370.0
+            let lang_w = std.f32.max(bloodlineui.action_width(mut v, lang_modes[0]), bloodlineui.action_width(mut v, lang_modes[1]))
+            let room = available - brand - mode - lang_w - INSET - 68.0
+            let nav_labels = if t.locale == .Zh { GROUP_LABELS_ZH } else { GROUP_LABELS }
+            let compact = room < links_row_width(mut v, nav_labels, INSET)
             v.col("header", ui.Box { gap: 4.0, pad: ui.Insets.xy(gutter, 10.0),
                 style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.panel)) }) }) { mut v =>
                 v.row("top", ui.Box { align: .Center, gap: 8.0, pad: ui.Insets { left: INSET } }) { mut v =>
                     bloodlineui.text(mut v, "brand", "BloodlineUI", t, bloodlineui.Text { size: 19.0, strong: true })
                     if compact { v.spacer("space", .Fill, .Hug) }
                     else { navbar(s, mut v, room) }
-                    bloodlineui.icon_button(mut v, "jump", .Search, "Jump to pattern", t, bloodlineui.Action { kind: .Ghost, size: .Sm }, .TogglePalette)
+                    bloodlineui.icon_button(mut v, "jump", .Search, bloodlineui.tr(t, "Jump to pattern", "快速跳转设计"), t, bloodlineui.Action { kind: .Ghost, size: .Sm }, .TogglePalette)
+                    bloodlineui.action_pair(mut v, "language", lang_modes, t.locale == .Zh, t,
+                        bloodlineui.Action { kind: .Outline, size: .Sm }, .Language)
                     bloodlineui.action_pair(mut v, "appearance", modes, t.dark, t,
                         bloodlineui.Action { kind: .Ghost }, .Appearance)
                 }

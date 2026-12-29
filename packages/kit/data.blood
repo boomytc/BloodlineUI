@@ -129,12 +129,12 @@ priv fn data_reading_row<Msg>(mut v: ui.View<Msg>, e: Entry, selected: bool, col
 pub fn records<Msg>(mut v: ui.View<Msg>, key: str, entries: [Entry], selected: u64, headers: [str], layout: RecordLayout, t: Theme, send: (u64) -> Msg, available: f32 = 0.0) {
     let compact = data_width(mut v, available) < 480.0
     v.col(key, ui.Box { style: v.style(ui.Style { bg: .Some(color(t.panel)), radius: SURFACE_RADIUS }) }) { mut v =>
-        if entries.is_empty() { text(mut v, "empty", "No records", t, Text { muted: true }); return }
+        if entries.is_empty() { text(mut v, "empty", tr(t, "No records", "暂无记录"), t, Text { muted: true }); return }
         if layout == .Columns && !compact {
             v.row("header", data_line(true, ui.StyleId.none())) { mut v =>
-                text(mut v, "label", if headers.len() > 0 { headers[0] } else { "Name" }, t, Text { muted: true, fill: true, size: META_SIZE })
-                text(mut v, "context", if headers.len() > 1 { headers[1] } else { "Location" }, t, Text { muted: true, fill: true, size: META_SIZE })
-                data_end(mut v, "value", if headers.len() > 2 { headers[2] } else { "Value" }, t.muted, .Fixed { pt: RECORD_VALUE }, META_SIZE)
+                text(mut v, "label", if headers.len() > 0 { headers[0] } else { tr(t, "Name", "名称") }, t, Text { muted: true, fill: true, size: META_SIZE })
+                text(mut v, "context", if headers.len() > 1 { headers[1] } else { tr(t, "Location", "位置") }, t, Text { muted: true, fill: true, size: META_SIZE })
+                data_end(mut v, "value", if headers.len() > 2 { headers[2] } else { tr(t, "Value", "数值") }, t.muted, .Fixed { pt: RECORD_VALUE }, META_SIZE)
                 v.spacer("indicator", .Fixed { pt: DATA_MARK }, .Hug)
             }
             divider(mut v, "rule", t, false)
@@ -199,7 +199,7 @@ pub fn assets<Msg>(mut v: ui.View<Msg>, key: str, entries: [Entry], chosen: u64,
     let width = data_width(mut v, available)
     v.col(key, ui.Box { gap: 8.0 }) { mut v =>
         if entries.is_empty() {
-            text(mut v, "empty", if layout == .Matches { "No matches" } else { "No assets" }, t, Text { muted: true })
+            text(mut v, "empty", if layout == .Matches { tr(t, "No matches", "无匹配项") } else { tr(t, "No assets", "暂无素材") }, t, Text { muted: true })
             v.describe_live_polite()
             return
         }
@@ -246,13 +246,13 @@ pub fn assets<Msg>(mut v: ui.View<Msg>, key: str, entries: [Entry], chosen: u64,
             let previous = data_neighbor(entries, i, false)
             let next = data_neighbor(entries, i, true)
             v.row("navigation", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-                action(mut v, "previous", "Previous", t, Action { kind: .Ghost, disabled: previous.is_none() }, send(entries[previous ?? i].id))
+                action(mut v, "previous", tr(t, "Previous", "上一项"), t, Action { kind: .Ghost, disabled: previous.is_none() }, send(entries[previous ?? i].id))
                 if previous is .Some(prev) { v.on_key(.Left, ui.Mods {}, send(entries[prev].id)) }
                 if next is .Some(after) { v.on_key(.Right, ui.Mods {}, send(entries[after].id)) }
                 v.spacer("between", .Fill, .Hug)
                 text(mut v, "position", "${i + 1} / ${entries.len()}", t, Text { muted: true })
                 v.spacer("after", .Fill, .Hug)
-                action(mut v, "next", "Next", t, Action { kind: .Ghost, disabled: next.is_none() }, send(entries[next ?? i].id))
+                action(mut v, "next", tr(t, "Next", "下一项"), t, Action { kind: .Ghost, disabled: next.is_none() }, send(entries[next ?? i].id))
                 if previous is .Some(prev) { v.on_key(.Left, ui.Mods {}, send(entries[prev].id)) }
                 if next is .Some(after) { v.on_key(.Right, ui.Mods {}, send(entries[after].id)) }
             }
@@ -265,7 +265,7 @@ pub fn assets<Msg>(mut v: ui.View<Msg>, key: str, entries: [Entry], chosen: u64,
                 }
             }
         } else {
-            text(mut v, "missing", "Choose an asset", t, Text { muted: true })
+            text(mut v, "missing", tr(t, "Choose an asset", "请选择一项素材"), t, Text { muted: true })
             for e in entries {
                 data_reading_row(mut v, e, false, false, false, t, send)
             }
@@ -300,7 +300,7 @@ pub fn details<Msg>(mut v: ui.View<Msg>, key: str, title: str, fields: [Fact], e
         if !title.is_empty() { heading(mut v, "title", title, t, 20.0) }
         if fields.is_empty() {
             if layout == .Preview { preview(mut v) }
-            text(mut v, "empty", "No properties", t, Text { muted: true })
+            text(mut v, "empty", tr(t, "No properties", "暂无属性"), t, Text { muted: true })
         } else if layout == .Preview {
             if narrow {
                 v.col("content", ui.Box { gap: 16.0 }) { mut v => preview(mut v)
@@ -334,7 +334,7 @@ pub fn details<Msg>(mut v: ui.View<Msg>, key: str, title: str, fields: [Fact], e
                             v.on_key(.Left, ui.Mods {}, select(.None))
                         } else { v.on_key(.Right, ui.Mods {}, select(.Some(field.id))) }
                         v.describe(if open { ui.EXPANDED } else { 0u8 }, "${field.name}, ${field.value}")
-                        v.describe_click_label(if open { "Collapse" } else { "Expand" })
+                        v.describe_click_label(if open { tr(t, "Collapse", "收起") } else { tr(t, "Expand", "展开") })
                     }
                     if open {
                         v.col("explanation", ui.Box { style: v.style(ui.Style { fade_enter: true }), pad: ui.Insets.xy(CONTROL_INSET, 0.0) }) { mut v => text(mut v, "text", field.explanation, t, Text { fill: true, muted: true }) }
@@ -382,7 +382,7 @@ priv fn matrix_fits<Msg>(mut v: ui.View<Msg>, options: [Alternative], criteria: 
 pub fn compare<Msg>(mut v: ui.View<Msg>, key: str, options: [Alternative], criteria: [str], chosen: u64, layout: CompareLayout, t: Theme, select: (u64) -> Msg, available: f32 = 0.0) {
     let width = data_width(mut v, available)
     v.col(key, ui.Box { gap: 12.0 }) { mut v =>
-        if options.is_empty() { text(mut v, "empty", "No alternatives", t, Text { muted: true }); return }
+        if options.is_empty() { text(mut v, "empty", tr(t, "No alternatives", "暂无可比较项"), t, Text { muted: true }); return }
         if layout == .Attributes && matrix_fits(mut v, options, criteria, width) {
             // One hit area per whole column. All columns use the same row metrics.
             v.row("matrix", ui.Box { gap: SPACE_SM }) { mut v =>
@@ -473,7 +473,7 @@ pub fn history<Msg>(mut v: ui.View<Msg>, key: str, points: [Observation], chosen
         readout = std.f32.min(readout, 120.0)
     }
     v.col(key, ui.Box { style: v.style(ui.Style { bg: .Some(color(t.panel)), radius: SURFACE_RADIUS }) }) { mut v =>
-        if points.is_empty() { text(mut v, "empty", "No observations", t, Text { muted: true }); return }
+        if points.is_empty() { text(mut v, "empty", tr(t, "No observations", "暂无观测数据"), t, Text { muted: true }); return }
         if layout == .Trend {
             let h: f32 = 170.0
             v.canvas("plot", ui.Size { w: width, h }) { mut ctx, _ =>
@@ -494,7 +494,7 @@ pub fn history<Msg>(mut v: ui.View<Msg>, key: str, points: [Observation], chosen
                     y0 = y
                 }
             }
-            v.describe_image("Trend")
+            v.describe_image(tr(t, "Trend", "趋势图"))
             v.on_input { move ev =>
                 match ev.kind {
                     .Down { button: .Left, clicks: _ } => {
@@ -593,7 +593,7 @@ priv fn data_table_checkbox<Msg>(mut v: ui.View<Msg>, key: str, visible_label: s
     if !disabled { v.on_click(move msg) }
     let state_desc = match state {
         .Checked => accessible_label
-        .Indeterminate => "$accessible_label (mixed)"
+        .Indeterminate => tr(t, "$accessible_label (mixed)", "$accessible_label（部分选中）")
         .Unchecked => accessible_label
     }
     let flags = ui.SELECTABLE | (if state == .Checked { ui.CHECKED | ui.SELECTED } else { 0u8 }) | (if disabled { ui.DISABLED } else { 0u8 })
@@ -621,15 +621,15 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
     v.col(key, ui.Box { style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS }) }) { mut v =>
         if rows.is_empty() {
             v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
-                text(mut v, "note", "No rows to display", t, Text { muted: true, fill: true })
+                text(mut v, "note", tr(t, "No rows to display", "暂无可显示的数据行"), t, Text { muted: true, fill: true })
             }
             return
         }
         v.row("header", ui.Box { min_h: ROW_HEIGHT, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS),
             style: v.style(ui.Style { bg: .Some(color(t.raised)), radii: .Some(ui.CornerRadii.new(SURFACE_RADIUS - 1.0, SURFACE_RADIUS - 1.0, 0.0, 0.0)) }) }) { mut v =>
             data_table_checkbox(mut v, "select-all",
-                if compact { "Select all ($selected_total/$enabled_total)" } else { "" },
-                "Select all rows ($selected_total of $enabled_total selected)",
+                if compact { tr(t, "Select all ($selected_total/$enabled_total)", "全选（$selected_total/$enabled_total）") } else { "" },
+                tr(t, "Select all rows ($selected_total of $enabled_total selected)", "全选所有行（已选 $selected_total / $enabled_total）"),
                 all_state, enabled_total == 0, t, move on_toggle_all)
             if !compact {
                 for c in 0..columns.len() {
@@ -649,8 +649,8 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
                             }
                         }
                         v.on_click(on_sort(c))
-                        let dir_desc = if !active { "" } else if sort_order == .Asc { ", sorted ascending" } else { ", sorted descending" }
-                        v.describe(if active { ui.SELECTED } else { 0u8 }, "Sort by ${col.title}${dir_desc}")
+                        let dir_desc = if !active { "" } else if sort_order == .Asc { tr(t, ", sorted ascending", "，升序排列") } else { tr(t, ", sorted descending", "，降序排列") }
+                        v.describe(if active { ui.SELECTED } else { 0u8 }, tr(t, "Sort by ${col.title}${dir_desc}", "按 ${col.title} 排序${dir_desc}"))
                     } else {
                         v.row("col-${col.id}", ui.Box { w, align: .Center, justify: if col.numeric { .End } else { .Start } }) { mut v =>
                             text(mut v, "title", col.title, t, Text { size: META_SIZE, strong: true, muted: true })
@@ -659,7 +659,7 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
                 }
                 if has_status {
                     v.row("col-status", ui.Box { w: .Fixed { pt: 92.0 }, justify: .End }) { mut v =>
-                        text(mut v, "title", "Status", t, Text { size: META_SIZE, strong: true, muted: true })
+                        text(mut v, "title", tr(t, "Status", "状态"), t, Text { size: META_SIZE, strong: true, muted: true })
                     }
                 }
             }
@@ -669,7 +669,7 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
             if i > 0 { divider(mut v, "rule-${rows[i].id}", t, false) }
             let row = rows[i]
             let is_last = i + 1 == rows.len()
-            let row_label = if !row.cells.is_empty() { row.cells[0].clone() } else { "Row ${row.id}" }
+            let row_label = if !row.cells.is_empty() { row.cells[0].clone() } else { tr(t, "Row ${row.id}", "第 ${row.id} 行") }
             let row_bg = if row.selected && !row.disabled { color(t.accent_soft) } else { ui.Color.clear() }
             let bottom_r = SURFACE_RADIUS - 1.0
             let st = v.style(ui.Style {
@@ -680,7 +680,7 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
             if compact {
                 v.col_ix(row.id, ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM), style: st }) { mut v =>
                     v.row("top", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
-                        data_table_checkbox(mut v, "pick", row_label, "Select $row_label",
+                        data_table_checkbox(mut v, "pick", row_label, tr(t, "Select $row_label", "选择 $row_label"),
                             if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id))
                         v.spacer("push", .Fill, .Hug)
                         if !row.status.is_empty() { badge(mut v, "status", row.status, row.status_tone, t) }
@@ -694,7 +694,7 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
                 }
             } else {
                 v.row_ix(row.id, ui.Box { min_h: ROW_HEIGHT, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st }) { mut v =>
-                    data_table_checkbox(mut v, "pick", "", "Select $row_label",
+                    data_table_checkbox(mut v, "pick", "", tr(t, "Select $row_label", "选择 $row_label"),
                         if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id))
                     for c in 0..columns.len() {
                         let col = columns[c]
@@ -759,11 +759,11 @@ pub fn pagination<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, 
         if !compact { v.spacer("push", .Fill, .Hug) }
     }
     v.row("pages", ui.Box { w: .Hug, gap: SPACE_XS, align: .Center }) { mut v =>
-        icon_button(mut v, "prev", .ChevronLeft, "Previous page", t, Action { kind: .Outline, size: .Sm, disabled: cur <= 1 }, go(prev))
+        icon_button(mut v, "prev", .ChevronLeft, tr(t, "Previous page", "上一页"), t, Action { kind: .Outline, size: .Sm, disabled: cur <= 1 }, go(prev))
         if cur > 1 { v.on_key(.Left, ui.Mods {}, go(prev)) }
         if cur < total { v.on_key(.Right, ui.Mods {}, go(next)) }
         if compact {
-            text(mut v, "compact", "Page $cur of $total", t, Text { size: META_SIZE, mono: true, strong: true })
+            text(mut v, "compact", tr(t, "Page $cur of $total", "第 $cur / $total 页"), t, Text { size: META_SIZE, mono: true, strong: true })
         } else {
             for i in 0..slots.len() {
                 match slots[i] {
@@ -777,14 +777,14 @@ pub fn pagination<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, 
                         let active = number == cur
                         action(mut v, "p-$number", "$number", t,
                             Action { kind: if active { .Primary } else { .Ghost }, size: .Sm, selected: active }, go(number))
-                        v.describe_click_label("Page $number")
+                        v.describe_click_label(tr(t, "Page $number", "第 $number 页"))
                         if cur > 1 { v.on_key(.Left, ui.Mods {}, go(prev)) }
                         if cur < total { v.on_key(.Right, ui.Mods {}, go(next)) }
                     }
                 }
             }
         }
-        icon_button(mut v, "next", .ChevronRight, "Next page", t, Action { kind: .Outline, size: .Sm, disabled: cur >= total }, go(next))
+        icon_button(mut v, "next", .ChevronRight, tr(t, "Next page", "下一页"), t, Action { kind: .Outline, size: .Sm, disabled: cur >= total }, go(next))
         if cur > 1 { v.on_key(.Left, ui.Mods {}, go(prev)) }
         if cur < total { v.on_key(.Right, ui.Mods {}, go(next)) }
     }
@@ -806,7 +806,7 @@ pub fn accordion<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [Accor
     v.col(key, ui.Box { pad: ui.Insets.all(SPACE_XS), style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS }) }) { mut v =>
         if items.is_empty() {
             v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
-                text(mut v, "note", "No sections", t, Text { muted: true })
+                text(mut v, "note", tr(t, "No sections", "暂无分组"), t, Text { muted: true })
             }
             return
         }
@@ -858,7 +858,7 @@ pub fn member_list<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, members: [M
     v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
         v.row("summary", ui.Box { gap: SPACE_MD, align: .Center }) { mut v =>
             avatar_group(mut v, "avatars", names, 4, 30.0, t)
-            text(mut v, "count", "${members.len()} members", t, Text { size: META_SIZE, muted: true })
+            text(mut v, "count", tr(t, "${members.len()} members", "共 ${members.len()} 名成员"), t, Text { size: META_SIZE, muted: true })
         }
         v.col("rows", ui.Box { pad: ui.Insets.all(SPACE_XS), style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS }) }) { mut v =>
             let inner_r = SURFACE_RADIUS - SPACE_XS

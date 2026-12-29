@@ -6,16 +6,17 @@ priv fn fb_demo_outcome(mut v: ui.View<Msg>, outcome: str, t: bloodlineui.Theme)
 }
 
 priv fn fb_demo_files(s: Model, mut v: ui.View<Msg>) {
-    let names = ["Meeting notes.md", "Cover photo.png", "Demo recording.mov"]
-    let details = ["Next review on Friday", "1024 × 768 pixels", "Duration 2 min 14 sec"]
+    let t = s.theme
+    let names = if t.locale == .Zh { ["会议纪要.md", "封面图.png", "演示录屏.mov"] } else { ["Meeting notes.md", "Cover photo.png", "Demo recording.mov"] }
+    let details = if t.locale == .Zh { ["下次评审在周五", "1024 × 768 像素", "时长 2 分 14 秒"] } else { ["Next review on Friday", "1024 × 768 pixels", "Duration 2 min 14 sec"] }
     let picked = s.pattern_secondary
     v.col("files", ui.Box { gap: 4.0 }) { mut v =>
         for i in 0..names.len() {
-            bloodlineui.action(mut v, "$i", names[i], s.theme, bloodlineui.Action { kind: .Ghost, full: true, selected: picked == i + 1 },
+            bloodlineui.action(mut v, "$i", names[i], t, bloodlineui.Action { kind: .Ghost, full: true, selected: picked == i + 1 },
                 .PatternSecondary(if picked == i + 1 { 0 } else { i + 1 }))
         }
         if picked > 0 && picked <= names.len() {
-            bloodlineui.text(mut v, "preview", details[picked - 1], s.theme, bloodlineui.Text { fill: true })
+            bloodlineui.text(mut v, "preview", details[picked - 1], t, bloodlineui.Text { fill: true })
             v.describe_live_polite()
         }
     }
@@ -30,155 +31,161 @@ priv fn pattern_feedback(s: Model, mut v: ui.View<Msg>, scene: str) {
     v.col("feedback", ui.Box { max_w: 680.0, gap: 16.0 }) { mut v =>
         match scene {
             "pattern:feedback-counter" => {
-                if expanded { fb_demo_outcome(mut v, "Import cancelled", t) }
+                if expanded { fb_demo_outcome(mut v, bloodlineui.tr(t, "Import cancelled", "已取消导入"), t) }
                 else {
                     let count = std.num.min(4u64, selected)
-                    bloodlineui.task_counter(mut v, "import", bloodlineui.TaskCount { name: if count >= 4 { "Import finished" } else { "Import files" }, finished: count, total: 4 }, t, if count >= 4 { .None } else { .Some(.PatternToggle(0)) })
-                    if count < 4 { bloodlineui.action(mut v, "step", "Complete sample file", t, primary, .PatternChoose(count + 1)) }
+                    bloodlineui.task_counter(mut v, "import", bloodlineui.TaskCount { name: if count >= 4 { bloodlineui.tr(t, "Import finished", "导入完成") } else { bloodlineui.tr(t, "Import files", "正在导入文件") }, finished: count, total: 4 }, t, if count >= 4 { .None } else { .Some(.PatternToggle(0)) })
+                    if count < 4 { bloodlineui.action(mut v, "step", bloodlineui.tr(t, "Complete sample file", "完成一个示例文件"), t, primary, .PatternChoose(count + 1)) }
                 }
             }
             "pattern:feedback-await" => {
                 if selected == 0 {
-                    bloodlineui.request_wait(mut v, "wait", "Waiting for device", "", t, .PatternChoose(2))
-                    bloodlineui.action(mut v, "resolve", "Connect sample device", t, secondary, .PatternChoose(1))
+                    bloodlineui.request_wait(mut v, "wait", bloodlineui.tr(t, "Waiting for device", "正在等待设备响应"), "", t, .PatternChoose(2))
+                    bloodlineui.action(mut v, "resolve", bloodlineui.tr(t, "Connect sample device", "模拟连接设备"), t, secondary, .PatternChoose(1))
                 }
-                else { fb_demo_outcome(mut v, if selected == 1 { "Device connected" } else { "Waiting stopped" }, t) }
+                else { fb_demo_outcome(mut v, if selected == 1 { bloodlineui.tr(t, "Device connected", "设备已连接") } else { bloodlineui.tr(t, "Waiting stopped", "已停止等待") }, t) }
             }
             "pattern:feedback-stages" => {
-                if expanded { fb_demo_outcome(mut v, "Indexing cancelled", t) }
+                if expanded { fb_demo_outcome(mut v, bloodlineui.tr(t, "Indexing cancelled", "已取消索引"), t) }
                 else {
-                    bloodlineui.task_steps(mut v, "index", ["Read files", "Create index", "Save results"], selected, t, if selected >= 3 { .None } else { .Some(.PatternToggle(0)) })
-                    if selected < 3 { bloodlineui.action(mut v, "advance", "Complete sample stage", t, primary, .PatternChoose(selected + 1)) }
+                    let stages = if t.locale == .Zh { ["读取文件", "构建索引", "保存结果"] } else { ["Read files", "Create index", "Save results"] }
+                    bloodlineui.task_steps(mut v, "index", stages, selected, t, if selected >= 3 { .None } else { .Some(.PatternToggle(0)) })
+                    if selected < 3 { bloodlineui.action(mut v, "advance", bloodlineui.tr(t, "Complete sample stage", "完成当前示例阶段"), t, primary, .PatternChoose(selected + 1)) }
                 }
             }
             "pattern:feedback-task-tray" => {
                 let n = std.num.min(3u64, selected)
-                bloodlineui.task_tray(mut v, "exports", "Exports", if n == 3 { 0 } else { 1 }, if n >= 2 { 0 } else { 2 - n }, expanded, t, .PatternToggle(0)) { mut v =>
-                    bloodlineui.text(mut v, "current", if n == 3 { "All clips exported" } else { "Exporting sample clip ${n + 1}" }, t, bloodlineui.Text { fill: true })
-                    if n < 3 { bloodlineui.action(mut v, "finish", "Complete sample clip", t, secondary, .PatternChoose(n + 1)) }
+                bloodlineui.task_tray(mut v, "exports", bloodlineui.tr(t, "Exports", "导出任务"), if n == 3 { 0 } else { 1 }, if n >= 2 { 0 } else { 2 - n }, expanded, t, .PatternToggle(0)) { mut v =>
+                    bloodlineui.text(mut v, "current", if n == 3 { bloodlineui.tr(t, "All clips exported", "全部片段已导出") } else { bloodlineui.tr(t, "Exporting sample clip ${n + 1}", "正在导出示例片段 ${n + 1}") }, t, bloodlineui.Text { fill: true })
+                    if n < 3 { bloodlineui.action(mut v, "finish", bloodlineui.tr(t, "Complete sample clip", "完成当前示例片段"), t, secondary, .PatternChoose(n + 1)) }
                 }
                 fb_demo_files(s, mut v)
             }
             "pattern:feedback-first-use" => {
                 if expanded {
-                    bloodlineui.heading(mut v, "projects", "Projects", t, 18.0)
-                    bloodlineui.text(mut v, "created", "Untitled project", t, bloodlineui.Text { fill: true })
-                    bloodlineui.action(mut v, "remove", "Remove sample project", t, secondary, .PatternToggle(0))
-                } else { bloodlineui.empty_start(mut v, "empty", bloodlineui.EmptyStartSpec { title: "No projects yet", create_label: "Create project" }, t, .PatternToggle(0)) }
+                    bloodlineui.heading(mut v, "projects", bloodlineui.tr(t, "Projects", "项目列表"), t, 18.0)
+                    bloodlineui.text(mut v, "created", bloodlineui.tr(t, "Untitled project", "未命名项目"), t, bloodlineui.Text { fill: true })
+                    bloodlineui.action(mut v, "remove", bloodlineui.tr(t, "Remove sample project", "移除示例项目"), t, secondary, .PatternToggle(0))
+                } else { bloodlineui.empty_start(mut v, "empty", bloodlineui.EmptyStartSpec { title: bloodlineui.tr(t, "No projects yet", "尚无项目"), create_label: bloodlineui.tr(t, "Create project", "创建项目") }, t, .PatternToggle(0)) }
             }
             "pattern:feedback-no-results" => {
                 if expanded {
                     fb_demo_files(s, mut v)
-                    bloodlineui.action(mut v, "restore_filter", "Apply PDF filter", t, secondary, .PatternToggle(0))
-                } else { bloodlineui.no_matches(mut v, "filtered", "File type: PDF", t, .PatternToggle(0)) }
+                    bloodlineui.action(mut v, "restore_filter", bloodlineui.tr(t, "Apply PDF filter", "应用 PDF 筛选"), t, secondary, .PatternToggle(0))
+                } else { bloodlineui.no_matches(mut v, "filtered", bloodlineui.tr(t, "File type: PDF", "文件类型：PDF"), t, .PatternToggle(0)) }
             }
             "pattern:feedback-refresh" => {
                 if selected == 0 {
-                    bloodlineui.refresh_recovery(mut v, "recovery", "Showing your last saved list.", false, t, .PatternChoose(1)) { mut v =>
+                    bloodlineui.refresh_recovery(mut v, "recovery", bloodlineui.tr(t, "Showing your last saved list.", "当前仍展示上次成功获取的文件列表。"), false, t, .PatternChoose(1)) { mut v =>
                         fb_demo_files(s, mut v)
                     }
                 } else {
                     v.col("recovery", ui.Box { gap: 14.0 }) { mut v =>
-                        if selected == 1 { bloodlineui.acknowledgement(mut v, "success", "File list refreshed", t, .PatternChoose(2)) }
+                        if selected == 1 { bloodlineui.acknowledgement(mut v, "success", bloodlineui.tr(t, "File list refreshed", "文件列表已刷新"), t, .PatternChoose(2)) }
                         fb_demo_files(s, mut v)
                     }
                 }
             }
             "pattern:feedback-offline-access" => {
-                if selected == 0 { bloodlineui.connection_strip(mut v, "network", "Downloaded files are available.", false, t, .PatternChoose(1)) }
-                else if selected == 1 { bloodlineui.acknowledgement(mut v, "online", "Reconnected", t, .PatternChoose(2)) }
+                if selected == 0 { bloodlineui.connection_strip(mut v, "network", bloodlineui.tr(t, "Downloaded files are available.", "已下载的本地文件仍可正常浏览。"), false, t, .PatternChoose(1)) }
+                else if selected == 1 { bloodlineui.acknowledgement(mut v, "online", bloodlineui.tr(t, "Reconnected", "已重新连接"), t, .PatternChoose(2)) }
                 fb_demo_files(s, mut v)
             }
             "pattern:feedback-acknowledge" => {
-                if expanded { bloodlineui.action(mut v, "show", "Show sample notification", t, secondary, .PatternToggle(0)) }
-                else { bloodlineui.acknowledgement(mut v, "saved", "Changes saved", t, .PatternToggle(0)) }
+                if expanded { bloodlineui.action(mut v, "show", bloodlineui.tr(t, "Show sample notification", "显示示例回执"), t, secondary, .PatternToggle(0)) }
+                else { bloodlineui.acknowledgement(mut v, "saved", bloodlineui.tr(t, "Changes saved", "更改已保存"), t, .PatternToggle(0)) }
             }
             "pattern:feedback-reversal" => {
-                if selected == 0 { bloodlineui.reversal_strip(mut v, "archive", "Project brief archived", true, t, .PatternChoose(1), .PatternChoose(2)) }
+                if selected == 0 { bloodlineui.reversal_strip(mut v, "archive", bloodlineui.tr(t, "Project brief archived", "已归档项目简报"), true, t, .PatternChoose(1), .PatternChoose(2)) }
                 else {
-                    fb_demo_outcome(mut v, if selected == 1 { "Project brief restored" } else { "Project brief archived" }, t)
-                    if selected == 1 { bloodlineui.action(mut v, "archive-again", "Archive draft", t, secondary, .PatternChoose(0)) }
+                    fb_demo_outcome(mut v, if selected == 1 { bloodlineui.tr(t, "Project brief restored", "已恢复项目简报") } else { bloodlineui.tr(t, "Project brief archived", "已归档项目简报") }, t)
+                    if selected == 1 { bloodlineui.action(mut v, "archive-again", bloodlineui.tr(t, "Archive draft", "重新归档草稿"), t, secondary, .PatternChoose(0)) }
                 }
             }
             "pattern:feedback-blocker" => {
-                if expanded { fb_demo_outcome(mut v, "Storage folder selected", t) }
-                else { bloodlineui.action_needed(mut v, "blocker", bloodlineui.RequiredActionSpec { title: "Storage location unavailable", cause: "Choose a writable folder to continue.", resolve_label: "Choose sample folder" }, t, .PatternToggle(0)) }
+                if expanded { fb_demo_outcome(mut v, bloodlineui.tr(t, "Storage folder selected", "已选择存储目录"), t) }
+                else { bloodlineui.action_needed(mut v, "blocker", bloodlineui.RequiredActionSpec { title: bloodlineui.tr(t, "Storage location unavailable", "存储位置不可用"), cause: bloodlineui.tr(t, "Choose a writable folder to continue.", "请选择一个可写目录以继续操作。"), resolve_label: bloodlineui.tr(t, "Choose sample folder", "选择示例目录") }, t, .PatternToggle(0)) }
             }
             "pattern:feedback-event-history" => {
                 let notices = [
-                    bloodlineui.EventNotice { id: "review", title: "Review requested", detail: "Workspace layout" },
-                    bloodlineui.EventNotice { id: "sync", title: "Sync complete", detail: "Meeting notes.md" },
-                    bloodlineui.EventNotice { id: "export", title: "Export finished", detail: "Demo recording.mov" }
+                    bloodlineui.EventNotice { id: "review", title: bloodlineui.tr(t, "Review requested", "收到审阅请求"), detail: bloodlineui.tr(t, "Workspace layout", "工作区布局方案") },
+                    bloodlineui.EventNotice { id: "sync", title: bloodlineui.tr(t, "Sync complete", "同步已完成"), detail: bloodlineui.tr(t, "Meeting notes.md", "会议纪要.md") },
+                    bloodlineui.EventNotice { id: "export", title: bloodlineui.tr(t, "Export finished", "导出已完成"), detail: bloodlineui.tr(t, "Demo recording.mov", "演示录屏.mov") }
                 ]
                 bloodlineui.event_history(mut v, "history", notices, if selected > 0 && selected <= 3 { notices[selected - 1].id } else { "" }, t) { i => .PatternChoose(i + 1) }
-                let context = ["Review the revised sidebar and toolbar.", "Notes synced to this device.", "Saved in Downloads."]
+                let context = if t.locale == .Zh {
+                    ["请复核更新后的侧栏与工具栏布局。", "会议纪要已同步至当前设备。", "已保存到“下载”目录。"]
+                } else {
+                    ["Review the revised sidebar and toolbar.", "Notes synced to this device.", "Saved in Downloads."]
+                }
                 if selected > 0 && selected <= context.len() {
                     bloodlineui.text(mut v, "opened", context[selected - 1], t, bloodlineui.Text { fill: true })
                     v.describe_live_polite()
                 }
             }
             "pattern:feedback-quick-decision" => {
-                if selected == 0 { bloodlineui.quick_decision(mut v, "stop", "Stop export? You can start it again.", "Stop export", t, .PatternChoose(1), .PatternChoose(2)) }
-                else { fb_demo_outcome(mut v, if selected == 1 { "Export continues" } else { "Export stopped" }, t) }
+                if selected == 0 { bloodlineui.quick_decision(mut v, "stop", bloodlineui.tr(t, "Stop export? You can start it again.", "确认停止导出？后续随时可重新开始。"), bloodlineui.tr(t, "Stop export", "停止导出"), t, .PatternChoose(1), .PatternChoose(2)) }
+                else { fb_demo_outcome(mut v, if selected == 1 { bloodlineui.tr(t, "Export continues", "继续执行导出") } else { bloodlineui.tr(t, "Export stopped", "已停止导出") }, t) }
             }
             "pattern:feedback-impact-review" => {
                 if selected == 0 {
-                    bloodlineui.impact_review(mut v, "review", "Delete three items?", "These files will be permanently removed.", ["Draft.mov", "Workspace.json", "Sketch.png"], "Delete 3 files", t, .PatternChoose(1), .PatternChoose(2))
+                    bloodlineui.impact_review(mut v, "review", bloodlineui.tr(t, "Delete three items?", "确认删除这 3 个项目？"), bloodlineui.tr(t, "These files will be permanently removed.", "以下文件将被永久移除且无法恢复。"), ["Draft.mov", "Workspace.json", "Sketch.png"], bloodlineui.tr(t, "Delete 3 files", "删除 3 个文件"), t, .PatternChoose(1), .PatternChoose(2))
                 }
-                else { fb_demo_outcome(mut v, if selected == 1 { "Files kept" } else { "Sample files deleted" }, t) }
+                else { fb_demo_outcome(mut v, if selected == 1 { bloodlineui.tr(t, "Files kept", "已保留全部文件") } else { bloodlineui.tr(t, "Sample files deleted", "已删除示例文件") }, t) }
             }
             "pattern:feedback-phrase-gate" => {
                 if selected == 0 {
-                    bloodlineui.phrase_gate(mut v, "gate", bloodlineui.PhraseGateSpec { title: "Reset workspace?", consequence: "Local workspace preferences will be removed.", phrase: "RESET", draft: s.pattern_text.clone(), confirm_label: "Reset workspace" }, t, { move value => .PatternText { value: move value } }, .PatternChoose(1), .PatternChoose(2))
+                    bloodlineui.phrase_gate(mut v, "gate", bloodlineui.PhraseGateSpec { title: bloodlineui.tr(t, "Reset workspace?", "确认重置工作区？"), consequence: bloodlineui.tr(t, "Local workspace preferences will be removed.", "当前工作区的本地偏好设置将被清除。"), phrase: "RESET", draft: s.pattern_text.clone(), confirm_label: bloodlineui.tr(t, "Reset workspace", "重置工作区") }, t, { move value => .PatternText { value: move value } }, .PatternChoose(1), .PatternChoose(2))
                 }
                 else {
-                    fb_demo_outcome(mut v, if selected == 1 { "Workspace kept" } else { "Sample workspace reset" }, t)
-                    if selected == 1 { bloodlineui.action(mut v, "again", "Review reset", t, secondary, .Reset) }
+                    fb_demo_outcome(mut v, if selected == 1 { bloodlineui.tr(t, "Workspace kept", "已保留工作区") } else { bloodlineui.tr(t, "Sample workspace reset", "示例工作区已重置") }, t)
+                    if selected == 1 { bloodlineui.action(mut v, "again", bloodlineui.tr(t, "Review reset", "重新查看重置"), t, secondary, .Reset) }
                 }
             }
             "pattern:feedback-resolve-version" => {
-                if selected == 0 { bloodlineui.version_resolution(mut v, "resolve", "Saved version with 12 pages", "Draft with two additional sections", t, .PatternChoose(1), .PatternChoose(2)) }
-                else { fb_demo_outcome(mut v, if selected == 1 { "Current version kept" } else { "Draft restored" }, t) }
+                if selected == 0 { bloodlineui.version_resolution(mut v, "resolve", bloodlineui.tr(t, "Saved version with 12 pages", "已保存版本（共 12 页）"), bloodlineui.tr(t, "Draft with two additional sections", "自动恢复草稿（新增两个章节）"), t, .PatternChoose(1), .PatternChoose(2)) }
+                else { fb_demo_outcome(mut v, if selected == 1 { bloodlineui.tr(t, "Current version kept", "已保留当前版本") } else { bloodlineui.tr(t, "Draft restored", "已恢复未保存草稿") }, t) }
             }
             "pattern:feedback-local-help" => {
-                bloodlineui.local_help(mut v, "help", "Import method", "Copying leaves the originals in place. Moving removes them from the source folder.", expanded, t, .PatternToggle(0))
-                bloodlineui.form_segments(mut v, "preference", ["Copy", "Move"], selected, t, |value| .PatternChoose(value))
+                bloodlineui.local_help(mut v, "help", bloodlineui.tr(t, "Import method", "导入方式"), bloodlineui.tr(t, "Copying leaves the originals in place. Moving removes them from the source folder.", "“复制”会在原目录保留源文件；“移动”会将文件从源目录移走。"), expanded, t, .PatternToggle(0))
+                let segs = if t.locale == .Zh { ["复制", "移动"] } else { ["Copy", "Move"] }
+                bloodlineui.form_segments(mut v, "preference", segs, selected, t, |value| .PatternChoose(value))
             }
             "pattern:feedback-details-toggle" => {
                 if selected == 0 {
-                    bloodlineui.heading(mut v, "error", "Unsupported video format", t, 18.0)
-                    bloodlineui.action(mut v, "retry", "Open MP4 sample", t, secondary, .PatternChoose(1))
-                    bloodlineui.details_toggle(mut v, "debug", "Technical details", expanded, t, .PatternToggle(0)) { mut v =>
+                    bloodlineui.heading(mut v, "error", bloodlineui.tr(t, "Unsupported video format", "不支持该视频格式"), t, 18.0)
+                    bloodlineui.action(mut v, "retry", bloodlineui.tr(t, "Open MP4 sample", "打开 MP4 示例"), t, secondary, .PatternChoose(1))
+                    bloodlineui.details_toggle(mut v, "debug", bloodlineui.tr(t, "Technical details", "查看技术详情"), expanded, t, .PatternToggle(0)) { mut v =>
                         bloodlineui.text(mut v, "code", "UNSUPPORTED_FORMAT", t, bloodlineui.Text { mono: true })
                     }
-                } else { fb_demo_outcome(mut v, "MP4 sample opened", t) }
+                } else { fb_demo_outcome(mut v, bloodlineui.tr(t, "MP4 sample opened", "已打开 MP4 示例"), t) }
             }
             "pattern:feedback-walkthrough" => {
                 let pages = [
-                    bloodlineui.GuidePage { heading: "Choose a source", instruction: "The original files stay in place." },
-                    bloodlineui.GuidePage { heading: "Review the timeline", instruction: "Select the range you want to save." },
-                    bloodlineui.GuidePage { heading: "Export a copy", instruction: "Choose where to save the result." }
+                    bloodlineui.GuidePage { heading: bloodlineui.tr(t, "Choose a source", "选择源素材"), instruction: bloodlineui.tr(t, "The original files stay in place.", "原始文件会完整保留在原目录中。") },
+                    bloodlineui.GuidePage { heading: bloodlineui.tr(t, "Review the timeline", "检查时间线区间"), instruction: bloodlineui.tr(t, "Select the range you want to save.", "选取需要导出保存的时间片段。") },
+                    bloodlineui.GuidePage { heading: bloodlineui.tr(t, "Export a copy", "导出成片副本"), instruction: bloodlineui.tr(t, "Choose where to save the result.", "指定最终输出文件的保存位置。") }
                 ]
                 if expanded || selected >= 3 {
-                    fb_demo_outcome(mut v, if expanded { "Guide closed" } else { "Guide complete" }, t)
-                    bloodlineui.action(mut v, "restart", "Restart guide", t, secondary, .Reset)
+                    fb_demo_outcome(mut v, if expanded { bloodlineui.tr(t, "Guide closed", "已关闭引导") } else { bloodlineui.tr(t, "Guide complete", "已完成引导") }, t)
+                    bloodlineui.action(mut v, "restart", bloodlineui.tr(t, "Restart guide", "重新开始引导"), t, secondary, .Reset)
                 }
                 else { bloodlineui.walkthrough(mut v, "guide", pages, selected, t, .PatternChoose(if selected == 0 { 0 } else { selected - 1 }), .PatternChoose(selected + 1), .PatternToggle(0)) }
             }
             "pattern:feedback-context-inspector" => {
-                bloodlineui.context_inspector(mut v, "detail", "Image details", expanded, t, .PatternToggle(0), { mut v =>
-                    bloodlineui.heading(mut v, "file", "Cover photo.png", t, 18.0)
-                    bloodlineui.action_pair(mut v, "pin", ["Pin file", "Unpin file"], s.pattern_flags[1], t, bloodlineui.Action { selected: s.pattern_flags[1] }, .PatternToggle(1))
+                bloodlineui.context_inspector(mut v, "detail", bloodlineui.tr(t, "Image details", "图像详情"), expanded, t, .PatternToggle(0), { mut v =>
+                    bloodlineui.heading(mut v, "file", bloodlineui.tr(t, "Cover photo.png", "封面图.png"), t, 18.0)
+                    bloodlineui.action_pair(mut v, "pin", [bloodlineui.tr(t, "Pin file", "置顶文件"), bloodlineui.tr(t, "Unpin file", "取消置顶")], s.pattern_flags[1], t, bloodlineui.Action { selected: s.pattern_flags[1] }, .PatternToggle(1))
                 }, { mut v =>
-                    bloodlineui.text(mut v, "format", "PNG image", t, bloodlineui.Text {})
-                    bloodlineui.text(mut v, "size", "1024 × 768 pixels", t, bloodlineui.Text { muted: true })
+                    bloodlineui.text(mut v, "format", bloodlineui.tr(t, "PNG image", "PNG 图像"), t, bloodlineui.Text {})
+                    bloodlineui.text(mut v, "size", bloodlineui.tr(t, "1024 × 768 pixels", "1024 × 768 像素"), t, bloodlineui.Text { muted: true })
                 })
             }
             "pattern:feedback-toast-stack" => {
                 let all = [
-                    bloodlineui.ToastEntry { id: 0, title: "Workspace exported", detail: "Saved to release-bundle.zip", level: .Success },
-                    bloodlineui.ToastEntry { id: 1, title: "Draft archived", detail: "Moved Meeting notes.md to Archive", level: .Info, action_label: "Undo" },
-                    bloodlineui.ToastEntry { id: 2, title: "Offline mirror stale", detail: "Last synced 3 hours ago", level: .Warning, action_label: "Retry" }
+                    bloodlineui.ToastEntry { id: 0, title: bloodlineui.tr(t, "Workspace exported", "工作区已导出"), detail: bloodlineui.tr(t, "Saved to release-bundle.zip", "已保存至 release-bundle.zip"), level: .Success },
+                    bloodlineui.ToastEntry { id: 1, title: bloodlineui.tr(t, "Draft archived", "草稿已归档"), detail: bloodlineui.tr(t, "Moved Meeting notes.md to Archive", "已将会议纪要移至归档目录"), level: .Info, action_label: bloodlineui.tr(t, "Undo", "撤销") },
+                    bloodlineui.ToastEntry { id: 2, title: bloodlineui.tr(t, "Offline mirror stale", "离线镜像已过期"), detail: bloodlineui.tr(t, "Last synced 3 hours ago", "上次同步于 3 小时前"), level: .Warning, action_label: bloodlineui.tr(t, "Retry", "重试") }
                 ]
                 let visible: Vec<bloodlineui.ToastEntry> = []
                 for item in all {
@@ -188,41 +195,45 @@ priv fn pattern_feedback(s: Model, mut v: ui.View<Msg>, scene: str) {
                     { id => .PatternAction { label: if id == 1 { "Undid archive" } else { "Retried sync" } } },
                     { id => .PatternToggle { index: id } })
                 if visible.len() < all.len() {
-                    bloodlineui.action(mut v, "restore", "Restore sample toasts", t, bloodlineui.Action { kind: .Outline }, .Reset)
+                    bloodlineui.action(mut v, "restore", bloodlineui.tr(t, "Restore sample toasts", "恢复示例通知"), t, bloodlineui.Action { kind: .Outline }, .Reset)
                 }
                 if !s.pattern_last.is_empty() {
-                    bloodlineui.text(mut v, "receipt", s.pattern_last, t, bloodlineui.Text { ink: .Some(t.success), fill: true })
+                    let shown = if t.locale == .Zh && s.pattern_last == "Undid archive" { "已撤销归档" }
+                        else if t.locale == .Zh && s.pattern_last == "Retried sync" { "已重试同步" }
+                        else { s.pattern_last.clone() }
+                    bloodlineui.text(mut v, "receipt", shown, t, bloodlineui.Text { ink: .Some(t.success), fill: true })
                     v.describe_live_polite()
                 }
             }
             "pattern:feedback-skeleton" => {
-                bloodlineui.action_pair(mut v, "toggle-load", ["Show skeleton", "Finish loading"], s.pattern_flags[0], t,
+                bloodlineui.action_pair(mut v, "toggle-load", [bloodlineui.tr(t, "Show skeleton", "显示骨架屏"), bloodlineui.tr(t, "Finish loading", "完成加载")], s.pattern_flags[0], t,
                     bloodlineui.Action { kind: .Outline }, .PatternToggle { index: 0 })
-                bloodlineui.loading_skeleton(mut v, "loader", s.pattern_flags[0], "Loading workspace records…", 3, t) { mut v =>
+                bloodlineui.loading_skeleton(mut v, "loader", s.pattern_flags[0], bloodlineui.tr(t, "Loading workspace records…", "正在加载工作区记录…"), 3, t) { mut v =>
                     fb_demo_files(s, mut v)
                 }
             }
             "pattern:feedback-popover-dialog" => {
                 v.row("triggers", ui.Box { gap: bloodlineui.SPACE_SM, align: .Center }) { mut v =>
-                    bloodlineui.action(mut v, "open-dialog", "Archive workspace…", t, bloodlineui.Action { kind: .Outline }, .PatternAction { label: "open-dialog" })
+                    bloodlineui.action(mut v, "open-dialog", bloodlineui.tr(t, "Archive workspace…", "归档工作区…"), t, bloodlineui.Action { kind: .Outline }, .PatternAction { label: "open-dialog" })
                     if !s.pattern_last.is_empty() {
-                        bloodlineui.badge(mut v, "done", s.pattern_last, .Success, t)
+                        let done_label = if t.locale == .Zh && s.pattern_last == "Archive completed" { "归档已完成" } else { s.pattern_last.clone() }
+                        bloodlineui.badge(mut v, "done", done_label, .Success, t)
                     }
                 }
-                bloodlineui.popover_panel(mut v, "pop", "Display density", s.pattern_flags[0], "Quick settings", t,
+                bloodlineui.popover_panel(mut v, "pop", bloodlineui.tr(t, "Display density", "界面密度"), s.pattern_flags[0], bloodlineui.tr(t, "Quick settings", "快速设置"), t,
                     .PatternAction { label: "toggle-popover" }, .PatternAction { label: "toggle-popover" }) { mut v =>
                     let opts = [
-                        bloodlineui.ToggleItem { id: "compact", label: "Compact" },
-                        bloodlineui.ToggleItem { id: "standard", label: "Standard" },
-                        bloodlineui.ToggleItem { id: "comfortable", label: "Comfortable" }
+                        bloodlineui.ToggleItem { id: "compact", label: bloodlineui.tr(t, "Compact", "紧凑") },
+                        bloodlineui.ToggleItem { id: "standard", label: bloodlineui.tr(t, "Standard", "标准") },
+                        bloodlineui.ToggleItem { id: "comfortable", label: bloodlineui.tr(t, "Comfortable", "舒展") }
                     ]
                     let active = [s.pattern_choice == 0, s.pattern_choice == 1, s.pattern_choice == 2]
                     bloodlineui.toggle_group(mut v, "density", opts, active, t, { v => .PatternChoose { value: v } }, .Sm)
                 }
                 bloodlineui.modal_dialog(mut v, "dialog", s.pattern_flags[1],
-                    bloodlineui.ModalSpec { title: "Archive workspace?", description: "Archived projects become read-only until restored.", confirm_label: "Archive", destructive: true }, t,
+                    bloodlineui.ModalSpec { title: bloodlineui.tr(t, "Archive workspace?", "确认归档此工作区？"), description: bloodlineui.tr(t, "Archived projects become read-only until restored.", "归档后项目将变为只读状态，直到重新恢复。"), confirm_label: bloodlineui.tr(t, "Archive", "确认归档"), destructive: true }, t,
                     .PatternAction { label: "close-dialog" }, .PatternAction { label: "confirm-dialog" }) { mut v =>
-                    bloodlineui.text(mut v, "scope", "Affects 14 documents in Research.", t, bloodlineui.Text { strong: true, fill: true })
+                    bloodlineui.text(mut v, "scope", bloodlineui.tr(t, "Affects 14 documents in Research.", "将影响“用户调研”中的 14 篇文档。"), t, bloodlineui.Text { strong: true, fill: true })
                 }
             }
             _ => ()

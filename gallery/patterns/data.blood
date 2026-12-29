@@ -6,12 +6,12 @@ priv fn data_fold(value: str) -> str {
     move folded
 }
 
-priv fn data_results(entries: [bloodlineui.Entry], query: str, reverse: bool, recent: bool) -> Vec<bloodlineui.Entry> {
+priv fn data_results(entries: [bloodlineui.Entry], query: str, reverse: bool, recent: bool, recent_section: str) -> Vec<bloodlineui.Entry> {
     let filtered: Vec<bloodlineui.Entry> = []
     let term = data_fold(query.trim())
     for pos in 0..entries.len() {
         let e = entries[if reverse { entries.len() - pos - 1 } else { pos }]
-        if recent && e.section != "This week" { continue }
+        if recent && e.section != recent_section { continue }
         if term.is_empty() || data_fold(e.name).contains(term) || data_fold(e.location).contains(term) {
             filtered.push(e.clone())
         }
@@ -23,37 +23,41 @@ priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
     let t = s.theme
     let width = studio_stage_width(v.width())
     if scene.starts_with("pattern:data-record-") || scene.starts_with("pattern:data-asset-") {
+        let this_week = bloodlineui.tr(t, "This week", "本周")
+        let earlier = bloodlineui.tr(t, "Earlier", "更早")
         let entries = [
-            bloodlineui.Entry { id: 0, name: "Working brief.pdf", location: "Research", value: "12 Dec", section: "This week", type_name: "PDF" },
-            bloodlineui.Entry { id: 1, name: "Meeting transcript.txt", location: "Interviews", value: "11 Dec", section: "This week", type_name: "TXT" },
-            bloodlineui.Entry { id: 8, name: "Product recording.mp4", location: "Media", value: "10 Dec", section: "This week", type_name: "MP4" },
-            bloodlineui.Entry { id: 3, name: "Interface artwork.svg", location: "Design", value: "8 Dec", section: "Earlier", type_name: "SVG" },
-            bloodlineui.Entry { id: 12, name: "Research archive.zip", location: "Archive", value: "7 Dec", section: "Earlier", type_name: "ZIP" }
+            bloodlineui.Entry { id: 0, name: "Working brief.pdf", location: bloodlineui.tr(t, "Research", "用户调研"), value: bloodlineui.tr(t, "12 Dec", "12月12日"), section: this_week.clone(), type_name: "PDF" },
+            bloodlineui.Entry { id: 1, name: "Meeting transcript.txt", location: bloodlineui.tr(t, "Interviews", "访谈"), value: bloodlineui.tr(t, "11 Dec", "12月11日"), section: this_week.clone(), type_name: "TXT" },
+            bloodlineui.Entry { id: 8, name: "Product recording.mp4", location: bloodlineui.tr(t, "Media", "媒体"), value: bloodlineui.tr(t, "10 Dec", "12月10日"), section: this_week.clone(), type_name: "MP4" },
+            bloodlineui.Entry { id: 3, name: "Interface artwork.svg", location: bloodlineui.tr(t, "Design", "设计"), value: bloodlineui.tr(t, "8 Dec", "12月8日"), section: earlier.clone(), type_name: "SVG" },
+            bloodlineui.Entry { id: 12, name: "Research archive.zip", location: bloodlineui.tr(t, "Archive", "归档"), value: bloodlineui.tr(t, "7 Dec", "12月7日"), section: earlier.clone(), type_name: "ZIP" }
         ]
         let search = scene == "pattern:data-asset-matches"
         let strip = scene == "pattern:data-asset-strip"
-        let results = data_results(entries, s.pattern_text, s.pattern_flags[0], s.pattern_flags[1])
+        let results = data_results(entries, s.pattern_text, s.pattern_flags[0], s.pattern_flags[1], this_week)
         let selection = if bloodlineui.entry_position(results, s.pattern_choice) is .Some(i) {
             match results[i].id {
-                0 => "18 pages, 2.4 MB"
-                1 => "3,280 words, 21 KB"
-                8 => "6 min 20 sec, 84 MB"
+                0 => bloodlineui.tr(t, "18 pages, 2.4 MB", "18 页，2.4 MB")
+                1 => bloodlineui.tr(t, "3,280 words, 21 KB", "3,280 字，21 KB")
+                8 => bloodlineui.tr(t, "6 min 20 sec, 84 MB", "6 分 20 秒，84 MB")
                 3 => "1280 × 720, 38 KB"
-                _ => "42 files, 162 MB"
+                _ => bloodlineui.tr(t, "42 files, 162 MB", "42 个文件，162 MB")
             }
-        } else { "Selection hidden by filter" }
+        } else { bloodlineui.tr(t, "Selection hidden by filter", "当前选中项已被筛选隐藏") }
         let inline = width >= 480.0 && !search
         if search {
             v.row("search", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-                bloodlineui.text(mut v, "label", "Search", t, bloodlineui.Text {})
-                v.field("query", "Search files and collections", s.pattern_text,
+                bloodlineui.text(mut v, "label", bloodlineui.tr(t, "Search", "搜索"), t, bloodlineui.Text {})
+                v.field("query", bloodlineui.tr(t, "Search files and collections", "搜索文件与所属集合"), s.pattern_text,
                     ui.FieldSpec { w: .Fill, h: .Fixed { pt: 36.0 }, style: bloodlineui.field_style(mut v, t, false) }) { move value => .PatternText { value: move value } }
                 if !s.pattern_text.is_empty() { v.on_key(.Escape, ui.Mods {}, .PatternText { value: "" }) }
-                bloodlineui.action(mut v, "clear", "Clear", t, bloodlineui.Action { kind: .Ghost, disabled: s.pattern_text.is_empty() }, .PatternText { value: "" })
+                bloodlineui.action(mut v, "clear", bloodlineui.tr(t, "Clear", "清除"), t, bloodlineui.Action { kind: .Ghost, disabled: s.pattern_text.is_empty() }, .PatternText { value: "" })
             }
         } else if !strip {
             v.row("order", ui.Box { gap: bloodlineui.SPACE_SM, align: .Center }) { mut v =>
-                let sort_w = std.f32.max(bloodlineui.action_width(mut v, "Newest first"), bloodlineui.action_width(mut v, "Oldest first")) + 20.0
+                let newest = bloodlineui.tr(t, "Newest first", "最新优先")
+                let oldest = bloodlineui.tr(t, "Oldest first", "最早优先")
+                let sort_w = std.f32.max(bloodlineui.action_width(mut v, newest), bloodlineui.action_width(mut v, oldest)) + 20.0
                 let sort_st = v.style(ui.Style {
                     bg: .Some(bloodlineui.color(t.raised)), radius: bloodlineui.CONTROL_RADIUS, border_w: 1.0,
                     border: .Some(ui.Color.clear()), hover_bg: .Some(bloodlineui.color(t.raised).mix_srgb(bloodlineui.color(t.accent), 0.06)),
@@ -62,13 +66,13 @@ priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
                 })
                 v.row("sort", ui.Box { w: .Fixed { pt: sort_w }, h: .Fixed { pt: bloodlineui.CONTROL_HEIGHT }, gap: 6.0, align: .Center, justify: .Center,
                     pad: ui.Insets.xy(bloodlineui.CONTROL_INSET, 0.0), style: sort_st }) { mut v =>
-                    bloodlineui.text(mut v, "label", if s.pattern_flags[0] { "Oldest first" } else { "Newest first" }, t, bloodlineui.Text {})
+                    bloodlineui.text(mut v, "label", if s.pattern_flags[0] { oldest } else { newest }, t, bloodlineui.Text {})
                     bloodlineui.icon(mut v, "dir", if s.pattern_flags[0] { .SortAsc } else { .SortDesc }, 14.0, t.text)
                 }
                 v.on_click(.PatternToggle { index: 0 })
-                v.describe(0u8, if s.pattern_flags[0] { "Oldest first" } else { "Newest first" })
-                v.describe_click_label(if s.pattern_flags[0] { "Sort newest first" } else { "Sort oldest first" })
-                bloodlineui.action(mut v, "recent", "This week", t, bloodlineui.Action { selected: s.pattern_flags[1] }, .PatternToggle { index: 1 })
+                v.describe(0u8, if s.pattern_flags[0] { oldest } else { newest })
+                v.describe_click_label(if s.pattern_flags[0] { bloodlineui.tr(t, "Sort newest first", "按最新优先排序") } else { bloodlineui.tr(t, "Sort oldest first", "按最早优先排序") })
+                bloodlineui.action(mut v, "recent", this_week, t, bloodlineui.Action { selected: s.pattern_flags[1] }, .PatternToggle { index: 1 })
                 if inline {
                     v.spacer("space", .Fill, .Hug)
                     bloodlineui.text(mut v, "selection", selection, t, bloodlineui.Text { muted: true })
@@ -82,7 +86,7 @@ priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
         }
         if scene.starts_with("pattern:data-record-") {
             let layout: bloodlineui.RecordLayout = match scene { "pattern:data-record-columns" => bloodlineui.RecordLayout.Columns, "pattern:data-record-sections" => .Sections, _ => .Readable }
-            let headers = ["Name", "Collection", "Updated"]
+            let headers = if t.locale == .Zh { ["名称", "所属集合", "更新时间"] } else { ["Name", "Collection", "Updated"] }
             bloodlineui.records(mut v, "records", results, s.pattern_choice, headers, layout, t, { id => .PatternChoose { value: id } }, width)
         } else {
             let layout: bloodlineui.AssetLayout = match scene { "pattern:data-asset-matches" => bloodlineui.AssetLayout.Matches, "pattern:data-asset-strip" => .Strip, _ => .Tiles }
@@ -90,19 +94,19 @@ priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
         }
     } else if scene.starts_with("pattern:data-detail-") {
         let facts = [
-            bloodlineui.Fact { id: 0, name: "Format", value: "PDF", explanation: "Text is searchable. Fonts are embedded for offline reading." },
-            bloodlineui.Fact { id: 1, name: "Collection", value: "Research", explanation: "Workspace / Interviews / Research" },
-            bloodlineui.Fact { id: 2, name: "Size", value: "2.4 MB", explanation: "Images account for 1.8 MB." },
-            bloodlineui.Fact { id: 3, name: "Last edited", value: "12 Dec 2026", explanation: "Mina updated the findings at 14:30." },
-            bloodlineui.Fact { id: 4, name: "Pages", value: "18", explanation: "14 pages of findings and a 4-page appendix." }
+            bloodlineui.Fact { id: 0, name: bloodlineui.tr(t, "Format", "格式"), value: "PDF", explanation: bloodlineui.tr(t, "Text is searchable. Fonts are embedded for offline reading.", "文本支持检索，字体已内嵌以便离线阅读。") },
+            bloodlineui.Fact { id: 1, name: bloodlineui.tr(t, "Collection", "所属集合"), value: bloodlineui.tr(t, "Research", "用户调研"), explanation: bloodlineui.tr(t, "Workspace / Interviews / Research", "工作区 / 访谈 / 用户调研") },
+            bloodlineui.Fact { id: 2, name: bloodlineui.tr(t, "Size", "大小"), value: "2.4 MB", explanation: bloodlineui.tr(t, "Images account for 1.8 MB.", "其中图片占 1.8 MB。") },
+            bloodlineui.Fact { id: 3, name: bloodlineui.tr(t, "Last edited", "最后编辑"), value: bloodlineui.tr(t, "12 Dec 2026", "2026年12月12日"), explanation: bloodlineui.tr(t, "Mina updated the findings at 14:30.", "米娜于 14:30 更新了调研结论。") },
+            bloodlineui.Fact { id: 4, name: bloodlineui.tr(t, "Pages", "页数"), value: "18", explanation: bloodlineui.tr(t, "14 pages of findings and a 4-page appendix.", "包含 14 页正文结论与 4 页附录。") }
         ]
         let layout: bloodlineui.DetailLayout = match scene { "pattern:data-detail-expand" => bloodlineui.DetailLayout.Expand, "pattern:data-detail-preview" => .Preview, _ => .Facts }
         let other = [
-            bloodlineui.Fact { id: 0, name: "Format", value: "Plain text" },
-            bloodlineui.Fact { id: 1, name: "Collection", value: "Interviews" },
-            bloodlineui.Fact { id: 2, name: "Size", value: "21 KB" },
-            bloodlineui.Fact { id: 3, name: "Last edited", value: "11 Dec 2026" },
-            bloodlineui.Fact { id: 5, name: "Words", value: "3,280" }
+            bloodlineui.Fact { id: 0, name: bloodlineui.tr(t, "Format", "格式"), value: bloodlineui.tr(t, "Plain text", "纯文本") },
+            bloodlineui.Fact { id: 1, name: bloodlineui.tr(t, "Collection", "所属集合"), value: bloodlineui.tr(t, "Interviews", "访谈") },
+            bloodlineui.Fact { id: 2, name: bloodlineui.tr(t, "Size", "大小"), value: "21 KB" },
+            bloodlineui.Fact { id: 3, name: bloodlineui.tr(t, "Last edited", "最后编辑"), value: bloodlineui.tr(t, "11 Dec 2026", "2026年12月11日") },
+            bloodlineui.Fact { id: 5, name: bloodlineui.tr(t, "Words", "字数"), value: "3,280" }
         ]
         let transcript = layout == .Facts && s.pattern_secondary == 1
         if layout == .Facts {
@@ -116,40 +120,40 @@ priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
             { id => Msg.PatternChoose { value: if id is .Some(key) { key + 1 } else { 0 } } },
             { mut v =>
                 bloodlineui.surface(mut v, "paper", t, ui.Box { gap: 18.0, pad: ui.Insets.all(24.0) }) { mut v =>
-                    bloodlineui.heading(mut v, "name", "Research brief", t, 24.0)
-                    bloodlineui.action_pair(mut v, "page", ["Show appendix", "Show findings"], s.pattern_flags[0], t, bloodlineui.Action { kind: .Ghost }, .PatternToggle { index: 0 })
+                    bloodlineui.heading(mut v, "name", bloodlineui.tr(t, "Research brief", "调研简报"), t, 24.0)
+                    bloodlineui.action_pair(mut v, "page", [bloodlineui.tr(t, "Show appendix", "查看附录"), bloodlineui.tr(t, "Show findings", "查看结论")], s.pattern_flags[0], t, bloodlineui.Action { kind: .Ghost }, .PatternToggle { index: 0 })
                     bloodlineui.divider(mut v, "rule", t, false)
                     if s.pattern_flags[0] {
-                        bloodlineui.heading(mut v, "appendix", "Interview guide", t, 16.0)
-                        bloodlineui.text(mut v, "questions", "How did you find your last interview? Which collection did you check first?", t, bloodlineui.Text { fill: true })
+                        bloodlineui.heading(mut v, "appendix", bloodlineui.tr(t, "Interview guide", "访谈提纲"), t, 16.0)
+                        bloodlineui.text(mut v, "questions", bloodlineui.tr(t, "How did you find your last interview? Which collection did you check first?", "你上次是如何找到访谈记录的？最先查看的是哪个集合？"), t, bloodlineui.Text { fill: true })
                         return
                     }
-                    bloodlineui.heading(mut v, "summary", "Findings", t, 16.0)
-                    bloodlineui.text(mut v, "finding", "Participants wanted the search experience to retain their selected collection. Keeping recent notes visible also reduced repeated navigation.", t, bloodlineui.Text { fill: true })
-                    bloodlineui.heading(mut v, "next", "Next review", t, 16.0)
-                    bloodlineui.text(mut v, "plan", "Check keyboard selection, offline access and paths to the original files.", t, bloodlineui.Text { fill: true })
+                    bloodlineui.heading(mut v, "summary", bloodlineui.tr(t, "Findings", "核心发现"), t, 16.0)
+                    bloodlineui.text(mut v, "finding", bloodlineui.tr(t, "Participants wanted the search experience to retain their selected collection. Keeping recent notes visible also reduced repeated navigation.", "受访者希望在搜索时保留已选集合；同时常驻最近笔记入口可明显减少重复跳转。"), t, bloodlineui.Text { fill: true })
+                    bloodlineui.heading(mut v, "next", bloodlineui.tr(t, "Next review", "下次评审"), t, 16.0)
+                    bloodlineui.text(mut v, "plan", bloodlineui.tr(t, "Check keyboard selection, offline access and paths to the original files.", "复查键盘选择体验、离线可访问性以及原始文件路径定位。"), t, bloodlineui.Text { fill: true })
                 }
             }, width)
     } else if scene.starts_with("pattern:data-compare-") {
         let alternatives = [
-            bloodlineui.Alternative { id: 0, name: "Portable drive", summary: "For individual work away from the network.", attributes: ["Personal", "1 TB", "On demand"], fraction: 0.76, score_label: "76/100" },
-            bloodlineui.Alternative { id: 1, name: "Shared storage", summary: "For multiple editors working on the same collection.", attributes: ["Team", "500 GB", "Scheduled"], fraction: 0.91, score_label: "91/100" },
-            bloodlineui.Alternative { id: 2, name: "Archive disk", summary: "For completed projects and recovery copies.", attributes: ["Personal", "2 TB", "Manual"], fraction: 0.62, score_label: "62/100" }
+            bloodlineui.Alternative { id: 0, name: bloodlineui.tr(t, "Portable drive", "移动硬盘"), summary: bloodlineui.tr(t, "For individual work away from the network.", "适合离线环境下的个人独立作业。"), attributes: if t.locale == .Zh { ["个人", "1 TB", "按需"] } else { ["Personal", "1 TB", "On demand"] }, fraction: 0.76, score_label: "76/100" },
+            bloodlineui.Alternative { id: 1, name: bloodlineui.tr(t, "Shared storage", "共享存储"), summary: bloodlineui.tr(t, "For multiple editors working on the same collection.", "适合多人协作编辑同一资料集。"), attributes: if t.locale == .Zh { ["团队", "500 GB", "定时"] } else { ["Team", "500 GB", "Scheduled"] }, fraction: 0.91, score_label: "91/100" },
+            bloodlineui.Alternative { id: 2, name: bloodlineui.tr(t, "Archive disk", "归档冷盘"), summary: bloodlineui.tr(t, "For completed projects and recovery copies.", "适合已归档项目与灾备恢复副本。"), attributes: if t.locale == .Zh { ["个人", "2 TB", "手动"] } else { ["Personal", "2 TB", "Manual"] }, fraction: 0.62, score_label: "62/100" }
         ]
-        let criteria = ["Access", "Capacity", "Synchronization"]
+        let criteria = if t.locale == .Zh { ["访问范围", "容量", "同步方式"] } else { ["Access", "Capacity", "Synchronization"] }
         let layout: bloodlineui.CompareLayout = match scene { "pattern:data-compare-scores" => bloodlineui.CompareLayout.Scores, "pattern:data-compare-choices" => .Choices, _ => .Attributes }
         bloodlineui.compare(mut v, "compare", alternatives, criteria, s.pattern_choice, layout, t, { id => .PatternChoose { value: id } }, width)
     } else if scene == "pattern:data-table" {
         let columns = [
-            bloodlineui.TableColumn { id: "name", title: "Release", sortable: true },
-            bloodlineui.TableColumn { id: "owner", title: "Owner", sortable: true, width: 110.0 },
-            bloodlineui.TableColumn { id: "size", title: "Size", numeric: true, sortable: true, width: 88.0 }
+            bloodlineui.TableColumn { id: "name", title: bloodlineui.tr(t, "Release", "发布产物"), sortable: true },
+            bloodlineui.TableColumn { id: "owner", title: bloodlineui.tr(t, "Owner", "负责人"), sortable: true, width: 110.0 },
+            bloodlineui.TableColumn { id: "size", title: bloodlineui.tr(t, "Size", "大小"), numeric: true, sortable: true, width: 88.0 }
         ]
         let base_rows = [
-            bloodlineui.TableRow { id: 0, cells: ["BloodlineUI 0.1.0", "Mina", "1.9 MB"], status: "Signed", status_tone: .Success, selected: s.pattern_flags[0] },
-            bloodlineui.TableRow { id: 1, cells: ["Studio macOS arm64", "Noah", "2.0 MB"], status: "Verified", status_tone: .Accent, selected: s.pattern_flags[1] },
-            bloodlineui.TableRow { id: 2, cells: ["Icon metrics pack", "Lena", "42 KB"], status: "Draft", status_tone: .Warning, selected: s.pattern_flags[2] },
-            bloodlineui.TableRow { id: 3, cells: ["Legacy 0.0.24 archive", "Kai", "1.8 MB"], status: "Archived", status_tone: .Neutral, selected: s.pattern_flags[3] }
+            bloodlineui.TableRow { id: 0, cells: ["BloodlineUI 0.1.0", bloodlineui.tr(t, "Mina", "米娜"), "1.9 MB"], status: bloodlineui.tr(t, "Signed", "已签名"), status_tone: .Success, selected: s.pattern_flags[0] },
+            bloodlineui.TableRow { id: 1, cells: ["Studio macOS arm64", bloodlineui.tr(t, "Noah", "诺亚"), "2.0 MB"], status: bloodlineui.tr(t, "Verified", "已验证"), status_tone: .Accent, selected: s.pattern_flags[1] },
+            bloodlineui.TableRow { id: 2, cells: [bloodlineui.tr(t, "Icon metrics pack", "图标度量包"), bloodlineui.tr(t, "Lena", "莱娜"), "42 KB"], status: bloodlineui.tr(t, "Draft", "草稿"), status_tone: .Warning, selected: s.pattern_flags[2] },
+            bloodlineui.TableRow { id: 3, cells: [bloodlineui.tr(t, "Legacy 0.0.24 archive", "历史 0.0.24 归档"), bloodlineui.tr(t, "Kai", "凯"), "1.8 MB"], status: bloodlineui.tr(t, "Archived", "已归档"), status_tone: .Neutral, selected: s.pattern_flags[3] }
         ]
         let sort_col: Option<u64> = if s.pattern_choice == 0 { .None } else { .Some(s.pattern_choice - 1) }
         let sort_order: bloodlineui.SortOrder = if s.pattern_choice == 0 { .None } else if s.pattern_secondary % 2 == 0 { .Asc } else { .Desc }
@@ -171,41 +175,46 @@ priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
         let start = (page - 1) * 20 + 1
         let end = std.num.min(238u64, page * 20)
         bloodlineui.surface(mut v, "page-summary", t, ui.Box { gap: bloodlineui.SPACE_SM, pad: ui.Insets.all(bloodlineui.SPACE_LG) }) { mut v =>
-            bloodlineui.heading(mut v, "title", "Audit log — Page $page", t, bloodlineui.SECTION_SIZE)
-            bloodlineui.text(mut v, "detail", "Entries $start through $end of 238 verified records.", t, bloodlineui.Text { muted: true, fill: true })
+            bloodlineui.heading(mut v, "title", bloodlineui.tr(t, "Audit log — Page $page", "审计日志 — 第 $page 页"), t, bloodlineui.SECTION_SIZE)
+            bloodlineui.text(mut v, "detail", bloodlineui.tr(t, "Entries $start through $end of 238 verified records.", "当前显示第 $start 至 $end 条，共 238 条已验证记录。"), t, bloodlineui.Text { muted: true, fill: true })
         }
-        bloodlineui.pagination(mut v, "pager", page, 12, "Showing $start–$end of 238", t, { p => .PatternChoose { value: p } }, width)
+        bloodlineui.pagination(mut v, "pager", page, 12, bloodlineui.tr(t, "Showing $start–$end of 238", "显示 $start–$end / 共 238 条"), t, { p => .PatternChoose { value: p } }, width)
     } else if scene == "pattern:data-accordion" {
         let sections = [
-            bloodlineui.AccordionEntry { id: "tokens", title: "Semantic color tokens", meta: "16 roles", body: "Colors resolve from Theme roles (page, panel, raised, accent, success, warning, danger) rather than raw hex literals at call sites." },
-            bloodlineui.AccordionEntry { id: "geometry", title: "Concentric corner radii", meta: "4 / 7 / 10 pt", body: "Outer surfaces use 10 pt, controls use 7 pt, and inset chips or badges use 4 pt so nested boundaries share one optical center." },
-            bloodlineui.AccordionEntry { id: "keyboard", title: "Keyboard and screen-reader roles", meta: "Required", body: "Every control participates in native focus traversal, supports Space or Enter activation, and announces expanded or selected states." }
+            bloodlineui.AccordionEntry { id: "tokens", title: bloodlineui.tr(t, "Semantic color tokens", "语义色彩令牌"), meta: bloodlineui.tr(t, "16 roles", "16 项角色"), body: bloodlineui.tr(t, "Colors resolve from Theme roles (page, panel, raised, accent, success, warning, danger) rather than raw hex literals at call sites.", "所有颜色均从 Theme 语义角色解析（page、panel、raised、accent、success、warning、danger），避免在调用处散落硬编码色值。") },
+            bloodlineui.AccordionEntry { id: "geometry", title: bloodlineui.tr(t, "Concentric corner radii", "同心圆角几何"), meta: "4 / 7 / 10 pt", body: bloodlineui.tr(t, "Outer surfaces use 10 pt, controls use 7 pt, and inset chips or badges use 4 pt so nested boundaries share one optical center.", "外层表面采用 10 pt，常规控件采用 7 pt，内嵌徽标与键帽采用 4 pt，确保嵌套边界共享统一视觉圆心。") },
+            bloodlineui.AccordionEntry { id: "keyboard", title: bloodlineui.tr(t, "Keyboard and screen-reader roles", "键盘与无障碍语义"), meta: bloodlineui.tr(t, "Required", "必选规范"), body: bloodlineui.tr(t, "Every control participates in native focus traversal, supports Space or Enter activation, and announces expanded or selected states.", "每个交互控件均接入原生焦点导航，支持空格或回车触发，并向读屏器广播展开与选中状态。") }
         ]
         let mask = (if s.pattern_flags[0] { 1u64 } else { 0u64 }) | (if s.pattern_flags[1] { 2u64 } else { 0u64 }) | (if s.pattern_flags[2] { 4u64 } else { 0u64 })
         bloodlineui.accordion(mut v, "accordion", sections, mask, t) { i => .PatternToggle { index: i } }
     } else if scene == "pattern:data-avatars" {
         let members = [
-            bloodlineui.Member { id: 0, name: "Mina Park", role: "Design systems", status: "Active", status_tone: .Success },
-            bloodlineui.Member { id: 1, name: "Noah Chen", role: "Native renderer", status: "In review", status_tone: .Accent },
-            bloodlineui.Member { id: 2, name: "Lena Ortiz", role: "Accessibility", status: "Away", status_tone: .Warning },
-            bloodlineui.Member { id: 3, name: "Kai Sato", role: "Release engineering", status: "Offline", status_tone: .Neutral },
-            bloodlineui.Member { id: 4, name: "Aria Lin", role: "Documentation", status: "Active", status_tone: .Success }
+            bloodlineui.Member { id: 0, name: bloodlineui.tr(t, "Mina Park", "朴米娜"), role: bloodlineui.tr(t, "Design systems", "设计系统"), status: bloodlineui.tr(t, "Active", "在线"), status_tone: .Success },
+            bloodlineui.Member { id: 1, name: bloodlineui.tr(t, "Noah Chen", "陈诺亚"), role: bloodlineui.tr(t, "Native renderer", "原生渲染引擎"), status: bloodlineui.tr(t, "In review", "评审中"), status_tone: .Accent },
+            bloodlineui.Member { id: 2, name: bloodlineui.tr(t, "Lena Ortiz", "莱娜·奥尔蒂斯"), role: bloodlineui.tr(t, "Accessibility", "无障碍体验"), status: bloodlineui.tr(t, "Away", "暂离"), status_tone: .Warning },
+            bloodlineui.Member { id: 3, name: bloodlineui.tr(t, "Kai Sato", "佐藤凯"), role: bloodlineui.tr(t, "Release engineering", "发布工程"), status: bloodlineui.tr(t, "Offline", "离线"), status_tone: .Neutral },
+            bloodlineui.Member { id: 4, name: bloodlineui.tr(t, "Aria Lin", "林艾莉"), role: bloodlineui.tr(t, "Documentation", "技术文档"), status: bloodlineui.tr(t, "Active", "在线"), status_tone: .Success }
         ]
         bloodlineui.member_list(mut v, "members", members, s.pattern_choice, t) { id => .PatternChoose { value: id } }
     } else {
         let points = [
-            bloodlineui.Observation { id: 0, label: "Mon 7 Dec", value: 18.0, readout: "18 files", context: "Research documents added" },
-            bloodlineui.Observation { id: 1, label: "Tue 8 Dec", value: 32.0, readout: "32 files", context: "Interview notes imported" },
-            bloodlineui.Observation { id: 2, label: "Wed 9 Dec", value: 26.0, readout: "26 files", context: "Repeated files removed" },
-            bloodlineui.Observation { id: 3, label: "Thu 10 Dec", value: 44.0, readout: "44 files", context: "Media files added" },
-            bloodlineui.Observation { id: 4, label: "Fri 11 Dec", value: 38.0, readout: "38 files", context: "Collection reviewed" }
+            bloodlineui.Observation { id: 0, label: bloodlineui.tr(t, "Mon 7 Dec", "12/7 周一"), value: 18.0, readout: bloodlineui.tr(t, "18 files", "18 个文件"), context: bloodlineui.tr(t, "Research documents added", "新增调研文档") },
+            bloodlineui.Observation { id: 1, label: bloodlineui.tr(t, "Tue 8 Dec", "12/8 周二"), value: 32.0, readout: bloodlineui.tr(t, "32 files", "32 个文件"), context: bloodlineui.tr(t, "Interview notes imported", "导入访谈笔记") },
+            bloodlineui.Observation { id: 2, label: bloodlineui.tr(t, "Wed 9 Dec", "12/9 周三"), value: 26.0, readout: bloodlineui.tr(t, "26 files", "26 个文件"), context: bloodlineui.tr(t, "Repeated files removed", "清理重复文件") },
+            bloodlineui.Observation { id: 3, label: bloodlineui.tr(t, "Thu 10 Dec", "12/10 周四"), value: 44.0, readout: bloodlineui.tr(t, "44 files", "44 个文件"), context: bloodlineui.tr(t, "Media files added", "新增媒体素材") },
+            bloodlineui.Observation { id: 4, label: bloodlineui.tr(t, "Fri 11 Dec", "12/11 周五"), value: 38.0, readout: bloodlineui.tr(t, "38 files", "38 个文件"), context: bloodlineui.tr(t, "Collection reviewed", "完成集合复审") }
         ]
         let layout: bloodlineui.HistoryLayout = match scene { "pattern:data-history-trend" => bloodlineui.HistoryLayout.Trend, "pattern:data-history-events" => .Events, _ => .Bars }
         for p in points {
             if s.pattern_choice != p.id { continue }
             if layout == .Events {
-                let owner = match p.id { 1 => "Noah", 2 => "Lena", 3 => "Kai", _ => "Mina" }
-                bloodlineui.text(mut v, "actor", "Recorded by $owner", t, bloodlineui.Text { muted: true })
+                let owner = match p.id {
+                    1 => bloodlineui.tr(t, "Noah", "诺亚")
+                    2 => bloodlineui.tr(t, "Lena", "莱娜")
+                    3 => bloodlineui.tr(t, "Kai", "凯")
+                    _ => bloodlineui.tr(t, "Mina", "米娜")
+                }
+                bloodlineui.text(mut v, "actor", bloodlineui.tr(t, "Recorded by $owner", "由 $owner 记录"), t, bloodlineui.Text { muted: true })
             } else {
                 v.row("selection", ui.Box { gap: bloodlineui.SPACE_LG, align: .Center }) { mut v =>
                     v.col("context", ui.Box { gap: bloodlineui.SPACE_XS }) { mut v =>

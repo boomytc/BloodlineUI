@@ -61,7 +61,8 @@ priv fn capture(mut s: Model, opts: CaptureOptions) -> u8 needs { ui.WindowHost,
         let _ = w.present_offscreen(mut scene, kind, true)
     }
     if !w.screenshot(opts.dest) { return 5 }
-    let line = "rendered nodes=${scene.node_count()} choice=${s.pattern_choice} secondary=${s.pattern_secondary} last=${s.pattern_last} text=${s.pattern_text} aux=${s.pattern_aux_text} progress=${s.pattern_progress} flag0=${s.pattern_flags[0]} flag1=${s.pattern_flags[1]} running=${s.pattern_flags[31]} scene=${s.scene} group=${s.group} expanded=${s.expanded[s.group]} dark=${s.theme.dark} flag4=${s.pattern_flags[4]} flag8=${s.pattern_flags[8]}\n"
+    let lang = if s.theme.locale == .Zh { "zh" } else { "en" }
+    let line = "rendered nodes=${scene.node_count()} choice=${s.pattern_choice} secondary=${s.pattern_secondary} last=${s.pattern_last} text=${s.pattern_text} aux=${s.pattern_aux_text} progress=${s.pattern_progress} flag0=${s.pattern_flags[0]} flag1=${s.pattern_flags[1]} running=${s.pattern_flags[31]} scene=${s.scene} group=${s.group} expanded=${s.expanded[s.group]} dark=${s.theme.dark} flag4=${s.pattern_flags[4]} flag8=${s.pattern_flags[8]} lang=$lang\n"
     std.sys.Stdio.write_out(line) catch { _ => { std.sys.Stdio.eprintln("Unable to write capture report"); return 6 } }
     0u8
 }
@@ -71,6 +72,7 @@ pub fn main() -> u8 {
     provide { std.sys.SystemEnv, std.sys.SystemStdio, ui.WindowHost } {
         let args = std.os.args()
         let dark = false
+        let locale: bloodlineui.Locale = .En
         let id = ""
         let dest = ""
         let target = ""
@@ -87,6 +89,14 @@ pub fn main() -> u8 {
                     return 0
                 }
                 "--dark" => dark = true
+                "--lang" => if i + 1 < args.len() {
+                    i += 1
+                    match args[i] {
+                        "zh" | "zh-CN" | "zh-Hans" => locale = .Zh
+                        "en" | "en-US" => locale = .En
+                        _ => { std.sys.Stdio.eprintln("Unsupported language: ${args[i]} (use en or zh)"); return 2 }
+                    }
+                }
                 "--scene" => if i + 1 < args.len() { i += 1; id = args[i].clone() }
                 "--snap" => if i + 1 < args.len() { i += 1; dest = args[i].clone() }
                 "--activate" => if i + 1 < args.len() { i += 1; target = args[i].clone() }
@@ -99,7 +109,7 @@ pub fn main() -> u8 {
             }
             i += 1
         }
-        let model = studio_model(dark, id)
+        let model = studio_model(dark, id, locale)
         if model.scene != id { std.sys.Stdio.eprintln("Unknown scene: $id"); return 2 }
         if !dest.is_empty() { return capture(mut model, CaptureOptions { width, height, dest: dest.clone(), target: target.clone(), input: input.clone(), follow: follow.clone(), pointer }) }
         ui.app.run("BloodlineUI Studio", width, height, move model, draw, on)

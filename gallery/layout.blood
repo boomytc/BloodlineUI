@@ -64,17 +64,17 @@ priv fn sidebar(s: Model, mut v: ui.View<Msg>) {
                 pressed_bg: .Some(bloodlineui.color(t.accent_soft)), focus_for: v.scope_id().child("jump")
             }) }) { mut v =>
             bloodlineui.icon(mut v, "icon", .Search, 14.0, t.muted)
-            bloodlineui.text(mut v, "label", "Jump to pattern", t, bloodlineui.Text { size: bloodlineui.META_SIZE, muted: true, fill: true })
+            bloodlineui.text(mut v, "label", bloodlineui.tr(t, "Jump to pattern", "快速跳转设计"), t, bloodlineui.Text { size: bloodlineui.META_SIZE, muted: true, fill: true })
             bloodlineui.kbd(mut v, "shortcut", "Cmd+K", t)
         }
         v.on_click(.TogglePalette)
-        v.describe(0u8, "Jump to pattern (Cmd+K)")
+        v.describe(0u8, bloodlineui.tr(t, "Jump to pattern (Cmd+K)", "快速跳转设计 (Cmd+K)"))
         v.scroll("groups", ui.Box { h: .Fill, gap: LINK_GAP, pad: ui.Insets.xy(0.0, bloodlineui.SPACE_SM),
             style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
             for g in 0..GROUP_KEYS.len() {
                 let current = g == s.group && (s.scene.is_empty() || !s.expanded[g])
                 let state = bloodlineui.SidebarGroup { current, expanded: s.expanded[g] }
-                bloodlineui.sidebar_group(mut v, GROUP_KEYS[g], GROUP_LABELS[g], state, t,
+                bloodlineui.sidebar_group(mut v, GROUP_KEYS[g], group_label(t, g), state, t,
                     .Group { index: g }, .ToggleGroup { index: g }, { mut v, ink => group_icon(mut v, g, ink) }) { mut v =>
                     let first = 0u64
                     while first < SLUGS.len() {
@@ -83,7 +83,7 @@ priv fn sidebar(s: Model, mut v: ui.View<Msg>) {
                             let selected = false
                             for j in first..end { if SLUGS[j] == s.scene { selected = true } }
                             let target = if selected { s.scene.clone() } else { SLUGS[first].clone() }
-                            bloodlineui.sidebar_item(mut v, SLUGS[first], FAMILY_NAMES[first], selected, t, .Open { id: move target })
+                            bloodlineui.sidebar_item(mut v, SLUGS[first], family_name(t, first), selected, t, .Open { id: move target })
                         }
                         first = end
                     }
@@ -91,9 +91,12 @@ priv fn sidebar(s: Model, mut v: ui.View<Msg>) {
             }
         }
         bloodlineui.divider(mut v, "edge", t, false)
-        v.row("footer", ui.Box { pad: ui.Insets { top: bloodlineui.SPACE_SM } }) { mut v =>
-            bloodlineui.action_pair(mut v, "appearance", ["Dark mode", "Light mode"], t.dark, t,
+        v.row("footer", ui.Box { pad: ui.Insets { top: bloodlineui.SPACE_SM }, gap: bloodlineui.SPACE_XS, align: .Center }) { mut v =>
+            let modes = [bloodlineui.tr(t, "Dark mode", "深色模式"), bloodlineui.tr(t, "Light mode", "浅色模式")]
+            bloodlineui.action_pair(mut v, "appearance", modes, t.dark, t,
                 bloodlineui.Action { kind: .Ghost, full: true }, .Appearance)
+            bloodlineui.action_pair(mut v, "language", ["中文", "EN"], t.locale == .Zh, t,
+                bloodlineui.Action { kind: .Outline, size: .Sm }, .Language)
         }
     }
 }

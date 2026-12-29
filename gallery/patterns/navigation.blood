@@ -1,19 +1,25 @@
 namespace studio
 
-priv fn nav_sections() -> [bloodlineui.Destination;3] {
-    [bloodlineui.Destination { id: "files", title: "All files", compact: "Files" },
-     bloodlineui.Destination { id: "recent", title: "Recently opened", compact: "Recent" },
-     bloodlineui.Destination { id: "trash", title: "Deleted files", compact: "Trash" }]
+priv fn nav_sections(t: bloodlineui.Theme) -> [bloodlineui.Destination;3] {
+    [bloodlineui.Destination { id: "files", title: bloodlineui.tr(t, "All files", "全部文件"), compact: bloodlineui.tr(t, "Files", "文件") },
+     bloodlineui.Destination { id: "recent", title: bloodlineui.tr(t, "Recently opened", "最近打开"), compact: bloodlineui.tr(t, "Recent", "最近") },
+     bloodlineui.Destination { id: "trash", title: bloodlineui.tr(t, "Deleted files", "废纸篓"), compact: bloodlineui.tr(t, "Trash", "废纸篓") }]
 }
 
-priv fn nav_documents() -> [bloodlineui.Destination;3] {
-    [bloodlineui.Destination { id: "a", title: "Notes" }, bloodlineui.Destination { id: "b", title: "Plan" }, bloodlineui.Destination { id: "c", title: "Brief" }]
+priv fn nav_documents(t: bloodlineui.Theme) -> [bloodlineui.Destination;3] {
+    [bloodlineui.Destination { id: "a", title: bloodlineui.tr(t, "Notes", "会议纪要") },
+     bloodlineui.Destination { id: "b", title: bloodlineui.tr(t, "Plan", "发布计划") },
+     bloodlineui.Destination { id: "c", title: bloodlineui.tr(t, "Brief", "设计简报") }]
 }
 
 priv fn nav_doc(mut v: ui.View<Msg>, t: bloodlineui.Theme, which: u64) {
     let ix = std.num.min(2u64, which)
-    let names = ["Meeting notes", "Release plan", "Design brief"]
-    let sentences = ["Review the prototype before Thursday.", "Test the installer and prepare the release notes.", "Keep the work surface clear and put controls next to their object."]
+    let names = if t.locale == .Zh { ["会议纪要", "发布计划", "设计简报"] } else { ["Meeting notes", "Release plan", "Design brief"] }
+    let sentences = if t.locale == .Zh {
+        ["周四前完成原型评审。", "测试安装包并整理发布说明。", "保持工作面清晰，把控件放在操作对象附近。"]
+    } else {
+        ["Review the prototype before Thursday.", "Test the installer and prepare the release notes.", "Keep the work surface clear and put controls next to their object."]
+    }
     bloodlineui.heading(mut v, "name", names[ix], t, bloodlineui.TITLE_SIZE)
     bloodlineui.text(mut v, "copy", sentences[ix], t, bloodlineui.Text { fill: true })
     v.describe_live_polite()
@@ -21,14 +27,14 @@ priv fn nav_doc(mut v: ui.View<Msg>, t: bloodlineui.Theme, which: u64) {
 
 priv fn nav_folder(s: Model, mut v: ui.View<Msg>, which: u64) {
     let t = s.theme
-    let sections = nav_sections()
-    let brief = bloodlineui.Fact { id: 1, name: "Project brief", value: "12 Dec", explanation: "Research for the new library view." }
-    let plan = bloodlineui.Fact { id: 2, name: "Release plan", value: "11 Dec", explanation: "Installer checks and release notes." }
-    let notes = bloodlineui.Fact { id: 3, name: "Interview notes", value: "10 Dec", explanation: "Five interviews from December." }
+    let sections = nav_sections(t)
+    let brief = bloodlineui.Fact { id: 1, name: bloodlineui.tr(t, "Project brief", "项目简报"), value: bloodlineui.tr(t, "12 Dec", "12月12日"), explanation: bloodlineui.tr(t, "Research for the new library view.", "新版素材库视图的调研记录。") }
+    let plan = bloodlineui.Fact { id: 2, name: bloodlineui.tr(t, "Release plan", "发布计划"), value: bloodlineui.tr(t, "11 Dec", "12月11日"), explanation: bloodlineui.tr(t, "Installer checks and release notes.", "安装包校验与发布说明整理。") }
+    let notes = bloodlineui.Fact { id: 3, name: bloodlineui.tr(t, "Interview notes", "访谈笔记"), value: bloodlineui.tr(t, "10 Dec", "12月10日"), explanation: bloodlineui.tr(t, "Five interviews from December.", "十二月完成的五场用户访谈。") }
     let deleted = [
-        bloodlineui.Fact { id: 4, name: "Old mockup", value: "8 Dec", explanation: "First draft of the toolbar." },
-        bloodlineui.Fact { id: 5, name: "Archive.zip", value: "3 Dec", explanation: "The September project snapshot." },
-        bloodlineui.Fact { id: 6, name: "Export.csv", value: "1 Dec", explanation: "A list of archived projects." }
+        bloodlineui.Fact { id: 4, name: bloodlineui.tr(t, "Old mockup", "旧版线框稿"), value: bloodlineui.tr(t, "8 Dec", "12月8日"), explanation: bloodlineui.tr(t, "First draft of the toolbar.", "工具栏的初版草图。") },
+        bloodlineui.Fact { id: 5, name: "Archive.zip", value: bloodlineui.tr(t, "3 Dec", "12月3日"), explanation: bloodlineui.tr(t, "The September project snapshot.", "九月项目快照归档。") },
+        bloodlineui.Fact { id: 6, name: "Export.csv", value: bloodlineui.tr(t, "1 Dec", "12月1日"), explanation: bloodlineui.tr(t, "A list of archived projects.", "已归档项目的导出清单。") }
     ]
     let files = match which { 1 => [notes, brief, plan], 2 => deleted, _ => [brief, plan, notes] }
     let length = if which == 1 { 2u64 } else { 3u64 }
@@ -40,15 +46,20 @@ priv fn nav_folder(s: Model, mut v: ui.View<Msg>, which: u64) {
 priv fn nav_modes(s: Model, mut v: ui.View<Msg>, ix: u64) {
     let t = s.theme
     let topic = std.num.min(2u64, s.pattern_secondary)
-    let modes = [bloodlineui.Destination { id: "read", title: "Read" },
-                 bloodlineui.Destination { id: "outline", title: "Outline" },
-                 bloodlineui.Destination { id: "info", title: "Properties" }]
+    let modes = [bloodlineui.Destination { id: "read", title: bloodlineui.tr(t, "Read", "阅读") },
+                 bloodlineui.Destination { id: "outline", title: bloodlineui.tr(t, "Outline", "大纲") },
+                 bloodlineui.Destination { id: "info", title: bloodlineui.tr(t, "Properties", "属性") }]
     bloodlineui.mode_header(mut v, "modes", modes, modes[ix].id, t) { i => .PatternChoose { value: i } }
-    bloodlineui.heading(mut v, "name", "Release plan", t, bloodlineui.TITLE_SIZE)
-    let topics = ["Installer", "Release notes", "Distribution"]
-    let notes = ["Verify the installer on a clean machine.", "List the changes since the last release.", "Publish the signed build after review."]
+    bloodlineui.heading(mut v, "name", bloodlineui.tr(t, "Release plan", "发布计划"), t, bloodlineui.TITLE_SIZE)
+    let topics = if t.locale == .Zh { ["安装校验", "发布说明", "签名分发"] } else { ["Installer", "Release notes", "Distribution"] }
+    let notes = if t.locale == .Zh {
+        ["在干净环境下核验安装包完整性。", "整理自上一版本以来的全部变更记录。", "评审通过后发布已签名的构建产物。"]
+    } else {
+        ["Verify the installer on a clean machine.", "List the changes since the last release.", "Publish the signed build after review."]
+    }
     if ix == 2 {
-        let fields = [bloodlineui.Fact { id: 0, name: "Owner", value: "Mina" }, bloodlineui.Fact { id: 1, name: "Folder", value: "Project" }]
+        let fields = [bloodlineui.Fact { id: 0, name: bloodlineui.tr(t, "Owner", "负责人"), value: bloodlineui.tr(t, "Mina", "米娜") },
+                      bloodlineui.Fact { id: 1, name: bloodlineui.tr(t, "Folder", "目录"), value: bloodlineui.tr(t, "Project", "项目") }]
         bloodlineui.details(mut v, "info", "", fields, .None, .Facts, t, { _ => .PatternChoose { value: 2 } }, { mut _v => () })
     } else {
         if ix == 1 {
@@ -70,9 +81,10 @@ priv fn nav_modes(s: Model, mut v: ui.View<Msg>, ix: u64) {
 priv fn nav_index_for_key(key: str) -> u64 { match key { "b" => 1, "c" => 2, _ => 0 } }
 
 priv fn nav_open_files(s: Model, vertical: bool) -> [bloodlineui.OpenFile;3] {
-    let notes = bloodlineui.OpenFile { id: "a", title: if vertical { "Meeting notes.md" } else { "Notes" }, protected: true }
-    let plan = bloodlineui.OpenFile { id: "b", title: if vertical { "Release plan.md" } else { "Plan" }, close_title: "Close Plan" }
-    let brief = bloodlineui.OpenFile { id: "c", title: if vertical { "Design brief.md" } else { "Brief" }, close_title: "Close Brief" }
+    let t = s.theme
+    let notes = bloodlineui.OpenFile { id: "a", title: if vertical { bloodlineui.tr(t, "Meeting notes.md", "会议纪要.md") } else { bloodlineui.tr(t, "Notes", "纪要") }, protected: true }
+    let plan = bloodlineui.OpenFile { id: "b", title: if vertical { bloodlineui.tr(t, "Release plan.md", "发布计划.md") } else { bloodlineui.tr(t, "Plan", "计划") }, close_title: bloodlineui.tr(t, "Close Plan", "关闭计划") }
+    let brief = bloodlineui.OpenFile { id: "c", title: if vertical { bloodlineui.tr(t, "Design brief.md", "设计简报.md") } else { bloodlineui.tr(t, "Brief", "简报") }, close_title: bloodlineui.tr(t, "Close Brief", "关闭简报") }
     if s.pattern_flags[1] { [notes, brief, plan] } else { [notes, plan, brief] }
 }
 
@@ -86,8 +98,8 @@ priv fn nav_open_work(s: Model, mut v: ui.View<Msg>, vertical: bool) {
     let current = visible[selected].id
     if s.pattern_flags[1] || s.pattern_flags[2] {
         v.row("reopen", ui.Box { justify: .End, gap: bloodlineui.SPACE_XS }) { mut v =>
-            if s.pattern_flags[1] { bloodlineui.action(mut v, "plan", "Reopen Plan", t, bloodlineui.Action {}, .PatternToggle { index: 1 }) }
-            if s.pattern_flags[2] { bloodlineui.action(mut v, "brief", "Reopen Brief", t, bloodlineui.Action {}, .PatternToggle { index: 2 }) }
+            if s.pattern_flags[1] { bloodlineui.action(mut v, "plan", bloodlineui.tr(t, "Reopen Plan", "重新打开计划"), t, bloodlineui.Action {}, .PatternToggle { index: 1 }) }
+            if s.pattern_flags[2] { bloodlineui.action(mut v, "brief", bloodlineui.tr(t, "Reopen Brief", "重新打开简报"), t, bloodlineui.Action {}, .PatternToggle { index: 2 }) }
         }
     }
     if vertical && studio_stage_width(v.width()) >= 520.0 {
@@ -117,8 +129,8 @@ priv fn nav_open_work(s: Model, mut v: ui.View<Msg>, vertical: bool) {
 
 priv fn nav_tree(s: Model, mut v: ui.View<Msg>) {
     let t = s.theme
-    let home = bloodlineui.TreeEntry { id: "home", title: "Workspace", folder: true, expanded: !s.pattern_flags[0], disclosure_title: "Expand or collapse Workspace" }
-    let project = bloodlineui.TreeEntry { id: "work", title: "Project", folder: true, expanded: !s.pattern_flags[1], level: 1, disclosure_title: "Expand or collapse Project" }
+    let home = bloodlineui.TreeEntry { id: "home", title: bloodlineui.tr(t, "Workspace", "工作区"), folder: true, expanded: !s.pattern_flags[0], disclosure_title: bloodlineui.tr(t, "Expand or collapse Workspace", "展开或收起工作区") }
+    let project = bloodlineui.TreeEntry { id: "work", title: bloodlineui.tr(t, "Project", "项目"), folder: true, expanded: !s.pattern_flags[1], level: 1, disclosure_title: bloodlineui.tr(t, "Expand or collapse Project", "展开或收起项目") }
     let notes = bloodlineui.TreeEntry { id: "notes", title: "Notes.md", level: 2 }
     let plan = bloodlineui.TreeEntry { id: "plan", title: "Plan.md", level: 2 }
     let archive = bloodlineui.TreeEntry { id: "old", title: "Archive.zip", level: 1 }
@@ -131,7 +143,11 @@ priv fn nav_tree(s: Model, mut v: ui.View<Msg>) {
         visible.push(i)
         rows.push(entries[i].clone())
     }
-    let summaries = ["Project and Archive.zip", "Notes.md and Plan.md", "Review the prototype before Thursday.", "Test the installer and prepare the release notes.", "42 files, 162 MB"]
+    let summaries = if t.locale == .Zh {
+        ["包含“项目”目录与 Archive.zip", "包含 Notes.md 与 Plan.md", "周四前完成原型评审。", "测试安装包并整理发布说明。", "共 42 个文件，162 MB"]
+    } else {
+        ["Project and Archive.zip", "Notes.md and Plan.md", "Review the prototype before Thursday.", "Test the installer and prepare the release notes.", "42 files, 162 MB"]
+    }
     let ix = std.num.min(4u64, s.pattern_choice)
     let side = studio_stage_width(v.width()) >= 560.0
     let split = if side { v.open_row("workspace", ui.Box { gap: bloodlineui.SPACE_LG }) }
@@ -155,9 +171,9 @@ priv fn nav_tree(s: Model, mut v: ui.View<Msg>) {
 
 priv fn nav_location(s: Model, mut v: ui.View<Msg>, drill: bool) {
     let t = s.theme
-    let levels = [bloodlineui.Destination { id: "root", title: "Workspace" },
-                  bloodlineui.Destination { id: "work", title: "Project" },
-                  bloodlineui.Destination { id: "plan", title: "Plan" }]
+    let levels = [bloodlineui.Destination { id: "root", title: bloodlineui.tr(t, "Workspace", "工作区") },
+                  bloodlineui.Destination { id: "work", title: bloodlineui.tr(t, "Project", "项目") },
+                  bloodlineui.Destination { id: "plan", title: bloodlineui.tr(t, "Plan", "发布计划") }]
     let depth = if drill { std.num.min(2u64, s.pattern_choice) } else { 2u64 - std.num.min(2u64, s.pattern_choice) }
     let children = levels[std.num.min(depth+1,3u64)..std.num.min(depth+2,3u64)]
     if drill {
@@ -174,16 +190,16 @@ priv fn nav_location(s: Model, mut v: ui.View<Msg>, drill: bool) {
     if depth == 2 { nav_doc(mut v, t, 1) }
 }
 
-priv fn nav_review_actions(showing: bool) -> [bloodlineui.CommandEntry;3] {
-    [bloodlineui.CommandEntry { id: "previous", title: "Previous" },
-     bloodlineui.CommandEntry { id: "next", title: "Next" },
-     bloodlineui.CommandEntry { id: "details", title: "Details", alternate: "Hide details", active: showing }]
+priv fn nav_review_actions(showing: bool, t: bloodlineui.Theme) -> [bloodlineui.CommandEntry;3] {
+    [bloodlineui.CommandEntry { id: "previous", title: bloodlineui.tr(t, "Previous", "上一篇") },
+     bloodlineui.CommandEntry { id: "next", title: bloodlineui.tr(t, "Next", "下一篇") },
+     bloodlineui.CommandEntry { id: "details", title: bloodlineui.tr(t, "Details", "详情"), alternate: bloodlineui.tr(t, "Hide details", "隐藏详情"), active: showing }]
 }
 
-priv fn nav_batch_actions(filtered: bool, all: bool) -> [bloodlineui.CommandEntry;3] {
-    [bloodlineui.CommandEntry { id: "all", title: "Select all", unavailable: all },
-     bloodlineui.CommandEntry { id: "invert", title: "Invert" },
-     bloodlineui.CommandEntry { id: "filter", title: "Show selected", alternate: "Show all", active: filtered, unavailable: all && !filtered }]
+priv fn nav_batch_actions(filtered: bool, all: bool, t: bloodlineui.Theme) -> [bloodlineui.CommandEntry;3] {
+    [bloodlineui.CommandEntry { id: "all", title: bloodlineui.tr(t, "Select all", "全选"), unavailable: all },
+     bloodlineui.CommandEntry { id: "invert", title: bloodlineui.tr(t, "Invert", "反选") },
+     bloodlineui.CommandEntry { id: "filter", title: bloodlineui.tr(t, "Show selected", "仅看已选"), alternate: bloodlineui.tr(t, "Show all", "显示全部"), active: filtered, unavailable: all && !filtered }]
 }
 
 priv fn nav_review_change(i: u64, current: u64) -> Msg {
@@ -193,21 +209,39 @@ priv fn nav_review_change(i: u64, current: u64) -> Msg {
 priv fn nav_review_body(s: Model, mut v: ui.View<Msg>, t: bloodlineui.Theme, ix: u64) {
     bloodlineui.divider(mut v, "tools-end", t, false)
     nav_doc(mut v, t, ix)
-    bloodlineui.text(mut v, "review-state", if s.pattern_flags[3 + ix] { "Reviewed" } else { "Draft" }, t, bloodlineui.Text { ink: .Some(if s.pattern_flags[3 + ix] { t.success } else { t.muted }) })
+    bloodlineui.text(mut v, "review-state", if s.pattern_flags[3 + ix] { bloodlineui.tr(t, "Reviewed", "已审阅") } else { bloodlineui.tr(t, "Draft", "草稿") }, t, bloodlineui.Text { ink: .Some(if s.pattern_flags[3 + ix] { t.success } else { t.muted }) })
     if s.pattern_flags[0] {
         bloodlineui.divider(mut v, "detail-rule", t, false)
-        let authors = ["Mina", "Noah", "Lena"]
-        let updates = ["12 Dec", "10 Dec", "8 Dec"]
-        bloodlineui.text(mut v, "owner", "Edited by ${authors[ix]} on ${updates[ix]}", t, bloodlineui.Text { muted: true })
+        let authors = if t.locale == .Zh { ["米娜", "诺亚", "莱娜"] } else { ["Mina", "Noah", "Lena"] }
+        let updates = if t.locale == .Zh { ["12月12日", "12月10日", "12月8日"] } else { ["12 Dec", "10 Dec", "8 Dec"] }
+        bloodlineui.text(mut v, "owner", bloodlineui.tr(t, "Edited by ${authors[ix]} on ${updates[ix]}", "由 ${authors[ix]} 于 ${updates[ix]} 编辑"), t, bloodlineui.Text { muted: true })
     }
+}
+
+priv fn nav_palette_receipt(raw: str, t: bloodlineui.Theme) -> str {
+    let en = ["New document", "Export as PDF", "Toggle sidebar", "Switch appearance", "Reset workspace layout", "Archive project"]
+    let zh = ["新建文档", "导出为 PDF", "切换侧栏", "切换明暗外观", "重置工作区布局", "归档项目"]
+    for i in 0..en.len() {
+        if raw == "Ran: ${en[i]}" { return bloodlineui.tr(t, "Ran: ${en[i]}", "已执行：${zh[i]}") }
+    }
+    raw.clone()
+}
+
+priv fn nav_menu_receipt(raw: str, t: bloodlineui.Theme) -> str {
+    let en = ["Rename document…", "Duplicate", "Word wrap", "Line numbers", "Move to Trash…"]
+    let zh = ["重命名文档…", "创建副本", "自动换行", "显示行号", "移到废纸篓…"]
+    for i in 0..en.len() {
+        if raw == "Selected: ${en[i]}" { return bloodlineui.tr(t, "Selected: ${en[i]}", "已选择：${zh[i]}") }
+    }
+    raw.clone()
 }
 
 priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
     let t = s.theme
     let ix = std.num.min(s.pattern_choice, 2u64)
-    let sections = nav_sections()
-    let docs = nav_documents()
-    let commands = nav_review_actions(s.pattern_flags[0])
+    let sections = nav_sections(t)
+    let docs = nav_documents(t)
+    let commands = nav_review_actions(s.pattern_flags[0], t)
     match scene {
         "pattern:nav-rail" => {
             v.row("workspace", ui.Box { gap: bloodlineui.SPACE_LG }) { mut v =>
@@ -228,19 +262,19 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
                 { mut v => nav_folder(s, mut v, ix) })
         }
         "pattern:nav-inspector" => {
-            bloodlineui.context_pane(mut v, "layout", !s.pattern_flags[0], 200.0, "Properties", t, .PatternToggle { index: 0 },
+            bloodlineui.context_pane(mut v, "layout", !s.pattern_flags[0], 200.0, bloodlineui.tr(t, "Properties", "属性"), t, .PatternToggle { index: 0 },
                 { mut v =>
                     nav_doc(mut v, t, ix)
-                    bloodlineui.text(mut v, "review", if s.pattern_flags[1] { "Reviewed" } else { "Draft" }, t, bloodlineui.Text { ink: .Some(if s.pattern_flags[1] { t.success } else { t.muted }) })
+                    bloodlineui.text(mut v, "review", if s.pattern_flags[1] { bloodlineui.tr(t, "Reviewed", "已审阅") } else { bloodlineui.tr(t, "Draft", "草稿") }, t, bloodlineui.Text { ink: .Some(if s.pattern_flags[1] { t.success } else { t.muted }) })
                     if s.pattern_flags[2] {
-                        bloodlineui.heading(mut v, "notes-title", "Notes", t, bloodlineui.SECTION_SIZE)
-                        bloodlineui.text(mut v, "notes-copy", "Check formatting before publication.", t, bloodlineui.Text { fill: true })
+                        bloodlineui.heading(mut v, "notes-title", bloodlineui.tr(t, "Notes", "备注"), t, bloodlineui.SECTION_SIZE)
+                        bloodlineui.text(mut v, "notes-copy", bloodlineui.tr(t, "Check formatting before publication.", "发布前请复核排版格式。"), t, bloodlineui.Text { fill: true })
                     }
                 },
                 { mut v =>
-                    bloodlineui.action(mut v, "review", if s.pattern_flags[1] { "Mark as draft" } else { "Mark reviewed" }, t, bloodlineui.Action { selected: s.pattern_flags[1], full: true }, .PatternToggle { index: 1 })
+                    bloodlineui.action(mut v, "review", if s.pattern_flags[1] { bloodlineui.tr(t, "Mark as draft", "标记为草稿") } else { bloodlineui.tr(t, "Mark reviewed", "标记为已审阅") }, t, bloodlineui.Action { selected: s.pattern_flags[1], full: true }, .PatternToggle { index: 1 })
                     v.on_key(.Escape, ui.Mods {}, .PatternToggle { index: 0 })
-                    bloodlineui.action(mut v, "notes", if s.pattern_flags[2] { "Hide notes" } else { "Show notes" }, t, bloodlineui.Action { selected: s.pattern_flags[2], full: true }, .PatternToggle { index: 2 })
+                    bloodlineui.action(mut v, "notes", if s.pattern_flags[2] { bloodlineui.tr(t, "Hide notes", "隐藏备注") } else { bloodlineui.tr(t, "Show notes", "显示备注") }, t, bloodlineui.Action { selected: s.pattern_flags[2], full: true }, .PatternToggle { index: 2 })
                     v.on_key(.Escape, ui.Mods {}, .PatternToggle { index: 0 })
                 })
         }
@@ -261,15 +295,15 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
         "pattern:nav-tree" => nav_tree(s, mut v)
         "pattern:nav-drilldown" => nav_location(s, mut v, true)
         "pattern:nav-command-bar" => {
-            let primary = bloodlineui.CommandEntry { id: "review", title: "Mark reviewed", alternate: "Mark as draft", active: s.pattern_flags[ix + 3] }
+            let primary = bloodlineui.CommandEntry { id: "review", title: bloodlineui.tr(t, "Mark reviewed", "标记为已审阅"), alternate: bloodlineui.tr(t, "Mark as draft", "标记为草稿"), active: s.pattern_flags[ix + 3] }
             bloodlineui.command_header(mut v, "commands", commands, primary, t, { i => nav_review_change(i, ix) }, .PatternToggle { index: ix + 3 }, studio_stage_width(v.width()))
             nav_review_body(s, mut v, t, ix)
         }
         "pattern:nav-selection-bar" => {
             let count = (if s.pattern_flags[0] { 1u64 } else { 0u64 }) + (if s.pattern_flags[1] { 1u64 } else { 0u64 }) + (if s.pattern_flags[2] { 1u64 } else { 0u64 })
-            let labels = ["", "1 selected", "2 selected", "3 selected"]
+            let labels = if t.locale == .Zh { ["", "已选 1 项", "已选 2 项", "已选 3 项"] } else { ["", "1 selected", "2 selected", "3 selected"] }
             let all = count == docs.len()
-            let batch = nav_batch_actions(s.pattern_flags[3], all)
+            let batch = nav_batch_actions(s.pattern_flags[3], all, t)
             for i in 0..docs.len() {
                 if s.pattern_flags[3] && count > 0 && !s.pattern_flags[i] { continue }
                 let checked = s.pattern_flags[i]
@@ -294,48 +328,50 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
                 .PatternAction { label: "Clear selection" }, studio_stage_width(v.width()))
         }
         "pattern:nav-command-disclosure" => {
-            let primary = bloodlineui.CommandEntry { id: "review", title: "Mark reviewed", alternate: "Mark as draft", active: s.pattern_flags[ix + 3] }
+            let primary = bloodlineui.CommandEntry { id: "review", title: bloodlineui.tr(t, "Mark reviewed", "标记为已审阅"), alternate: bloodlineui.tr(t, "Mark as draft", "标记为草稿"), active: s.pattern_flags[ix + 3] }
             bloodlineui.expandable_commands(mut v, "commands", s.pattern_flags[1], commands, primary, t,
                 .PatternToggle { index: 1 }, .PatternToggle { index: ix + 3 }, { i => nav_review_change(i, ix) })
             nav_review_body(s, mut v, t, ix)
         }
         "pattern:nav-command-palette" => {
+            let en_titles = ["New document", "Export as PDF", "Toggle sidebar", "Switch appearance", "Reset workspace layout", "Archive project"]
             let palette_cmds = [
-                bloodlineui.PaletteCommand { id: "new-doc", title: "New document", group: "File", shortcut: "Cmd+N" },
-                bloodlineui.PaletteCommand { id: "export", title: "Export as PDF", group: "File", shortcut: "Shift+Cmd+E" },
-                bloodlineui.PaletteCommand { id: "toggle-sidebar", title: "Toggle sidebar", group: "View", shortcut: "Cmd+B" },
-                bloodlineui.PaletteCommand { id: "appearance", title: "Switch appearance", group: "View", shortcut: "Cmd+D" },
-                bloodlineui.PaletteCommand { id: "reset-layout", title: "Reset workspace layout", group: "Workspace" },
-                bloodlineui.PaletteCommand { id: "archive", title: "Archive project", group: "Workspace", unavailable: true }
+                bloodlineui.PaletteCommand { id: "new-doc", title: bloodlineui.tr(t, "New document", "新建文档"), group: bloodlineui.tr(t, "File", "文件"), shortcut: "Cmd+N" },
+                bloodlineui.PaletteCommand { id: "export", title: bloodlineui.tr(t, "Export as PDF", "导出为 PDF"), group: bloodlineui.tr(t, "File", "文件"), shortcut: "Shift+Cmd+E" },
+                bloodlineui.PaletteCommand { id: "toggle-sidebar", title: bloodlineui.tr(t, "Toggle sidebar", "切换侧栏"), group: bloodlineui.tr(t, "View", "视图"), shortcut: "Cmd+B" },
+                bloodlineui.PaletteCommand { id: "appearance", title: bloodlineui.tr(t, "Switch appearance", "切换明暗外观"), group: bloodlineui.tr(t, "View", "视图"), shortcut: "Cmd+D" },
+                bloodlineui.PaletteCommand { id: "reset-layout", title: bloodlineui.tr(t, "Reset workspace layout", "重置工作区布局"), group: bloodlineui.tr(t, "Workspace", "工作区") },
+                bloodlineui.PaletteCommand { id: "archive", title: bloodlineui.tr(t, "Archive project", "归档项目"), group: bloodlineui.tr(t, "Workspace", "工作区"), unavailable: true }
             ]
             bloodlineui.command_palette(mut v, "palette", s.pattern_text, palette_cmds, s.pattern_choice, t,
                 { move value => .PatternText { value: move value } },
                 { value => .PatternChoose { value } },
-                { idx => .PatternAction { label: "Ran: ${palette_cmds[idx].title}" } },
+                { idx => .PatternAction { label: "Ran: ${en_titles[idx]}" } },
                 .PatternText { value: "" })
             if !s.pattern_last.is_empty() {
-                bloodlineui.text(mut v, "receipt", s.pattern_last, t, bloodlineui.Text { ink: .Some(t.success), fill: true })
+                bloodlineui.text(mut v, "receipt", nav_palette_receipt(s.pattern_last, t), t, bloodlineui.Text { ink: .Some(t.success), fill: true })
                 v.describe_live_polite()
             }
         }
         "pattern:nav-action-menu" => {
+            let en_titles = ["Rename document…", "Duplicate", "Word wrap", "Line numbers", "Move to Trash…"]
             let menu_items = [
-                bloodlineui.MenuAction { id: "rename", title: "Rename document…", section: "Document", shortcut: "F2" },
-                bloodlineui.MenuAction { id: "duplicate", title: "Duplicate", section: "Document", shortcut: "Cmd+D" },
-                bloodlineui.MenuAction { id: "wrap", title: "Word wrap", section: "View", checked: s.pattern_flags[1] },
-                bloodlineui.MenuAction { id: "numbers", title: "Line numbers", section: "View", checked: !s.pattern_flags[2] },
-                bloodlineui.MenuAction { id: "delete", title: "Move to Trash…", danger: true }
+                bloodlineui.MenuAction { id: "rename", title: bloodlineui.tr(t, "Rename document…", "重命名文档…"), section: bloodlineui.tr(t, "Document", "文档"), shortcut: "F2" },
+                bloodlineui.MenuAction { id: "duplicate", title: bloodlineui.tr(t, "Duplicate", "创建副本"), section: bloodlineui.tr(t, "Document", "文档"), shortcut: "Cmd+D" },
+                bloodlineui.MenuAction { id: "wrap", title: bloodlineui.tr(t, "Word wrap", "自动换行"), section: bloodlineui.tr(t, "View", "视图"), checked: s.pattern_flags[1] },
+                bloodlineui.MenuAction { id: "numbers", title: bloodlineui.tr(t, "Line numbers", "显示行号"), section: bloodlineui.tr(t, "View", "视图"), checked: !s.pattern_flags[2] },
+                bloodlineui.MenuAction { id: "delete", title: bloodlineui.tr(t, "Move to Trash…", "移到废纸篓…"), danger: true }
             ]
-            bloodlineui.action_menu(mut v, "menu", "Document actions", s.pattern_flags[0], menu_items, t,
+            bloodlineui.action_menu(mut v, "menu", bloodlineui.tr(t, "Document actions", "文档操作"), s.pattern_flags[0], menu_items, t,
                 .PatternToggle { index: 0 },
                 { idx => match idx {
                     2 => .PatternToggle { index: 1 }
                     3 => .PatternToggle { index: 2 }
-                    _ => .PatternAction { label: "Selected: ${menu_items[idx].title}" }
+                    _ => .PatternAction { label: "Selected: ${en_titles[idx]}" }
                 } },
                 .PatternToggle { index: 0 })
             if !s.pattern_last.is_empty() {
-                bloodlineui.text(mut v, "receipt", s.pattern_last, t, bloodlineui.Text { muted: true, fill: true })
+                bloodlineui.text(mut v, "receipt", nav_menu_receipt(s.pattern_last, t), t, bloodlineui.Text { muted: true, fill: true })
                 v.describe_live_polite()
             }
         }
@@ -344,7 +380,7 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
             bloodlineui.resizable_split(mut v, "split", ratio, 0.22, 0.72, t,
                 { next => .PatternProgress { value: next * 100.0 } },
                 { mut v =>
-                    bloodlineui.heading(mut v, "left-title", "Outline (${(ratio * 100.0).round().to_u64()}%)", t, bloodlineui.SECTION_SIZE)
+                    bloodlineui.heading(mut v, "left-title", bloodlineui.tr(t, "Outline (${(ratio * 100.0).round().to_u64()}%)", "大纲（${(ratio * 100.0).round().to_u64()}%）"), t, bloodlineui.SECTION_SIZE)
                     bloodlineui.route_index(mut v, "docs", docs, docs[ix].id, t) { i => .PatternChoose { value: i } }
                 },
                 { mut v =>
@@ -354,18 +390,18 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
                 }, studio_stage_width(v.width()))
         }
         "pattern:nav-drawer-sheet" => {
-            bloodlineui.drawer_sheet(mut v, "drawer", s.pattern_flags[0], "Document settings", 300.0, t,
+            bloodlineui.drawer_sheet(mut v, "drawer", s.pattern_flags[0], bloodlineui.tr(t, "Document settings", "文档设置"), 300.0, t,
                 .PatternToggle { index: 0 },
                 { mut v =>
                     bloodlineui.surface(mut v, "canvas", t, ui.Box { gap: bloodlineui.SPACE_MD, pad: ui.Insets.all(bloodlineui.SPACE_LG) }) { mut v =>
                         nav_doc(mut v, t, ix)
-                        bloodlineui.action(mut v, "open-sheet", "Open document settings", t, bloodlineui.Action { kind: .Outline }, .PatternToggle { index: 0 })
+                        bloodlineui.action(mut v, "open-sheet", bloodlineui.tr(t, "Open document settings", "打开文档设置"), t, bloodlineui.Action { kind: .Outline }, .PatternToggle { index: 0 })
                     }
                 },
                 { mut v =>
                     let rows = [
-                        bloodlineui.FormPreference { key: "sync", title: "Offline cache", consequence: "Keep a local copy on this Mac.", enabled: !s.pattern_flags[1] },
-                        bloodlineui.FormPreference { key: "comments", title: "Show comments", consequence: "Display inline review threads.", enabled: s.pattern_flags[2] }
+                        bloodlineui.FormPreference { key: "sync", title: bloodlineui.tr(t, "Offline cache", "离线缓存"), consequence: bloodlineui.tr(t, "Keep a local copy on this Mac.", "在本机保留一份离线副本。"), enabled: !s.pattern_flags[1] },
+                        bloodlineui.FormPreference { key: "comments", title: bloodlineui.tr(t, "Show comments", "显示批注"), consequence: bloodlineui.tr(t, "Display inline review threads.", "在文档旁显示行内审阅批注。"), enabled: s.pattern_flags[2] }
                     ]
                     bloodlineui.form_preferences(mut v, "prefs", rows, t) { i => .PatternToggle { index: i + 1 } }
                 }, studio_stage_width(v.width()))

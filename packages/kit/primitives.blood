@@ -238,18 +238,24 @@ pub fn avatar<Msg>(mut v: ui.View<Msg>, key: str, initials: str, size: f32, t: T
     }
 }
 
-/// Extract up to two initials from a display name.
+/// Extract up to two initials from a display name (one scalar for wide/CJK scripts).
 pub fn avatar_initials(name: str) -> str {
     let parts = name.trim().split(" ")
     let out = ""
+    let count = 0u64
     for part in parts {
         let trimmed = part.trim()
         if trimmed.is_empty() { continue }
+        let wide = false
         for ch in trimmed.chars() {
-            out.push_scalar(ch)
+            wide = ch >= 0x2E80u32
+            if !wide || count == 0 {
+                out.push_scalar(ch)
+                count += 1
+            }
             break
         }
-        if out.len() >= 2 { break }
+        if wide || count >= 2 { break }
     }
     if out.is_empty() { "?" } else { move out }
 }

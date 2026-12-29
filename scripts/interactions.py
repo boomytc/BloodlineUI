@@ -84,6 +84,9 @@ cases = [
     ("rich-notes-outline", "pattern:flow-rich-notes", "--click", f"{flow}/reader/outline/sec-1", (), r"choice=1"),
     ("workspace-bar-mode", "pattern:flow-workspace-bar", "--click", f"{flow}/chrome-top/modes/mode-1", ("--then", f"{flow}/panes/index/item-1"), r"choice=1 secondary=1"),
     ("studio-quick-jump", "pattern:form-quick", "--click", "root/sidebar/jump", ("--then", "palette-layer/center/palette-frame/quick-jump/results/pattern:nav-sidebar"), r"scene=pattern:nav-sidebar group=0 expanded=true"),
+    ("language-toggle", "pattern:form-quick", "--activate", draft, ("--input", "Studio", "--then", "root/sidebar/footer/language"), r"text=Studio .*scene=pattern:form-quick .*lang=zh"),
+    ("language-toggle-narrow", "pattern:form-calendar", "--click", "root/header/top/language", ("--width", "640"), r"scene=pattern:form-calendar .*lang=zh"),
+    ("studio-quick-jump-zh", "pattern:form-quick", "--click", "root/sidebar/jump", ("--lang", "zh", "--then", "palette-layer/center/palette-frame/quick-jump/results/pattern:nav-sidebar"), r"scene=pattern:nav-sidebar group=0 expanded=true .*lang=zh"),
 ]
 parser = argparse.ArgumentParser()
 parser.add_argument("--output", type=Path, default=root / "artifacts/interactions")
