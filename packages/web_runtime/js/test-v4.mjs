@@ -1704,7 +1704,8 @@ import { attachTap } from "./blood-tap.js";
   const root = new CtrlEl("div");
   const ssrInp = root.appendChild(new CtrlEl("input", { type: "text", value: "4" }));
   const ssrArea = root.appendChild(new CtrlEl("textarea"));
-  ssrArea.value = "hello";
+  ssrArea.defaultValue = "hello";
+  ssrArea.value = "hello-pre-hydration";
 
   const mkFrame = (epoch, count, opsBytes, str = "") => {
     const sb = new TextEncoder().encode(str);

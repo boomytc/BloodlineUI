@@ -712,8 +712,8 @@ export function mountIsland(root, runtime, islandId, partName, propBytes = EMPTY
           if (el && el.nodeType === 1 && el.tagName.toLowerCase() === tag.toLowerCase()) {
             trackNode(h, el);
             if (keyId !== 0n) setKey(el, keyId);
-            if (el.tagName === "TEXTAREA") {
-              el._bwVal = String(el.value ?? "");
+            if (tag.toLowerCase() === "textarea") {
+              el._bwVal = String(el.defaultValue ?? el.value ?? "");
             } else if (FORM_VAL_RE.test(el.tagName || "") && el.hasAttribute?.("value") &&
                 !/^(checkbox|radio|button|submit|reset)$/i.test(el.type || "")) {
               el._bwVal = el.getAttribute("value");
