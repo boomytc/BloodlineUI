@@ -10,6 +10,14 @@ priv struct LocalSlot {
     pub seen: bool
 }
 
+@derive(Copy, Eq, Show)
+pub enum SpringKind {
+    Target
+    Follow
+    Presence
+}
+
+@derive(Copy)
 priv struct SpringSlot {
     pub id: u64
     pub val: motion.Value
@@ -232,10 +240,11 @@ pub fn Store.touch_spring(
     sp: motion.Spring,
     lane: Lane,
     from: Option<f32>,
-    is_follow: bool,
+    kind: SpringKind = .Target,
     delay_s: f32 = 0.0,
-    is_presence: bool = false,
 ) {
+    let is_follow = kind is .Follow
+    let is_presence = kind is .Presence
     let snap = s.reduced_motion && (lane is .Geometry)
     if s.spring_idx.lookup(id) is .Some(i) {
         s.springs[i].seen = true

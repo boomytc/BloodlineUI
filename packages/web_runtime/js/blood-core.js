@@ -173,12 +173,12 @@ export async function loadWasmInstance(url, opts = {}) {
   }
   const imports = WebAssembly.Module.imports(mod);
   if (imports.length !== 0) {
-    throw new Error(`blood-web: expected 0 WASM imports, got ${imports.length}`);
+    throw new Error(`web_runtime: expected 0 WASM imports, got ${imports.length}`);
   }
   const inst = await WebAssembly.instantiate(mod, {});
   const ex = inst.exports;
   if (typeof ex.__wasm_call_ctors === "function") ex.__wasm_call_ctors();
-  if (typeof ex.bw_call !== "function") throw new Error("blood-web: missing bw_call export");
+  if (typeof ex.bw_call !== "function") throw new Error("web_runtime: missing bw_call export");
   return createRuntime(ex, wasmBytes);
 }
 
@@ -1143,7 +1143,7 @@ export function mountIsland(root, runtime, islandId, partName, propBytes = EMPTY
     bootRes = applyPatch(adoptPatch, "adopt");
     if (!bootRes.ok) {
       const deferred = bootRes.postCmds;
-      console.warn("blood-web: SSR mismatch; remounting island", partName);
+      console.warn("web_runtime: SSR mismatch; remounting island", partName);
       const remount = rt.call(ABI.COMMIT, islandId, new Uint8Array([1]), "COMMIT:remount");
       bootRes = applyPatch(remount, "remount");
       if (deferred) for (const fn of deferred) fn();

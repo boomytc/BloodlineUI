@@ -1,7 +1,7 @@
 // Adapted from anomalyco/blood-web (MIT, commit 7455e0e).
-// End-to-end headless verification for blood-web v4:
+// End-to-end headless verification for web_runtime v4:
 // 1. Compiled WASM islands (0 imports, bw_call export, BWOP v4 OPEN/COMMIT/CLOSE)
-// 2. Built landing site (target/landing-dist): Tier 0/1/2 script invariants, hashed asset links, lazy-chunk siblings, sitemap/robots/manifest
+// 2. Built site invariants (apps/studio_web/dist and target/landing-dist): Tier 0/1/2 script invariants, hashed asset links, lazy-chunk siblings, sitemap/robots/manifest
 // 3. serve.mjs path safety + 127.0.0.1 HTTP smoke
 // 4. blood-canvas2d.js ops 51-54
 // 5. blood-worker.js bounded bodies (413), alloc failure (503), and cached FETCH
@@ -47,6 +47,7 @@ function encodeOpen(name, reduced = 0, props = new Uint8Array(0)) {
   const MAGIC = 0x504f5742; // "BWOP"
   const ABI_OPEN = 1, ABI_COMMIT = 3, ABI_CLOSE = 9;
   const targets = [
+    ["build/web/studio-web.wasm", "app-shell-command"],
     ["target/counter.wasm", "counter"],
     ["target/todo-mini.wasm", "todo-mini"],
     ["target/crud.wasm", "crud"],
@@ -82,7 +83,33 @@ function encodeOpen(name, reduced = 0, props = new Uint8Array(0)) {
   console.log(`PASS v4 WASM islands (${checked} compiled modules verified, 0 imports, BWOP v4)`);
 }
 
-// 5. Built landing site invariants
+// 5. Built Studio Web site invariants (when built via ./start_web.sh)
+const studioDist = "apps/studio_web/dist";
+if (existsSync(studioDist) && existsSync(join(studioDist, "build-manifest.json"))) {
+  const manifest = JSON.parse(readFileSync(join(studioDist, "build-manifest.json"), "utf8"));
+  const nf = readFileSync(join(studioDist, "404.html"), "utf8");
+  const sm = readFileSync(join(studioDist, "sitemap.xml"), "utf8");
+  const t0 = readFileSync(join(studioDist, "preview/content-hero-centered/index.html"), "utf8");
+  const t1 = readFileSync(join(studioDist, "preview/content-docs-code/index.html"), "utf8");
+  const t2 = readFileSync(join(studioDist, "preview/app-shell-command/index.html"), "utf8");
+
+  assert(!t0.includes("<script"), "/preview/content-hero-centered/ must be Tier 0 (0 <script> tags)");
+  assert(!nf.includes("<script"), "/404.html must be Tier 0 (0 <script> tags)");
+  assert(manifest.tap_runtime && t1.includes(manifest.tap_runtime), "Tier 1 preview must load hashed blood-tap runtime");
+  assert(!manifest.boot_runtime || !t1.includes(manifest.boot_runtime), "Tier 1 preview must not load Tier 2 blood-boot runtime");
+  assert(manifest.boot_runtime && t2.includes(manifest.boot_runtime), "Tier 2 preview must load hashed blood-boot runtime");
+  assert(t2.includes('data-bw-island="app-shell-command"'), "Tier 2 preview must include island marker");
+  assert(!sm.includes("404"), "sitemap must exclude 404.html");
+  assert(existsSync(join(studioDist, "_headers")), "_headers written");
+  assert(existsSync(join(studioDist, "robots.txt")), "robots.txt written");
+  for (const [k, url] of Object.entries(manifest.assets)) {
+    const rel = url.replace(/^\/+/, "");
+    assert(existsSync(join(studioDist, rel)), `missing asset ${k} -> ${rel}`);
+  }
+  console.log("PASS studio_web/dist invariants (Tier 0/1/2, hashed assets, sitemap, headers)");
+}
+
+// 5b. Built landing site invariants (optional)
 const dist = "target/landing-dist";
 if (existsSync(dist)) {
   const manifest = JSON.parse(readFileSync(join(dist, "build-manifest.json"), "utf8"));

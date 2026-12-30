@@ -182,14 +182,27 @@ pub fn GpuBuffer.update_buffer(mut b: GpuBuffer, id: u32, offset: u32, bytes: [u
     b.count += 1u32
 }
 
-pub fn GpuBuffer.create_texture_rgba(mut b: GpuBuffer, id: u32, w: u32, h: u32, rgba: [u8], linear: bool, repeat: bool) {
+@derive(Copy, Eq, Show)
+pub struct TextureSampler {
+    pub linear: bool = false
+    pub repeat: bool = false
+}
+
+pub fn GpuBuffer.create_texture_rgba(
+    mut b: GpuBuffer,
+    id: u32,
+    w: u32,
+    h: u32,
+    rgba: [u8],
+    sampler: TextureSampler = TextureSampler {},
+) {
     b.ops.push_byte(GPU_OP_CREATE_TEXTURE_RGBA)
     b.push_var(id)
     b.push_var(w)
     b.push_var(h)
     b.push_bytes_ref(rgba)
-    b.ops.push_byte(if linear { 1u8 } else { 0u8 })
-    b.ops.push_byte(if repeat { 1u8 } else { 0u8 })
+    b.ops.push_byte(if sampler.linear { 1u8 } else { 0u8 })
+    b.ops.push_byte(if sampler.repeat { 1u8 } else { 0u8 })
     b.count += 1u32
 }
 

@@ -254,15 +254,15 @@ test "sync_* helpers, style/event mapping, and Instance safety gates" {
     assert count_opcode(ops, web_runtime.internal.OP_DEL_ATTR) == 1u32
     ops.clear(6u32)
 
-    let pf = false
+    let pf = BoolSlot {}
     sync_class_flag(mut pf, false, inst, ElementSlot.root(), "danger", mut ops); assert ops.is_empty()
     sync_class_flag(mut pf, true, inst, ElementSlot.root(), "danger", mut ops)
-    assert pf && count_opcode(ops, web_runtime.internal.OP_SET_ATTR) == 1u32
+    assert pf.value && count_opcode(ops, web_runtime.internal.OP_SET_ATTR) == 1u32
     sync_class_flag(mut pf, false, inst, ElementSlot.root(), "danger", mut ops)
-    assert !pf && count_opcode(ops, web_runtime.internal.OP_DEL_ATTR) == 1u32
+    assert !pf.value && count_opcode(ops, web_runtime.internal.OP_DEL_ATTR) == 1u32
     ops.clear(7u32)
 
-    let pba = false
+    let pba = BoolSlot {}
     sync_bool_attr(mut pba, true, inst, rs.a, "disabled", mut ops)
     sync_bool_attr(mut pba, true, inst, rs.a, "disabled", mut ops)
     assert count_opcode(ops, web_runtime.internal.OP_SET_ATTR) == 1u32
@@ -270,10 +270,10 @@ test "sync_* helpers, style/event mapping, and Instance safety gates" {
     assert count_opcode(ops, web_runtime.internal.OP_DEL_ATTR) == 1u32
     ops.clear(8u32)
 
-    let ppb = false
+    let ppb = BoolSlot {}
     sync_prop_bool(mut ppb, false, inst, rs.a, "checked", mut ops); assert ops.is_empty()
     sync_prop_bool(mut ppb, true, inst, rs.a, "checked", mut ops)
-    assert ppb && count_opcode(ops, web_runtime.internal.OP_SET_PROP_BOOL) == 1u32
+    assert ppb.value && count_opcode(ops, web_runtime.internal.OP_SET_PROP_BOOL) == 1u32
     ops.clear(9u32)
 
     let pps = "x"
@@ -471,6 +471,7 @@ test "Branch set, set_instance, set_before, and clear" {
 
 // ── serve() ABI adapter test ────────────────────────────────────────────────
 
+@derive(Copy)
 priv struct CounterState {
     priv count: i64
     priv text_did: u32

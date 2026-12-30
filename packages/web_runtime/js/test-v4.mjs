@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { createNet } from "./blood-net.js";
 import { emitTrace, isTracing, loadWasmInstance, mountIsland } from "./blood-core.js";
+import { attachTap } from "./blood-tap.js";
 
 // 1. emitTrace is gated behind window.__bwTrace and skips lazy payload factories when off.
 {
@@ -1502,4 +1503,147 @@ import { emitTrace, isTracing, loadWasmInstance, mountIsland } from "./blood-cor
   }
 }
 
-console.log("ok: test-v4.mjs (16/16 groups passed)");
+// 17. blood-tap: RTL-aware tab arrow/Home/End roving, Escape closes toggle, scroll progress & scrollspy.
+{
+  function mkEl(tag, attrs = {}) {
+    const map = new Map(Object.entries(attrs));
+    const el = {
+      tagName: tag.toUpperCase(),
+      hidden: false,
+      style: {},
+      dataset: {},
+      textContent: "",
+      children: [],
+      parent: null,
+      focused: false,
+      _top: 0,
+      getAttribute(k) { return map.has(k) ? map.get(k) : null; },
+      setAttribute(k, v) { map.set(k, String(v)); },
+      removeAttribute(k) { map.delete(k); },
+      focus() { this.focused = true; },
+      getBoundingClientRect() { return { top: this._top }; },
+      closest(sel) {
+        let cur = this;
+        while (cur) {
+          if (sel === "[data-bw-tap]" && cur.getAttribute("data-bw-tap")) return cur;
+          if (sel === '[data-bw-tap="tab"]' && cur.getAttribute("data-bw-tap") === "tab") return cur;
+          if (sel === '[role="tablist"]' && cur.getAttribute("role") === "tablist") return cur;
+          cur = cur.parent;
+        }
+        return null;
+      },
+      querySelector(sel) {
+        if (sel === ".bl-progress-fill") return this.children.find((c) => c.getAttribute("class") === "bl-progress-fill") || null;
+        return null;
+      },
+      querySelectorAll(sel) {
+        if (sel === '[data-bw-tap="tab"]') return this.children.filter((c) => c.getAttribute("data-bw-tap") === "tab");
+        if (sel === 'a[href^="#"]') return this.children.filter((c) => (c.getAttribute("href") || "").startsWith("#"));
+        return [];
+      },
+    };
+    return el;
+  }
+
+  const tablist = mkEl("div", { role: "tablist" });
+  const t0 = mkEl("button", { "data-bw-tap": "tab", "data-bw-group": "g1", "data-bw-panel": "p0", "aria-selected": "true" });
+  const t1 = mkEl("button", { "data-bw-tap": "tab", "data-bw-group": "g1", "data-bw-panel": "p1", "aria-selected": "false" });
+  const t2 = mkEl("button", { "data-bw-tap": "tab", "data-bw-group": "g1", "data-bw-panel": "p2", "aria-selected": "false" });
+  for (const t of [t0, t1, t2]) { t.parent = tablist; tablist.children.push(t); }
+
+  const p0 = mkEl("div", { "data-bw-panel-group": "g1", "data-bw-panel-id": "p0" });
+  const p1 = mkEl("div", { "data-bw-panel-group": "g1", "data-bw-panel-id": "p1" }); p1.hidden = true;
+  const p2 = mkEl("div", { "data-bw-panel-group": "g1", "data-bw-panel-id": "p2" }); p2.hidden = true;
+
+  const toggleBtn = mkEl("button", { "data-bw-tap": "toggle", "data-bw-target": "menu-1", "aria-expanded": "false" });
+  const togglePanel = mkEl("div", { id: "menu-1" }); togglePanel.hidden = true;
+
+  const fill = mkEl("div", { class: "bl-progress-fill" });
+  const progressBar = mkEl("div", { "data-bw-progress": "1", "data-bw-progress-label": "prog-lbl", "aria-valuenow": "0" });
+  progressBar.children.push(fill);
+  const progLbl = mkEl("span", { id: "prog-lbl" });
+
+  const spyNav = mkEl("nav", { "data-bw-scrollspy": "1" });
+  const l1 = mkEl("a", { href: "#s1" });
+  const l2 = mkEl("a", { href: "#s2" });
+  spyNav.children.push(l1, l2);
+  const s1 = mkEl("section", { id: "s1" }); s1._top = 20;
+  const s2 = mkEl("section", { id: "s2" }); s2._top = 400;
+
+  const byId = new Map([["menu-1", togglePanel], ["prog-lbl", progLbl], ["s1", s1], ["s2", s2]]);
+  const listeners = { doc: new Map(), win: new Map() };
+  const fakeDoc = {
+    documentElement: { dir: "ltr", scrollHeight: 2000, setAttribute() {} },
+    getElementById(id) { return byId.get(id) || null; },
+    querySelectorAll(sel) {
+      if (sel.includes('data-bw-group="g1"')) return [t0, t1, t2];
+      if (sel.includes('data-bw-panel-group="g1"')) return [p0, p1, p2];
+      if (sel === '[data-bw-tap="toggle"][aria-expanded="true"]') {
+        return toggleBtn.getAttribute("aria-expanded") === "true" ? [toggleBtn] : [];
+      }
+      if (sel === "[data-bw-progress]") return [progressBar];
+      if (sel === "[data-bw-scrollspy]") return [spyNav];
+      return [];
+    },
+    addEventListener(k, fn) { listeners.doc.set(k, fn); },
+    removeEventListener(k) { listeners.doc.delete(k); },
+  };
+  const fakeWin = {
+    innerHeight: 1000,
+    scrollY: 0,
+    addEventListener(k, fn) { listeners.win.set(k, fn); },
+    removeEventListener(k) { listeners.win.delete(k); },
+  };
+
+  const detach = attachTap(fakeDoc, fakeWin);
+  try {
+    // Initial progress & scrollspy state
+    assert.equal(progressBar.getAttribute("aria-valuenow"), "0");
+    assert.equal(fill.style.width, "0%");
+    assert.equal(progLbl.textContent, "0%");
+    assert.equal(l1.getAttribute("aria-current"), "location");
+    assert.equal(l2.getAttribute("aria-current"), null);
+
+    // Scroll halfway -> progress 50%, s2 crossed top -> scrollspy moves to l2
+    fakeWin.scrollY = 500;
+    s1._top = -300;
+    s2._top = 80;
+    listeners.win.get("scroll")();
+    assert.equal(progressBar.getAttribute("aria-valuenow"), "50");
+    assert.equal(fill.style.width, "50%");
+    assert.equal(progLbl.textContent, "50%");
+    assert.equal(l1.getAttribute("aria-current"), null);
+    assert.equal(l2.getAttribute("aria-current"), "location");
+
+    // LTR ArrowRight from t0 -> activates & focuses t1
+    listeners.doc.get("keydown")({ key: "ArrowRight", target: t0, preventDefault() {} });
+    assert.equal(t1.getAttribute("aria-selected"), "true");
+    assert.equal(p1.hidden, false);
+    assert.equal(p0.hidden, true);
+    assert.equal(t1.focused, true);
+
+    // End -> activates t2; Home -> activates t0
+    listeners.doc.get("keydown")({ key: "End", target: t1, preventDefault() {} });
+    assert.equal(t2.getAttribute("aria-selected"), "true");
+    assert.equal(p2.hidden, false);
+    listeners.doc.get("keydown")({ key: "Home", target: t2, preventDefault() {} });
+    assert.equal(t0.getAttribute("aria-selected"), "true");
+
+    // RTL: ArrowLeft advances forward (t0 -> t1)
+    fakeDoc.documentElement.dir = "rtl";
+    listeners.doc.get("keydown")({ key: "ArrowLeft", target: t0, preventDefault() {} });
+    assert.equal(t1.getAttribute("aria-selected"), "true");
+
+    // Toggle open then Escape closes it
+    listeners.doc.get("click")({ target: toggleBtn });
+    assert.equal(togglePanel.hidden, false);
+    assert.equal(toggleBtn.getAttribute("aria-expanded"), "true");
+    listeners.doc.get("keydown")({ key: "Escape", target: togglePanel, preventDefault() {} });
+    assert.equal(togglePanel.hidden, true);
+    assert.equal(toggleBtn.getAttribute("aria-expanded"), "false");
+  } finally {
+    detach();
+  }
+}
+
+console.log("ok: test-v4.mjs (17/17 groups passed)");

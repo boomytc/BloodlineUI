@@ -423,10 +423,10 @@ test "keyed diff handles unchanged, reorder, insert, and delete in O(N)" {
 
 test "Num.sub and Num.add preserve 3+ distinct springs and cancel matching terms" {
     let st = Store.new()
-    Store.touch_spring(mut st, 1u64, 100.0, motion.SETTLE.enter, .Geometry, .None, false)
-    Store.touch_spring(mut st, 2u64, 30.0, motion.SETTLE.enter, .Geometry, .None, false)
-    Store.touch_spring(mut st, 3u64, 12.0, motion.SETTLE.enter, .Geometry, .None, false)
-    Store.touch_spring(mut st, 4u64, 5.0, motion.SETTLE.enter, .Geometry, .None, false)
+    Store.touch_spring(mut st, 1u64, 100.0, motion.SETTLE.enter, .Geometry, .None, .Target)
+    Store.touch_spring(mut st, 2u64, 30.0, motion.SETTLE.enter, .Geometry, .None, .Target)
+    Store.touch_spring(mut st, 3u64, 12.0, motion.SETTLE.enter, .Geometry, .None, .Target)
+    Store.touch_spring(mut st, 4u64, 5.0, motion.SETTLE.enter, .Geometry, .None, .Target)
 
     let a = Num.spring(1u64)
     let b = Num.spring(2u64)
@@ -705,8 +705,9 @@ test "web_runtime.host.dispatch handles a single App without Mounts" {
     let _ = web_runtime.host.dispatch(App.new("counter", c_draw, c_on), web_runtime.internal.HOST_CLOSE, h, 1u32, empty, mut scratch)
 }
 
-@derive(Default)
+@derive(Copy, Default)
 priv struct BareState { pub n: i32 = 0 }
+@derive(Copy)
 priv enum BareMsg { Bump, Chain }
 priv fn bare_mount(mut s: BareState, _env: Env, mut c: Cmds<BareMsg>) {
     s.n = 10

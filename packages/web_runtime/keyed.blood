@@ -4,7 +4,7 @@
 /// caches via `evict_oldest`. Pure, `std.Storable`, and `Wire`.
 namespace web_runtime
 
-@derive(Eq, Show, Wire)
+@derive(Copy, Eq, Show, Wire)
 pub struct Keyed.Entry<K, V> {
     pub key: K
     pub value: V

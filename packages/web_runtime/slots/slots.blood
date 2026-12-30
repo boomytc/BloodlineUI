@@ -188,21 +188,27 @@ pub fn sync_class(mut prev: str, next: str, inst: Instance, s: ElementSlot, mut 
     inst.set_class(s, next, mut ops)
 }
 
-pub fn sync_class_flag(mut prev: bool, next: bool, inst: Instance, s: ElementSlot, cls: str, mut ops: web_runtime.OpBuffer) {
-    if prev == next { return }
-    prev = next
+/// Cached boolean state slot for `sync_class_flag`, `sync_bool_attr`, and `sync_prop_bool`.
+@derive(Copy, Eq, Show)
+pub struct BoolSlot {
+    pub value: bool = false
+}
+
+pub fn sync_class_flag(mut prev: BoolSlot, next: bool, inst: Instance, s: ElementSlot, cls: str, mut ops: web_runtime.OpBuffer) {
+    if prev.value == next { return }
+    prev.value = next
     inst.set_class_flag(s, next, cls, mut ops)
 }
 
-pub fn sync_bool_attr(mut prev: bool, next: bool, inst: Instance, s: ElementSlot, name: str, mut ops: web_runtime.OpBuffer) {
-    if prev == next { return }
-    prev = next
+pub fn sync_bool_attr(mut prev: BoolSlot, next: bool, inst: Instance, s: ElementSlot, name: str, mut ops: web_runtime.OpBuffer) {
+    if prev.value == next { return }
+    prev.value = next
     inst.set_bool_attr(s, name, next, mut ops)
 }
 
-pub fn sync_prop_bool(mut prev: bool, next: bool, inst: Instance, s: ElementSlot, name: str, mut ops: web_runtime.OpBuffer) {
-    if prev == next { return }
-    prev = next
+pub fn sync_prop_bool(mut prev: BoolSlot, next: bool, inst: Instance, s: ElementSlot, name: str, mut ops: web_runtime.OpBuffer) {
+    if prev.value == next { return }
+    prev.value = next
     inst.set_prop_bool(s, name, next, mut ops)
 }
 
@@ -718,6 +724,16 @@ pub fn Host.begin<State, Msg>(mut h: Host<State, Msg>) {
     h.queued.clear()
 }
 
+priv fn reverse_vec<T>(mut v: Vec<T>) {
+    let lo: u64 = 0u64
+    let hi: u64 = v.len()
+    while lo + 1u64 < hi {
+        hi -= 1u64
+        v.swap(lo, hi)
+        lo += 1u64
+    }
+}
+
 /// Drains `queued` messages through `on` in FIFO order, returning whether `dirty` or any `on` call
 /// was `true`. At most `SLOT_MAX_DRAIN` messages run per call; the rest are dropped so a
 /// self-sending loop ends.
@@ -727,13 +743,21 @@ pub fn Host.settle<State, Msg: std.Storable>(
     on: (mut State, move Msg, mut Vec<Msg>) -> bool,
 ) -> bool {
     let changed: bool = dirty
-    let q = std.mem.replace(mut h.queued, [])
+    let front = std.mem.replace(mut h.queued, [])
+    reverse_vec(mut front)
+    let inbox: Vec<Msg> = []
     for _ in 0..SLOT_MAX_DRAIN {
-        let .Ok(msg) = try { q.remove(0u64)? } else { break }
-        if on(mut h.state, move msg, mut q) { changed = true }
+        if front.is_empty() {
+            if inbox.is_empty() { break }
+            front = std.mem.replace(mut inbox, [])
+            reverse_vec(mut front)
+        }
+        let msg = front.pop() catch { std.NotFound { .. } => break }
+        if on(mut h.state, move msg, mut inbox) { changed = true }
     }
-    q.clear()
-    h.queued = move q
+    front.clear()
+    inbox.clear()
+    h.queued = move inbox
     changed
 }
 

@@ -387,6 +387,7 @@ pub fn NetError.is_ambiguous(e: NetError) -> bool {
     }
 }
 
+@derive(Copy)
 pub struct Local<T> {
     pub id: Id
     pub value: T

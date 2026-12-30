@@ -59,6 +59,8 @@ pub fn View.html<M>(mut v: View<M>, h: Html) { ViewCore.push_raw_html(mut v.core
 pub fn View.class<M>(mut v: View<M>, name: str) { ViewCore.add_class(mut v.core, name) }
 pub fn View.attr<M>(mut v: View<M>, name: str, value: str) { ViewCore.set_attr(mut v.core, name, value) }
 pub fn View.value<M>(mut v: View<M>, val: str) { ViewCore.set_str_prop(mut v.core, "value", val) }
+pub fn View.checked<M>(mut v: View<M>, on: bool) { ViewCore.set_bool_prop(mut v.core, "checked", on) }
+pub fn View.prop_bool<M>(mut v: View<M>, name: str, on: bool) { ViewCore.set_bool_prop(mut v.core, name, on) }
 
 pub fn View.aria<M>(mut v: View<M>, a: Aria) {
     match a {
@@ -306,7 +308,7 @@ pub fn View.spring<M>(mut v: View<M>, key: str, to: f32, o: MoveOptions = MoveOp
     let id = ViewCore.scope_id(v.core).child("spring:${key}").raw()
     let delay_s: f32 = if o.delay.ns <= 0i64 { 0.0 } else { (o.delay.ns.to_f64() / 1_000_000_000.0).to_f32() }
     let sp = if to == 0.0 { o.token.exit } else { o.token.enter }
-    Store.touch_spring(mut v.core.store, id, to, sp, o.lane, o.from, false, delay_s, false)
+    Store.touch_spring(mut v.core.store, id, to, sp, o.lane, o.from, .Target, delay_s)
     Num.spring(id)
 }
 
@@ -314,7 +316,7 @@ pub fn View.follow<M>(mut v: View<M>, key: str, aim: Aim, o: MoveOptions = MoveO
     if ViewCore.is_ssr(v.core) { v.core.feat_mask = v.core.feat_mask | FEAT_MOTION; return Num.of(0.0) }
     if ViewCore.is_route(v.core) { return Num.of(0.0) }
     let id = ViewCore.scope_id(v.core).child("follow:${key}").raw()
-    Store.touch_spring(mut v.core.store, id, 0.0, o.token.enter, o.lane, o.from, true)
+    Store.touch_spring(mut v.core.store, id, 0.0, o.token.enter, o.lane, o.from, .Follow)
     Store.set_follow_token(mut v.core.store, id, o.token)
     v.core.aims.push(AimReq {
         spring_id: id,
@@ -396,7 +398,7 @@ pub fn View.animate<M>(mut v: View<M>, move prop: Prop, to: f32, o: AnimateOptio
     if o.when is .Always {
         if ViewCore.is_route(v.core) { return }
         let sp = if to == 0.0 { o.token.exit } else { o.token.enter }
-        Store.touch_spring(mut v.core.store, sid, to, sp, o.lane, o.from, false, 0.0, false)
+        Store.touch_spring(mut v.core.store, sid, to, sp, o.lane, o.from, .Target, 0.0)
         v.bind(move prop, Num.spring(sid))
         return
     }
@@ -413,7 +415,7 @@ pub fn View.animate<M>(mut v: View<M>, move prop: Prop, to: f32, o: AnimateOptio
     let rest = o.from ?? prop_rest_value(prop)
     let target = if loc.value { to } else { rest }
     let sp = if loc.value { o.token.enter } else { o.token.exit }
-    Store.touch_spring(mut v.core.store, sid, target, sp, o.lane, .Some(rest), false, 0.0, false)
+    Store.touch_spring(mut v.core.store, sid, target, sp, o.lane, .Some(rest), .Target, 0.0)
     v.bind(move prop, Num.spring(sid))
 }
 
@@ -442,7 +444,7 @@ pub fn View.show<M>(
     if !ViewCore.is_route(v.core) {
         let start: f32 = if on && animate_in { 0.0 } else { target }
         let sp = if on { o.token.enter } else { o.token.exit }
-        Store.touch_spring(mut v.core.store, sid, target, sp, .Fade, .Some(start), false, 0.0, true)
+        Store.touch_spring(mut v.core.store, sid, target, sp, .Fade, .Some(start), .Presence, 0.0)
     }
     let p = Num.spring(sid)
     let cur = Store.spring_value(v.core.store, p) ?? target
@@ -589,7 +591,7 @@ pub fn View.presence<M, T: Wire + Storable>(
             0.0
         }
         let start: f32 = if it.alive && animate_in { 0.0 } else { target }
-        Store.touch_spring(mut v.core.store, sid, target, sp, .Fade, .Some(start), false, delay, true)
+        Store.touch_spring(mut v.core.store, sid, target, sp, .Fade, .Some(start), .Presence, delay)
         let p = Num.spring(sid)
         let cur = Store.spring_value(v.core.store, p) ?? target
         if !it.alive && cur <= 0.002 {

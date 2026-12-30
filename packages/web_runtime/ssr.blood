@@ -619,7 +619,7 @@ pub fn scan_runtime_attrs(html: str, start: u64 = 0u64) -> (bool, u64) {
             }
             if i > ns {
                 let aname = html[ns..i]
-                if eq_ci(aname, "data-bw-tap") {
+                if eq_ci(aname, "data-bw-tap") || eq_ci(aname, "data-bw-progress") || eq_ci(aname, "data-bw-scrollspy") {
                     has_tap = true
                 } else if eq_ci(aname, "data-bw-island") && !tag_has_island {
                     tag_has_island = true

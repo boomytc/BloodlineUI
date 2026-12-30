@@ -1,5 +1,5 @@
 // Adapted from anomalyco/blood-web (MIT, commit 7455e0e).
-/// Thin seam connecting `pkg/http` to `blood-web` SSR, per-tier CSP, CSRF checks,
+/// Thin seam connecting `pkg/http` to `web_runtime` SSR, per-tier CSP, CSRF checks,
 /// gzip HTML compression, static/WASM/JS asset serving, bundle sizing, and SSE streams.
 namespace web_runtime.http
 
@@ -232,11 +232,11 @@ pub fn precompress_file(path: str) -> bool needs { std.sys.Fs } {
     if data.len() <= 256u64 { return true }
     let gz = std.compress.gzip.compress_level(data, 9u8)
     if gz.len() < data.len() {
-        let _ = try { std.sys.Fs.write("${path}.gz", gz)? }
+        std.sys.Fs.write("${path}.gz", gz) catch { std.sys.IoError { .. } => return false }
     }
     let br = brotli.compress(data)
     if br.len() < data.len() {
-        let _ = try { std.sys.Fs.write("${path}.br", br)? }
+        std.sys.Fs.write("${path}.br", br) catch { std.sys.IoError { .. } => return false }
     }
     true
 }

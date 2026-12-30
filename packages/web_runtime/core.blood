@@ -15,6 +15,7 @@ priv enum PassMode {
     Route
 }
 
+@derive(Copy)
 priv enum RouteTarget {
     None
     Dom { handler_id: u64, ev_code: u8 }

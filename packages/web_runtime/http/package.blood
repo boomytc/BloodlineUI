@@ -1,5 +1,5 @@
 // Adapted from anomalyco/blood-web (MIT, commit 7455e0e).
-/// Thin adapter connecting `pkg/http` to `blood-web` SSR, CSP, CSRF, static assets, and SSE.
+/// Thin adapter connecting `pkg/http` to `web_runtime` SSR, CSP, CSRF, static assets, and SSE.
 Package {
     name: "web_runtime.http"
     src: "."
