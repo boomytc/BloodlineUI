@@ -161,13 +161,18 @@ test "new desktop patterns fit within 380pt narrow viewport without horizontal o
     let patterns = [
         "pattern:nav-command-palette", "pattern:nav-action-menu", "pattern:nav-resizable-split", "pattern:nav-drawer-sheet",
         "pattern:nav-context-menu", "pattern:nav-cascading-submenu", "pattern:nav-multi-split", "pattern:nav-dock-area",
-        "pattern:form-combobox", "pattern:form-calendar", "pattern:form-otp", "pattern:form-shortcut",
+        "pattern:form-combobox", "pattern:form-calendar", "pattern:form-path-picker", "pattern:form-shortcut",
         "pattern:form-textarea", "pattern:form-number-input", "pattern:form-multi-combobox", "pattern:form-date-time", "pattern:form-color-picker",
-        "pattern:data-table", "pattern:data-pagination", "pattern:data-accordion", "pattern:data-avatars",
+        "pattern:data-table", "pattern:data-accordion", "pattern:data-avatars",
         "pattern:data-table-pro", "pattern:data-virtual-list", "pattern:data-sortable-list", "pattern:data-chart-view",
-        "pattern:feedback-toast-stack", "pattern:feedback-skeleton", "pattern:feedback-popover-dialog",
+        "pattern:feedback-toast-stack", "pattern:feedback-hud-bezel", "pattern:feedback-popover-dialog",
         "pattern:feedback-choice-primitives", "pattern:feedback-range-primitives", "pattern:feedback-surface-primitives", "pattern:feedback-overlay-primitives",
-        "pattern:flow-diff-viewer", "pattern:flow-rich-notes", "pattern:flow-workspace-bar"
+        "pattern:flow-diff-viewer", "pattern:flow-rich-notes", "pattern:flow-workspace-bar",
+        "pattern:desk-menubar", "pattern:desk-unified-titlebar", "pattern:desk-command-ribbon", "pattern:desk-shortcut-cheatsheet",
+        "pattern:desk-window-switcher", "pattern:desk-floating-palette", "pattern:desk-accessory-popover", "pattern:desk-window-privacy-display",
+        "pattern:desk-prefs-sidebar", "pattern:desk-prefs-toolbar", "pattern:desk-prefs-keychain",
+        "pattern:desk-file-intake", "pattern:desk-save-sheet", "pattern:desk-clipboard-inspector", "pattern:desk-recent-documents",
+        "pattern:desk-inspector-sections", "pattern:desk-scrub-matrix", "pattern:desk-notification-center"
     ]
     for slug in patterns {
         let m = studio_model(false, slug)

@@ -244,12 +244,12 @@
   {
     "family": "Forms / Structured inputs",
     "family_zh": "表单与控件 / 结构化输入",
-    "slug": "pattern:form-otp",
-    "title": "Verification code",
-    "title_zh": "分段验证码",
-    "use": "Enter or paste a fixed-length one-time security code.",
-    "use_zh": "以固定位数的独立字符格输入或粘贴一次性验证码。",
-    "api": "bloodlineui.desktop.form_otp",
+    "slug": "pattern:form-path-picker",
+    "title": "File & folder path picker",
+    "title_zh": "文件与目录路径选择器",
+    "use": "Pick a local file or directory via native open/save dialogs and reveal it in Finder.",
+    "use_zh": "通过原生文件面板选择本地文件或目录，支持中间省略显示与访达定位。",
+    "api": "bloodlineui.desktop.form_path_picker",
     "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {

@@ -1,0 +1,273 @@
+namespace bloodlineui.desktop
+
+// Family 39: Professional desktop property inspector, scrubbable numeric transform matrix,
+// and OS notification & dock badge console grounded in Blood 0.0.26 `ui` / `ui.desktop`.
+
+/// One field row inside a `property_inspector` section.
+pub struct InspectorField {
+    pub id: str
+    pub label: str
+    pub value: str
+    pub unit: str = ""
+    pub mixed: bool = false
+}
+
+/// One collapsible group inside `property_inspector`.
+pub struct InspectorSection {
+    pub id: u64
+    pub tab: u64 = 0u64
+    pub title: str
+    pub fields: Vec<InspectorField>
+}
+
+/// Events emitted by `property_inspector`.
+pub enum InspectorEvent {
+    SelectTab { index: u64 }
+    ToggleSection { id: u64 }
+    EditField { id: str, value: str }
+    ResetField { id: str }
+}
+
+/// Right-hand pro-app inspector with pinned selection header, segmented sub-tabs
+/// (Layout / Style / Behavior), collapsible sections (`id_set_contains`), and explicit Mixed values.
+pub fn property_inspector<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str,
+    selection_title: str, selection_count: u64, active_tab: u64,
+    sections: [InspectorSection], collapsed_sections: [u64],
+    t: bloodlineui.core.Theme, on_event: (move InspectorEvent) -> Msg) {
+    let dir = theme_direction(t)
+    let tab = std.num.min(active_tab, 2u64)
+    let tabs: [SegmentItem; 3] = [
+        SegmentItem { key: "layout", label: bloodlineui.core.tr(t, "Layout", "布局") },
+        SegmentItem { key: "style", label: bloodlineui.core.tr(t, "Style", "样式") },
+        SegmentItem { key: "behavior", label: bloodlineui.core.tr(t, "Behavior", "交互") }
+    ]
+    surface(mut v, key, t, ui.Box { max_w: 340.0, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }, true) { mut v =>
+        v.row("sel-hdr", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            icon(mut v, "ic", .Layers, 15.0, t.accent)
+            text(mut v, "title", selection_title, t, Text { strong: true, fill: true })
+            badge(mut v, "cnt", bloodlineui.core.tr(t, "$selection_count selected", "已选 $selection_count 项"),
+                if selection_count > 1u64 { .Accent } else { .Neutral }, t)
+        }
+        segmented_control(mut v, "tabs", tabs, tab, t, { idx => on_event(.SelectTab { index: idx }) }, .Sm)
+        divider(mut v, "r-top", t, false)
+        let shown = 0u64
+        for s_idx in 0..sections.len() {
+            let sec = sections[s_idx]
+            if sec.tab != tab { continue }
+            if shown > 0u64 { divider(mut v, "r-${sec.id}", t, false) }
+            shown += 1u64
+            let collapsed = bloodlineui.core.id_set_contains(collapsed_sections, sec.id)
+            let chev: IconGlyph = if collapsed { if t.is_rtl() { .ChevronLeft } else { .ChevronRight } } else { .ChevronDown }
+            v.col("sec-${sec.id}", ui.Box { gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                v.row("toggle", ui.Box {
+                    min_h: 28.0, gap: bloodlineui.core.SPACE_XS, align: .Center,
+                    style: v.style(ui.Style {
+                        corners: preset_corners(t), radius: bloodlineui.core.INSET_RADIUS,
+                        hover_bg: .Some(color(t.raised)),
+                        focus_for: v.scope_id().child("toggle"),
+                        direction: dir
+                    })
+                }) { mut v =>
+                    icon(mut v, "ch", chev, 12.0, t.muted)
+                    text(mut v, "ttl", sec.title, t, Text { size: 12.0, strong: true, muted: true, fill: true })
+                }
+                v.on_click(on_event(.ToggleSection { id: sec.id }))
+                v.describe(if !collapsed { ui.EXPANDED } else { 0u8 }, sec.title)
+                if !collapsed {
+                    for f_idx in 0..sec.fields.len() {
+                        let fld = sec.fields[f_idx]
+                        let shown_val = if fld.mixed { bloodlineui.core.tr(t, "Mixed", "混合值") } else { fld.value.clone() }
+                        v.row("fld-${fld.id}", ui.Box {
+                            min_h: 32.0, gap: bloodlineui.core.SPACE_SM, align: .Center,
+                            style: v.style(ui.Style { direction: dir })
+                        }) { mut v =>
+                            v.row("lbox", ui.Box { w: .Fixed { pt: 88.0 } }) { mut v =>
+                                text(mut v, "lbl", fld.label, t, Text { size: bloodlineui.core.META_SIZE, muted: true })
+                            }
+                            v.field("input", fld.label, shown_val, ui.FieldSpec {
+                                w: .Fill, h: .Fixed { pt: field_height(t, .Sm) },
+                                style: field_style_sized(mut v, t, FieldStyleSpec { empty: fld.mixed, size: .Sm })
+                            }, { move val => on_event(.EditField { id: fld.id.clone(), value: move val }) })
+                            if !fld.unit.is_empty() {
+                                text(mut v, "unit", fld.unit, t, Text { size: 12.0, mono: true, muted: true })
+                            }
+                            icon_button(mut v, "rst", .Refresh, bloodlineui.core.tr(t, "Reset ${fld.label}", "重置 ${fld.label}"), t,
+                                Action { kind: .Ghost, size: .Sm }, on_event(.ResetField { id: fld.id.clone() }))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Numeric transform geometry owned by caller for `transform_matrix`.
+@derive(Copy)
+pub struct TransformState {
+    pub x: f32 = 120.0
+    pub y: f32 = 84.0
+    pub w: f32 = 480.0
+    pub h: f32 = 320.0
+    pub rotation: f32 = 0.0
+    pub opacity: f32 = 100.0
+    pub lock_aspect: bool = true
+}
+
+/// Events emitted by `transform_matrix`.
+@derive(Copy)
+pub enum TransformEvent {
+    SetX { value: f32 }
+    SetY { value: f32 }
+    SetW { value: f32 }
+    SetH { value: f32 }
+    SetRotation { value: f32 }
+    SetOpacity { value: f32 }
+    ToggleAspectLock
+    Reset
+}
+
+priv fn scrub_cell<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, axis_label: str,
+    value: f32, unit: str, step: f32, min_v: f32, max_v: f32,
+    t: bloodlineui.core.Theme, on_set: (f32) -> Msg) {
+    let dir = theme_direction(t)
+    let cur = std.f32.clamp(if value.is_finite() { value } else { min_v }, min_v, max_v)
+    let m = bloodlineui.core.control_metrics_for(.Sm, t.density)
+    let r = bloodlineui.core.preset_control_radius(t, m)
+    let corners = preset_corners(t)
+    let cell_st = v.style(ui.Style {
+        bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0,
+        corners, radius: r, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 2.0), direction: dir
+    })
+    v.row(key, ui.Box { w: .Fill, min_h: m.height + 4.0, gap: 4.0, align: .Center, style: cell_st }) { mut v =>
+        v.row("scrub", ui.Box {
+            w: .Fixed { pt: 24.0 }, h: .Fixed { pt: m.height }, align: .Center, justify: .Center,
+            style: v.style(ui.Style {
+                bg: .Some(color(t.raised)), corners, radius: bloodlineui.core.INSET_RADIUS,
+                hover_bg: .Some(color(t.accent_soft)),
+                focus_for: v.scope_id().child("scrub")
+            })
+        }) { mut v =>
+            text(mut v, "lbl", axis_label, t, Text { size: 12.0, strong: true, mono: true, ink: .Some(t.accent) })
+        }
+        v.on_drag { ev =>
+            if (ev.kind == .Move || ev.kind == .End) && ev.dx.is_finite() {
+                let next = std.f32.clamp((cur + ev.dx * step * 0.5).round(), min_v, max_v)
+                .Some(on_set(next))
+            } else { .None }
+        }
+        v.on_key(.Right, ui.Mods {}, on_set(std.f32.clamp(cur + step, min_v, max_v)))
+        v.on_key(.Left, ui.Mods {}, on_set(std.f32.clamp(cur - step, min_v, max_v)))
+        v.describe_range(cur, min_v, max_v)
+        number(mut v, "val", "${cur.round().to_i64()}", bloodlineui.core.META_SIZE, t.text, .Fill)
+        if !unit.is_empty() {
+            text(mut v, "u", unit, t, Text { size: 11.5, mono: true, muted: true })
+        }
+        icon_button(mut v, "dec", .Minus, bloodlineui.core.tr(t, "Decrease $axis_label", "减少 $axis_label"), t,
+            Action { kind: .Ghost, size: .Sm, disabled: cur <= min_v }, on_set(std.f32.clamp(cur - step, min_v, max_v)))
+        icon_button(mut v, "inc", .Plus, bloodlineui.core.tr(t, "Increase $axis_label", "增加 $axis_label"), t,
+            Action { kind: .Ghost, size: .Sm, disabled: cur >= max_v }, on_set(std.f32.clamp(cur + step, min_v, max_v)))
+    }
+}
+
+/// Paired compact numeric parameter grid (X/Y, W/H, Rotation, Opacity) supporting
+/// horizontal `v.on_drag` scrubbing, aspect-ratio lock, and click-to-reset.
+pub fn transform_matrix<Msg: std.Storable>(mut v: ui.View<Msg>, key: str,
+    state: TransformState, t: bloodlineui.core.Theme, on_event: (TransformEvent) -> Msg) {
+    let dir = theme_direction(t)
+    let cols: [ui.GridTrack; 2] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
+    surface(mut v, key, t, ui.Box { max_w: 440.0, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }, true) { mut v =>
+        v.row("hdr", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            text(mut v, "title", bloodlineui.core.tr(t, "Transform", "变换参数"), t, Text { strong: true, fill: true })
+            action(mut v, "lock", if state.lock_aspect { bloodlineui.core.tr(t, "Aspect Locked", "锁定比例") } else { bloodlineui.core.tr(t, "Free Aspect", "自由比例") },
+                t, Action { kind: if state.lock_aspect { .Secondary } else { .Ghost }, size: .Sm, selected: state.lock_aspect }, on_event(.ToggleAspectLock))
+            action(mut v, "reset", bloodlineui.core.tr(t, "Reset", "重置"), t, Action { kind: .Ghost, size: .Sm }, on_event(.Reset))
+        }
+        v.grid("grid", ui.Box { gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }, cols) { mut v =>
+            scrub_cell(mut v, "x", "X", state.x, "pt", 4.0, -2000.0, 2000.0, t, { x => on_event(.SetX { value: x }) })
+            scrub_cell(mut v, "y", "Y", state.y, "pt", 4.0, -2000.0, 2000.0, t, { y => on_event(.SetY { value: y }) })
+            scrub_cell(mut v, "w", "W", state.w, "pt", 8.0, 16.0, 4096.0, t, { w => on_event(.SetW { value: w }) })
+            scrub_cell(mut v, "h", "H", state.h, "pt", 8.0, 16.0, 4096.0, t, { h => on_event(.SetH { value: h }) })
+            scrub_cell(mut v, "rot", "R", state.rotation, "°", 5.0, -180.0, 180.0, t, { r => on_event(.SetRotation { value: r }) })
+            scrub_cell(mut v, "op", "α", state.opacity, "%", 5.0, 0.0, 100.0, t, { o => on_event(.SetOpacity { value: o }) })
+        }
+    }
+}
+
+/// One delivered OS notification entry tracked by caller for `os_notification_bridge`.
+pub struct OsNoticeEntry {
+    pub id: u64
+    pub title: str
+    pub body: str
+    pub delivered_at: str
+    pub clicked: bool = false
+    pub dismissed: bool = false
+}
+
+/// Events emitted by `os_notification_bridge` mapping to `ui.desktop.notify` / `dismiss_notification` / `set_dock_badge`.
+pub enum OsNotificationEvent {
+    SendTest
+    ClickNotice { id: u64 }
+    DismissNotice { id: u64 }
+    SetDockBadge { label: str }
+    ClearAll
+}
+
+/// OS notification & dock badge bridge console for dispatching, click-routing, dismissing
+/// native notifications and managing the Dock badge label/count.
+pub fn os_notification_bridge<Msg: std.Storable>(mut v: ui.View<Msg>, key: str,
+    notices: [OsNoticeEntry], dock_badge: str, t: bloodlineui.core.Theme,
+    on_event: (move OsNotificationEvent) -> Msg) {
+    let dir = theme_direction(t)
+    let active_count = 0u64
+    for n in notices { if !n.dismissed { active_count += 1u64 } }
+    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_MD, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        surface(mut v, "dock-bar", t, ui.Box { gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }, true) { mut v =>
+            v.row("row", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                icon(mut v, "bell", .Bell, 16.0, t.accent)
+                text(mut v, "lbl", bloodlineui.core.tr(t, "Dock badge", "程序坞角标"), t, Text { strong: true })
+                badge(mut v, "current", if dock_badge.is_empty() { bloodlineui.core.tr(t, "None", "无") } else { dock_badge.clone() },
+                    if dock_badge.is_empty() { .Neutral } else { .Danger }, t)
+                v.spacer("push", .Fill, .Hug)
+                action(mut v, "badge-3", "3", t, Action { kind: if dock_badge == "3" { .Primary } else { .Outline }, size: .Sm }, on_event(.SetDockBadge { label: "3" }))
+                action(mut v, "badge-dot", "•", t, Action { kind: if dock_badge == "•" { .Primary } else { .Outline }, size: .Sm }, on_event(.SetDockBadge { label: "•" }))
+                action(mut v, "badge-clear", bloodlineui.core.tr(t, "Clear", "清除"), t, Action { kind: .Ghost, size: .Sm, disabled: dock_badge.is_empty() }, on_event(.SetDockBadge { label: "" }))
+            }
+        }
+        v.row("ctrl", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            text(mut v, "hdr", bloodlineui.core.tr(t, "Delivered OS notifications ($active_count)", "已发送系统通知 ($active_count)"), t, Text { strong: true, fill: true })
+            action(mut v, "send", bloodlineui.core.tr(t, "Send Notification", "发送通知"), t, Action { kind: .Primary, size: .Sm }, on_event(.SendTest))
+            action(mut v, "clear-all", bloodlineui.core.tr(t, "Dismiss All", "全部清除"), t, Action { kind: .Ghost, size: .Sm, disabled: active_count == 0u64 }, on_event(.ClearAll))
+        }
+        surface(mut v, "notices", t, ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }, true) { mut v =>
+            let shown = 0u64
+            for i in 0..notices.len() {
+                let n = notices[i]
+                if n.dismissed { continue }
+                if shown > 0u64 { divider(mut v, "sep-${n.id}", t, false) }
+                shown += 1u64
+                v.row("notice-${n.id}", ui.Box {
+                    min_h: 48.0, gap: bloodlineui.core.SPACE_SM, align: .Center,
+                    pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS),
+                    style: v.style(ui.Style { direction: dir })
+                }) { mut v =>
+                    icon(mut v, "ic", if n.clicked { .Success } else { .Bell }, 15.0, if n.clicked { t.success } else { t.accent })
+                    v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                        v.row("trow", ui.Box { gap: bloodlineui.core.SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                            text(mut v, "title", n.title, t, Text { strong: true })
+                            if n.clicked { badge(mut v, "routed", bloodlineui.core.tr(t, "Clicked", "已点击路由"), .Success, t) }
+                        }
+                        text(mut v, "body", "${n.body} · ${n.delivered_at}", t, Text { size: bloodlineui.core.META_SIZE, muted: true, fill: true })
+                    }
+                    action(mut v, "click", bloodlineui.core.tr(t, "Route Click", "模拟点击"), t, Action { kind: .Outline, size: .Sm }, on_event(.ClickNotice { id: n.id }))
+                    icon_button(mut v, "dismiss", .Close, bloodlineui.core.tr(t, "Dismiss notification", "关闭通知"), t,
+                        Action { kind: .Ghost, size: .Sm }, on_event(.DismissNotice { id: n.id }))
+                }
+            }
+            if shown == 0u64 {
+                v.row("empty", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM) }) { mut v =>
+                    text(mut v, "msg", bloodlineui.core.tr(t, "No active OS notifications", "暂无活跃系统通知"), t, Text { muted: true })
+                }
+            }
+        }
+    }
+}

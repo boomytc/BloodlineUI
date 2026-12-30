@@ -948,59 +948,6 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
         }
 }
 
-/// Page navigation bar with smart ellipses, tabular item range, keyboard Left/Right, and compact mode.
-pub fn pagination<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, current: u64, total_pages: u64,
-    range_label: str, t: bloodlineui.core.Theme, go: (u64) -> Msg, available: f32 = 0.0) {
-    let total = std.num.max(1u64, total_pages)
-    let cur = std.num.clamp(current, 1u64, total)
-    let width = data_width(v, available)
-    let compact = width < 480.0
-    let slots = bloodlineui.core.pagination_slots(cur, total)
-    let prev = if cur > 1 { cur - 1 } else { 1u64 }
-    let next = if cur < total { cur + 1 } else { total }
-    let rtl = t.is_rtl()
-    let dir = theme_direction(t)
-    let prev_key: ui.KeyIn = if rtl { .Right } else { .Left }
-    let next_key: ui.KeyIn = if rtl { .Left } else { .Right }
-    let box = ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }
-    let root = if compact { v.open_col(key, box) } else { v.open_row(key, box) }
-    if !range_label.is_empty() {
-        text(mut v, "range", range_label, t, Text { size: bloodlineui.core.META_SIZE, muted: true, mono: true })
-        if !compact { v.spacer("push", .Fill, .Hug) }
-    }
-    v.row("pages", ui.Box { w: .Hug, gap: bloodlineui.core.SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
-        icon_button(mut v, "prev", if rtl { .ChevronRight } else { .ChevronLeft }, bloodlineui.core.tr(t, "Previous page", "上一页"), t, Action { kind: .Outline, size: .Sm, disabled: cur <= 1 }, go(prev))
-        if cur > 1 { v.on_key(prev_key, ui.Mods {}, go(prev)) }
-        if cur < total { v.on_key(next_key, ui.Mods {}, go(next)) }
-        if compact {
-            text(mut v, "compact", bloodlineui.core.tr(t, "Page $cur of $total", "第 $cur / $total 页"), t, Text { size: bloodlineui.core.META_SIZE, mono: true, strong: true })
-        } else {
-            for i in 0..slots.len() {
-                match slots[i] {
-                    .Ellipsis => {
-                        v.row("gap-$i", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v =>
-                            text(mut v, "dots", "…", t, Text { muted: true })
-                            v.decorative()
-                        }
-                    }
-                    .Page { number } => {
-                        let active = number == cur
-                        action(mut v, "p-$number", "$number", t,
-                            Action { kind: if active { .Primary } else { .Ghost }, size: .Sm, selected: active }, go(number))
-                        v.describe_click_label(bloodlineui.core.tr(t, "Page $number", "第 $number 页"))
-                        if cur > 1 { v.on_key(prev_key, ui.Mods {}, go(prev)) }
-                        if cur < total { v.on_key(next_key, ui.Mods {}, go(next)) }
-                    }
-                }
-            }
-        }
-        icon_button(mut v, "next", if rtl { .ChevronLeft } else { .ChevronRight }, bloodlineui.core.tr(t, "Next page", "下一页"), t, Action { kind: .Outline, size: .Sm, disabled: cur >= total }, go(next))
-        if cur > 1 { v.on_key(prev_key, ui.Mods {}, go(prev)) }
-        if cur < total { v.on_key(next_key, ui.Mods {}, go(next)) }
-    }
-    v.end(move root)
-}
-
 /// One collapsible disclosure section.
 pub struct AccordionEntry {
     pub id: str

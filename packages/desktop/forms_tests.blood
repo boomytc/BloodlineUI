@@ -184,37 +184,48 @@ test "form_option_list, form_combobox and form_calendar support roving keys, dis
     assert m.cal_sel.day == 14
 }
 
-priv struct SingleOtpProbe { value: str = "" }
-priv enum SingleOtpMsg { Edit(str) }
+priv struct PathPickerProbe {
+    path: str = "/Users/studio/Workspace/BloodlineUI/packages/core/theme.blood"
+    browsed: u64 = 0
+    revealed: u64 = 0
+    cleared: u64 = 0
+}
+priv enum PathPickerMsg { Ev(PathPickerEvent) }
 
-impl ui.App<SingleOtpMsg> for SingleOtpProbe {
-    fn draw(s: SingleOtpProbe, mut v: ui.View<SingleOtpMsg>) {
-        form_otp(mut v, "otp", "Code", s.value, 6, true, "", bloodlineui.core.theme(false), { move x => .Edit(move x) })
+impl ui.App<PathPickerMsg> for PathPickerProbe {
+    fn draw(s: PathPickerProbe, mut v: ui.View<PathPickerMsg>) {
+        let exts: Vec<str> = ["blood", "json"]
+        form_path_picker(mut v, "pp", "Source file", s.path, bloodlineui.core.theme(false),
+            { move ev => .Ev(move ev) }, PathPickerSpec { allowed_exts: move exts }, 380.0)
     }
-    fn on(mut s: SingleOtpProbe, msg: SingleOtpMsg, mut _cmds: ui.Cmds<SingleOtpMsg>) {
-        match msg { .Edit(x) => s.value = x.clone() }
+    fn on(mut s: PathPickerProbe, msg: PathPickerMsg, mut _cmds: ui.Cmds<PathPickerMsg>) {
+        match msg {
+            .Ev(ev) => match ev {
+                .Browse => { s.browsed += 1; s.path = "/Users/studio/picked.blood" }
+                .Reveal => s.revealed += 1
+                .Clear => { s.cleared += 1; s.path = "" }
+                .EditPath { value } => s.path = value.clone()
+            }
+        }
     }
 }
 
-test "single-surface form_otp handles direct digit keys, backspace and paste" {
-    let m = SingleOtpProbe {}
-    let scene = ui.Scene.open<SingleOtpMsg>(128, 400.0, 200.0)
+test "form_path_picker emits Browse, Reveal, Clear intents and fits within 380pt" {
+    let m = PathPickerProbe {}
+    let scene = ui.Scene.open<PathPickerMsg>(256, 380.0, 240.0)
     let shell = ui.FakeShell {}
     scene.prefer(.Instant)
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    let inp = ui.key("otp").child("input")
-    assert scene.rect_of(inp).is_some()
-    scene.input(mut m, .Focus { id: inp })
-    scene.input(mut m, .Key { key: .Char { ch: '4' } })
+    let pp = ui.key("pp")
+    let .Some(r) = scene.rect_of(pp) else { assert false; return }
+    assert r.x >= 0.0 && r.x + r.w <= 381.0
+    scene.input(mut m, .Activate { id: pp.child("bar").child("actions").child("reveal") })
+    assert m.revealed == 1
+    scene.input(mut m, .Activate { id: pp.child("bar").child("display").child("clear") })
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    scene.input(mut m, .Key { key: .Char { ch: '2' } })
-    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    assert m.value == "42"
-    scene.input(mut m, .Key { key: .Backspace })
-    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    assert m.value == "4"
-    scene.input(mut m, .Commit { text: "9-8-7-6-5-1", composed: false })
-    assert m.value == "498765"
+    assert m.cleared == 1 && m.path.is_empty()
+    scene.input(mut m, .Activate { id: pp.child("bar").child("actions").child("browse") })
+    assert m.browsed == 1 && m.path == "/Users/studio/picked.blood"
 }
 
 priv struct StructuredFormsProbe {
@@ -405,14 +416,13 @@ impl ui.App<FormsRtlMsg> for FormsRtlProbe {
     fn draw(_s: FormsRtlProbe, mut v: ui.View<FormsRtlMsg>) {
         let t = bloodlineui.core.theme(false).with_rtl(true)
         v.col("wrap", ui.Box { gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_MD), style: v.style(ui.Style { direction: .RightToLeft }) }) { mut v =>
-            form_otp(mut v, "otp", "Code", "1234", 4, true, "", t, { move _ => .Noop })
             form_time_picker(mut v, "clock", "Time", bloodlineui.core.TimeValue { hour: 9, minute: 30 }, t, { _ => .Noop })
         }
     }
     fn on(mut _s: FormsRtlProbe, _msg: FormsRtlMsg, mut _cmds: ui.Cmds<FormsRtlMsg>) {}
 }
 
-test "form_multi_combobox arrow keys do not mutate selection and OTP/time picker stay LTR under RTL" {
+test "form_multi_combobox arrow keys do not mutate selection and time picker stays LTR under RTL" {
     // 1. Arrow/Home/End keys on form_multi_combobox options must NOT destructively toggle tags.
     let m = StructuredFormsProbe { tag_open: true }
     let scene = ui.Scene.open<StructuredMsg>(1024, 680.0, 1600.0)
@@ -428,14 +438,11 @@ test "form_multi_combobox arrow keys do not mutate selection and OTP/time picker
     scene.input(mut m, .Key { key: .End })
     assert m.tags.len() == before_len
 
-    // 2. OTP cells and HH:MM columns stay left-to-right even under RTL theme.
+    // 2. HH:MM columns stay left-to-right even under RTL theme.
     let rscene = ui.Scene.open<FormsRtlMsg>(512, 480.0, 480.0)
     rscene.prefer(.Instant)
     let _ = rscene.step_outline(FormsRtlProbe {}, mut shell, ui.OutlineText {})
     let wrap = ui.key("wrap")
-    let .Some(c0) = rscene.rect_of(wrap.child("otp").child("input").child("cell-0")) else { assert false; return }
-    let .Some(c3) = rscene.rect_of(wrap.child("otp").child("input").child("cell-3")) else { assert false; return }
-    assert c0.x < c3.x
     let .Some(hr) = rscene.rect_of(wrap.child("clock").child("columns").child("hour")) else { assert false; return }
     let .Some(mn) = rscene.rect_of(wrap.child("clock").child("columns").child("minute")) else { assert false; return }
     assert hr.x < mn.x

@@ -352,32 +352,6 @@ test "form calendar picks days, steps months and fits within 380pt" {
     assert m.year == 2026 && m.month == 12
 }
 
-priv struct OtpProbe { value: str = "" }
-priv enum OtpMsg { Edit(str) }
-
-impl ui.App<OtpMsg> for OtpProbe {
-    fn draw(s: OtpProbe, mut v: ui.View<OtpMsg>) {
-        form_otp(mut v, "otp", "Code", s.value, 6, true, "", bloodlineui.core.theme(false), { move x => .Edit(move x) })
-    }
-    fn on(mut s: OtpProbe, msg: OtpMsg, mut _cmds: ui.Cmds<OtpMsg>) {
-        match msg { .Edit(x) => s.value = bloodlineui.core.otp_normalize(x, 6, true) }
-    }
-}
-
-test "form otp normalizes input through native field and fits within 380pt" {
-    let m = OtpProbe {}
-    let scene = ui.Scene.open<OtpMsg>(256, 380.0, 400.0)
-    let shell = ui.FakeShell {}
-    scene.prefer(.Instant)
-    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    let .Some(r) = scene.rect_of(ui.key("otp")) else { assert false; return }
-    assert r.x >= 0.0 && r.x + r.w <= 381.0
-    let inp = ui.key("otp").child("input")
-    scene.input(mut m, .Focus { id: inp })
-    scene.input(mut m, .Commit { text: "12a-34b567", composed: false })
-    assert m.value == "123456"
-}
-
 priv struct ShortcutProbe {
     value: str = "Cmd+K"
     recording: bool = false
@@ -491,40 +465,6 @@ test "data table sorts, toggles select-all and fits 380pt compact layout" {
 }
 
 @derive(Copy)
-priv struct PagerProbe { page: u64 = 5, width: f32 = 800.0 }
-@derive(Copy)
-priv enum PagerMsg { Go(u64) }
-
-impl ui.App<PagerMsg> for PagerProbe {
-    fn draw(s: PagerProbe, mut v: ui.View<PagerMsg>) {
-        pagination(mut v, "pager", s.page, 12, "Showing 81-100 of 238", bloodlineui.core.theme(false), { p => .Go(p) }, s.width)
-    }
-    fn on(mut s: PagerProbe, msg: PagerMsg, mut _cmds: ui.Cmds<PagerMsg>) {
-        match msg { .Go(p) => s.page = p }
-    }
-}
-
-test "pagination navigates via page buttons, arrows and collapses in narrow mode" {
-    let m = PagerProbe {}
-    let scene = ui.Scene.open<PagerMsg>(256, 800.0, 200.0)
-    let shell = ui.FakeShell {}
-    scene.prefer(.Instant)
-    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    scene.input(mut m, .Activate { id: ui.key("pager").child("pages").child("p-6") })
-    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    assert m.page == 6
-    let next = ui.key("pager").child("pages").child("next")
-    scene.input(mut m, .Focus { id: next })
-    scene.input(mut m, .Key { key: .Right })
-    assert m.page == 7
-    let narrow = PagerProbe { page: 5, width: 380.0 }
-    let nscene = ui.Scene.open<PagerMsg>(256, 380.0, 200.0)
-    nscene.prefer(.Instant)
-    let _ = nscene.step_outline(narrow, mut shell, ui.OutlineText {})
-    assert nscene.rect_of(ui.key("pager").child("pages").child("compact")).is_some()
-}
-
-@derive(Copy)
 priv struct AccProbe { mask: u64 = 1u64 }
 @derive(Copy)
 priv enum AccMsg { Toggle(u64) }
@@ -580,9 +520,9 @@ impl ui.App<FeedbackMsg> for FeedbackProbe {
             toast_stack(mut v, "toasts", toasts, t, { _ => .ToastAct }, { _ => .ToastDismiss })
             action(mut v, "toggle-load", "Toggle load", t, Action {}, .ToggleLoad)
             action(mut v, "open-dlg", "Open dialog", t, Action {}, .OpenDialog)
-            loading_skeleton(mut v, "skel", s.loading, "Loading…", 2, t) { mut v =>
-                text(mut v, "live", "Ready content", t, Text {})
-            }
+            hud_bezel(mut v, "hud", s.loading, HudBezelSpec {
+                glyph: .Maximize, title: "Zoom 125%", subtitle: "Window scale", meter: .Some(0.625), shortcut: "⌘+"
+            }, t)
             popover_panel(mut v, "pop", "Settings", s.pop_open, "Quick settings", t, .TogglePop, .ClosePop) { mut v =>
                 text(mut v, "body", "Popover body", t, Text {})
             }
@@ -606,7 +546,7 @@ impl ui.App<FeedbackMsg> for FeedbackProbe {
     }
 }
 
-test "toast stack, loading skeleton, popover panel and modal dialog handle actions and Escape" {
+test "toast stack, hud bezel, popover panel and modal dialog handle actions and Escape" {
     let m = FeedbackProbe { dialog_open: true }
     let scene = ui.Scene.open<FeedbackMsg>(512, 800.0, 800.0)
     let shell = ui.FakeShell {}
@@ -619,11 +559,11 @@ test "toast stack, loading skeleton, popover panel and modal dialog handle actio
     scene.input(mut m, .Activate { id: wrap.child("toasts").index(1).child("dismiss") })
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     assert !m.toast_alive && scene.rect_of(wrap.child("toasts").child("empty")).is_some()
-    // Skeleton -> ready toggle via action message.
-    assert scene.rect_of(wrap.child("skel").child("rows")).is_some()
+    // HUD bezel show -> hide toggle via action message.
+    assert scene.rect_of(wrap.child("hud").child("bezel")).is_some()
     scene.input(mut m, .Activate { id: wrap.child("toggle-load") })
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    assert !m.loading && scene.rect_of(wrap.child("skel").child("ready").child("live")).is_some()
+    assert !m.loading && scene.rect_of(wrap.child("hud").child("bezel")).is_none()
     // Popover open + Escape dismiss.
     scene.input(mut m, .Activate { id: wrap.child("pop").child("trigger") })
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})

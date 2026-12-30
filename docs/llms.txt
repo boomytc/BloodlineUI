@@ -1,6 +1,6 @@
 # BloodlineUI
 
-> Independent, original native desktop UI design system built on the official Blood 0.0.26 standard UI API. 34 interaction families, 120 distinct designs, 4 unified style presets (including Apple Liquid Glass), light/dark + WCAG AAA high-contrast palettes, density/RTL/reduced-motion controls, bilingual (`en`/`zh`) copy, zero external UI dependencies. MIT licensed.
+> Independent, original native desktop UI design system built on the official Blood 0.0.26 standard UI API. 39 interaction families, 136 distinct designs across 6 groups (including dedicated desktop-native menus, titlebar, multi-window, preferences, file/clipboard I/O, and inspector components), 4 unified style presets (including Apple Liquid Glass), light/dark + WCAG AAA high-contrast palettes, density/RTL/reduced-motion controls, bilingual (`en`/`zh`) copy, zero external UI dependencies. MIT licensed.
 
 ## Architecture & Toolchain
 
@@ -64,19 +64,19 @@
 - Entry & selection: `FormField`, `FormOption`, `PopupMode`, `form_field`, `form_quick`, `form_pair`, `form_wizard`, `FormReviewState`, `form_review`, `form_segments`, `form_option_list`, `form_checklist`, `form_transfer`.
 - Search & bounds: `form_match`, `form_live_search`, `form_scoped_search`, `form_advanced_search`, `form_history_search`, `form_stepper`, `form_slider_presets`, `form_interval`, `form_schedule`.
 - Preferences & policy: `FormPreference`, `form_preferences`, `form_permissions`, `form_policy`, `form_guarded_setting`.
-- Structured & rich inputs: `form_combobox`, `form_multi_combobox`, `form_calendar`, `form_date_range`, `form_otp`, `shortcut_format`, `form_shortcut`, `TextareaSpec`, `form_textarea`, `form_number_input`, `form_time_picker`, `form_color_picker`.
+- Structured & rich inputs: `form_combobox`, `form_multi_combobox`, `form_calendar`, `form_date_range`, `PathPickerMode`, `PathPickerSpec`, `PathPickerEvent`, `form_path_picker`, `shortcut_format`, `form_shortcut`, `TextareaSpec`, `form_textarea`, `form_number_input`, `form_time_picker`, `form_color_picker`.
 
 #### `data.blood` — Views, Tables, Virtualization, Reorder & Charts
 - Structured views: `Entry`, `RecordLayout`, `AssetLayout`, `DetailLayout`, `CompareLayout`, `HistoryLayout`, `Fact`, `Alternative`, `Observation`, `records`, `entry_position`, `assets`, `details`, `compare`, `history`.
-- Tables, paging & disclosure: `SortOrder`, `TableColumn`, `TableRow`, `data_table`, `pagination`, `AccordionEntry`, `accordion`, `AccordionItem`, `accordion_list`, `Member`, `member_list`.
+- Tables & disclosure: `SortOrder`, `TableColumn`, `TableRow`, `data_table`, `AccordionEntry`, `accordion`, `AccordionItem`, `accordion_list`, `Member`, `member_list`.
 - Full-depth table: `TableFilterChip`, `TableBulkAction`, `TableConfig`, `TableProState`, `TableEvent`, `table_clear_filters`, `data_table_pro`.
 - Native `v.list` virtualization: `VirtualRow`, `VirtualTreeRow`, `VirtualSpec`, `vlist_from_count`, `vlist_from_rows`, `memo_col`, `virtual_list`, `virtual_table`, `virtual_tree`.
 - Charts & reorder: `ChartSeries`, `ChartEvent`, `ChartSpec`, `chart_paint_canvas`, `chart_view`, `SortableItem`, `SortableDrag`, `SortableEvent`, `sortable_list`.
 
 #### `feedback.blood` — Status, Recovery, Confirmation & Layered Notices
 - Tasks & states: `task_counter`, `request_wait`, `task_steps`, `task_tray`, `EmptyStartSpec`, `empty_start`, `no_matches`, `refresh_recovery`, `connection_strip`.
-- Notices & confirmations: `acknowledgement`, `reversal_strip`, `RequiredActionSpec`, `action_needed`, `EventNotice`, `event_history`, `quick_decision`, `impact_review`, `PhraseGateSpec`, `phrase_gate`, `version_resolution`, `local_help`, `details_toggle`, `GuidePage`, `walkthrough`, `context_inspector`.
-- Layered surfaces: `ToastEntry`, `toast_stack`, `loading_skeleton`, `PopoverSpec`, `popover_panel`, `popover_panel_overlay`, `ModalSpec`, `modal_dialog`, `modal_dialog_overlay`.
+- Notices & confirmations: `acknowledgement`, `reversal_strip`, `RequiredActionSpec`, `action_needed`, `EventNotice`, `event_history`, `quick_decision`, `impact_review`, `PhraseGateSpec`, `phrase_gate`, `version_resolution`, `local_help`, `details_toggle`, `context_inspector`.
+- Layered surfaces: `ToastEntry`, `toast_stack`, `HudBezelTone`, `HudBezelSpec`, `hud_bezel`, `PopoverSpec`, `popover_panel`, `popover_panel_overlay`, `ModalSpec`, `modal_dialog`, `modal_dialog_overlay`.
 
 #### `workflows.blood` — Domain Workflows & Standalone Typed Components
 - Unified flow runner: `FlowDesign`, `FlowItemAction`, `FlowItem`, `FlowSpec`, `FlowView`, `FlowEvent`, `workflow_ready`, `workflow`.
@@ -88,13 +88,21 @@
   - `LogStreamEvent`, `log_stream`.
   - `TerminalLineKind`, `TerminalLine`, `TerminalConsoleState`, `TerminalConsoleEvent`, `terminal_console`.
 
-## 34-Family / 120-Design Catalog Summary
+#### `desktop_chrome.blood`, `desktop_io.blood`, `desktop_inspector.blood` — Desktop-Native Components
+- Menus & chrome: `key_chord_label`, `AppMenuEvent`, `app_menu_bar`, `UnifiedTitlebarSpec`, `TitlebarEvent`, `unified_titlebar`, `RibbonTool`, `RibbonEvent`, `command_ribbon`, `ShortcutBinding`, `ShortcutSheetEvent`, `shortcut_sheet`.
+- Windows & display: `DesktopWindowKind`, `WindowEntry`, `WindowSwitcherEvent`, `window_switcher`, `FloatingPaletteSpec`, `FloatingPaletteEvent`, `floating_palette`, `AccessoryToggle`, `AccessoryItem`, `AccessoryPopoverSpec`, `AccessoryEvent`, `accessory_popover`, `DesktopQuitPolicy`, `DisplayControlState`, `DisplayControlEvent`, `display_controls`.
+- Preferences & keychain: `PrefCategory`, `PrefItem`, `PreferencesEvent`, `preferences_sidebar`, `preferences_toolbar`, `CredentialStatus`, `CredentialEntry`, `CredentialVaultEvent`, `credential_vault`.
+- Native file & clipboard I/O: `StagedFile`, `FileIntakeEvent`, `file_intake_zone`, `ExportSheetState`, `ExportSheetEvent`, `export_destination_sheet`, `ClipboardKind`, `ClipboardSnapshot`, `ClipboardEvent`, `clipboard_tray`, `RecentDocEntry`, `RecentDocEvent`, `recent_documents`.
+- Pro inspector & OS notices: `InspectorField`, `InspectorSection`, `InspectorEvent`, `property_inspector`, `TransformState`, `TransformEvent`, `transform_matrix`, `OsNoticeEntry`, `OsNotificationEvent`, `os_notification_bridge`.
+
+## 39-Family / 136-Design Desktop Catalog Summary
 
 - **Navigation (7 families, 23 designs)**: Primary navigation (3: `route_rail`, `route_index`, `mode_header`), Panel layout (3: `folding_sidebar`, `context_pane`, `record_browser`), Document layout (3: `document_strip`, `document_index`, `comparison_workspace`), Hierarchy and location (3: `location_chain`, `hierarchy_index`, `level_browser`), Commands (3: `command_header`, `batch_command_bar`, `expandable_commands`), Workspace and overlays (4: `command_palette`, `action_menu`, `resizable_split`, `drawer_sheet`), Workspace surfaces (4: `context_menu`, `cascading_submenu`, `resizable_multi_split`, `dock_area`).
-- **Forms (7 families, 29 designs)**: Entry (4: `form_quick`, `form_pair`, `form_wizard`, `form_review`), Selection (4: `form_segments`, `form_option_list`, `form_checklist`, `form_transfer`), Search (4: `form_live_search`, `form_scoped_search`, `form_advanced_search`, `form_history_search`), Values and dates (4: `form_stepper`, `form_slider_presets`, `form_interval`, `form_schedule`), Preferences and access (4: `form_preferences`, `form_permissions`, `form_policy`, `form_guarded_setting`), Structured inputs (4: `form_combobox`, `form_calendar`, `form_otp`, `form_shortcut`), Rich inputs (5: `form_textarea`, `form_number_input`, `form_multi_combobox`, `form_date_range`/`form_time_picker`, `form_color_picker`).
-- **Data (7 families, 23 designs)**: Records (3: `records`), Asset browsing (3: `assets`), Details and preview (3: `details`), Comparison (3: `compare`), History and charts (3: `history`), Tables and disclosure (4: `data_table`, `pagination`, `accordion_list`, `member_list`), Large collections (4: `data_table_pro`, `virtual_list`/`virtual_tree`, `sortable_list`, `chart_view`).
-- **Feedback (7 families, 27 designs)**: Task status (4: `task_counter`, `request_wait`, `task_steps`, `task_tray`), Empty and failure (4: `empty_start`, `no_matches`, `refresh_recovery`, `connection_strip`), Notification and undo (4: `acknowledgement`, `reversal_strip`, `action_needed`, `event_history`), Confirmation and recovery (4: `quick_decision`, `impact_review`, `phrase_gate`, `version_resolution`), On-demand information (4: `local_help`, `details_toggle`, `walkthrough`, `context_inspector`), Layered notices (3: `toast_stack`, `loading_skeleton`, `popover_panel`/`modal_dialog`), Base primitives (4: `checkbox`/`switch`/`radio_group`, `slider`/`range_slider`/`segmented_control`, `alert_banner`/`tag`/`link`/`card`/`empty_state`, `tooltip_box`/`hover_card`/`toast_stack`).
+- **Forms (7 families, 29 designs)**: Entry (4: `form_quick`, `form_pair`, `form_wizard`, `form_review`), Selection (4: `form_segments`, `form_option_list`, `form_checklist`, `form_transfer`), Search (4: `form_live_search`, `form_scoped_search`, `form_advanced_search`, `form_history_search`), Values and dates (4: `form_stepper`, `form_slider_presets`, `form_interval`, `form_schedule`), Preferences and access (4: `form_preferences`, `form_permissions`, `form_policy`, `form_guarded_setting`), Structured inputs (4: `form_combobox`, `form_calendar`, `form_path_picker`, `form_shortcut`), Rich inputs (5: `form_textarea`, `form_number_input`, `form_multi_combobox`, `form_date_range`/`form_time_picker`, `form_color_picker`).
+- **Data (7 families, 22 designs)**: Records (3: `records`), Asset browsing (3: `assets`), Details and preview (3: `details`), Comparison (3: `compare`), History and charts (3: `history`), Tables and disclosure (3: `data_table`, `accordion_list`, `member_list`), Large collections (4: `data_table_pro`, `virtual_list`/`virtual_tree`, `sortable_list`, `chart_view`).
+- **Feedback (7 families, 26 designs)**: Task status (4: `task_counter`, `request_wait`, `task_steps`, `task_tray`), Empty and failure (4: `empty_start`, `no_matches`, `refresh_recovery`, `connection_strip`), Notification and undo (4: `acknowledgement`, `reversal_strip`, `action_needed`, `event_history`), Confirmation and recovery (4: `quick_decision`, `impact_review`, `phrase_gate`, `version_resolution`), On-demand information (3: `local_help`, `details_toggle`, `context_inspector`), Layered notices (3: `toast_stack`, `hud_bezel`, `popover_panel`/`modal_dialog`), Base primitives (4: `checkbox`/`switch`/`radio_group`, `slider`/`range_slider`/`segmented_control`, `alert_banner`/`tag`/`link`/`card`/`empty_state`, `tooltip_box`/`hover_card`/`toast_stack`).
 - **Workflows (6 families, 18 designs)**: Media and timeline (3), Queue and batch (3), AI collaboration (3: `dialogue_stream`, `TaskReview`, `Brief`), Code and logs (3: `terminal_console`, `log_stream`, `ChangeReview`), Documents and files (3), Workspace chrome (3: `diff_viewer_review`, `rich_notes`, `workspace_bar`).
+- **Desktop (5 families, 18 designs)**: Application menus & chrome (4: `app_menu_bar`, `unified_titlebar`, `command_ribbon`, `shortcut_sheet`), Window & workspace management (4: `window_switcher`, `floating_palette`, `accessory_popover`, `display_controls`), Native preferences window (3: `preferences_sidebar`, `preferences_toolbar`, `credential_vault`), Native file & clipboard I/O (4: `file_intake_zone`, `export_destination_sheet`, `clipboard_tray`, `recent_documents`), Inspector & system bridge (3: `property_inspector`, `transform_matrix`, `os_notification_bridge`).
 
 ## Studio CLI & Verification Commands
 
@@ -107,20 +115,20 @@
   [--reduced-motion] [--lang en|zh] [--width 1200] [--height 800] [--snap out.png]
 
 # Ground-truth verification suite (verified on macOS arm64, Blood 0.0.26)
-python3 scripts/catalog.py --check          # 34 families, 120 designs
+python3 scripts/catalog.py --check          # 39 families, 136 designs
 python3 scripts/contrast.py                 # 10 palettes x 32 = 320 WCAG pairs
 blood lint packages/core packages/desktop apps/studio_desktop  # 0 lint findings
 blood test bloodlineui.core                 # pure headless core tests
 blood test bloodlineui.desktop              # native desktop component tests
 blood test studio                           # native Studio tests
 ./start.sh --build-only                     # builds build/bloodlineui-studio
-python3 scripts/interactions.py             # 103 / 103 native interaction probes
-python3 scripts/verify.py                   # 276 / 276 headless Metal PNGs
+python3 scripts/interactions.py             # 120 / 120 native interaction probes
+python3 scripts/verify.py                   # 313 / 313 headless Metal PNGs
 ```
 
 ## Documentation Map
 
 - `README.md`: Quickstart, standalone package consumption example, CLI flags, verification summary.
 - `docs/design.md`: Design principles, `StylePreset` & Apple Liquid Glass rules, concentric alignment, roving/virtualization/workflow architecture.
-- `docs/catalog.md` & `docs/catalog.json`: Generated complete index of all 34 families and 120 designs.
+- `docs/catalog.md` & `docs/catalog.json`: Generated complete index of all 39 families and 136 designs.
 - `docs/acceptance.md`: Ground-truth local native verification records and explicit platform/upstream boundaries.

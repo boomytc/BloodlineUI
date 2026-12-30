@@ -1,0 +1,202 @@
+namespace bloodlineui.desktop
+
+test "key_chord_label formats Blood ui.KeyChord modifiers and special keys cleanly" {
+    assert key_chord_label(ui.cmd("s")) == "⌘S"
+    assert key_chord_label(ui.cmd_shift("p")) == "⇧⌘P"
+    assert key_chord_label(ui.alt("i")) == "⌥I"
+    assert key_chord_label(ui.keys(.Enter, ui.Mods { cmd: true })) == "⌘↩"
+    assert key_chord_label(ui.keys(.Escape, ui.Mods {})) == "⎋"
+    assert key_chord_label(ui.KeyChord { key_code: 0u32, mods: 0u16 }) == ""
+}
+
+@derive(Copy)
+priv struct DeskChromeProbe {
+    open_menu: Option<u64> = .Some(0u64)
+    triggered: u32 = 0u32
+    sidebar_open: bool = true
+    popover_open: bool = false
+    inspector_open: bool = false
+    focused_win: u64 = 0u64
+    scale_pct: u64 = 100u64
+    privacy: bool = false
+}
+
+@derive(Copy)
+priv enum DeskChromeMsg {
+    Menu(AppMenuEvent)
+    Titlebar(TitlebarEvent)
+    Win(WindowSwitcherEvent)
+    Disp(DisplayControlEvent)
+}
+
+impl ui.App<DeskChromeMsg> for DeskChromeProbe {
+    fn draw(s: DeskChromeProbe, mut v: ui.View<DeskChromeMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let nodes: [ui.MenuNode; 6] = [
+            .SubmenuStart { label: "File" },
+            .Item { id: 1u32, label: "Save", chord: .Some(ui.cmd("s")), enabled: true, checked: false },
+            .SubmenuEnd,
+            .SubmenuStart { label: "View" },
+            .Item { id: 2u32, label: "Inspector", chord: .Some(ui.alt("i")), enabled: true, checked: true },
+            .SubmenuEnd
+        ]
+        let wins: [WindowEntry; 2] = [
+            WindowEntry { id: 0u64, title: "Main", kind: .Standard, focused: s.focused_win == 0u64 },
+            WindowEntry { id: 1u64, title: "Palette", kind: .FloatingPanel, focused: s.focused_win == 1u64 }
+        ]
+        v.col("wrap", ui.Box { gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            app_menu_bar(mut v, "mb", nodes, s.open_menu, t, { ev => .Menu(ev) })
+            unified_titlebar(mut v, "tb", UnifiedTitlebarSpec {
+                title: "Spec.blood", path: "/tmp/Spec.blood", dirty: true,
+                sidebar_open: s.sidebar_open, popover_open: s.popover_open, inspector_open: s.inspector_open
+            }, t, { ev => .Titlebar(ev) }, 760.0)
+            window_switcher(mut v, "ws", wins, t, { ev => .Win(ev) })
+            display_controls(mut v, "dc", DisplayControlState {
+                display_name: "Retina", resolution: "3024x1964", scale_pct: s.scale_pct, screen_share_private: s.privacy
+            }, t, { ev => .Disp(ev) })
+        }
+    }
+    fn on(mut s: DeskChromeProbe, msg: DeskChromeMsg, mut _cmds: ui.Cmds<DeskChromeMsg>) {
+        match msg {
+            .Menu(ev) => match ev {
+                .OpenMenu { index } => s.open_menu = .Some(index)
+                .Close => s.open_menu = .None
+                .Trigger { id } => { s.triggered = id; s.open_menu = .None }
+            }
+            .Titlebar(ev) => match ev {
+                .ToggleSidebar => s.sidebar_open = !s.sidebar_open
+                .ToggleDocumentPopover => s.popover_open = !s.popover_open
+                .ToggleInspector => s.inspector_open = !s.inspector_open
+                _ => ()
+            }
+            .Win(ev) => match ev {
+                .Focus { id } => s.focused_win = id
+                _ => ()
+            }
+            .Disp(ev) => match ev {
+                .SetScale { pct } => s.scale_pct = pct
+                .TogglePrivacy => s.privacy = !s.privacy
+                _ => ()
+            }
+        }
+    }
+}
+
+test "desktop chrome components emit typed menu, titlebar, window and display events with zero layout lint" {
+    let m = DeskChromeProbe {}
+    let scene = ui.Scene.open<DeskChromeMsg>(1024, 820.0, 960.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let cfg = ui.LayoutLintConfig {
+        viewport: ui.Rect.new(0.0, 0.0, 820.0, 960.0),
+        theme: .Light, check_viewport_read: true, check_text_below_6pt: true
+    }
+    assert ui.lint_layout(scene, cfg).is_empty()
+
+    let wrap = ui.key("wrap")
+    scene.input(mut m, .Activate { id: wrap.child("mb").child("dropdown").child("item-1") })
+    assert m.triggered == 1u32 && m.open_menu.is_none()
+
+    scene.input(mut m, .Activate { id: wrap.child("tb").child("chrome").child("proxy") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.popover_open && scene.rect_of(wrap.child("tb").child("doc-popover")).is_some()
+
+    scene.input(mut m, .Activate { id: wrap.child("ws").child("rows").child("win-1") })
+    assert m.focused_win == 1u64
+
+    scene.input(mut m, .Activate { id: wrap.child("dc").child("scale-sec").child("presets").child("s-125") })
+    scene.input(mut m, .Activate { id: wrap.child("dc").child("privacy") })
+    assert m.scale_pct == 125u64 && m.privacy
+}
+
+priv struct DeskIoInspectorProbe {
+    cat: u64 = 0u64
+    transform: TransformState = TransformState {}
+    badge: str = "2"
+    clicked_notice: Option<u64> = .None
+    pasted: bool = false
+}
+
+priv enum DeskIoMsg {
+    Prefs(PreferencesEvent)
+    Intake(FileIntakeEvent)
+    Transform(TransformEvent)
+    Notice(OsNotificationEvent)
+}
+
+impl ui.App<DeskIoMsg> for DeskIoInspectorProbe {
+    fn draw(s: DeskIoInspectorProbe, mut v: ui.View<DeskIoMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let cats: [PrefCategory; 2] = [
+            PrefCategory { id: "gen", label: "General", glyph: .Settings },
+            PrefCategory { id: "sec", label: "Security", glyph: .Lock }
+        ]
+        let items: [PrefItem; 2] = [
+            PrefItem { id: "a", category_id: "gen", title: "Auto-save", enabled: true },
+            PrefItem { id: "b", category_id: "sec", title: "Keychain", enabled: true, restart_required: true }
+        ]
+        let files: [StagedFile; 1] = [
+            StagedFile { id: 0u64, name: "theme.blood", path: "/tmp/theme.blood", size_label: "14 KB" }
+        ]
+        let notices: [OsNoticeEntry; 1] = [
+            OsNoticeEntry { id: 0u64, title: "Built", body: "ok", delivered_at: "14:00", clicked: s.clicked_notice == .Some(0u64) }
+        ]
+        v.col("wrap", ui.Box { gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            preferences_toolbar(mut v, "pt", cats, items, s.cat, t, { move ev => .Prefs(move ev) })
+            file_intake_zone(mut v, "fi", files, ["blood"], t, { ev => .Intake(ev) })
+            transform_matrix(mut v, "tm", s.transform, t, { ev => .Transform(ev) })
+            os_notification_bridge(mut v, "nb", notices, s.badge, t, { move ev => .Notice(move ev) })
+        }
+    }
+    fn on(mut s: DeskIoInspectorProbe, msg: DeskIoMsg, mut _cmds: ui.Cmds<DeskIoMsg>) {
+        match msg {
+            .Prefs(ev) => match ev {
+                .SelectCategory { index } => s.cat = index
+                _ => ()
+            }
+            .Intake(ev) => match ev {
+                .PasteClipboard => s.pasted = true
+                _ => ()
+            }
+            .Transform(ev) => match ev {
+                .SetX { value } => s.transform.x = value
+                .ToggleAspectLock => s.transform.lock_aspect = !s.transform.lock_aspect
+                _ => ()
+            }
+            .Notice(ev) => match ev {
+                .ClickNotice { id } => s.clicked_notice = .Some(id)
+                .SetDockBadge { label } => s.badge = label.clone()
+                _ => ()
+            }
+        }
+    }
+}
+
+test "desktop IO, preferences toolbar, transform matrix and OS notification bridge emit typed events cleanly" {
+    let m = DeskIoInspectorProbe {}
+    let scene = ui.Scene.open<DeskIoMsg>(1024, 820.0, 1100.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let cfg = ui.LayoutLintConfig {
+        viewport: ui.Rect.new(0.0, 0.0, 820.0, 1100.0),
+        theme: .Light, check_viewport_read: true, check_text_below_6pt: true
+    }
+    assert ui.lint_layout(scene, cfg).is_empty()
+
+    let wrap = ui.key("wrap")
+    scene.input(mut m, .Activate { id: wrap.child("pt").child("tabs").child("tab-sec") })
+    assert m.cat == 1u64
+
+    scene.input(mut m, .Activate { id: wrap.child("fi").child("intake-box").child("actions").child("paste") })
+    assert m.pasted
+
+    scene.input(mut m, .Activate { id: wrap.child("tm").child("grid").child("x").child("inc") })
+    scene.input(mut m, .Activate { id: wrap.child("tm").child("hdr").child("lock") })
+    assert m.transform.x == 124.0 && !m.transform.lock_aspect
+
+    scene.input(mut m, .Activate { id: wrap.child("nb").child("dock-bar").child("row").child("badge-3") })
+    scene.input(mut m, .Activate { id: wrap.child("nb").child("notices").child("notice-0").child("click") })
+    assert m.badge == "3" && m.clicked_notice == .Some(0u64)
+}

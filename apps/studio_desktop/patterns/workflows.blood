@@ -196,8 +196,8 @@ priv fn flow_command(line: str, t: bloodlineui.core.Theme) -> (str, bool) {
         "inspect Workshop.mov" => ("H.264  3840 × 2160  ·  25 fps  ·  30 s", false)
         "inspect Narration.wav" => ("PCM  48 kHz  ·  Stereo  ·  25 s", false)
         "inspect Cover.png" => ("PNG  1600 × 900  ·  RGB", false)
-        "blood test" => ("ok passed=104 failed=0 skipped=0 (bloodlineui)", false)
-        "watch" => (bloodlineui.core.tr(t, "Watching packages/kit for changes…", "正在监听 packages/kit 文件变更…"), false)
+        "blood test" => ("ok passed=104 failed=0 skipped=0 (bloodlineui.desktop)", false)
+        "watch" => (bloodlineui.core.tr(t, "Watching packages/desktop for changes…", "正在监听 packages/desktop 文件变更…"), false)
         _ => (bloodlineui.core.tr(t, "Unknown sample command. Type help, ls, blood test or watch.", "未知示例命令，请输入 help、ls、blood test 或 watch。"), true)
     }
 }

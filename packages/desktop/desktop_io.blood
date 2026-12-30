@@ -1,0 +1,596 @@
+namespace bloodlineui.desktop
+
+// Desktop-native preferences windows, OS keychain vault, native file intake / save sheet,
+// rich clipboard bridge, and recent documents launcher grounded in Blood 0.0.26 `ui.desktop`.
+
+// ============================================================================
+// Family 37: Native preferences window
+// ============================================================================
+
+/// Category entry in `preferences_sidebar` or `preferences_toolbar`.
+pub struct PrefCategory {
+    pub id: str
+    pub label: str
+    pub glyph: IconGlyph
+}
+
+/// One toggleable setting row inside a preferences category.
+pub struct PrefItem {
+    pub id: str
+    pub category_id: str
+    pub title: str
+    pub detail: str = ""
+    pub enabled: bool = false
+    pub restart_required: bool = false
+}
+
+/// Events emitted by `preferences_sidebar` and `preferences_toolbar`.
+pub enum PreferencesEvent {
+    SelectCategory { index: u64 }
+    Search { query: str }
+    Toggle { id: str }
+    ResetCategory
+}
+
+priv fn pref_item_matches(item: PrefItem, cat_id: str, query: str) -> bool {
+    let q = desk_fold(query.trim())
+    if q.is_empty() { return item.category_id == cat_id }
+    desk_fold(item.title).contains(q) || desk_fold(item.detail).contains(q)
+}
+
+priv fn render_pref_rows<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>,
+    items: [PrefItem], cat_id: str, query: str, t: bloodlineui.core.Theme,
+    on_event: (move PreferencesEvent) -> Msg) {
+    let dir = theme_direction(t)
+    surface(mut v, "settings-group", t, ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_SM) }, true) { mut v =>
+        let shown = 0u64
+        for i in 0..items.len() {
+            let it = items[i]
+            if !pref_item_matches(it, cat_id, query) { continue }
+            if shown > 0u64 { divider(mut v, "sep-$i", t, false) }
+            shown += 1u64
+            v.row("pref-${it.id}", ui.Box {
+                min_h: 44.0, gap: bloodlineui.core.SPACE_MD, align: .Center,
+                pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, bloodlineui.core.SPACE_XS),
+                style: v.style(ui.Style { direction: dir })
+            }) { mut v =>
+                v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                    v.row("trow", ui.Box { gap: bloodlineui.core.SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                        text(mut v, "title", it.title, t, Text { strong: true })
+                        if it.restart_required {
+                            badge(mut v, "restart", bloodlineui.core.tr(t, "Restart required", "需重启生效"), .Warning, t)
+                        } else {
+                            badge(mut v, "live", bloodlineui.core.tr(t, "Immediate", "即时生效"), .Neutral, t)
+                        }
+                    }
+                    if !it.detail.is_empty() {
+                        text(mut v, "detail", it.detail, t, Text { size: bloodlineui.core.META_SIZE, muted: true, fill: true })
+                    }
+                }
+                switch(mut v, "sw", "", it.enabled, t, on_event(.Toggle { id: it.id.clone() }))
+            }
+        }
+        if shown == 0u64 {
+            v.row("empty", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, bloodlineui.core.SPACE_SM) }) { mut v =>
+                text(mut v, "msg", bloodlineui.core.tr(t, "No matching settings", "无匹配的设置项"), t, Text { muted: true })
+            }
+        }
+    }
+}
+
+/// Searchable multi-category Settings window with inset grouped rows and immediate vs. restart indicators.
+pub fn preferences_sidebar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str,
+    categories: [PrefCategory], items: [PrefItem], selected: u64, query: str,
+    t: bloodlineui.core.Theme, on_event: (move PreferencesEvent) -> Msg, available: f32 = 0.0) {
+    if categories.is_empty() { return }
+    let sel = std.num.min(selected, categories.len() - 1u64)
+    let dir = theme_direction(t)
+    let avail = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
+    let narrow = avail < 620.0
+    let m = bloodlineui.core.control_metrics_for(.Sm, t.density)
+    let r = bloodlineui.core.preset_control_radius(t, m)
+    let corners = preset_corners(t)
+
+    let root = if narrow {
+        v.open_col(key, ui.Box { gap: bloodlineui.core.SPACE_MD, style: v.style(ui.Style { direction: dir }) })
+    } else {
+        v.open_row(key, ui.Box { gap: bloodlineui.core.SPACE_LG, align: .Start, style: v.style(ui.Style { direction: dir }) })
+    }
+    defer v.end(move root)
+
+    v.col("sidebar", ui.Box { w: if narrow { .Fill } else { .Fixed { pt: 200.0 } }, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        let ph = bloodlineui.core.tr(t, "Search settings…", "搜索设置…")
+        v.field("search", ph, query, ui.FieldSpec {
+            w: .Fill, h: .Fixed { pt: field_height(t, .Sm) },
+            style: field_style_sized(mut v, t, FieldStyleSpec { empty: query.is_empty(), size: .Sm })
+        }, { move s => on_event(.Search { query: move s }) })
+        surface(mut v, "cats", t, ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_XS), gap: 2.0 }, true) { mut v =>
+            for i in 0..categories.len() {
+                let c = categories[i]
+                let active = i == sel
+                v.row("cat-${c.id}", ui.Box {
+                    min_h: 34.0, gap: bloodlineui.core.SPACE_SM, align: .Center,
+                    pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 2.0),
+                    style: v.style(ui.Style {
+                        bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
+                        corners, radius: r,
+                        hover_bg: .Some(color(if active { t.accent_soft } else { t.raised })),
+                        focus_for: v.scope_id().child("cat-${c.id}"),
+                        direction: dir
+                    })
+                }) { mut v =>
+                    icon(mut v, "ic", c.glyph, 14.0, if active { t.accent } else { t.muted })
+                    text(mut v, "lbl", c.label, t, Text { size: bloodlineui.core.META_SIZE, strong: active, fill: true, ink: if active { .Some(t.accent) } else { .None } })
+                }
+                v.on_click(on_event(.SelectCategory { index: i }))
+                v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }), c.label)
+            }
+        }
+    }
+
+    v.col("pane", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+        v.row("pane-hdr", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            heading(mut v, "title", categories[sel].label, t, bloodlineui.core.SECTION_SIZE)
+            action(mut v, "reset", bloodlineui.core.tr(t, "Reset pane", "重置本页"), t,
+                Action { kind: .Ghost, size: .Sm }, on_event(.ResetCategory))
+        }
+        render_pref_rows(mut v, items, categories[sel].id, query, t, on_event)
+    }
+}
+
+/// Compact macOS-style top icon-tabbed preference pane with horizontal keyboard roving.
+pub fn preferences_toolbar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str,
+    categories: [PrefCategory], items: [PrefItem], selected: u64,
+    t: bloodlineui.core.Theme, on_event: (move PreferencesEvent) -> Msg) {
+    if categories.is_empty() { return }
+    let sel = std.num.min(selected, categories.len() - 1u64)
+    let dir = theme_direction(t)
+    let disabled = Vec.filled(categories.len(), false)
+    let r = bloodlineui.core.preset_control_radius(t, bloodlineui.core.control_metrics_for(.Md, t.density))
+    let corners = preset_corners(t)
+
+    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_MD, max_w: 560.0, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        let bar_st = surface_style(mut v, t, .Bar, true)
+        v.row("tabs", ui.Box {
+            w: .Fill, gap: bloodlineui.core.SPACE_XS, align: .Center, justify: .Center,
+            pad: ui.Insets.all(bloodlineui.core.SPACE_XS),
+            style: v.style(ui.Style { direction: dir, ..v.lookup_style(bar_st) })
+        }) { mut v =>
+            for i in 0..categories.len() {
+                let c = categories[i]
+                let active = i == sel
+                v.col("tab-${c.id}", ui.Box {
+                    w: .Hug, min_w: 84.0, align: .Center, gap: 4.0,
+                    pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, bloodlineui.core.SPACE_XS),
+                    style: v.style(ui.Style {
+                        bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
+                        corners, radius: r,
+                        hover_bg: .Some(color(if active { t.accent_soft } else { t.raised })),
+                        focus_for: v.scope_id().child("tab-${c.id}")
+                    })
+                }) { mut v =>
+                    icon(mut v, "ic", c.glyph, 16.0, if active { t.accent } else { t.muted })
+                    text(mut v, "lbl", c.label, t, Text { size: 12.0, strong: active, ink: if active { .Some(t.accent) } else { .None } })
+                }
+                v.on_click(on_event(.SelectCategory { index: i }))
+                if bloodlineui.core.roving_horizontal(i, .Left, core_dir(dir), disabled.view_of(), true) is .Some(li) {
+                    v.on_key(.Left, ui.Mods {}, on_event(.SelectCategory { index: li }))
+                }
+                if bloodlineui.core.roving_horizontal(i, .Right, core_dir(dir), disabled.view_of(), true) is .Some(ri) {
+                    v.on_key(.Right, ui.Mods {}, on_event(.SelectCategory { index: ri }))
+                }
+                v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }), c.label)
+            }
+        }
+        render_pref_rows(mut v, items, categories[sel].id, "", t, on_event)
+    }
+}
+
+/// Keychain status aligned with `ui.desktop.CredentialError`.
+@derive(Copy, Eq)
+pub enum CredentialStatus { Stored, NotFound, AccessDenied, Unsupported }
+
+/// Metadata snapshot of one OS keychain entry (never stores raw secret bytes in view state).
+pub struct CredentialEntry {
+    pub id: u64
+    pub service_name: str
+    pub account: str
+    pub status: CredentialStatus = .Stored
+    pub revealed_mask: str = ""
+    pub updated_at: str = ""
+}
+
+/// Events emitted by `credential_vault` for host execution via `ui.desktop.CredentialHost`.
+@derive(Copy, Eq)
+pub enum CredentialVaultEvent {
+    Select { id: u64 }
+    Reveal { id: u64 }
+    Rotate { id: u64 }
+    Delete { id: u64 }
+    AddEntry
+}
+
+/// OS keychain manager surfacing service/account entries, stored/error status, and explicit
+/// reveal/rotate/delete intents without retaining raw secrets in view structs.
+pub fn credential_vault<Msg: std.Storable>(mut v: ui.View<Msg>, key: str,
+    entries: [CredentialEntry], selected: u64, t: bloodlineui.core.Theme,
+    on_event: (CredentialVaultEvent) -> Msg) {
+    let dir = theme_direction(t)
+    let inner_r = bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_surface_radius(t), bloodlineui.core.SPACE_XS)
+    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_MD, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        v.row("header", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            icon(mut v, "lock", .Lock, 16.0, t.accent)
+            text(mut v, "title", bloodlineui.core.tr(t, "OS Keychain Credentials", "系统钥匙串凭据"), t, Text { strong: true, fill: true })
+            action(mut v, "add", bloodlineui.core.tr(t, "Store Credential", "存入凭据"), t,
+                Action { kind: .Primary, size: .Sm }, on_event(.AddEntry))
+        }
+        surface(mut v, "list", t, ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }, true) { mut v =>
+            for i in 0..entries.len() {
+                if i > 0u64 { divider(mut v, "sep-$i", t, false) }
+                let e = entries[i]
+                let active = e.id == selected
+                let (st_lbl, st_tone): (str, BadgeTone) = match e.status {
+                    .Stored => (bloodlineui.core.tr(t, "Stored", "已存储"), .Success)
+                    .NotFound => (bloodlineui.core.tr(t, "Not found", "未找到"), .Neutral)
+                    .AccessDenied => (bloodlineui.core.tr(t, "Access denied", "拒绝访问"), .Danger)
+                    .Unsupported => (bloodlineui.core.tr(t, "Unsupported", "不支持"), .Warning)
+                }
+                v.row("cred-${e.id}", ui.Box {
+                    min_h: 52.0, gap: bloodlineui.core.SPACE_SM, align: .Center,
+                    pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS),
+                    style: v.style(ui.Style {
+                        bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
+                        corners: preset_corners(t), radius: inner_r,
+                        hover_bg: .Some(color(if active { t.accent_soft } else { t.raised })),
+                        focus_for: v.scope_id().child("cred-${e.id}"),
+                        direction: dir
+                    })
+                }) { mut v =>
+                    v.col("meta", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                        v.row("r1", ui.Box { gap: bloodlineui.core.SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                            text(mut v, "svc", e.service_name, t, Text { strong: true })
+                            badge(mut v, "st", st_lbl, st_tone, t)
+                        }
+                        let sub = if !e.revealed_mask.is_empty() {
+                            "${e.account} · ${e.revealed_mask}"
+                        } else if !e.updated_at.is_empty() {
+                            "${e.account} · ${e.updated_at}"
+                        } else {
+                            e.account.clone()
+                        }
+                        text(mut v, "acct", sub, t, Text { size: bloodlineui.core.META_SIZE, mono: true, muted: true, fill: true })
+                    }
+                    action(mut v, "reveal", if e.revealed_mask.is_empty() { bloodlineui.core.tr(t, "Reveal", "显示") } else { bloodlineui.core.tr(t, "Hide", "隐藏") },
+                        t, Action { kind: .Ghost, size: .Sm, disabled: e.status != .Stored }, on_event(.Reveal { id: e.id }))
+                    action(mut v, "rotate", bloodlineui.core.tr(t, "Rotate", "轮换"), t,
+                        Action { kind: .Outline, size: .Sm }, on_event(.Rotate { id: e.id }))
+                    icon_button(mut v, "del", .Trash, bloodlineui.core.tr(t, "Delete credential", "删除凭据"), t,
+                        Action { kind: .Ghost, size: .Sm, disabled: e.status == .NotFound }, on_event(.Delete { id: e.id }))
+                }
+                v.on_click(on_event(.Select { id: e.id }))
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Family 38: Native file & clipboard I/O
+// ============================================================================
+
+/// One staged local file in `file_intake_zone`.
+pub struct StagedFile {
+    pub id: u64
+    pub name: str
+    pub path: str
+    pub size_label: str
+    pub valid: bool = true
+    pub error: str = ""
+}
+
+/// Events emitted by `file_intake_zone` mapping to `ui.desktop.open_files` / `clipboard_read_files` / `reveal_file`.
+@derive(Copy, Eq)
+pub enum FileIntakeEvent {
+    OpenPanel
+    PasteClipboard
+    Reveal { id: u64 }
+    Remove { id: u64 }
+    ClearAll
+    Commit
+}
+
+/// Desktop file intake & staging zone backed by native open panel, clipboard paste, and reveal intents.
+pub fn file_intake_zone<Msg: std.Storable>(mut v: ui.View<Msg>, key: str,
+    files: [StagedFile], allowed_exts: [str], t: bloodlineui.core.Theme,
+    on_event: (FileIntakeEvent) -> Msg) {
+    let dir = theme_direction(t)
+    let valid_count = 0u64
+    for f in files { if f.valid { valid_count += 1u64 } }
+    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_MD, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        surface(mut v, "intake-box", t, ui.Box { gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_LG), align: .Center }, true) { mut v =>
+            icon(mut v, "up", .Upload, 22.0, t.accent)
+            text(mut v, "title", bloodlineui.core.tr(t, "Add local files via panel or clipboard", "通过原生文件面板或剪贴板导入文件"), t, Text { strong: true })
+            v.row("actions", ui.Box { w: .Hug, gap: bloodlineui.core.SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                action(mut v, "open", bloodlineui.core.tr(t, "Choose Files…", "选择文件…"), t, Action { kind: .Primary, size: .Sm }, on_event(.OpenPanel))
+                action(mut v, "paste", bloodlineui.core.tr(t, "Paste from Clipboard", "从剪贴板粘贴"), t, Action { kind: .Outline, size: .Sm }, on_event(.PasteClipboard))
+            }
+            if !allowed_exts.is_empty() {
+                v.row("exts", ui.Box { w: .Hug, gap: bloodlineui.core.SPACE_XS, align: .Center }) { mut v =>
+                    for i in 0..allowed_exts.len() { badge(mut v, "ext-$i", ".${allowed_exts[i]}", .Neutral, t) }
+                }
+            }
+        }
+        if !files.is_empty() {
+            surface(mut v, "staged", t, ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }, true) { mut v =>
+                for i in 0..files.len() {
+                    if i > 0u64 { divider(mut v, "sep-$i", t, false) }
+                    let f = files[i]
+                    v.row("file-${f.id}", ui.Box {
+                        min_h: 44.0, gap: bloodlineui.core.SPACE_SM, align: .Center,
+                        pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS),
+                        style: v.style(ui.Style { direction: dir })
+                    }) { mut v =>
+                        icon(mut v, "ic", if f.valid { .File } else { .Warning }, 15.0, if f.valid { t.accent } else { t.danger })
+                        v.col("meta", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                            text(mut v, "name", f.name, t, Text { strong: true, fill: true })
+                            let sub = if !f.valid && !f.error.is_empty() { f.error.clone() } else { "${f.path} · ${f.size_label}" }
+                            text(mut v, "sub", sub, t, Text { size: 12.0, mono: f.valid, muted: f.valid, ink: if f.valid { .None } else { .Some(t.danger) }, fill: true })
+                        }
+                        icon_button(mut v, "reveal", .ExternalLink, bloodlineui.core.tr(t, "Reveal in Finder", "在访达中显示"), t,
+                            Action { kind: .Ghost, size: .Sm }, on_event(.Reveal { id: f.id }))
+                        icon_button(mut v, "remove", .Close, bloodlineui.core.tr(t, "Remove file", "移除文件"), t,
+                            Action { kind: .Ghost, size: .Sm }, on_event(.Remove { id: f.id }))
+                    }
+                }
+            }
+            v.row("footer", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                text(mut v, "summary", bloodlineui.core.tr(t, "$valid_count of ${files.len()} valid", "$valid_count / ${files.len()} 个文件有效"), t, Text { size: bloodlineui.core.META_SIZE, muted: true, fill: true })
+                action(mut v, "clear", bloodlineui.core.tr(t, "Clear", "清空"), t, Action { kind: .Ghost, size: .Sm }, on_event(.ClearAll))
+                action(mut v, "commit", bloodlineui.core.tr(t, "Import Valid ($valid_count)", "导入有效文件 ($valid_count)"), t,
+                    Action { kind: .Primary, size: .Sm, disabled: valid_count == 0u64 }, on_event(.Commit))
+            }
+        }
+    }
+}
+
+/// Caller state for `export_destination_sheet` (`ui.desktop.SaveFileOptions`).
+pub struct ExportSheetState {
+    pub filename: str
+    pub format_index: u64 = 0u64
+    pub destination_dir: str
+    pub overwrite_existing: bool = false
+    pub exported_path: str = ""
+}
+
+/// Events emitted by `export_destination_sheet`.
+pub enum ExportSheetEvent {
+    EditFilename { value: str }
+    SelectFormat { index: u64 }
+    ChooseDestination
+    ToggleOverwrite
+    Export
+    RevealExported
+    CopyExportedFile
+}
+
+/// Native export destination sheet configuring filename, format, overwrite policy,
+/// save panel trigger (`SaveFileOptions`), and post-export Reveal / Copy File actions.
+pub fn export_destination_sheet<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str,
+    state: ExportSheetState, formats: [str], t: bloodlineui.core.Theme,
+    on_event: (move ExportSheetEvent) -> Msg) {
+    let dir = theme_direction(t)
+    let fmt_idx = if formats.is_empty() { 0u64 } else { std.num.min(state.format_index, formats.len() - 1u64) }
+    let ext = if formats.is_empty() { "" } else { formats[fmt_idx].clone() }
+    let ready = !state.filename.trim().is_empty() && !state.destination_dir.trim().is_empty()
+    surface(mut v, key, t, ui.Box { gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_LG) }, true) { mut v =>
+        v.col("name-sec", ui.Box { gap: bloodlineui.core.SPACE_XS }) { mut v =>
+            text(mut v, "lbl", bloodlineui.core.tr(t, "Export filename", "导出文件名"), t, Text { strong: true })
+            v.field("filename", bloodlineui.core.tr(t, "release-notes", "导出名称"), state.filename, ui.FieldSpec {
+                w: .Fill, h: .Fixed { pt: field_height(t) },
+                style: field_style_sized(mut v, t, FieldStyleSpec { empty: state.filename.is_empty() })
+            }, { move s => on_event(.EditFilename { value: move s }) })
+        }
+        if !formats.is_empty() {
+            v.col("fmt-sec", ui.Box { gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                text(mut v, "lbl", bloodlineui.core.tr(t, "Format", "输出格式"), t, Text { strong: true })
+                v.row("fmts", ui.Box { gap: bloodlineui.core.SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                    for i in 0..formats.len() {
+                        let active = i == fmt_idx
+                        action(mut v, "f-$i", formats[i], t,
+                            Action { kind: if active { .Primary } else { .Outline }, size: .Sm, selected: active },
+                            on_event(.SelectFormat { index: i }))
+                    }
+                }
+            }
+        }
+        v.row("dest-row", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            icon(mut v, "folder", .Folder, 15.0, t.accent)
+            text(mut v, "dir", "${state.destination_dir}/${state.filename}.$ext", t, Text { size: bloodlineui.core.META_SIZE, mono: true, muted: true, fill: true })
+            action(mut v, "choose", bloodlineui.core.tr(t, "Change…", "更改…"), t, Action { kind: .Outline, size: .Sm }, on_event(.ChooseDestination))
+        }
+        switch(mut v, "overwrite", bloodlineui.core.tr(t, "Replace existing file at destination", "覆盖目标位置的同名文件"),
+            state.overwrite_existing, t, on_event(.ToggleOverwrite))
+        v.row("actions", ui.Box { gap: bloodlineui.core.SPACE_SM, justify: .End, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            action(mut v, "export", bloodlineui.core.tr(t, "Save Export…", "保存导出…"), t,
+                Action { kind: .Primary, disabled: !ready }, on_event(.Export))
+        }
+        if !state.exported_path.is_empty() {
+            divider(mut v, "r-done", t, false)
+            v.row("done", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                icon(mut v, "ok", .Success, 16.0, t.success)
+                text(mut v, "out", state.exported_path, t, Text { size: bloodlineui.core.META_SIZE, mono: true, fill: true })
+                action(mut v, "reveal", bloodlineui.core.tr(t, "Reveal", "显示"), t, Action { kind: .Outline, size: .Sm }, on_event(.RevealExported))
+                action(mut v, "copy-file", bloodlineui.core.tr(t, "Copy File", "复制文件"), t, Action { kind: .Ghost, size: .Sm }, on_event(.CopyExportedFile))
+            }
+        }
+    }
+}
+
+/// Active payload kind inside `clipboard_tray`.
+@derive(Copy, Eq)
+pub enum ClipboardKind { Empty, Text, Files, PngImage }
+
+/// Observed clipboard payload snapshot (`ui.Window.clipboard_*` + `ui.desktop.clipboard_*`).
+pub struct ClipboardSnapshot {
+    pub kind: ClipboardKind = .Empty
+    pub summary: str = ""
+    pub size_label: str = ""
+    pub preview_text: str = ""
+    pub file_paths: Vec<str> = []
+    pub image_dims: str = ""
+}
+
+/// Events emitted by `clipboard_tray`.
+@derive(Copy, Eq)
+pub enum ClipboardEvent {
+    Refresh
+    PasteIntoActive
+    CopySample
+    Clear
+}
+
+/// Rich clipboard bridge inspecting live text, file-list, or PNG image clipboard contents.
+pub fn clipboard_tray<Msg: std.Storable>(mut v: ui.View<Msg>, key: str,
+    snap: ClipboardSnapshot, t: bloodlineui.core.Theme,
+    on_event: (ClipboardEvent) -> Msg) {
+    let dir = theme_direction(t)
+    let kind_lbl = match snap.kind {
+        .Empty => bloodlineui.core.tr(t, "Empty", "空")
+        .Text => bloodlineui.core.tr(t, "UTF-8 Text", "纯文本")
+        .Files => bloodlineui.core.tr(t, "File List", "文件列表")
+        .PngImage => bloodlineui.core.tr(t, "PNG Image", "PNG 图像")
+    }
+    surface(mut v, key, t, ui.Box { gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_LG) }, true) { mut v =>
+        v.row("hdr", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            icon(mut v, "ic", .Copy, 15.0, t.accent)
+            text(mut v, "title", bloodlineui.core.tr(t, "System Clipboard", "系统剪贴板"), t, Text { strong: true, fill: true })
+            badge(mut v, "kind", kind_lbl, if snap.kind == .Empty { .Neutral } else { .Accent }, t)
+            if !snap.size_label.is_empty() { badge(mut v, "sz", snap.size_label, .Neutral, t) }
+        }
+        v.col("preview", ui.Box {
+            w: .Fill, gap: bloodlineui.core.SPACE_XS, pad: ui.Insets.all(bloodlineui.core.SPACE_MD),
+            style: surface_style(mut v, t, .Raised, true)
+        }) { mut v =>
+            match snap.kind {
+                .Empty => {
+                    text(mut v, "empty", bloodlineui.core.tr(t, "Clipboard has no supported text, file or PNG payload.", "剪贴板当前没有可用的文本、文件或 PNG 数据。"), t, Text { muted: true, fill: true })
+                }
+                .Text => {
+                    text(mut v, "txt", snap.preview_text, t, Text { size: bloodlineui.core.META_SIZE, mono: true, fill: true })
+                }
+                .Files => {
+                    for i in 0..snap.file_paths.len() {
+                        v.row("fp-$i", ui.Box { gap: bloodlineui.core.SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                            icon(mut v, "f", .File, 13.0, t.muted)
+                            text(mut v, "p", snap.file_paths[i], t, Text { size: bloodlineui.core.META_SIZE, mono: true, fill: true })
+                        }
+                    }
+                }
+                .PngImage => {
+                    v.row("img", ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                        icon(mut v, "pic", .Layers, 18.0, t.accent)
+                        text(mut v, "dims", "${snap.summary} (${snap.image_dims})", t, Text { size: bloodlineui.core.META_SIZE, mono: true, fill: true })
+                    }
+                }
+            }
+        }
+        v.row("actions", ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            action(mut v, "refresh", bloodlineui.core.tr(t, "Inspect", "读取剪贴板"), t, Action { kind: .Outline, size: .Sm }, on_event(.Refresh))
+            action(mut v, "copy", bloodlineui.core.tr(t, "Copy Payload", "写入剪贴板"), t, Action { kind: .Secondary, size: .Sm }, on_event(.CopySample))
+            v.spacer("push", .Fill, .Hug)
+            action(mut v, "clear", bloodlineui.core.tr(t, "Clear", "清空"), t, Action { kind: .Ghost, size: .Sm, disabled: snap.kind == .Empty }, on_event(.Clear))
+            action(mut v, "paste", bloodlineui.core.tr(t, "Paste", "粘贴导入"), t, Action { kind: .Primary, size: .Sm, disabled: snap.kind == .Empty }, on_event(.PasteIntoActive))
+        }
+    }
+}
+
+/// One recent workspace or document entry for `recent_documents`.
+pub struct RecentDocEntry {
+    pub id: u64
+    pub name: str
+    pub path: str
+    pub modified: str
+    pub pinned: bool = false
+    pub missing: bool = false
+}
+
+/// Events emitted by `recent_documents`.
+pub enum RecentDocEvent {
+    Filter { query: str }
+    Open { id: u64 }
+    TogglePin { id: u64 }
+    Reveal { id: u64 }
+    BrowseOpen
+    NewDocument
+}
+
+/// Startup / Open Recent launcher listing pinned and recent local workspaces with middle-truncated paths,
+/// missing-file badges, Reveal in Finder, Open…, and New Document actions.
+pub fn recent_documents<Msg: std.Storable>(mut v: ui.View<Msg>, key: str,
+    docs: [RecentDocEntry], query: str, selected: Option<u64>, t: bloodlineui.core.Theme,
+    on_event: (move RecentDocEvent) -> Msg, available: f32 = 0.0) {
+    let dir = theme_direction(t)
+    let avail = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
+    let path_w = std.f32.max(140.0, avail - 260.0)
+    let mono_font = ui.Font { size_pt: 12.0, face: ui.FACE_MONO }
+    let q = desk_fold(query.trim())
+    let inner_r = bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_surface_radius(t), bloodlineui.core.SPACE_XS)
+
+    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_MD, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        v.row("bar", ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            let ph = bloodlineui.core.tr(t, "Filter recent workspaces…", "筛选最近文档…")
+            v.field("filter", ph, query, ui.FieldSpec {
+                w: .Fill, h: .Fixed { pt: field_height(t, .Sm) },
+                style: field_style_sized(mut v, t, FieldStyleSpec { empty: query.is_empty(), size: .Sm })
+            }, { move s => on_event(.Filter { query: move s }) })
+            action(mut v, "open-panel", bloodlineui.core.tr(t, "Open…", "打开…"), t, Action { kind: .Outline, size: .Sm }, on_event(.BrowseOpen))
+            action(mut v, "new-doc", bloodlineui.core.tr(t, "New", "新建"), t, Action { kind: .Primary, size: .Sm }, on_event(.NewDocument))
+        }
+        surface(mut v, "list", t, ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }, true) { mut v =>
+            let shown = 0u64
+            for pass in 0..2 {
+                let want_pinned = pass == 0
+                for i in 0..docs.len() {
+                    let d = docs[i]
+                    if d.pinned != want_pinned { continue }
+                    if !q.is_empty() && !desk_fold(d.name).contains(q) && !desk_fold(d.path).contains(q) { continue }
+                    if shown > 0u64 { divider(mut v, "sep-${d.id}", t, false) }
+                    shown += 1u64
+                    let active = selected == .Some(d.id)
+                    let shown_path = path_middle_fit(mut v, d.path, path_w, mono_font)
+                    v.row("doc-${d.id}", ui.Box {
+                        min_h: 48.0, gap: bloodlineui.core.SPACE_SM, align: .Center,
+                        pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS),
+                        style: v.style(ui.Style {
+                            bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
+                            corners: preset_corners(t), radius: inner_r,
+                            hover_bg: if d.missing { .None } else { .Some(color(if active { t.accent_soft } else { t.raised })) },
+                            focus_for: if d.missing { ui.Id.none() } else { v.scope_id().child("doc-${d.id}") },
+                            direction: dir
+                        })
+                    }) { mut v =>
+                        icon(mut v, "ic", if d.missing { .Warning } else { .Folder }, 15.0, if d.missing { t.danger } else if active { t.accent } else { t.muted })
+                        v.col("meta", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                            v.row("r1", ui.Box { gap: bloodlineui.core.SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                                text(mut v, "name", d.name, t, Text { strong: true, muted: d.missing })
+                                if d.pinned { badge(mut v, "pin-b", bloodlineui.core.tr(t, "Pinned", "已置顶"), .Accent, t) }
+                                if d.missing { badge(mut v, "miss-b", bloodlineui.core.tr(t, "Missing", "路径缺失"), .Danger, t) }
+                            }
+                            text(mut v, "path", shown_path, t, Text { size: 12.0, mono: true, muted: true, fill: true })
+                        }
+                        text(mut v, "mod", d.modified, t, Text { size: 12.0, muted: true })
+                        icon_button(mut v, "pin", .Star, bloodlineui.core.tr(t, "Pin workspace", "置顶工作区"), t,
+                            Action { kind: .Ghost, size: .Sm, selected: d.pinned }, on_event(.TogglePin { id: d.id }))
+                        icon_button(mut v, "reveal", .ExternalLink, bloodlineui.core.tr(t, "Reveal in Finder", "在访达中显示"), t,
+                            Action { kind: .Ghost, size: .Sm, disabled: d.missing }, on_event(.Reveal { id: d.id }))
+                    }
+                    if !d.missing { v.on_click(on_event(.Open { id: d.id })) }
+                }
+            }
+            if shown == 0u64 {
+                v.row("empty", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM) }) { mut v =>
+                    text(mut v, "msg", bloodlineui.core.tr(t, "No recent documents match", "无匹配的最近文档"), t, Text { muted: true })
+                }
+            }
+        }
+    }
+}

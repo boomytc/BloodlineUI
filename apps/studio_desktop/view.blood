@@ -1,8 +1,8 @@
 namespace studio
 
-priv const GROUP_KEYS: [str; 5] = ["navigation", "forms", "data", "feedback", "workflows"]
-priv const GROUP_LABELS: [str; 5] = ["Navigation", "Forms", "Data", "Feedback", "Workflows"]
-priv const GROUP_LABELS_ZH: [str; 5] = ["导航与布局", "表单与控件", "数据与内容", "反馈与打断", "专业工作流"]
+priv const GROUP_KEYS: [str; 6] = ["navigation", "forms", "data", "feedback", "workflows", "desktop"]
+priv const GROUP_LABELS: [str; 6] = ["Navigation", "Forms", "Data", "Feedback", "Workflows", "Desktop"]
+priv const GROUP_LABELS_ZH: [str; 6] = ["导航与布局", "表单与控件", "数据与内容", "反馈与打断", "专业工作流", "桌面专属"]
 priv const LINK_GAP: f32 = bloodlineui.core.SPACE_XS
 priv const INSET: f32 = bloodlineui.core.CONTROL_INSET
 
@@ -222,7 +222,7 @@ priv fn links_row_width<Msg>(mut v: ui.View<Msg>, labels: [str], inset: f32) -> 
 }
 
 priv fn navbar(s: Model, mut v: ui.View<Msg>, available: f32) {
-    let inset = if available < 430.0 { 6.0 } else { INSET }
+    let inset = if available < 430.0 { 6.0 } else { bloodlineui.core.SPACE_SM }
     let labels = if s.theme.locale == .Zh { GROUP_LABELS_ZH } else { GROUP_LABELS }
     links(mut v, "groups", GROUP_KEYS, labels, s.group, available, inset, s.theme, |i| .Group { index: i })
 }
@@ -408,7 +408,7 @@ priv fn draw(s: Model, mut v: ui.View<Msg>) {
             let lang_w = std.f32.max(bloodlineui.desktop.action_width(mut v, lang_modes[0]), bloodlineui.desktop.action_width(mut v, lang_modes[1]))
             let room = available - brand - mode - lang_w - INSET - 104.0
             let nav_labels = if t.locale == .Zh { GROUP_LABELS_ZH } else { GROUP_LABELS }
-            let compact = room < links_row_width(mut v, nav_labels, INSET)
+            let compact = room < links_row_width(mut v, nav_labels, bloodlineui.core.SPACE_SM)
             let hdr_base = bloodlineui.desktop.surface_style(mut v, t, .Bar, true)
             let hdr_st = v.style(ui.Style { corners: .Sharp, radius: 0.0, border_w: 0.0, direction: dir, ..v.lookup_style(hdr_base) })
             v.col("header", ui.Box { gap: 4.0, pad: ui.Insets.xy(gutter, 10.0), style: hdr_st }) { mut v =>

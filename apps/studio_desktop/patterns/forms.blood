@@ -347,13 +347,22 @@ priv fn pattern_forms(s: Model, mut v: ui.View<Msg>, scene: str) {
                     .PatternChoose { value: ny * 100 + nm },
                     { d => .PatternSecondary { value: d.year * 10000 + d.month * 100 + d.day } })
             }
-            "pattern:form-otp" => {
-                let clean = bloodlineui.core.otp_normalize(s.pattern_text, 6, true)
-                let err = if clean.len() == 6 && clean == "000000" { bloodlineui.core.tr(t, "Code expired. Request a new code.", "验证码已过期，请重新获取。") } else { "" }
-                bloodlineui.desktop.form_otp(mut v, "otp", bloodlineui.core.tr(t, "Six-digit verification code", "六位数字验证码"), s.pattern_text, 6, true, err, t,
-                    { move value => .PatternText { value: move value } })
-                if clean.len() == 6 && err.is_empty() {
-                    form_feedback(mut v, t, bloodlineui.core.tr(t, "Code $clean ready to verify", "验证码 $clean 已就绪"))
+            "pattern:form-path-picker" => {
+                let exts: Vec<str> = ["blood", "json", "md"]
+                let mode: bloodlineui.desktop.PathPickerMode = if s.pattern_choice == 1 { .OpenDirectory } else if s.pattern_choice == 2 { .SaveFile } else { .OpenFile }
+                let mode_items: [bloodlineui.desktop.SegmentItem; 3] = [
+                    bloodlineui.desktop.SegmentItem { key: "file", label: bloodlineui.core.tr(t, "Open File", "打开文件") },
+                    bloodlineui.desktop.SegmentItem { key: "dir", label: bloodlineui.core.tr(t, "Folder", "选择目录") },
+                    bloodlineui.desktop.SegmentItem { key: "save", label: bloodlineui.core.tr(t, "Save As", "另存为") }
+                ]
+                bloodlineui.desktop.segmented_control(mut v, "mode", mode_items, std.num.min(2u64, s.pattern_choice), t,
+                    { i => .PatternChoose { value: i } }, .Sm)
+                bloodlineui.desktop.form_path_picker(mut v, "path",
+                    bloodlineui.core.tr(t, "Workspace source path", "工作区源文件路径"), s.pattern_text, t,
+                    { move ev => .PatternPathPicker { event: move ev } },
+                    bloodlineui.desktop.PathPickerSpec { mode, allowed_exts: move exts }, studio_stage_width(v.vp().w))
+                if !s.pattern_last.is_empty() {
+                    form_feedback(mut v, t, s.pattern_last)
                 }
             }
             "pattern:form-shortcut" => {

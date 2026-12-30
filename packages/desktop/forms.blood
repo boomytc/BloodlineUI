@@ -925,69 +925,116 @@ pub fn form_date_range<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, view_ye
     }
 }
 
-/// Single-surface verification code with direct keyboard/paste capture on the digit-cell grid.
-pub fn form_otp<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str, length: u64, digits_only: bool, error: str, t: bloodlineui.core.Theme, edit: (move str) -> Msg) {
-    let count = std.num.clamp(length, 4u64, 8u64)
-    let clean = bloodlineui.core.otp_normalize(value, count, digits_only)
-    let invalid = !error.is_empty()
-    let root = v.open_col(key, ui.Box { gap: bloodlineui.core.SPACE_SM, max_w: 360.0 })
+/// Native file dialog intent mode for `form_path_picker`.
+@derive(Copy, Eq)
+pub enum PathPickerMode { OpenFile, OpenDirectory, SaveFile }
+
+/// Configuration for `form_path_picker` (stateless; host executes `ui.desktop.open_files` / `save_file` / `reveal_file`).
+pub struct PathPickerSpec {
+    pub mode: PathPickerMode = .OpenFile
+    pub placeholder: str = ""
+    pub error: str = ""
+    pub allowed_exts: Vec<str> = []
+    pub disabled: bool = false
+}
+
+/// Typed host intent events emitted by `form_path_picker`.
+pub enum PathPickerEvent {
+    Browse
+    Reveal
+    Clear
+    EditPath { value: str }
+}
+
+priv fn path_middle_fit<Msg>(mut v: ui.View<Msg>, path: str, max_w: f32, font: ui.Font) -> str {
+    if !max_w.is_finite() || max_w <= 0.0 || path.is_empty() { return "" }
+    if v.measure_text(path, font) <= max_w { return path.clone() }
+    let parts = path.split("/")
+    if parts.len() >= 3u64 {
+        let tail = parts[parts.len() - 1u64]
+        let head = if !parts[0].is_empty() { parts[0].clone() } else { "/${parts[1]}" }
+        let compact = "$head/…/$tail"
+        if v.measure_text(compact, font) <= max_w { return move compact }
+        let tail_only = "…/$tail"
+        if v.measure_text(tail_only, font) <= max_w { return move tail_only }
+    }
+    text_fit(mut v, path, max_w, font)
+}
+
+/// Desktop file or directory path picker with middle-truncated path display, allowed-extension pills,
+/// and typed Browse / Reveal / Clear intents mapping to `ui.desktop.Host`.
+pub fn form_path_picker<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, label: str, path: str,
+    t: bloodlineui.core.Theme, on_event: (move PathPickerEvent) -> Msg,
+    spec: PathPickerSpec = PathPickerSpec {}, available: f32 = 0.0) {
+    let invalid = !spec.error.is_empty()
+    let has_path = !path.trim().is_empty()
+    let dir = theme_direction(t)
+    let m = bloodlineui.core.control_metrics_for(.Md, t.density)
+    let r = bloodlineui.core.preset_control_radius(t, m)
+    let corners = preset_corners(t)
+    let avail = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
+    let narrow = avail < 460.0
+    let mode_label = match spec.mode {
+        .OpenFile => bloodlineui.core.tr(t, "File", "文件")
+        .OpenDirectory => bloodlineui.core.tr(t, "Folder", "目录")
+        .SaveFile => bloodlineui.core.tr(t, "Save As", "另存为")
+    }
+    let browse_label = match spec.mode {
+        .OpenFile => bloodlineui.core.tr(t, "Browse…", "浏览…")
+        .OpenDirectory => bloodlineui.core.tr(t, "Choose Folder…", "选择目录…")
+        .SaveFile => bloodlineui.core.tr(t, "Choose Destination…", "选择路径…")
+    }
+    let placeholder = if !spec.placeholder.is_empty() {
+        spec.placeholder.clone()
+    } else {
+        bloodlineui.core.tr(t, "No path selected", "未选择路径")
+    }
+    let mono_font = ui.Font { size_pt: bloodlineui.core.META_SIZE, face: ui.FACE_MONO }
+    let display_w = std.f32.max(120.0, avail - (if narrow { 72.0 } else { 290.0 }))
+    let shown_path = if has_path { path_middle_fit(mut v, path, display_w, mono_font) } else { placeholder.clone() }
+    let box_st = v.style(ui.Style {
+        bg: .Some(color(if spec.disabled { t.raised } else { t.panel })),
+        border: .Some(color(if invalid { t.danger } else { t.border })),
+        border_w: 1.0, corners, radius: r, direction: dir
+    })
+    let root = v.open_col(key, ui.Box { gap: bloodlineui.core.SPACE_XS, style: v.style(ui.Style { direction: dir }) })
     defer v.end(move root)
-    v.row("header", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+    v.row("header", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         text(mut v, "label", label, t, Text { strong: true, fill: true })
-        text(mut v, "progress", "${clean.len()} / $count", t, Text { size: bloodlineui.core.META_SIZE, mono: true, muted: true })
+        badge(mut v, "mode", mode_label, .Neutral, t)
     }
-    let otp_r = bloodlineui.core.preset_control_radius(t, bloodlineui.core.control_metrics_for(.Md, t.density))
-    let otp_corners = preset_corners(t)
-    let tracks: [ui.GridTrack; 8] = [.Fr { n: 1.0 }; 8]
-    v.grid("input", ui.Box { gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { focus_for: v.scope_id().child("input"), corners: otp_corners, radius: otp_r, direction: .LeftToRight }) }, tracks[0..count]) { mut v =>
-        for i in 0..count {
-            let filled = i < clean.len()
-            let active = i == clean.len() || (clean.len() == count && i + 1 == count)
-            let ch = if filled { clean[i..(i + 1)] } else { "" }
-            let edge = if invalid { t.danger } else if active { t.accent } else { t.border }
-            v.row("cell-$i", ui.Box { h: .Fixed { pt: 46.0 }, align: .Center, justify: .Center,
-                style: v.style(ui.Style {
-                    bg: .Some(color(if filled { t.panel } else { t.raised })),
-                    border: .Some(color(edge)), border_w: if active || invalid { 1.5 } else { 1.0 },
-                    corners: otp_corners, radius: otp_r
-                }) }) { mut v =>
-                text(mut v, "digit", if filled { ch } else if active { "_" } else { "" }, t,
-                    Text { size: 20.0, mono: true, strong: true, ink: .Some(if filled { t.text } else { t.accent }) })
-            }
-            v.decorative()
+    let bar = if narrow {
+        v.open_col("bar", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) })
+    } else {
+        v.open_row("bar", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) })
+    }
+    v.row("display", ui.Box {
+        w: .Fill, min_h: m.height, align: .Center, gap: bloodlineui.core.SPACE_SM,
+        pad: ui.Insets.xy(m.inset_x, bloodlineui.core.SPACE_XS), style: box_st
+    }) { mut v =>
+        icon(mut v, "glyph", if spec.mode == .OpenDirectory { .Folder } else { .File }, 15.0, if has_path { t.accent } else { t.muted })
+        text(mut v, "path", shown_path, t, Text { size: bloodlineui.core.META_SIZE, mono: has_path, muted: !has_path || spec.disabled, fill: true })
+        if has_path && !spec.disabled {
+            icon_button(mut v, "clear", .Close, bloodlineui.core.tr(t, "Clear path", "清除路径"), t,
+                Action { kind: .Ghost, size: .Sm }, on_event(.Clear))
         }
     }
-    let mask = ui.InputMask.of(.Down).with(.Key).with(.Text)
-    v.on_input_masked(mask) { move ev =>
-        match ev.kind {
-            .Down { button: .Left, .. } => .Take
-            .Text { text } => {
-                let next = bloodlineui.core.otp_normalize("${clean}$text", count, digits_only)
-                .Send(edit(move next))
+    v.row("actions", ui.Box { w: .Hug, gap: bloodlineui.core.SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        action(mut v, "browse", browse_label, t, Action { kind: .Secondary, disabled: spec.disabled }, on_event(.Browse))
+        action(mut v, "reveal", bloodlineui.core.tr(t, "Reveal", "在访达中显示"), t,
+            Action { kind: .Outline, disabled: spec.disabled || !has_path }, on_event(.Reveal))
+    }
+    v.end(move bar)
+    if !spec.allowed_exts.is_empty() {
+        v.row("exts", ui.Box { gap: bloodlineui.core.SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            text(mut v, "exts-lbl", bloodlineui.core.tr(t, "Allowed:", "支持格式："), t, Text { size: 12.0, muted: true })
+            for i in 0..spec.allowed_exts.len() {
+                badge(mut v, "ext-$i", ".${spec.allowed_exts[i]}", .Neutral, t)
             }
-            .Key { key: k, .. } => {
-                if k == .Tab || k == .Escape { return .Pass }
-                if k == .Backspace || k == .Delete {
-                    if clean.is_empty() { return .Take }
-                    let trimmed = clean[0..(clean.len() - 1)].clone()
-                    return .Send(edit(move trimmed))
-                }
-                if k is .Char { ch } {
-                    if ev.mods.cmd || ev.mods.ctrl || ev.mods.opt { return .Pass }
-                    let piece = ""
-                    piece.push_scalar(ch)
-                    let next = bloodlineui.core.otp_normalize("${clean}$piece", count, digits_only)
-                    if next != clean { return .Send(edit(move next)) }
-                    return .Take
-                }
-                .Pass
-            }
-            _ => .Pass
         }
     }
-    v.describe(0u8, "$label ${clean.len()} / $count")
     if invalid {
-        text(mut v, "error", error, t, Text { size: bloodlineui.core.META_SIZE, ink: .Some(t.danger), fill: true })
+        text(mut v, "error", spec.error, t, Text { size: bloodlineui.core.META_SIZE, ink: .Some(t.danger), fill: true })
         v.describe_live_polite()
     }
 }

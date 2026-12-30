@@ -47,12 +47,26 @@ priv enum Msg {
     PatternTerminal { event: bloodlineui.desktop.TerminalConsoleEvent }
     PatternLogStream { event: bloodlineui.desktop.LogStreamEvent }
     PatternWorkspace { index: u64 }
+    PatternPathPicker { event: bloodlineui.desktop.PathPickerEvent }
+    PatternAppMenu { event: bloodlineui.desktop.AppMenuEvent }
+    PatternTitlebar { event: bloodlineui.desktop.TitlebarEvent }
+    PatternWindowSwitcher { event: bloodlineui.desktop.WindowSwitcherEvent }
+    PatternDisplay { event: bloodlineui.desktop.DisplayControlEvent }
+    PatternPrefs { event: bloodlineui.desktop.PreferencesEvent }
+    PatternCreds { event: bloodlineui.desktop.CredentialVaultEvent }
+    PatternFileIntake { event: bloodlineui.desktop.FileIntakeEvent }
+    PatternExportSheet { event: bloodlineui.desktop.ExportSheetEvent }
+    PatternClipboard { event: bloodlineui.desktop.ClipboardEvent }
+    PatternRecentDocs { event: bloodlineui.desktop.RecentDocEvent }
+    PatternInspector { event: bloodlineui.desktop.InspectorEvent }
+    PatternTransform { event: bloodlineui.desktop.TransformEvent }
+    PatternOsNotice { event: bloodlineui.desktop.OsNotificationEvent }
 }
 
 priv struct Model {
     theme: bloodlineui.core.Theme
     group: u64 = 0
-    expanded: [bool; 5] = [false; 5]
+    expanded: [bool; 6] = [false; 6]
     scene: str = ""
     palette_open: bool = false
     palette_query: str = ""
@@ -88,6 +102,7 @@ priv struct Model {
     sort_drag: bloodlineui.desktop.SortableDrag = bloodlineui.desktop.SortableDrag {}
     chart_hovered: Option<u64> = .None
     diff_hunk: u64 = 0
+    transform_state: bloodlineui.desktop.TransformState = bloodlineui.desktop.TransformState {}
 }
 
 priv fn index_of(id: str) -> Option<u64> {
@@ -189,6 +204,7 @@ priv fn fresh(mut s: Model) {
     s.sort_drag = bloodlineui.desktop.SortableDrag {}
     s.chart_hovered = .None
     s.diff_hunk = 0
+    s.transform_state = bloodlineui.desktop.TransformState {}
 
     if s.scene == "pattern:nav-resizable-split" { s.pattern_progress = 38.0 }
     if s.scene == "pattern:nav-action-menu" { s.pattern_flags[0] = true }
@@ -201,7 +217,7 @@ priv fn fresh(mut s: Model) {
     if s.scene == "pattern:form-form-review" || s.scene == "pattern:form-combobox" { s.pattern_flags[0] = true }
     if s.scene == "pattern:form-schedule" { s.pattern_text = "2026-12-28"; s.pattern_aux_text = "09:30" }
     if s.scene == "pattern:form-calendar" { s.pattern_choice = 202612; s.pattern_secondary = 20261231 }
-    if s.scene == "pattern:form-otp" { s.pattern_text = "482" }
+    if s.scene == "pattern:form-path-picker" { s.pattern_text = "/Users/studio/Workspace/BloodlineUI/packages/core/theme.blood" }
     if s.scene == "pattern:form-shortcut" { s.pattern_text = "Cmd+K" }
     if s.scene == "pattern:form-textarea" {
         s.pattern_text = "# Release notes\n- Added 4-edge drawer\n- Added virtualized list"
@@ -219,15 +235,21 @@ priv fn fresh(mut s: Model) {
         s.pattern_secondary = 930
     }
     if s.scene == "pattern:data-table" || s.scene == "pattern:data-accordion" { s.pattern_flags[0] = true }
-    if s.scene == "pattern:data-pagination" { s.pattern_choice = 5 }
     if s.scene == "pattern:data-virtual-list" { s.pattern_choice = 1 }
     if s.scene == "pattern:data-chart-view" { s.pattern_choice = 3; s.pattern_flags[0] = true; s.pattern_flags[1] = true }
-    if s.scene == "pattern:feedback-skeleton" || s.scene == "pattern:feedback-popover-dialog" { s.pattern_flags[0] = true }
+    if s.scene == "pattern:feedback-hud-bezel" || s.scene == "pattern:feedback-popover-dialog" { s.pattern_flags[0] = true }
     if s.scene == "pattern:feedback-choice-primitives" { s.pattern_flags[0] = true; s.pattern_flags[2] = true }
     if s.scene == "pattern:feedback-range-primitives" { s.pattern_progress = 65.0; s.range_low = 20.0; s.range_high = 75.0; s.pattern_choice = 1 }
     if s.scene == "pattern:feedback-surface-primitives" { s.pattern_flags[5] = true }
     if s.scene == "pattern:feedback-overlay-primitives" { s.pattern_flags[0] = true; s.pattern_flags[1] = true; s.pattern_choice = 2 }
     if s.scene == "pattern:flow-terminal" { s.pattern_aux_text = "ls\ninspect Workshop.mov"; s.pattern_choice = 2 }
+    if s.scene == "pattern:desk-menubar" { s.pattern_flags[0] = true; s.pattern_flags[1] = true; s.pattern_choice = 0 }
+    if s.scene == "pattern:desk-unified-titlebar" { s.pattern_flags[0] = true }
+    if s.scene == "pattern:desk-command-ribbon" { s.pattern_text = "select" }
+    if s.scene == "pattern:desk-shortcut-cheatsheet" { s.pattern_flags[0] = true; s.pattern_flags[1] = true }
+    if s.scene == "pattern:desk-window-privacy-display" { s.pattern_choice = 100 }
+    if s.scene == "pattern:desk-save-sheet" { s.pattern_text = "studio-release-notes"; s.pattern_aux_text = "/Users/studio/Exports" }
+    if s.scene == "pattern:desk-notification-center" { s.pattern_text = "2" }
 }
 
 // Command-line scenes and tests use the same navigation path as the directory.
@@ -676,6 +698,173 @@ priv fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 s.pattern_flags[0] = !active
                 s.pattern_flags[1] = !active
                 s.pattern_last = if !active { "1E 2W found" } else { "0E 0W clean" }
+            }
+        }
+        .PatternPathPicker { event } => {
+            match move event {
+                .Browse => {
+                    s.pattern_text = if s.pattern_choice == 1 { "/Users/studio/Workspace/BloodlineUI/packages/desktop" }
+                        else if s.pattern_choice == 2 { "/Users/studio/Exports/manifest.json" }
+                        else { "/Users/studio/Workspace/BloodlineUI/packages/desktop/desktop_chrome.blood" }
+                    s.pattern_last = "Selected path via OpenFileOptions"
+                }
+                .Reveal => { s.pattern_flags[0] = true; s.pattern_last = "Revealed in Finder" }
+                .Clear => { s.pattern_text = ""; s.pattern_last = "Cleared path" }
+                .EditPath { value } => s.pattern_text = move value
+            }
+        }
+        .PatternAppMenu { event } => {
+            match event {
+                .OpenMenu { index } => { s.pattern_flags[0] = true; s.pattern_choice = index }
+                .Close => { s.pattern_flags[0] = false }
+                .Trigger { id } => {
+                    s.pattern_secondary = id.to_u64()
+                    if id == 4u32 { s.pattern_flags[1] = !s.pattern_flags[1] }
+                    if id == 20u32 { s.pattern_flags[2] = !s.pattern_flags[2] }
+                    s.pattern_flags[0] = false
+                    s.pattern_last = "Triggered menu #$id"
+                }
+            }
+        }
+        .PatternTitlebar { event } => {
+            match event {
+                .ToggleSidebar => { s.pattern_flags[0] = !s.pattern_flags[0]; s.pattern_last = "Toggled sidebar" }
+                .ToggleDocumentPopover => { s.pattern_flags[1] = !s.pattern_flags[1] }
+                .RevealDocument => { s.pattern_flags[1] = false; s.pattern_last = "Revealed document" }
+                .ToggleInspector => { s.pattern_flags[2] = !s.pattern_flags[2]; s.pattern_last = "Toggled inspector" }
+                .ToggleFullscreen => { s.pattern_flags[4] = !s.pattern_flags[4]; s.pattern_last = "Toggled fullscreen" }
+            }
+        }
+        .PatternWindowSwitcher { event } => {
+            match event {
+                .Focus { id } => { s.pattern_choice = id; s.pattern_last = "Focused window #$id" }
+                .ToggleVisible { id } => { if id < 3u64 { s.pattern_flags[10u64 + id] = !s.pattern_flags[10u64 + id] } }
+                .MergeAllTabs => { s.pattern_flags[4] = !s.pattern_flags[4]; s.pattern_last = "Merged tabs" }
+                .Close { id } => { s.pattern_last = "Closed window #$id" }
+                .NewWindow => { s.pattern_secondary += 1; s.pattern_last = "Opened new window" }
+            }
+        }
+        .PatternDisplay { event } => {
+            match event {
+                .SetScale { pct } => { s.pattern_choice = pct; s.pattern_last = "Scale $pct%" }
+                .TogglePrivacy => { s.pattern_flags[0] = !s.pattern_flags[0]; s.pattern_last = "Toggled screen privacy" }
+                .SetLevel { level } => {
+                    s.pattern_secondary = if level == .Floating { 1u64 } else if level == .Status { 2u64 } else { 0u64 }
+                    s.pattern_last = "Updated window level"
+                }
+                .SetQuitPolicy { policy } => {
+                    s.pattern_flags[1] = policy == .Explicit
+                    s.pattern_flags[2] = policy == .Ask
+                    s.pattern_last = "Updated quit policy"
+                }
+            }
+        }
+        .PatternPrefs { event } => {
+            match move event {
+                .SelectCategory { index } => s.pattern_choice = index
+                .Search { query } => s.pattern_text = move query
+                .Toggle { id } => {
+                    let idx: u64 = if id == "autosave" || id == "global" { 1u64 }
+                        else if id == "glass" || id == "reveal" { 2u64 }
+                        else if id == "keychain" || id == "badge" { 3u64 }
+                        else if id == "metal" { 4u64 }
+                        else { 0u64 }
+                    s.pattern_flags[idx] = !s.pattern_flags[idx]
+                }
+                .ResetCategory => { for k in 0u64..5u64 { s.pattern_flags[k] = false } }
+            }
+        }
+        .PatternCreds { event } => {
+            match event {
+                .Select { id } => s.pattern_choice = id
+                .Reveal { id } => { if id < 3u64 { s.pattern_flags[id] = !s.pattern_flags[id] }; s.pattern_last = "Toggled reveal #$id" }
+                .Rotate { id } => { if id == 2u64 { s.pattern_flags[2] = true }; s.pattern_last = "Rotated credential #$id" }
+                .Delete { id } => { if id < 2u64 { s.pattern_flags[10u64 + id] = true }; s.pattern_last = "Deleted credential #$id" }
+                .AddEntry => { s.pattern_flags[10] = false; s.pattern_flags[11] = false; s.pattern_last = "Stored credential" }
+            }
+        }
+        .PatternFileIntake { event } => {
+            match event {
+                .OpenPanel => { s.pattern_flags[0] = false; s.pattern_flags[1] = false; s.pattern_last = "Opened native file panel" }
+                .PasteClipboard => { s.pattern_flags[4] = true; s.pattern_last = "Pasted PNG from clipboard" }
+                .Reveal { id } => s.pattern_last = "Revealed file #$id"
+                .Remove { id } => { if id < 3u64 { s.pattern_flags[id] = true } else { s.pattern_flags[4] = false } }
+                .ClearAll => { s.pattern_flags[0] = true; s.pattern_flags[1] = true; s.pattern_flags[2] = true; s.pattern_flags[4] = false }
+                .Commit => { s.pattern_choice += 1; s.pattern_last = "Imported staged files" }
+            }
+        }
+        .PatternExportSheet { event } => {
+            match move event {
+                .EditFilename { value } => s.pattern_text = move value
+                .SelectFormat { index } => s.pattern_choice = index
+                .ChooseDestination => { s.pattern_aux_text = "/Users/studio/Desktop/Release"; s.pattern_last = "Updated destination" }
+                .ToggleOverwrite => s.pattern_flags[0] = !s.pattern_flags[0]
+                .Export => { s.pattern_flags[1] = true; s.pattern_last = "Export saved" }
+                .RevealExported => s.pattern_last = "Revealed export"
+                .CopyExportedFile => s.pattern_last = "Copied file to clipboard"
+            }
+        }
+        .PatternClipboard { event } => {
+            match event {
+                .Refresh => { s.pattern_choice = (s.pattern_choice + 1u64) % 3u64; s.pattern_last = "Inspected clipboard" }
+                .PasteIntoActive => { s.pattern_secondary += 1; s.pattern_last = "Pasted payload" }
+                .CopySample => { s.pattern_choice = 0u64; s.pattern_last = "Copied snippet" }
+                .Clear => { s.pattern_choice = 3u64; s.pattern_last = "Cleared clipboard" }
+            }
+        }
+        .PatternRecentDocs { event } => {
+            match move event {
+                .Filter { query } => s.pattern_text = move query
+                .Open { id } => { s.pattern_choice = id; s.pattern_last = "Opened workspace #$id" }
+                .TogglePin { id } => { if id < 3u64 { s.pattern_flags[id] = !s.pattern_flags[id] } }
+                .Reveal { id } => s.pattern_last = "Revealed workspace #$id"
+                .BrowseOpen => s.pattern_last = "Opened native open dialog"
+                .NewDocument => s.pattern_last = "Created new document"
+            }
+        }
+        .PatternInspector { event } => {
+            match move event {
+                .SelectTab { index } => s.pattern_choice = index
+                .ToggleSection { id } => { if id < 4u64 { s.pattern_flags[id] = !s.pattern_flags[id] } }
+                .EditField { id: fid, value } => {
+                    if fid == "width" { s.pattern_text = move value }
+                    else if fid == "pad" { s.pattern_flags[4] = true }
+                    s.pattern_last = "Edited $fid"
+                }
+                .ResetField { id: fid } => {
+                    if fid == "width" { s.pattern_text = "320" }
+                    if fid == "pad" { s.pattern_flags[4] = false }
+                    s.pattern_last = "Reset $fid"
+                }
+            }
+        }
+        .PatternTransform { event } => {
+            match event {
+                .SetX { value } => { s.transform_state.x = value; s.pattern_progress = value; s.pattern_last = "X=${value.round().to_i64()}" }
+                .SetY { value } => { s.transform_state.y = value; s.pattern_last = "Y=${value.round().to_i64()}" }
+                .SetW { value } => {
+                    if s.transform_state.lock_aspect && s.transform_state.w > 0.0 {
+                        let ratio = s.transform_state.h / s.transform_state.w
+                        s.transform_state.h = std.f32.clamp((value * ratio).round(), 16.0, 4096.0)
+                    }
+                    s.transform_state.w = value
+                    s.pattern_progress = value
+                    s.pattern_last = "W=${value.round().to_i64()}"
+                }
+                .SetH { value } => { s.transform_state.h = value; s.pattern_last = "H=${value.round().to_i64()}" }
+                .SetRotation { value } => { s.transform_state.rotation = value; s.pattern_last = "R=${value.round().to_i64()}" }
+                .SetOpacity { value } => { s.transform_state.opacity = value; s.pattern_last = "Opacity=${value.round().to_i64()}%" }
+                .ToggleAspectLock => { s.transform_state.lock_aspect = !s.transform_state.lock_aspect; s.pattern_flags[0] = !s.transform_state.lock_aspect }
+                .Reset => { s.transform_state = bloodlineui.desktop.TransformState {}; s.pattern_last = "Reset transform" }
+            }
+        }
+        .PatternOsNotice { event } => {
+            match move event {
+                .SendTest => { s.pattern_flags[2] = true; s.pattern_flags[12] = false; s.pattern_last = "Delivered test notification" }
+                .ClickNotice { id } => { if id < 3u64 { s.pattern_flags[10u64 + id] = true }; s.pattern_choice = id + 1u64; s.pattern_last = "Routed click #$id" }
+                .DismissNotice { id } => { if id < 2u64 { s.pattern_flags[id] = true } else { s.pattern_flags[2] = false }; s.pattern_last = "Dismissed #$id" }
+                .SetDockBadge { label } => { s.pattern_text = move label; s.pattern_last = "Updated dock badge" }
+                .ClearAll => { s.pattern_flags[0] = true; s.pattern_flags[1] = true; s.pattern_flags[2] = false; s.pattern_last = "Dismissed all" }
             }
         }
         .PatternAction(label) => {

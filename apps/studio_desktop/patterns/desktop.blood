@@ -1,0 +1,320 @@
+namespace studio
+
+priv fn desk_status_line(s: Model, mut v: ui.View<Msg>) {
+    if !s.pattern_last.is_empty() {
+        bloodlineui.desktop.text(mut v, "receipt", s.pattern_last, s.theme,
+            bloodlineui.desktop.Text { size: bloodlineui.core.META_SIZE, muted: true, fill: true })
+        v.describe_live_polite()
+    }
+}
+
+priv fn pattern_desktop(s: Model, mut v: ui.View<Msg>, id: str) {
+    let t = s.theme
+    let width = studio_stage_width(v.vp().w)
+    v.col("desktop", ui.Box { gap: bloodlineui.core.SPACE_MD }) { mut v =>
+        match id {
+            "pattern:desk-menubar" => {
+                let nodes: [ui.MenuNode; 15] = [
+                    .SubmenuStart { label: bloodlineui.core.tr(t, "File", "文件") },
+                    .Item { id: 1u32, label: bloodlineui.core.tr(t, "New Workspace", "新建工作区"), chord: .Some(ui.cmd("n")), enabled: true, checked: false },
+                    .Item { id: 2u32, label: bloodlineui.core.tr(t, "Open…", "打开…"), chord: .Some(ui.cmd("o")), enabled: true, checked: false },
+                    .Line,
+                    .Item { id: 3u32, label: bloodlineui.core.tr(t, "Save", "保存"), chord: .Some(ui.cmd("s")), enabled: true, checked: false },
+                    .Item { id: 4u32, label: bloodlineui.core.tr(t, "Auto Save", "自动保存"), chord: .None, enabled: true, checked: s.pattern_flags[1] },
+                    .SubmenuEnd,
+                    .SubmenuStart { label: bloodlineui.core.tr(t, "Edit", "编辑") },
+                    .Item { id: 10u32, label: bloodlineui.core.tr(t, "Undo", "撤销"), chord: .Some(ui.cmd("z")), enabled: true, checked: false },
+                    .Item { id: 11u32, label: bloodlineui.core.tr(t, "Command Palette", "命令面板"), chord: .Some(ui.cmd_shift("p")), enabled: true, checked: false },
+                    .SubmenuEnd,
+                    .SubmenuStart { label: bloodlineui.core.tr(t, "View", "视图") },
+                    .Item { id: 20u32, label: bloodlineui.core.tr(t, "Toggle Inspector", "切换检查器"), chord: .Some(ui.alt("i")), enabled: true, checked: s.pattern_flags[2] },
+                    .Item { id: 21u32, label: bloodlineui.core.tr(t, "Locked Read-Only", "只读锁定"), chord: .None, enabled: false, checked: false },
+                    .SubmenuEnd
+                ]
+                let open: Option<u64> = if s.pattern_flags[0] { .Some(s.pattern_choice) } else { .None }
+                bloodlineui.desktop.app_menu_bar(mut v, "menubar", nodes, open, t, { ev => .PatternAppMenu { event: ev } })
+                desk_status_line(s, mut v)
+            }
+            "pattern:desk-unified-titlebar" => {
+                let spec = bloodlineui.desktop.UnifiedTitlebarSpec {
+                    sidebar_w: 224.0,
+                    sidebar_open: s.pattern_flags[0],
+                    title: bloodlineui.core.tr(t, "DesignSpec.blood", "设计规范.blood"),
+                    subtitle: bloodlineui.core.tr(t, "main · saved locally", "main · 本地工作区"),
+                    path: "/Users/studio/Projects/BloodlineUI/packages/desktop/desktop_chrome.blood",
+                    dirty: !s.pattern_flags[3],
+                    popover_open: s.pattern_flags[1],
+                    inspector_open: s.pattern_flags[2],
+                    fullscreen: s.pattern_flags[4]
+                }
+                bloodlineui.desktop.unified_titlebar(mut v, "titlebar", spec, t, { ev => .PatternTitlebar { event: ev } }, width)
+                desk_status_line(s, mut v)
+            }
+            "pattern:desk-command-ribbon" => {
+                let tools: [bloodlineui.desktop.RibbonTool; 6] = [
+                    bloodlineui.desktop.RibbonTool { id: "select", label: bloodlineui.core.tr(t, "Select", "选择"), glyph: .Check, group: "edit", chord: .Some(ui.cmd("1")) },
+                    bloodlineui.desktop.RibbonTool { id: "crop", label: bloodlineui.core.tr(t, "Frame", "画框"), glyph: .Split, group: "edit", chord: .Some(ui.cmd("2")) },
+                    bloodlineui.desktop.RibbonTool { id: "inspect", label: bloodlineui.core.tr(t, "Inspect", "检查"), glyph: .Eye, group: "view", chord: .Some(ui.alt("i")) },
+                    bloodlineui.desktop.RibbonTool { id: "layers", label: bloodlineui.core.tr(t, "Layers", "图层"), glyph: .Layers, group: "view", chord: .Some(ui.cmd("l")) },
+                    bloodlineui.desktop.RibbonTool { id: "export", label: bloodlineui.core.tr(t, "Export", "导出"), glyph: .Download, group: "io", chord: .Some(ui.cmd_shift("e")) },
+                    bloodlineui.desktop.RibbonTool { id: "terminal", label: bloodlineui.core.tr(t, "Console", "终端"), glyph: .Terminal, group: "io" }
+                ]
+                let active_id = if s.pattern_text.is_empty() { "select" } else { s.pattern_text.clone() }
+                bloodlineui.desktop.command_ribbon(mut v, "ribbon", tools, active_id, s.pattern_flags[0], t, { move ev =>
+                    match move ev {
+                        .SelectTool { id: tid } => .PatternText { value: move tid }
+                        .ToggleOverflow => .PatternToggle { index: 0 }
+                    }
+                }, width)
+                desk_status_line(s, mut v)
+            }
+            "pattern:desk-shortcut-cheatsheet" => {
+                let bindings: [bloodlineui.desktop.ShortcutBinding; 5] = [
+                    bloodlineui.desktop.ShortcutBinding { id: "palette", category: bloodlineui.core.tr(t, "Navigation", "导航"), label: bloodlineui.core.tr(t, "Command Palette", "打开命令面板"), chord: ui.cmd("k") },
+                    bloodlineui.desktop.ShortcutBinding { id: "save", category: bloodlineui.core.tr(t, "Document", "文档"), label: bloodlineui.core.tr(t, "Save Workspace", "保存工作区"), chord: ui.cmd("s") },
+                    bloodlineui.desktop.ShortcutBinding { id: "quick", category: bloodlineui.core.tr(t, "Global Hotkeys", "全局热键"), label: bloodlineui.core.tr(t, "Summon Companion HUD", "唤起伴随浮窗"), chord: ui.alt("k"), is_global: true, enabled: s.pattern_flags[0] },
+                    bloodlineui.desktop.ShortcutBinding { id: "capture", category: bloodlineui.core.tr(t, "Global Hotkeys", "全局热键"), label: bloodlineui.core.tr(t, "Capture Window Snapshot", "截取窗口快照"), chord: ui.cmd_shift("s"), is_global: true, enabled: s.pattern_flags[1], conflict: s.pattern_flags[1] },
+                    bloodlineui.desktop.ShortcutBinding { id: "prefs", category: bloodlineui.core.tr(t, "Application", "应用"), label: bloodlineui.core.tr(t, "Preferences…", "偏好设置…"), chord: ui.cmd(",") }
+                ]
+                bloodlineui.desktop.shortcut_sheet(mut v, "shortcuts", bindings, s.pattern_text, t, { move ev =>
+                    match move ev {
+                        .Search { query } => .PatternText { value: move query }
+                        .ToggleGlobal { id: bid } => .PatternToggle { index: if bid == "capture" { 1u64 } else { 0u64 } }
+                        .ResetDefaults => .Reset
+                    }
+                })
+            }
+            "pattern:desk-window-switcher" => {
+                let merged = s.pattern_flags[4]
+                let windows: [bloodlineui.desktop.WindowEntry; 3] = [
+                    bloodlineui.desktop.WindowEntry { id: 0u64, title: bloodlineui.core.tr(t, "BloodlineUI Studio", "BloodlineUI 工作台"), subtitle: "1280 × 840 · Standard", kind: .Standard, focused: s.pattern_choice == 0, dirty: true, tabbed: merged, hidden: s.pattern_flags[10] },
+                    bloodlineui.desktop.WindowEntry { id: 1u64, title: bloodlineui.core.tr(t, "Color & Transform Palette", "色彩与变换面板"), subtitle: "280 × 420 · NonActivating", kind: .FloatingPanel, focused: s.pattern_choice == 1, hidden: s.pattern_flags[11] },
+                    bloodlineui.desktop.WindowEntry { id: 2u64, title: bloodlineui.core.tr(t, "Render Status HUD", "渲染状态浮层"), subtitle: "224 × 168 · Status", kind: .OverlayHud, focused: s.pattern_choice == 2, hidden: s.pattern_flags[12] }
+                ]
+                bloodlineui.desktop.window_switcher(mut v, "windows", windows, t, { ev => .PatternWindowSwitcher { event: ev } })
+                desk_status_line(s, mut v)
+            }
+            "pattern:desk-floating-palette" => {
+                let fm: ui.PanelFocus = if s.pattern_choice == 1 { .Activating } else if s.pattern_choice == 2 { .NoKey } else { .NonActivating }
+                let spec = bloodlineui.desktop.FloatingPaletteSpec {
+                    title: bloodlineui.core.tr(t, "Inspector Palette", "浮动属性面板"),
+                    pinned: !s.pattern_flags[0],
+                    focus_mode: fm,
+                    collapsed: s.pattern_flags[1]
+                }
+                bloodlineui.desktop.floating_palette(mut v, "palette", spec, t, { ev =>
+                    match ev {
+                        .TogglePin => .PatternToggle { index: 0 }
+                        .ToggleCollapse => .PatternToggle { index: 1 }
+                        .CycleFocus => .PatternChoose { value: (s.pattern_choice + 1) % 3 }
+                        .Close => .PatternAction { label: "Palette hidden" }
+                    }
+                }) { mut v =>
+                    bloodlineui.desktop.text(mut v, "note", bloodlineui.core.tr(t, "Stays visible above the active document without stealing typing focus.", "悬浮于文档窗口之上而不抢占当前输入焦点。"), t,
+                        bloodlineui.desktop.Text { size: bloodlineui.core.META_SIZE, muted: true, fill: true })
+                    bloodlineui.desktop.switch(mut v, "snap", bloodlineui.core.tr(t, "Snap to 4pt grid", "吸附 4pt 网格"), s.pattern_flags[2], t, .PatternToggle { index: 2 })
+                }
+                desk_status_line(s, mut v)
+            }
+            "pattern:desk-accessory-popover" => {
+                let toggles: [bloodlineui.desktop.AccessoryToggle; 2] = [
+                    bloodlineui.desktop.AccessoryToggle { id: "sync", label: bloodlineui.core.tr(t, "Background index watcher", "后台索引监听"), enabled: !s.pattern_flags[0] },
+                    bloodlineui.desktop.AccessoryToggle { id: "notify", label: bloodlineui.core.tr(t, "Build completion notices", "构建完成系统通知"), enabled: s.pattern_flags[1] }
+                ]
+                let recent: [bloodlineui.desktop.AccessoryItem; 2] = [
+                    bloodlineui.desktop.AccessoryItem { id: "r1", title: "BloodlineUI", meta: "2m" },
+                    bloodlineui.desktop.AccessoryItem { id: "r2", title: "Studio Capture", meta: "18m" }
+                ]
+                let spec = bloodlineui.desktop.AccessoryPopoverSpec {
+                    app_name: "Bloodline Daemon",
+                    status_label: if !s.pattern_flags[0] { bloodlineui.core.tr(t, "Active", "运行中") } else { bloodlineui.core.tr(t, "Paused", "已暂停") },
+                    status_tone: if !s.pattern_flags[0] { .Success } else { .Warning },
+                    dock_hidden: !s.pattern_flags[2],
+                    hotkey_label: "⌥Space"
+                }
+                bloodlineui.desktop.accessory_popover(mut v, "accessory", spec, toggles, recent, t, { move ev =>
+                    match move ev {
+                        .Toggle { id: tid } => .PatternToggle { index: if tid == "notify" { 1u64 } else { 0u64 } }
+                        .OpenItem { id: rid } => .PatternAction { label: "Opened $rid" }
+                        .ToggleDockIcon => .PatternToggle { index: 2 }
+                        .OpenMainWindow => .PatternAction { label: "Activated main window" }
+                        .Quit => .PatternAction { label: "Quit requested" }
+                    }
+                })
+                desk_status_line(s, mut v)
+            }
+            "pattern:desk-window-privacy-display" => {
+                let scale = if s.pattern_choice == 0 { 100u64 } else { s.pattern_choice }
+                let lv: ui.WindowLevel = if s.pattern_secondary == 1 { .Floating } else if s.pattern_secondary == 2 { .Status } else { .Normal }
+                let qp: bloodlineui.desktop.DesktopQuitPolicy = if s.pattern_flags[2] { .Ask } else if s.pattern_flags[1] { .Explicit } else { .LastWindowClosed }
+                let st = bloodlineui.desktop.DisplayControlState {
+                    display_name: bloodlineui.core.tr(t, "Built-in Liquid Retina XDR", "内置 Liquid Retina XDR 显示器"),
+                    resolution: "3024 × 1964 · 2.0x Retina",
+                    scale_pct: scale,
+                    screen_share_private: s.pattern_flags[0],
+                    window_level: lv,
+                    quit_policy: qp
+                }
+                bloodlineui.desktop.display_controls(mut v, "display", st, t, { ev => .PatternDisplay { event: ev } })
+                desk_status_line(s, mut v)
+            }
+            "pattern:desk-prefs-sidebar" => {
+                let cats: [bloodlineui.desktop.PrefCategory; 4] = [
+                    bloodlineui.desktop.PrefCategory { id: "general", label: bloodlineui.core.tr(t, "General", "通用"), glyph: .Settings },
+                    bloodlineui.desktop.PrefCategory { id: "appearance", label: bloodlineui.core.tr(t, "Appearance", "外观"), glyph: .Layers },
+                    bloodlineui.desktop.PrefCategory { id: "security", label: bloodlineui.core.tr(t, "Security", "安全"), glyph: .Lock },
+                    bloodlineui.desktop.PrefCategory { id: "advanced", label: bloodlineui.core.tr(t, "Advanced", "高级"), glyph: .Terminal }
+                ]
+                let items: [bloodlineui.desktop.PrefItem; 5] = [
+                    bloodlineui.desktop.PrefItem { id: "reopen", category_id: "general", title: bloodlineui.core.tr(t, "Reopen last workspace on launch", "启动时恢复上次工作区"), detail: bloodlineui.core.tr(t, "Restores window geometry and open tabs.", "恢复窗口位置及已打开文档标签。"), enabled: !s.pattern_flags[0] },
+                    bloodlineui.desktop.PrefItem { id: "autosave", category_id: "general", title: bloodlineui.core.tr(t, "Auto-save modified buffers", "自动保存已修改文件"), detail: bloodlineui.core.tr(t, "Writes edits after 1 second of idle time.", "停止输入 1 秒后自动落盘。"), enabled: s.pattern_flags[1] },
+                    bloodlineui.desktop.PrefItem { id: "glass", category_id: "appearance", title: bloodlineui.core.tr(t, "Enable native window translucency", "启用原生窗口通透材质"), detail: bloodlineui.core.tr(t, "Applies Window.set_glass when AAA is off.", "在非 AAA 模式下调用 Window.set_glass。"), enabled: !s.pattern_flags[2] },
+                    bloodlineui.desktop.PrefItem { id: "keychain", category_id: "security", title: bloodlineui.core.tr(t, "Use OS keychain for tokens", "使用系统钥匙串存储凭据"), detail: bloodlineui.core.tr(t, "Stores secrets via ui.desktop.CredentialHost.", "通过 ui.desktop.CredentialHost 安全保存。"), enabled: !s.pattern_flags[3], restart_required: true },
+                    bloodlineui.desktop.PrefItem { id: "metal", category_id: "advanced", title: bloodlineui.core.tr(t, "Hardware GPU frame pacing", "启用硬件 GPU 帧同步"), detail: bloodlineui.core.tr(t, "Requires relaunching the graphics host.", "更改图形后端需要重启应用。"), enabled: s.pattern_flags[4], restart_required: true }
+                ]
+                bloodlineui.desktop.preferences_sidebar(mut v, "prefs", cats, items, s.pattern_choice, s.pattern_text, t,
+                    { move ev => .PatternPrefs { event: move ev } }, width)
+            }
+            "pattern:desk-prefs-toolbar" => {
+                let cats: [bloodlineui.desktop.PrefCategory; 4] = [
+                    bloodlineui.desktop.PrefCategory { id: "general", label: bloodlineui.core.tr(t, "General", "通用"), glyph: .Settings },
+                    bloodlineui.desktop.PrefCategory { id: "shortcuts", label: bloodlineui.core.tr(t, "Shortcuts", "快捷键"), glyph: .Keyboard },
+                    bloodlineui.desktop.PrefCategory { id: "files", label: bloodlineui.core.tr(t, "Files", "文件"), glyph: .Folder },
+                    bloodlineui.desktop.PrefCategory { id: "notices", label: bloodlineui.core.tr(t, "Notices", "通知"), glyph: .Bell }
+                ]
+                let items: [bloodlineui.desktop.PrefItem; 4] = [
+                    bloodlineui.desktop.PrefItem { id: "reopen", category_id: "general", title: bloodlineui.core.tr(t, "Launch at login", "登录时自动启动"), enabled: s.pattern_flags[0] },
+                    bloodlineui.desktop.PrefItem { id: "global", category_id: "shortcuts", title: bloodlineui.core.tr(t, "Register global summon hotkey", "注册全局唤起热键"), enabled: !s.pattern_flags[1] },
+                    bloodlineui.desktop.PrefItem { id: "reveal", category_id: "files", title: bloodlineui.core.tr(t, "Reveal exported files in Finder", "导出后自动在访达中显示"), enabled: !s.pattern_flags[2] },
+                    bloodlineui.desktop.PrefItem { id: "badge", category_id: "notices", title: bloodlineui.core.tr(t, "Show unread count on Dock badge", "在程序坞角标显示未读数"), enabled: s.pattern_flags[3] }
+                ]
+                bloodlineui.desktop.preferences_toolbar(mut v, "prefs-bar", cats, items, s.pattern_choice, t,
+                    { move ev => .PatternPrefs { event: move ev } })
+            }
+            "pattern:desk-prefs-keychain" => {
+                let entries: [bloodlineui.desktop.CredentialEntry; 3] = [
+                    bloodlineui.desktop.CredentialEntry {
+                        id: 0u64, service_name: "app.bloodline.signing", account: "release-bot",
+                        status: if s.pattern_flags[10] { .NotFound } else { .Stored },
+                        revealed_mask: if s.pattern_flags[0] { "ed25519:••••9f4a" } else { "" },
+                        updated_at: "2026-12-28"
+                    },
+                    bloodlineui.desktop.CredentialEntry {
+                        id: 1u64, service_name: "app.bloodline.sync", account: "studio@local",
+                        status: if s.pattern_flags[11] { .NotFound } else { .Stored },
+                        revealed_mask: if s.pattern_flags[1] { "tok_••••7c21" } else { "" },
+                        updated_at: "2026-12-29"
+                    },
+                    bloodlineui.desktop.CredentialEntry {
+                        id: 2u64, service_name: "app.bloodline.mirror", account: "ci-readonly",
+                        status: if s.pattern_flags[2] { .Stored } else { .AccessDenied },
+                        updated_at: "2026-12-20"
+                    }
+                ]
+                bloodlineui.desktop.credential_vault(mut v, "vault", entries, s.pattern_choice, t, { ev => .PatternCreds { event: ev } })
+                desk_status_line(s, mut v)
+            }
+            "pattern:desk-file-intake" => {
+                let all: [bloodlineui.desktop.StagedFile; 3] = [
+                    bloodlineui.desktop.StagedFile { id: 0u64, name: "theme.blood", path: "/Users/studio/BloodlineUI/packages/core/theme.blood", size_label: "14 KB", valid: true },
+                    bloodlineui.desktop.StagedFile { id: 1u64, name: "catalog.json", path: "/Users/studio/BloodlineUI/docs/catalog.json", size_label: "62 KB", valid: true },
+                    bloodlineui.desktop.StagedFile { id: 2u64, name: "preview.bmp", path: "/Users/studio/Downloads/preview.bmp", size_label: "4.2 MB", valid: false, error: bloodlineui.core.tr(t, "Unsupported .bmp format (expected .blood, .json, .png)", "不支持 .bmp 格式（仅允许 .blood、.json、.png）") }
+                ]
+                let staged: Vec<bloodlineui.desktop.StagedFile> = []
+                for f in all {
+                    if !s.pattern_flags[f.id] { staged.push(f.clone()) }
+                }
+                if s.pattern_flags[4] {
+                    staged.push(bloodlineui.desktop.StagedFile { id: 3u64, name: "clipboard-capture.png", path: "(clipboard PNG)", size_label: "184 KB", valid: true })
+                }
+                let exts: [str; 3] = ["blood", "json", "png"]
+                bloodlineui.desktop.file_intake_zone(mut v, "intake", staged.view_of(), exts, t, { ev => .PatternFileIntake { event: ev } })
+                desk_status_line(s, mut v)
+            }
+            "pattern:desk-save-sheet" => {
+                let fmts: [str; 3] = ["png", "pdf", "json"]
+                let st = bloodlineui.desktop.ExportSheetState {
+                    filename: if s.pattern_text.is_empty() { "studio-release-notes" } else { s.pattern_text.clone() },
+                    format_index: s.pattern_choice,
+                    destination_dir: if s.pattern_aux_text.is_empty() { "/Users/studio/Exports" } else { s.pattern_aux_text.clone() },
+                    overwrite_existing: s.pattern_flags[0],
+                    exported_path: if s.pattern_flags[1] { "${if s.pattern_aux_text.is_empty() { "/Users/studio/Exports" } else { s.pattern_aux_text.clone() }}/${if s.pattern_text.is_empty() { "studio-release-notes" } else { s.pattern_text.clone() }}.${fmts[std.num.min(2u64, s.pattern_choice)]}" } else { "" }
+                }
+                bloodlineui.desktop.export_destination_sheet(mut v, "export", st, fmts, t, { move ev => .PatternExportSheet { event: move ev } })
+                desk_status_line(s, mut v)
+            }
+            "pattern:desk-clipboard-inspector" => {
+                let snap = if s.pattern_choice == 0 {
+                    bloodlineui.desktop.ClipboardSnapshot {
+                        kind: .Text, summary: "Blood snippet", size_label: "118 B",
+                        preview_text: "let t = bloodlineui.core.theme_styled(true, .LiquidGlass, .En)"
+                    }
+                } else if s.pattern_choice == 1 {
+                    let paths: Vec<str> = ["/Users/studio/BloodlineUI/packages/core/theme.blood", "/Users/studio/BloodlineUI/docs/catalog.json"]
+                    bloodlineui.desktop.ClipboardSnapshot { kind: .Files, summary: "2 files", size_label: "76 KB", file_paths: move paths }
+                } else if s.pattern_choice == 2 {
+                    bloodlineui.desktop.ClipboardSnapshot { kind: .PngImage, summary: "Window Capture", size_label: "242 KB", image_dims: "1200 × 800 PNG" }
+                } else {
+                    bloodlineui.desktop.ClipboardSnapshot { kind: .Empty }
+                }
+                bloodlineui.desktop.clipboard_tray(mut v, "clipboard", snap, t, { ev => .PatternClipboard { event: ev } })
+                desk_status_line(s, mut v)
+            }
+            "pattern:desk-recent-documents" => {
+                let docs: [bloodlineui.desktop.RecentDocEntry; 4] = [
+                    bloodlineui.desktop.RecentDocEntry { id: 0u64, name: "BloodlineUI", path: "/Users/studio/Workspace/BloodlineUI", modified: bloodlineui.core.tr(t, "Just now", "刚刚"), pinned: !s.pattern_flags[0] },
+                    bloodlineui.desktop.RecentDocEntry { id: 1u64, name: "AudioGraph", path: "/Users/studio/Workspace/AudioGraph/engine.blood", modified: bloodlineui.core.tr(t, "2h ago", "2 小时前"), pinned: s.pattern_flags[1] },
+                    bloodlineui.desktop.RecentDocEntry { id: 2u64, name: "ShaderLab", path: "/Users/studio/Workspace/ShaderLab/scene.blood", modified: bloodlineui.core.tr(t, "Yesterday", "昨天"), pinned: s.pattern_flags[2] },
+                    bloodlineui.desktop.RecentDocEntry { id: 3u64, name: "Archive2025", path: "/Volumes/External/Archive2025", modified: bloodlineui.core.tr(t, "12d ago", "12 天前"), missing: true }
+                ]
+                bloodlineui.desktop.recent_documents(mut v, "recent", docs, s.pattern_text, .Some(s.pattern_choice), t,
+                    { move ev => .PatternRecentDocs { event: move ev } }, width)
+                desk_status_line(s, mut v)
+            }
+            "pattern:desk-inspector-sections" => {
+                let f_geom: Vec<bloodlineui.desktop.InspectorField> = [
+                    bloodlineui.desktop.InspectorField { id: "width", label: bloodlineui.core.tr(t, "Width", "宽度"), value: if s.pattern_text.is_empty() { "320" } else { s.pattern_text.clone() }, unit: "pt" },
+                    bloodlineui.desktop.InspectorField { id: "pad", label: bloodlineui.core.tr(t, "Padding", "内边距"), value: "12", unit: "pt", mixed: !s.pattern_flags[4] }
+                ]
+                let f_align: Vec<bloodlineui.desktop.InspectorField> = [
+                    bloodlineui.desktop.InspectorField { id: "gap", label: bloodlineui.core.tr(t, "Gap", "间距"), value: "8", unit: "pt" }
+                ]
+                let f_style: Vec<bloodlineui.desktop.InspectorField> = [
+                    bloodlineui.desktop.InspectorField { id: "radius", label: bloodlineui.core.tr(t, "Radius", "圆角"), value: "16", unit: "pt" },
+                    bloodlineui.desktop.InspectorField { id: "alpha", label: bloodlineui.core.tr(t, "Opacity", "不透明度"), value: "84", unit: "%" }
+                ]
+                let f_beh: Vec<bloodlineui.desktop.InspectorField> = [
+                    bloodlineui.desktop.InspectorField { id: "focus", label: bloodlineui.core.tr(t, "Focus ring", "焦点环"), value: "Auto" }
+                ]
+                let sections: [bloodlineui.desktop.InspectorSection; 4] = [
+                    bloodlineui.desktop.InspectorSection { id: 0u64, tab: 0u64, title: bloodlineui.core.tr(t, "Geometry", "几何尺寸"), fields: move f_geom },
+                    bloodlineui.desktop.InspectorSection { id: 1u64, tab: 0u64, title: bloodlineui.core.tr(t, "Spacing", "排布间距"), fields: move f_align },
+                    bloodlineui.desktop.InspectorSection { id: 2u64, tab: 1u64, title: bloodlineui.core.tr(t, "Surface", "表面材质"), fields: move f_style },
+                    bloodlineui.desktop.InspectorSection { id: 3u64, tab: 2u64, title: bloodlineui.core.tr(t, "Accessibility", "无障碍"), fields: move f_beh }
+                ]
+                let collapsed: Vec<u64> = []
+                for idx in 0u64..4u64 { if s.pattern_flags[idx] { collapsed.push(idx) } }
+                bloodlineui.desktop.property_inspector(mut v, "inspector",
+                    bloodlineui.core.tr(t, "Inspector Card + Toolbar", "属性卡片 + 工具栏"), 2u64, s.pattern_choice,
+                    sections, collapsed.view_of(), t, { move ev => .PatternInspector { event: move ev } })
+                desk_status_line(s, mut v)
+            }
+            "pattern:desk-scrub-matrix" => {
+                bloodlineui.desktop.transform_matrix(mut v, "matrix", s.transform_state, t,
+                    { ev => .PatternTransform { event: ev } })
+                desk_status_line(s, mut v)
+            }
+            "pattern:desk-notification-center" => {
+                let notices: [bloodlineui.desktop.OsNoticeEntry; 3] = [
+                    bloodlineui.desktop.OsNoticeEntry { id: 0u64, title: bloodlineui.core.tr(t, "Build succeeded", "构建已完成"), body: "bloodlineui-studio (4.2s)", delivered_at: "14:20", clicked: s.pattern_flags[10], dismissed: s.pattern_flags[0] },
+                    bloodlineui.desktop.OsNoticeEntry { id: 1u64, title: bloodlineui.core.tr(t, "Export finished", "导出已完成"), body: "release-notes.pdf", delivered_at: "14:18", clicked: s.pattern_flags[11], dismissed: s.pattern_flags[1] },
+                    bloodlineui.desktop.OsNoticeEntry { id: 2u64, title: bloodlineui.core.tr(t, "Test notification", "测试系统通知"), body: "ui.desktop.notify", delivered_at: "14:25", clicked: s.pattern_flags[12], dismissed: !s.pattern_flags[2] }
+                ]
+                bloodlineui.desktop.os_notification_bridge(mut v, "bridge", notices, s.pattern_text, t,
+                    { move ev => .PatternOsNotice { event: move ev } })
+                desk_status_line(s, mut v)
+            }
+            _ => ()
+        }
+    }
+}

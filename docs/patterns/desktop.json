@@ -1,0 +1,200 @@
+[
+  {
+    "family": "Desktop / Application menus & chrome",
+    "family_zh": "桌面专属 / 应用菜单与标题栏",
+    "slug": "pattern:desk-menubar",
+    "title": "Application menu bar",
+    "title_zh": "应用菜单栏",
+    "use": "Navigate top-level application menus directly from Blood's ui.MenuNode hierarchy with KeyChord hints.",
+    "use_zh": "直接基于 Blood 原生 ui.MenuNode 树呈现应用顶栏菜单、勾选状态与快捷键提示。",
+    "api": "bloodlineui.desktop.app_menu_bar",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Application menus & chrome",
+    "family_zh": "桌面专属 / 应用菜单与标题栏",
+    "slug": "pattern:desk-unified-titlebar",
+    "title": "Unified titlebar & proxy",
+    "title_zh": "一体化标题栏与文档代理",
+    "use": "Align traffic-light clearance with Toolbar.Unified, display document dirty state and path popover, and anchor window actions.",
+    "use_zh": "对齐 macOS 一体化标题栏侧栏留白，展示文档修改状态、路径气泡与窗口控制。",
+    "api": "bloodlineui.desktop.unified_titlebar",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Application menus & chrome",
+    "family_zh": "桌面专属 / 应用菜单与标题栏",
+    "slug": "pattern:desk-command-ribbon",
+    "title": "Contextual tool strip",
+    "title_zh": "专业工具条",
+    "use": "Group domain tools into icon+label clusters with KeyChord hints and responsive overflow collapse.",
+    "use_zh": "将高频专业工具分组排布，附带快捷键提示并在窄窗自动收拢至溢出菜单。",
+    "api": "bloodlineui.desktop.command_ribbon",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Application menus & chrome",
+    "family_zh": "桌面专属 / 应用菜单与标题栏",
+    "slug": "pattern:desk-shortcut-cheatsheet",
+    "title": "Shortcut map & hotkeys",
+    "title_zh": "快捷键总览与全局热键",
+    "use": "Search categorized shortcuts and inspect or toggle global hotkeys with conflict indicators.",
+    "use_zh": "按分类检索全部快捷键，并管理全局热键启用状态与冲突提示。",
+    "api": "bloodlineui.desktop.shortcut_sheet",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Window & workspace management",
+    "family_zh": "桌面专属 / 多窗口与工作区管理",
+    "slug": "pattern:desk-window-switcher",
+    "title": "Multi-window switcher",
+    "title_zh": "多窗口切换器",
+    "use": "Inspect open Standard, FloatingPanel, and OverlayHud windows, focus or hide them, or merge to native tabs.",
+    "use_zh": "集中查看主窗口、浮动面板与浮层窗口状态，支持聚焦、显隐、合并标签页与关闭。",
+    "api": "bloodlineui.desktop.window_switcher",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Window & workspace management",
+    "family_zh": "桌面专属 / 多窗口与工作区管理",
+    "slug": "pattern:desk-floating-palette",
+    "title": "Floating inspector palette",
+    "title_zh": "悬浮工具面板",
+    "use": "Keep an auxiliary tool palette above documents without stealing keyboard focus.",
+    "use_zh": "以不抢占键盘焦点的悬浮面板呈现辅助工具，支持置顶与折叠。",
+    "api": "bloodlineui.desktop.floating_palette",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Window & workspace management",
+    "family_zh": "桌面专属 / 多窗口与工作区管理",
+    "slug": "pattern:desk-accessory-popover",
+    "title": "Accessory status popover",
+    "title_zh": "后台伴随状态浮窗",
+    "use": "Present live daemon status, quick toggles, and recent activity in a compact FloatingPanel/OverlayHud companion.",
+    "use_zh": "面向隐藏程序坞图标的后台伴随模式，在紧凑浮窗内提供状态总览、快捷开关与最近记录。",
+    "api": "bloodlineui.desktop.accessory_popover",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Window & workspace management",
+    "family_zh": "桌面专属 / 多窗口与工作区管理",
+    "slug": "pattern:desk-window-privacy-display",
+    "title": "Display, scale & privacy",
+    "title_zh": "显示缩放与隐私保护",
+    "use": "Control per-window UI zoom scale, screen-share privacy hiding, window level, and app quit policy.",
+    "use_zh": "控制单窗口界面缩放、录屏共享隐藏、窗口层级以及应用退出策略。",
+    "api": "bloodlineui.desktop.display_controls",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Native preferences window",
+    "family_zh": "桌面专属 / 原生偏好设置窗口",
+    "slug": "pattern:desk-prefs-sidebar",
+    "title": "Categorized sidebar settings",
+    "title_zh": "侧栏分类偏好设置",
+    "use": "Search and edit multi-category desktop settings with immediate vs. restart-required indicators.",
+    "use_zh": "支持实时搜索的多分类桌面偏好窗口，明确区分即时生效与需重启项。",
+    "api": "bloodlineui.desktop.preferences_sidebar",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Native preferences window",
+    "family_zh": "桌面专属 / 原生偏好设置窗口",
+    "slug": "pattern:desk-prefs-toolbar",
+    "title": "Icon-tabbed preferences",
+    "title_zh": "顶栏图标偏好面板",
+    "use": "Switch across 3–5 focused utility preference panes with keyboard-roving icon tabs.",
+    "use_zh": "以 macOS 风格顶部图标标签页在精简工具设置分区间快速切换。",
+    "api": "bloodlineui.desktop.preferences_toolbar",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Native preferences window",
+    "family_zh": "桌面专属 / 原生偏好设置窗口",
+    "slug": "pattern:desk-prefs-keychain",
+    "title": "Keychain credential vault",
+    "title_zh": "系统钥匙串凭据库",
+    "use": "Manage OS keychain entries with explicit reveal, rotate, delete, and CredentialError states.",
+    "use_zh": "管理操作系统钥匙串凭据条目，支持显式查看、轮换、删除与权限状态反馈。",
+    "api": "bloodlineui.desktop.credential_vault",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Native file & clipboard I/O",
+    "family_zh": "桌面专属 / 原生文件与剪贴板管线",
+    "slug": "pattern:desk-file-intake",
+    "title": "File intake & staging",
+    "title_zh": "文件导入与暂存区",
+    "use": "Stage local files via native open panels or clipboard paste with extension checks and Reveal in Finder.",
+    "use_zh": "通过原生打开面板或剪贴板暂存本地文件，执行格式校验并支持访达定位。",
+    "api": "bloodlineui.desktop.file_intake_zone",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Native file & clipboard I/O",
+    "family_zh": "桌面专属 / 原生文件与剪贴板管线",
+    "slug": "pattern:desk-save-sheet",
+    "title": "Export destination sheet",
+    "title_zh": "导出目标配置单",
+    "use": "Configure filename, format, overwrite policy, and native Save destination with post-export reveal and copy.",
+    "use_zh": "配置导出文件名、格式、覆盖策略与保存目录，并在完成后提供定位与复制文件入口。",
+    "api": "bloodlineui.desktop.export_destination_sheet",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Native file & clipboard I/O",
+    "family_zh": "桌面专属 / 原生文件与剪贴板管线",
+    "slug": "pattern:desk-clipboard-inspector",
+    "title": "Rich clipboard bridge",
+    "title_zh": "富剪贴板桥接器",
+    "use": "Inspect live text, file-list, or PNG clipboard payloads before pasting or writing back.",
+    "use_zh": "预览当前剪贴板中的文本、文件列表或 PNG 图像负载，并执行粘贴、写入与清空。",
+    "api": "bloodlineui.desktop.clipboard_tray",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Native file & clipboard I/O",
+    "family_zh": "桌面专属 / 原生文件与剪贴板管线",
+    "slug": "pattern:desk-recent-documents",
+    "title": "Recent documents launcher",
+    "title_zh": "最近文档启动器",
+    "use": "Browse pinned and recent local workspaces with middle-truncated paths, missing-file badges, and Reveal in Finder.",
+    "use_zh": "浏览置顶与最近打开的本地工作区，支持路径省略、缺失提示与一键访达定位。",
+    "api": "bloodlineui.desktop.recent_documents",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Inspector & system bridge",
+    "family_zh": "桌面专属 / 专业检查器与系统桥接",
+    "slug": "pattern:desk-inspector-sections",
+    "title": "Multi-section property inspector",
+    "title_zh": "多分区属性检查器",
+    "use": "Inspect selected objects across Layout, Style, and Behavior tabs with collapsible groups and Mixed multi-select states.",
+    "use_zh": "以布局/样式/交互分段标签与可折叠属性区呈现对象参数，并明确标注多选混合值。",
+    "api": "bloodlineui.desktop.property_inspector",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Inspector & system bridge",
+    "family_zh": "桌面专属 / 专业检查器与系统桥接",
+    "slug": "pattern:desk-scrub-matrix",
+    "title": "Scrubbable transform matrix",
+    "title_zh": "可拖拽数值变换矩阵",
+    "use": "Adjust paired geometry parameters (X/Y, W/H, Rotation, Opacity) via horizontal drag-scrubbing and aspect lock.",
+    "use_zh": "通过标签水平拖拽微调或步进按钮调节坐标、尺寸、旋转与不透明度，支持锁定宽高比。",
+    "api": "bloodlineui.desktop.transform_matrix",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  },
+  {
+    "family": "Desktop / Inspector & system bridge",
+    "family_zh": "桌面专属 / 专业检查器与系统桥接",
+    "slug": "pattern:desk-notification-center",
+    "title": "OS notification & dock badge",
+    "title_zh": "系统通知与程序坞角标",
+    "use": "Dispatch, click-route, and dismiss native OS notifications while managing the Dock badge label.",
+    "use_zh": "发送、点击路由并清理系统原生通知，同时实时控制程序坞角标文案。",
+    "api": "bloodlineui.desktop.os_notification_bridge",
+    "example": "apps/studio_desktop/patterns/desktop.blood"
+  }
+]

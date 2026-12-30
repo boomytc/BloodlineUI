@@ -173,15 +173,6 @@ priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
             { col => if s.pattern_choice == col + 1 { .PatternSecondary { value: s.pattern_secondary + 1 } } else { .PatternChoose { value: col + 1 } } },
             { id => .PatternToggle { index: id } },
             .PatternAction { label: "toggle-all" }, width)
-    } else if scene == "pattern:data-pagination" {
-        let page = std.num.clamp(if s.pattern_choice == 0 { 1u64 } else { s.pattern_choice }, 1u64, 12u64)
-        let start = (page - 1) * 20 + 1
-        let end = std.num.min(238u64, page * 20)
-        bloodlineui.desktop.surface(mut v, "page-summary", t, ui.Box { gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_LG) }) { mut v =>
-            bloodlineui.desktop.heading(mut v, "title", bloodlineui.core.tr(t, "Audit log — Page $page", "审计日志 — 第 $page 页"), t, bloodlineui.core.SECTION_SIZE)
-            bloodlineui.desktop.text(mut v, "detail", bloodlineui.core.tr(t, "Entries $start through $end of 238 verified records.", "当前显示第 $start 至 $end 条，共 238 条已验证记录。"), t, bloodlineui.desktop.Text { muted: true, fill: true })
-        }
-        bloodlineui.desktop.pagination(mut v, "pager", page, 12, bloodlineui.core.tr(t, "Showing $start–$end of 238", "显示 $start–$end / 共 238 条"), t, { p => .PatternChoose { value: p } }, width)
     } else if scene == "pattern:data-accordion" {
         let mode_items = [
             bloodlineui.desktop.SegmentItem { key: "multi", label: bloodlineui.core.tr(t, "Multiple open", "允许同时展开") },

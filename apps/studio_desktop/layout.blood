@@ -78,6 +78,14 @@ priv fn group_icon(mut v: ui.View<Msg>, group: u64, ink: u32) {
                 ctx.line(ui.canvas.Pt.new(p.x - 2.0, p.y), ui.canvas.Pt.new(p.x + 2.0, p.y),
                     ui.canvas.StrokeStyle { width: 4.0, ink: bloodlineui.desktop.color(ink) })
             }
+        } else if group == 5 {
+            // Desktop window frame with titlebar divider and sidebar split.
+            ctx.line(ui.canvas.Pt.new(1.0, 2.5), ui.canvas.Pt.new(15.0, 2.5), pen)
+            ctx.line(ui.canvas.Pt.new(1.75, 2.5), ui.canvas.Pt.new(1.75, 13.5), pen)
+            ctx.line(ui.canvas.Pt.new(14.25, 2.5), ui.canvas.Pt.new(14.25, 13.5), pen)
+            ctx.line(ui.canvas.Pt.new(1.0, 13.5), ui.canvas.Pt.new(15.0, 13.5), pen)
+            ctx.line(ui.canvas.Pt.new(1.75, 5.5), ui.canvas.Pt.new(14.25, 5.5), pen)
+            ctx.line(ui.canvas.Pt.new(6.0, 5.5), ui.canvas.Pt.new(6.0, 13.5), pen)
         } else {
             let y: f32 = if group == 3 { 11.0 } else { 14.0 }
             ctx.line(ui.canvas.Pt.new(1.0, 2.0), ui.canvas.Pt.new(15.0, 2.0), pen)

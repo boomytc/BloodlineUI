@@ -178,17 +178,6 @@
   {
     "family": "Data / Tables and disclosure",
     "family_zh": "数据与内容 / 表格与折叠",
-    "slug": "pattern:data-pagination",
-    "title": "Paged collection",
-    "title_zh": "分页导航栏",
-    "use": "Step across a large collection with stable page windows.",
-    "use_zh": "通过稳定页码窗口与省略号高效翻阅大集合数据。",
-    "api": "bloodlineui.desktop.pagination",
-    "example": "apps/studio_desktop/patterns/data.blood"
-  },
-  {
-    "family": "Data / Tables and disclosure",
-    "family_zh": "数据与内容 / 表格与折叠",
     "slug": "pattern:data-accordion",
     "title": "Disclosure sections",
     "title_zh": "手风琴折叠区",

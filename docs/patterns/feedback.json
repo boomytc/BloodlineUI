@@ -200,17 +200,6 @@
   {
     "family": "Feedback / On-demand information",
     "family_zh": "反馈与打断 / 按需信息",
-    "slug": "pattern:feedback-walkthrough",
-    "title": "Finite guidance",
-    "title_zh": "有限步引导",
-    "use": "Offer a short guide with a way out at each step.",
-    "use_zh": "提供有限步长的上下文引导，每一步都允许跳过退出。",
-    "api": "bloodlineui.desktop.walkthrough",
-    "example": "apps/studio_desktop/patterns/feedback.blood"
-  },
-  {
-    "family": "Feedback / On-demand information",
-    "family_zh": "反馈与打断 / 按需信息",
     "slug": "pattern:feedback-context-inspector",
     "title": "Responsive inspector",
     "title_zh": "自适应检查面板",
@@ -233,12 +222,12 @@
   {
     "family": "Feedback / Layered notices",
     "family_zh": "反馈与打断 / 分层提示",
-    "slug": "pattern:feedback-skeleton",
-    "title": "Loading skeleton",
-    "title_zh": "已知骨架占位",
-    "use": "Hold the real layout shape while content loads.",
-    "use_zh": "加载期间用旋转指示器与真实行高骨架保持版式稳定。",
-    "api": "bloodlineui.desktop.loading_skeleton",
+    "slug": "pattern:feedback-hud-bezel",
+    "title": "HUD bezel",
+    "title_zh": "桌面浮层提示框",
+    "use": "Confirm a shortcut, zoom, or hardware state change with a non-blocking desktop HUD bezel.",
+    "use_zh": "以非阻塞桌面浮层提示框即时反馈快捷键、缩放或设备状态切换。",
+    "api": "bloodlineui.desktop.hud_bezel",
     "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {

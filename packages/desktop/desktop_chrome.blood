@@ -1,0 +1,832 @@
+namespace bloodlineui.desktop
+
+// Desktop-native application menus, unified titlebar, tool ribbon, shortcut sheet,
+// and multi-window / floating-palette / accessory / display controls grounded in Blood 0.0.26 `ui`.
+
+/// Format a Blood `ui.KeyChord` into a concise desktop shortcut label (e.g. "⌘S", "⇧⌘P").
+pub fn key_chord_label(chord: ui.KeyChord) -> str {
+    if chord.key_code == 0u32 { return "" }
+    let out = std.text.Builder.with_capacity(16)
+    let mb = chord.mods.to_u8()
+    if (mb & ui.tokens.MOD_CTRL) != 0u8 { out.push_str("⌃") }
+    if (mb & ui.tokens.MOD_ALT) != 0u8 { out.push_str("⌥") }
+    if (mb & ui.tokens.MOD_SHIFT) != 0u8 { out.push_str("⇧") }
+    if (mb & ui.tokens.MOD_SUPER) != 0u8 { out.push_str("⌘") }
+    let cp = chord.key_code
+    if cp == ui.tokens.KEY_TAB {
+        out.push_str("⇥")
+    } else if cp == ui.tokens.KEY_ENTER {
+        out.push_str("↩")
+    } else if cp == ui.tokens.KEY_ESCAPE {
+        out.push_str("⎋")
+    } else if cp == ui.tokens.KEY_BACKSPACE {
+        out.push_str("⌫")
+    } else if cp >= 97u32 && cp <= 122u32 {
+        out.push_scalar(cp - 32u32)
+    } else {
+        out.push_scalar(cp)
+    }
+    out.finish()
+}
+
+priv fn desk_fold(value: str) -> str {
+    let out = ""
+    for ch in value.chars() { out.push_scalar(std.text.fold_char(ch)) }
+    move out
+}
+
+// ============================================================================
+// Family 35: Application menus & chrome
+// ============================================================================
+
+/// Events emitted by `app_menu_bar`.
+@derive(Copy, Eq)
+pub enum AppMenuEvent {
+    OpenMenu { index: u64 }
+    Close
+    Trigger { id: u32 }
+}
+
+priv struct TopMenuSlice {
+    label: str
+    start: u64
+    end: u64
+}
+
+priv fn parse_top_menus(nodes: [ui.MenuNode]) -> Vec<TopMenuSlice> {
+    let out: Vec<TopMenuSlice> = []
+    let i = 0u64
+    while i < nodes.len() {
+        if nodes[i] is .SubmenuStart { label } {
+            let body_start = i + 1u64
+            let depth = 1u64
+            let j = body_start
+            while j < nodes.len() && depth > 0u64 {
+                match nodes[j] {
+                    .SubmenuStart { .. } => depth += 1u64
+                    .SubmenuEnd => depth -= 1u64
+                    _ => ()
+                }
+                j += 1u64
+            }
+            let body_end = if j > body_start { j - 1u64 } else { body_start }
+            out.push(TopMenuSlice { label: label.clone(), start: body_start, end: body_end })
+            i = j
+        } else {
+            i += 1u64
+        }
+    }
+    move out
+}
+
+/// Top-level application menu bar consuming Blood's native `[ui.MenuNode]` hierarchy directly,
+/// with `ui.KeyChord` badges, checkmarks, separators, disabled states, and horizontal roving.
+pub fn app_menu_bar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str,
+    nodes: [ui.MenuNode], open_menu: Option<u64>, t: bloodlineui.core.Theme,
+    on_event: (AppMenuEvent) -> Msg) {
+    let menus = parse_top_menus(nodes)
+    let dir = theme_direction(t)
+    let m = bloodlineui.core.control_metrics_for(.Sm, t.density)
+    let r = bloodlineui.core.preset_control_radius(t, m)
+    let corners = preset_corners(t)
+    let disabled = Vec.filled(menus.len(), false)
+    let root = v.open_col(key, ui.Box { gap: bloodlineui.core.SPACE_XS, style: v.style(ui.Style { direction: dir }) })
+    defer v.end(move root)
+
+    let bar_st = surface_style(mut v, t, .Bar, true)
+    v.row("bar", ui.Box {
+        w: .Fill, min_h: m.height + 6.0, gap: bloodlineui.core.SPACE_XS, align: .Center,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 3.0),
+        style: v.style(ui.Style { direction: dir, ..v.lookup_style(bar_st) })
+    }) { mut v =>
+        for i in 0..menus.len() {
+            let active = open_menu == .Some(i)
+            let st = v.style(ui.Style {
+                bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
+                color: .Some(color(if active { t.accent } else { t.text })),
+                font: ui.Font { size_pt: m.font_pt, face: if active { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM } },
+                corners, radius: r, pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 0.0),
+                text_trim: .Cap, text_align: .Some(.Center),
+                hover_bg: .Some(color(if active { t.accent_soft } else { t.raised })),
+                pressed_bg: .Some(color(t.accent_soft)),
+                focus_for: v.scope_id().child("menu-$i")
+            })
+            let next_ev = if active { AppMenuEvent.Close } else { AppMenuEvent.OpenMenu { index: i } }
+            v.button_box("menu-$i", menus[i].label, .Hug, .Fixed { pt: m.height }, st, on_event(next_ev))
+            if bloodlineui.core.roving_horizontal(i, .Left, core_dir(dir), disabled.view_of(), true) is .Some(li) {
+                v.on_key(.Left, ui.Mods {}, on_event(.OpenMenu { index: li }))
+            }
+            if bloodlineui.core.roving_horizontal(i, .Right, core_dir(dir), disabled.view_of(), true) is .Some(ri) {
+                v.on_key(.Right, ui.Mods {}, on_event(.OpenMenu { index: ri }))
+            }
+            v.on_key(.Escape, ui.Mods {}, on_event(.Close))
+            v.describe(ui.SELECTABLE | (if active { ui.SELECTED | ui.EXPANDED } else { 0u8 }), menus[i].label)
+        }
+    }
+
+    if open_menu is .Some(idx) && idx < menus.len() {
+        let slice = menus[idx]
+        let pop_st = popup_surface_style(mut v, t)
+        let inner_r = bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_popup_radius(t), bloodlineui.core.SPACE_XS)
+        v.col("dropdown", ui.Box {
+            w: .Fixed { pt: 268.0 }, gap: 2.0, pad: ui.Insets.all(bloodlineui.core.SPACE_XS),
+            style: v.style(ui.Style { direction: dir, ..v.lookup_style(pop_st) })
+        }) { mut v =>
+            let depth = 0u64
+            let row_idx = 0u64
+            for k in slice.start..slice.end {
+                match nodes[k] {
+                    .SubmenuStart { label } => {
+                        if depth == 0u64 {
+                            v.row("sub-$row_idx", ui.Box {
+                                min_h: 26.0, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, 2.0),
+                                style: v.style(ui.Style { direction: dir })
+                            }) { mut v =>
+                                text(mut v, "lbl", label, t, Text { size: 12.0, strong: true, muted: true, fill: true })
+                                icon(mut v, "arrow", if t.is_rtl() { .ChevronLeft } else { .ChevronRight }, 12.0, t.muted)
+                            }
+                        }
+                        depth += 1u64
+                        row_idx += 1u64
+                    }
+                    .SubmenuEnd => {
+                        if depth > 0u64 { depth -= 1u64 }
+                    }
+                    .Line => {
+                        divider(mut v, "sep-$row_idx", t, false)
+                        row_idx += 1u64
+                    }
+                    .Item { id, label, chord, enabled, checked } => {
+                        let indent = if depth > 0u64 { bloodlineui.core.SPACE_MD } else { 0.0 }
+                        let item_st = v.style(ui.Style {
+                            corners, radius: inner_r,
+                            hover_bg: if enabled { .Some(color(t.raised)) } else { .None },
+                            pressed_bg: if enabled { .Some(color(t.accent_soft)) } else { .None },
+                            focus_for: if enabled { v.scope_id().child("item-$id") } else { ui.Id.none() },
+                            direction: dir
+                        })
+                        let chord_txt = match chord {
+                            .Some(c) => key_chord_label(c)
+                            .None => ""
+                        }
+                        v.row("item-$id", ui.Box {
+                            min_h: 30.0, gap: bloodlineui.core.SPACE_SM, align: .Center,
+                            pad: ui.Insets { left: bloodlineui.core.SPACE_SM + indent, right: bloodlineui.core.SPACE_SM, top: 2.0, bottom: 2.0, specified: true },
+                            style: item_st
+                        }) { mut v =>
+                            if checked {
+                                icon(mut v, "chk", .Check, 13.0, if enabled { t.accent } else { t.muted })
+                            } else {
+                                v.spacer("chk-pad", .Fixed { pt: 13.0 }, .Fixed { pt: 13.0 })
+                            }
+                            text(mut v, "label", label, t, Text { size: bloodlineui.core.META_SIZE, muted: !enabled, fill: true })
+                            if !chord_txt.is_empty() {
+                                kbd(mut v, "chord", chord_txt, t)
+                            }
+                        }
+                        if enabled {
+                            v.on_click(on_event(.Trigger { id }))
+                            v.on_key(.Escape, ui.Mods {}, on_event(.Close))
+                        }
+                        v.describe((if !enabled { ui.DISABLED } else { 0u8 }) | (if checked { ui.CHECKED } else { 0u8 }), label)
+                        row_idx += 1u64
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Configuration for `unified_titlebar` aligning with `ui.app.Toolbar.Unified { sidebar_w }`.
+pub struct UnifiedTitlebarSpec {
+    pub sidebar_w: f32 = 220.0
+    pub sidebar_open: bool = true
+    pub title: str
+    pub subtitle: str = ""
+    pub path: str = ""
+    pub dirty: bool = false
+    pub popover_open: bool = false
+    pub inspector_open: bool = false
+    pub fullscreen: bool = false
+}
+
+/// Events emitted by `unified_titlebar`.
+@derive(Copy, Eq)
+pub enum TitlebarEvent {
+    ToggleSidebar
+    ToggleDocumentPopover
+    RevealDocument
+    ToggleInspector
+    ToggleFullscreen
+}
+
+/// macOS-style unified titlebar with traffic-light clearance, sidebar toggle, document proxy
+/// + dirty state + path popover, and trailing inspector/fullscreen controls.
+pub fn unified_titlebar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str,
+    spec: UnifiedTitlebarSpec, t: bloodlineui.core.Theme,
+    on_event: (TitlebarEvent) -> Msg, available: f32 = 0.0) {
+    let dir = theme_direction(t)
+    let avail = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
+    let compact = avail < 560.0
+    let bar_st = surface_style(mut v, t, .Bar, true)
+    let root = v.open_col(key, ui.Box { gap: bloodlineui.core.SPACE_XS, style: v.style(ui.Style { direction: dir }) })
+    defer v.end(move root)
+
+    v.row("chrome", ui.Box {
+        w: .Fill, min_h: 44.0, gap: bloodlineui.core.SPACE_SM, align: .Center,
+        pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS),
+        style: v.style(ui.Style { direction: dir, ..v.lookup_style(bar_st) })
+    }) { mut v =>
+        // Traffic-light clearance indicator matching macOS Toolbar.Unified inset.
+        if !compact {
+            v.row("traffic-inset", ui.Box { w: .Fixed { pt: 52.0 }, gap: 6.0, align: .Center }) { mut v =>
+                for dot in 0..3 {
+                    v.rect("d-$dot", ui.Box {
+                        w: .Fixed { pt: 10.0 }, h: .Fixed { pt: 10.0 },
+                        style: v.style(ui.Style { bg: .Some(color(t.border)), radius: 5.0 })
+                    })
+                    v.decorative()
+                }
+            }
+        }
+        icon_button(mut v, "sidebar", .Columns, bloodlineui.core.tr(t, "Toggle sidebar", "切换侧栏"), t,
+            Action { kind: .Ghost, size: .Sm, selected: spec.sidebar_open }, on_event(.ToggleSidebar))
+        divider(mut v, "lead-rule", t, true)
+        let proxy_r = bloodlineui.core.preset_control_radius(t, bloodlineui.core.control_metrics_for(.Sm, t.density))
+        v.row("proxy", ui.Box {
+            w: .Fill, min_h: 30.0, gap: bloodlineui.core.SPACE_XS, align: .Center,
+            pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 2.0),
+            style: v.style(ui.Style {
+                corners: preset_corners(t), radius: proxy_r,
+                bg: .Some(if spec.popover_open { color(t.accent_soft) } else { ui.Color.clear() }),
+                hover_bg: .Some(color(t.raised)),
+                pressed_bg: .Some(color(t.accent_soft)),
+                focus_for: v.scope_id().child("proxy"),
+                direction: dir
+            })
+        }) { mut v =>
+            icon(mut v, "doc-icon", .File, 14.0, if spec.dirty { t.accent } else { t.muted })
+            text(mut v, "title", spec.title, t, Text { strong: true })
+            if spec.dirty {
+                badge(mut v, "edited", bloodlineui.core.tr(t, "Edited", "已修改"), .Warning, t)
+            }
+            if !compact && !spec.subtitle.is_empty() {
+                text(mut v, "sub", "— ${spec.subtitle}", t, Text { size: bloodlineui.core.META_SIZE, muted: true, fill: true })
+            } else {
+                v.spacer("push", .Fill, .Hug)
+            }
+            icon(mut v, "chev", .ChevronDown, 12.0, t.muted)
+        }
+        v.on_click(on_event(.ToggleDocumentPopover))
+        v.describe(if spec.popover_open { ui.EXPANDED } else { 0u8 }, spec.title)
+
+        icon_button(mut v, "inspector", .Split, bloodlineui.core.tr(t, "Toggle inspector", "切换检查器"), t,
+            Action { kind: .Ghost, size: .Sm, selected: spec.inspector_open }, on_event(.ToggleInspector))
+        icon_button(mut v, "fullscreen", if spec.fullscreen { .Minimize } else { .Maximize },
+            bloodlineui.core.tr(t, "Toggle fullscreen", "切换全屏"), t,
+            Action { kind: .Ghost, size: .Sm, selected: spec.fullscreen }, on_event(.ToggleFullscreen))
+    }
+
+    if spec.popover_open {
+        let pop_st = popup_surface_style(mut v, t)
+        v.col("doc-popover", ui.Box {
+            max_w: 360.0, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD),
+            style: v.style(ui.Style { direction: dir, ..v.lookup_style(pop_st) })
+        }) { mut v =>
+            v.row("hdr", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                icon(mut v, "ic", .Folder, 15.0, t.accent)
+                text(mut v, "hdr-title", bloodlineui.core.tr(t, "Document location", "文档位置"), t, Text { strong: true, fill: true })
+                badge(mut v, "inset", "sidebar ${spec.sidebar_w.round().to_u64()}pt", .Neutral, t)
+            }
+            if !spec.path.is_empty() {
+                text(mut v, "path", spec.path, t, Text { size: bloodlineui.core.META_SIZE, mono: true, muted: true, fill: true })
+            }
+            v.row("pop-actions", ui.Box { gap: bloodlineui.core.SPACE_SM, justify: .End, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                action(mut v, "reveal", bloodlineui.core.tr(t, "Reveal in Finder", "在访达中显示"), t,
+                    Action { kind: .Outline, size: .Sm, disabled: spec.path.is_empty() }, on_event(.RevealDocument))
+                action(mut v, "close", bloodlineui.core.tr(t, "Done", "完成"), t,
+                    Action { kind: .Primary, size: .Sm }, on_event(.ToggleDocumentPopover))
+            }
+        }
+    }
+}
+
+/// One tool entry in a desktop `command_ribbon`.
+pub struct RibbonTool {
+    pub id: str
+    pub label: str
+    pub glyph: IconGlyph
+    pub group: str
+    pub chord: Option<ui.KeyChord> = .None
+    pub disabled: bool = false
+}
+
+/// Events emitted by `command_ribbon`.
+pub enum RibbonEvent {
+    SelectTool { id: str }
+    ToggleOverflow
+}
+
+/// Grouped icon+label tool ribbon with active tool feedback, `ui.KeyChord` hints,
+/// and responsive width overflow collapse.
+pub fn command_ribbon<Msg: std.Storable>(mut v: ui.View<Msg>, key: str,
+    tools: [RibbonTool], active_tool: str, overflow_open: bool, t: bloodlineui.core.Theme,
+    on_event: (move RibbonEvent) -> Msg, available: f32 = 0.0) {
+    let dir = theme_direction(t)
+    let avail = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
+    let max_inline: u64 = if avail < 520.0 { 3u64 } else if avail < 740.0 { 5u64 } else { tools.len() }
+    let shown = std.num.min(tools.len(), max_inline)
+    let has_overflow = tools.len() > shown
+    let bar_st = surface_style(mut v, t, .Bar, true)
+    let m = bloodlineui.core.control_metrics_for(.Sm, t.density)
+    let r = bloodlineui.core.preset_control_radius(t, m)
+    let corners = preset_corners(t)
+
+    let root = v.open_col(key, ui.Box { gap: bloodlineui.core.SPACE_XS, style: v.style(ui.Style { direction: dir }) })
+    defer v.end(move root)
+    v.row("strip", ui.Box {
+        w: .Fill, gap: bloodlineui.core.SPACE_XS, align: .Center,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, bloodlineui.core.SPACE_XS),
+        style: v.style(ui.Style { direction: dir, ..v.lookup_style(bar_st) })
+    }) { mut v =>
+        let last_group = ""
+        for i in 0..shown {
+            let tool = tools[i]
+            if i > 0u64 && tool.group != last_group {
+                divider(mut v, "grp-sep-$i", t, true)
+            }
+            last_group = tool.group.clone()
+            let selected = tool.id == active_tool
+            let st = v.style(ui.Style {
+                bg: .Some(if selected { color(t.accent_soft) } else { ui.Color.clear() }),
+                border: .Some(if selected { color(t.accent) } else { ui.Color.clear() }),
+                border_w: 1.0, corners, radius: r,
+                hover_bg: if tool.disabled { .None } else { .Some(color(if selected { t.accent_soft } else { t.raised })) },
+                pressed_bg: if tool.disabled { .None } else { .Some(color(t.accent_soft)) },
+                focus_for: if tool.disabled { ui.Id.none() } else { v.scope_id().child("tool-${tool.id}") },
+                direction: dir
+            })
+            v.row("tool-${tool.id}", ui.Box {
+                w: .Hug, min_h: m.height + 4.0, gap: 6.0, align: .Center,
+                pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 2.0), style: st
+            }) { mut v =>
+                icon(mut v, "ic", tool.glyph, 14.0, if tool.disabled { t.muted } else if selected { t.accent } else { t.text })
+                text(mut v, "lbl", tool.label, t, Text {
+                    size: bloodlineui.core.META_SIZE, strong: selected, muted: tool.disabled,
+                    ink: if selected && !tool.disabled { .Some(t.accent) } else { .None }
+                })
+                if avail >= 760.0 {
+                    if tool.chord is .Some(ch) {
+                        let lbl = key_chord_label(ch)
+                        if !lbl.is_empty() { kbd(mut v, "kbd", lbl, t) }
+                    }
+                }
+            }
+            if !tool.disabled {
+                v.on_click(on_event(.SelectTool { id: tool.id.clone() }))
+            }
+            v.describe(ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }) | (if tool.disabled { ui.DISABLED } else { 0u8 }), tool.label)
+        }
+        if has_overflow {
+            v.spacer("push", .Fill, .Hug)
+            icon_button(mut v, "overflow", .More, bloodlineui.core.tr(t, "More tools", "更多工具"), t,
+                Action { kind: .Ghost, size: .Sm, selected: overflow_open }, on_event(.ToggleOverflow))
+        }
+    }
+    if has_overflow && overflow_open {
+        let pop_st = popup_surface_style(mut v, t)
+        v.col("overflow-panel", ui.Box {
+            w: .Fixed { pt: 240.0 }, gap: 2.0, pad: ui.Insets.all(bloodlineui.core.SPACE_XS),
+            style: v.style(ui.Style { direction: dir, ..v.lookup_style(pop_st) })
+        }) { mut v =>
+            for i in shown..tools.len() {
+                let tool = tools[i]
+                let selected = tool.id == active_tool
+                let st = v.style(ui.Style {
+                    bg: .Some(if selected { color(t.accent_soft) } else { ui.Color.clear() }),
+                    corners, radius: r,
+                    hover_bg: .Some(color(t.raised)),
+                    focus_for: v.scope_id().child("ov-${tool.id}"),
+                    direction: dir
+                })
+                v.row("ov-${tool.id}", ui.Box {
+                    min_h: 32.0, gap: bloodlineui.core.SPACE_SM, align: .Center,
+                    pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 2.0), style: st
+                }) { mut v =>
+                    icon(mut v, "ic", tool.glyph, 14.0, if selected { t.accent } else { t.muted })
+                    text(mut v, "lbl", tool.label, t, Text { size: bloodlineui.core.META_SIZE, fill: true, strong: selected })
+                    if tool.chord is .Some(ch) {
+                        let lbl = key_chord_label(ch)
+                        if !lbl.is_empty() { kbd(mut v, "kbd", lbl, t) }
+                    }
+                }
+                if !tool.disabled { v.on_click(on_event(.SelectTool { id: tool.id.clone() })) }
+            }
+        }
+    }
+}
+
+/// One shortcut entry displayed in `shortcut_sheet`.
+pub struct ShortcutBinding {
+    pub id: str
+    pub category: str
+    pub label: str
+    pub chord: ui.KeyChord
+    pub is_global: bool = false
+    pub enabled: bool = true
+    pub conflict: bool = false
+}
+
+/// Events emitted by `shortcut_sheet`.
+pub enum ShortcutSheetEvent {
+    Search { query: str }
+    ToggleGlobal { id: str }
+    ResetDefaults
+}
+
+/// Searchable categorized keyboard shortcut map with global hotkey toggle and conflict status.
+pub fn shortcut_sheet<Msg: std.Storable>(mut v: ui.View<Msg>, key: str,
+    bindings: [ShortcutBinding], query: str, t: bloodlineui.core.Theme,
+    on_event: (move ShortcutSheetEvent) -> Msg) {
+    let dir = theme_direction(t)
+    let q = desk_fold(query.trim())
+    let root = v.open_col(key, ui.Box { gap: bloodlineui.core.SPACE_MD, style: v.style(ui.Style { direction: dir }) })
+    defer v.end(move root)
+    v.row("toolbar", ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        let ph = bloodlineui.core.tr(t, "Filter shortcuts…", "搜索快捷键…")
+        v.field("search", ph, query, ui.FieldSpec {
+            w: .Fill, h: .Fixed { pt: field_height(t, .Sm) },
+            style: field_style_sized(mut v, t, FieldStyleSpec { empty: query.is_empty(), size: .Sm })
+        }, { move s => on_event(.Search { query: move s }) })
+        action(mut v, "reset", bloodlineui.core.tr(t, "Restore defaults", "恢复默认"), t,
+            Action { kind: .Ghost, size: .Sm }, on_event(.ResetDefaults))
+    }
+    surface(mut v, "list", t, ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }, true) { mut v =>
+        let last_cat = ""
+        let matched = 0u64
+        for i in 0..bindings.len() {
+            let b = bindings[i]
+            let chord_txt = key_chord_label(b.chord)
+            let ok = q.is_empty() || desk_fold(b.label).contains(q) || desk_fold(b.category).contains(q) || desk_fold(chord_txt).contains(q)
+            if !ok { continue }
+            if b.category != last_cat {
+                if matched > 0u64 { divider(mut v, "cat-sep-$i", t, false) }
+                last_cat = b.category.clone()
+                v.row("cat-$i", ui.Box { pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS) }) { mut v =>
+                    text(mut v, "lbl", b.category, t, Text { size: 12.0, strong: true, muted: true })
+                }
+            }
+            matched += 1u64
+            v.row("bind-${b.id}", ui.Box {
+                min_h: 36.0, gap: bloodlineui.core.SPACE_SM, align: .Center,
+                pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS),
+                style: v.style(ui.Style { direction: dir })
+            }) { mut v =>
+                text(mut v, "label", b.label, t, Text { fill: true, muted: !b.enabled })
+                if b.conflict {
+                    badge(mut v, "conflict", bloodlineui.core.tr(t, "Conflict", "冲突"), .Danger, t)
+                } else if b.is_global {
+                    badge(mut v, "global", bloodlineui.core.tr(t, "Global", "全局"), if b.enabled { .Accent } else { .Neutral }, t)
+                }
+                if !chord_txt.is_empty() {
+                    kbd(mut v, "chord", chord_txt, t)
+                }
+                if b.is_global {
+                    action(mut v, "toggle", if b.enabled { bloodlineui.core.tr(t, "Disable", "停用") } else { bloodlineui.core.tr(t, "Enable", "启用") },
+                        t, Action { kind: .Outline, size: .Sm }, on_event(.ToggleGlobal { id: b.id.clone() }))
+                }
+            }
+        }
+        if matched == 0u64 {
+            v.row("empty", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM) }) { mut v =>
+                text(mut v, "msg", bloodlineui.core.tr(t, "No matching shortcuts", "无匹配的快捷键"), t, Text { muted: true })
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Family 36: Window & workspace management
+// ============================================================================
+
+/// Desktop window role aligned with `ui.app.WindowKind`.
+@derive(Copy, Eq)
+pub enum DesktopWindowKind { Standard, FloatingPanel, OverlayHud }
+
+/// Snapshot of one open application window for `window_switcher`.
+pub struct WindowEntry {
+    pub id: u64
+    pub title: str
+    pub subtitle: str = ""
+    pub kind: DesktopWindowKind = .Standard
+    pub focused: bool = false
+    pub dirty: bool = false
+    pub tabbed: bool = false
+    pub hidden: bool = false
+}
+
+/// Events emitted by `window_switcher`.
+@derive(Copy, Eq)
+pub enum WindowSwitcherEvent {
+    Focus { id: u64 }
+    ToggleVisible { id: u64 }
+    MergeAllTabs
+    Close { id: u64 }
+    NewWindow
+}
+
+/// Multi-window switcher displaying `Standard`, `FloatingPanel`, and `OverlayHud` windows
+/// with focus, hide/show, merge-to-tabs, and close actions.
+pub fn window_switcher<Msg: std.Storable>(mut v: ui.View<Msg>, key: str,
+    windows: [WindowEntry], t: bloodlineui.core.Theme,
+    on_event: (WindowSwitcherEvent) -> Msg) {
+    let dir = theme_direction(t)
+    let inner_r = bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_surface_radius(t), bloodlineui.core.SPACE_XS)
+    let root = v.open_col(key, ui.Box { gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) })
+    defer v.end(move root)
+    v.row("header", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        text(mut v, "count", bloodlineui.core.tr(t, "${windows.len()} open windows", "共 ${windows.len()} 个窗口"), t, Text { strong: true, fill: true })
+        action(mut v, "merge", bloodlineui.core.tr(t, "Merge to Tabs", "合并为标签页"), t, Action { kind: .Outline, size: .Sm }, on_event(.MergeAllTabs))
+        action(mut v, "new", bloodlineui.core.tr(t, "New Window", "新建窗口"), t, Action { kind: .Primary, size: .Sm }, on_event(.NewWindow))
+    }
+    surface(mut v, "rows", t, ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }, true) { mut v =>
+        for i in 0..windows.len() {
+            if i > 0u64 { divider(mut v, "sep-$i", t, false) }
+            let w = windows[i]
+            let kind_lbl = match w.kind {
+                .Standard => bloodlineui.core.tr(t, "Window", "主窗口")
+                .FloatingPanel => bloodlineui.core.tr(t, "Panel", "浮动面板")
+                .OverlayHud => bloodlineui.core.tr(t, "HUD", "浮层")
+            }
+            let row_st = v.style(ui.Style {
+                bg: .Some(if w.focused { color(t.accent_soft) } else { ui.Color.clear() }),
+                corners: preset_corners(t), radius: inner_r,
+                hover_bg: .Some(color(if w.focused { t.accent_soft } else { t.raised })),
+                focus_for: v.scope_id().child("win-${w.id}"),
+                direction: dir
+            })
+            v.row("win-${w.id}", ui.Box {
+                min_h: 44.0, gap: bloodlineui.core.SPACE_SM, align: .Center,
+                pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS), style: row_st
+            }) { mut v =>
+                icon(mut v, "ic", if w.kind == .Standard { .Layers } else if w.kind == .FloatingPanel { .Split } else { .Info },
+                    15.0, if w.focused { t.accent } else { t.muted })
+                v.col("meta", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                    v.row("trow", ui.Box { gap: bloodlineui.core.SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                        text(mut v, "title", w.title, t, Text { strong: w.focused, muted: w.hidden })
+                        if w.dirty { badge(mut v, "dirty", bloodlineui.core.tr(t, "Edited", "已修改"), .Warning, t) }
+                        if w.tabbed { badge(mut v, "tabbed", bloodlineui.core.tr(t, "Tabbed", "标签化"), .Neutral, t) }
+                    }
+                    if !w.subtitle.is_empty() {
+                        text(mut v, "sub", w.subtitle, t, Text { size: 12.0, muted: true, fill: true })
+                    }
+                }
+                badge(mut v, "kind", kind_lbl, if w.focused { .Accent } else { .Neutral }, t)
+                icon_button(mut v, "vis", if w.hidden { .EyeOff } else { .Eye },
+                    bloodlineui.core.tr(t, "Toggle visibility", "切换显示"), t,
+                    Action { kind: .Ghost, size: .Sm }, on_event(.ToggleVisible { id: w.id }))
+                icon_button(mut v, "close", .Close, bloodlineui.core.tr(t, "Close window", "关闭窗口"), t,
+                    Action { kind: .Ghost, size: .Sm }, on_event(.Close { id: w.id }))
+            }
+            v.on_click(on_event(.Focus { id: w.id }))
+            v.describe(ui.SELECTABLE | (if w.focused { ui.SELECTED } else { 0u8 }), w.title)
+        }
+    }
+}
+
+/// Configuration for `floating_palette` (`WindowKind.FloatingPanel`).
+pub struct FloatingPaletteSpec {
+    pub title: str
+    pub pinned: bool = true
+    pub focus_mode: ui.PanelFocus = .NonActivating
+    pub collapsed: bool = false
+    pub width: f32 = 280.0
+}
+
+/// Events emitted by `floating_palette`.
+@derive(Copy, Eq)
+pub enum FloatingPaletteEvent {
+    TogglePin
+    ToggleCollapse
+    CycleFocus
+    Close
+}
+
+/// Compact auxiliary inspector/tool palette designed to float above a document without
+/// stealing keyboard focus, with pin-on-top, focus-mode badge, and collapse controls.
+pub fn floating_palette<Msg: std.Storable>(mut v: ui.View<Msg>, key: str,
+    spec: FloatingPaletteSpec, t: bloodlineui.core.Theme,
+    on_event: (FloatingPaletteEvent) -> Msg, body: (mut ui.View<Msg>) -> ()) {
+    let dir = theme_direction(t)
+    let w = if spec.width.is_finite() && spec.width >= 220.0 { spec.width } else { 280.0 }
+    let focus_lbl = match spec.focus_mode {
+        .NonActivating => bloodlineui.core.tr(t, "Non-activating", "不抢焦点")
+        .Activating => bloodlineui.core.tr(t, "Activating", "可激活")
+        .NoKey => bloodlineui.core.tr(t, "No key focus", "无键盘焦点")
+    }
+    let st = popup_surface_style(mut v, t)
+    v.col(key, ui.Box {
+        w: .Fixed { pt: w }, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_SM),
+        style: v.style(ui.Style { direction: dir, ..v.lookup_style(st) })
+    }) { mut v =>
+        v.row("header", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            icon_button(mut v, "collapse", if spec.collapsed { .ChevronRight } else { .ChevronDown },
+                bloodlineui.core.tr(t, "Collapse palette", "折叠面板"), t,
+                Action { kind: .Ghost, size: .Sm }, on_event(.ToggleCollapse))
+            text(mut v, "title", spec.title, t, Text { size: bloodlineui.core.META_SIZE, strong: true, fill: true })
+            icon_button(mut v, "pin", .Star, bloodlineui.core.tr(t, "Pin above windows", "置顶固定"), t,
+                Action { kind: .Ghost, size: .Sm, selected: spec.pinned }, on_event(.TogglePin))
+            icon_button(mut v, "close", .Close, bloodlineui.core.tr(t, "Close palette", "关闭面板"), t,
+                Action { kind: .Ghost, size: .Sm }, on_event(.Close))
+        }
+        if !spec.collapsed {
+            divider(mut v, "rule", t, false)
+            v.row("meta", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                badge(mut v, "level", if spec.pinned { bloodlineui.core.tr(t, "Floating", "浮动层") } else { bloodlineui.core.tr(t, "Normal", "普通层") },
+                    if spec.pinned { .Accent } else { .Neutral }, t)
+                action(mut v, "focus", focus_lbl, t, Action { kind: .Ghost, size: .Sm }, on_event(.CycleFocus))
+            }
+            v.col("body", ui.Box { gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                body(mut v)
+            }
+        }
+    }
+}
+
+/// Quick toggle row inside `accessory_popover`.
+pub struct AccessoryToggle {
+    pub id: str
+    pub label: str
+    pub enabled: bool
+}
+
+/// Recent activity item inside `accessory_popover`.
+pub struct AccessoryItem {
+    pub id: str
+    pub title: str
+    pub meta: str
+}
+
+/// Configuration for `accessory_popover` (`FloatingPanel`/`OverlayHud` + `set_dock_icon_visible(false)` + global hotkey).
+pub struct AccessoryPopoverSpec {
+    pub app_name: str
+    pub status_label: str
+    pub status_tone: BadgeTone = .Success
+    pub dock_hidden: bool = true
+    pub hotkey_label: str = "⌥Space"
+}
+
+/// Events emitted by `accessory_popover`.
+pub enum AccessoryEvent {
+    Toggle { id: str }
+    OpenItem { id: str }
+    ToggleDockIcon
+    OpenMainWindow
+    Quit
+}
+
+/// Compact 340pt companion status popover for background/accessory apps launched via
+/// `FloatingPanel` / `OverlayHud` + `set_dock_icon_visible(false)` + global hotkey.
+pub fn accessory_popover<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str,
+    spec: AccessoryPopoverSpec, toggles: [AccessoryToggle], recent: [AccessoryItem],
+    t: bloodlineui.core.Theme, on_event: (move AccessoryEvent) -> Msg) {
+    let dir = theme_direction(t)
+    let st = popup_surface_style(mut v, t)
+    v.col(key, ui.Box {
+        w: .Fixed { pt: 340.0 }, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD),
+        style: v.style(ui.Style { direction: dir, ..v.lookup_style(st) })
+    }) { mut v =>
+        v.row("header", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            text(mut v, "name", spec.app_name, t, Text { strong: true, fill: true })
+            badge(mut v, "status", spec.status_label, spec.status_tone, t)
+            if !spec.hotkey_label.is_empty() { kbd(mut v, "hk", spec.hotkey_label, t) }
+        }
+        divider(mut v, "r1", t, false)
+        v.col("toggles", ui.Box { gap: bloodlineui.core.SPACE_XS }) { mut v =>
+            for i in 0..toggles.len() {
+                let tg = toggles[i]
+                switch(mut v, "tg-${tg.id}", tg.label, tg.enabled, t, on_event(.Toggle { id: tg.id.clone() }))
+            }
+            switch(mut v, "dock-hidden", bloodlineui.core.tr(t, "Hide Dock icon (accessory mode)", "隐藏程序坞图标（后台模式）"),
+                spec.dock_hidden, t, on_event(.ToggleDockIcon))
+        }
+        if !recent.is_empty() {
+            divider(mut v, "r2", t, false)
+            text(mut v, "rec-hdr", bloodlineui.core.tr(t, "Recent activity", "最近记录"), t, Text { size: 12.0, strong: true, muted: true })
+            v.col("recent", ui.Box { gap: 2.0 }) { mut v =>
+                let row_r = bloodlineui.core.preset_control_radius(t, bloodlineui.core.control_metrics_for(.Sm, t.density))
+                for i in 0..recent.len() {
+                    let it = recent[i]
+                    v.row("rec-${it.id}", ui.Box {
+                        min_h: 32.0, align: .Center, gap: bloodlineui.core.SPACE_SM,
+                        pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 2.0),
+                        style: v.style(ui.Style {
+                            corners: preset_corners(t), radius: row_r,
+                            hover_bg: .Some(color(t.raised)),
+                            focus_for: v.scope_id().child("rec-${it.id}"),
+                            direction: dir
+                        })
+                    }) { mut v =>
+                        text(mut v, "t", it.title, t, Text { size: bloodlineui.core.META_SIZE, fill: true })
+                        text(mut v, "m", it.meta, t, Text { size: 12.0, mono: true, muted: true })
+                    }
+                    v.on_click(on_event(.OpenItem { id: it.id.clone() }))
+                }
+            }
+        }
+        divider(mut v, "r3", t, false)
+        v.row("footer", ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            action(mut v, "open-main", bloodlineui.core.tr(t, "Open Window", "打开主窗口"), t,
+                Action { kind: .Primary, size: .Sm, full: true }, on_event(.OpenMainWindow))
+            action(mut v, "quit", bloodlineui.core.tr(t, "Quit", "退出"), t,
+                Action { kind: .Ghost, size: .Sm }, on_event(.Quit))
+        }
+    }
+}
+
+/// Application quit behavior aligned with `ui.app.QuitPolicy`.
+@derive(Copy, Eq)
+pub enum DesktopQuitPolicy { LastWindowClosed, Explicit, Ask }
+
+/// Per-window display, scale, privacy, and quit policy snapshot.
+pub struct DisplayControlState {
+    pub display_name: str
+    pub resolution: str
+    pub scale_pct: u64 = 100u64
+    pub screen_share_private: bool = false
+    pub window_level: ui.WindowLevel = .Normal
+    pub quit_policy: DesktopQuitPolicy = .LastWindowClosed
+}
+
+/// Events emitted by `display_controls`.
+@derive(Copy, Eq)
+pub enum DisplayControlEvent {
+    SetScale { pct: u64 }
+    TogglePrivacy
+    SetLevel { level: ui.WindowLevel }
+    SetQuitPolicy { policy: DesktopQuitPolicy }
+}
+
+/// Per-window display readout, UI scale, screen-share privacy shield, window level,
+/// and application quit-policy controls grounded in Blood 0.0.26 `ui.Window` & `ui.app.QuitPolicy`.
+pub fn display_controls<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str,
+    state: DisplayControlState, t: bloodlineui.core.Theme,
+    on_event: (DisplayControlEvent) -> Msg) {
+    let dir = theme_direction(t)
+    let scales: [u64; 4] = [90u64, 100u64, 115u64, 125u64]
+    let level_idx: u64 = if state.window_level == .Floating { 1u64 } else if state.window_level == .Status { 2u64 } else { 0u64 }
+    let quit_idx: u64 = match state.quit_policy {
+        .LastWindowClosed => 0u64
+        .Explicit => 1u64
+        .Ask => 2u64
+    }
+    surface(mut v, key, t, ui.Box { gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_LG) }, true) { mut v =>
+        v.row("display-row", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            icon(mut v, "ic", .Layers, 16.0, t.accent)
+            v.col("info", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                text(mut v, "name", state.display_name, t, Text { strong: true, fill: true })
+                text(mut v, "res", state.resolution, t, Text { size: bloodlineui.core.META_SIZE, mono: true, muted: true })
+            }
+            badge(mut v, "scale-badge", "${state.scale_pct}%", .Accent, t)
+        }
+        divider(mut v, "r1", t, false)
+        v.col("scale-sec", ui.Box { gap: bloodlineui.core.SPACE_XS }) { mut v =>
+            text(mut v, "lbl", bloodlineui.core.tr(t, "Window UI scale", "窗口界面缩放"), t, Text { strong: true })
+            v.row("presets", ui.Box { gap: bloodlineui.core.SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                for i in 0..scales.len() {
+                    let pct = scales[i]
+                    let active = state.scale_pct == pct
+                    action(mut v, "s-$pct", "$pct%", t,
+                        Action { kind: if active { .Primary } else { .Outline }, size: .Sm, selected: active },
+                        on_event(.SetScale { pct }))
+                }
+            }
+        }
+        switch(mut v, "privacy", bloodlineui.core.tr(t, "Hide window from screen capture and sharing", "在录屏与共享屏幕中隐藏此窗口"),
+            state.screen_share_private, t, on_event(.TogglePrivacy))
+        v.col("level-sec", ui.Box { gap: bloodlineui.core.SPACE_XS }) { mut v =>
+            text(mut v, "lbl", bloodlineui.core.tr(t, "Window level", "窗口层级"), t, Text { strong: true })
+            let level_items: [SegmentItem; 3] = [
+                SegmentItem { key: "normal", label: bloodlineui.core.tr(t, "Normal", "常规") },
+                SegmentItem { key: "floating", label: bloodlineui.core.tr(t, "Floating", "置顶浮动") },
+                SegmentItem { key: "status", label: bloodlineui.core.tr(t, "Status HUD", "状态浮层") }
+            ]
+            segmented_control(mut v, "level", level_items, level_idx, t, { idx =>
+                let lv: ui.WindowLevel = if idx == 1u64 { .Floating } else if idx == 2u64 { .Status } else { .Normal }
+                on_event(.SetLevel { level: lv })
+            }, .Sm)
+        }
+        v.col("quit-sec", ui.Box { gap: bloodlineui.core.SPACE_XS }) { mut v =>
+            text(mut v, "lbl", bloodlineui.core.tr(t, "Quit policy", "应用退出策略"), t, Text { strong: true })
+            let quit_items: [SegmentItem; 3] = [
+                SegmentItem { key: "last", label: bloodlineui.core.tr(t, "Last Window", "关闭末窗口") },
+                SegmentItem { key: "explicit", label: bloodlineui.core.tr(t, "Explicit Quit", "仅手动退出") },
+                SegmentItem { key: "ask", label: bloodlineui.core.tr(t, "Ask Unsaved", "未保存询问") }
+            ]
+            segmented_control(mut v, "quit", quit_items, quit_idx, t, { idx =>
+                let qp: DesktopQuitPolicy = if idx == 1u64 { .Explicit } else if idx == 2u64 { .Ask } else { .LastWindowClosed }
+                on_event(.SetQuitPolicy { policy: qp })
+            }, .Sm)
+        }
+    }
+}

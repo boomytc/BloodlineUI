@@ -324,21 +324,21 @@ impl ui.App<ViewportFreeFeedbackMsg> for ViewportFreeFeedbackProbe {
                 { mut v => text(mut v, "main-copy", "Primary canvas", t, Text { fill: true }) },
                 { mut v => text(mut v, "side-copy", "Metadata", t, Text { muted: true, fill: true }) },
                 s.width)
-            loading_skeleton(mut v, "skel", true, "Syncing records…", 2, t) { mut v =>
-                text(mut v, "live", "Loaded", t, Text {})
-            }
+            hud_bezel(mut v, "hud", true, HudBezelSpec {
+                glyph: .Success, title: "Snapshot Saved", subtitle: "capture.png", meter: .Some(0.8), shortcut: "⌘S", tone: .Success
+            }, t)
         }
     }
     fn on(mut _s: ViewportFreeFeedbackProbe, _msg: ViewportFreeFeedbackMsg, mut _cmds: ui.Cmds<ViewportFreeFeedbackMsg>) {}
 }
 
-test "task_counter, context_inspector and loading_skeleton pass viewport-read lint at wide and narrow widths" {
+test "task_counter, context_inspector and hud_bezel pass viewport-read lint at wide and narrow widths" {
     let shell = ui.FakeShell {}
     let wide_scene = ui.Scene.open<ViewportFreeFeedbackMsg>(256, 800.0, 720.0)
     wide_scene.prefer(.Instant)
     let _ = wide_scene.step_outline(ViewportFreeFeedbackProbe { width: 800.0, reduced_motion: false }, mut shell, ui.OutlineText {})
     assert_clean_feedback_frame(wide_scene, 800.0, 720.0)
-    assert wide_scene.rect_of(ui.key("root").child("skel").child("rows").index(0).child("lead").child("shimmer")).is_some()
+    assert wide_scene.rect_of(ui.key("root").child("hud").child("bezel")).is_some()
 
     let narrow_scene = ui.Scene.open<ViewportFreeFeedbackMsg>(256, 380.0, 720.0)
     narrow_scene.prefer(.Instant)

@@ -1,6 +1,6 @@
 # BloodlineUI 场景索引
 
-共 34 类场景、120 种设计。每一种设计可在原生 Studio 运行，或查看相应 API。
+共 39 类场景、136 种设计。每一种设计可在原生 Studio 运行，或查看相应 API。
 
 ## Navigation
 
@@ -56,7 +56,7 @@
 | Preferences and access | Guarded reset | `bloodlineui.desktop.form_guarded_setting` | Review what a reset removes before committing. |
 | Structured inputs | Filterable select | `bloodlineui.desktop.form_combobox` | Pick one option from a longer list by typing to narrow it. |
 | Structured inputs | Calendar picker | `bloodlineui.desktop.form_calendar` | Choose a civil date directly from a monthly grid. |
-| Structured inputs | Verification code | `bloodlineui.desktop.form_otp` | Enter or paste a fixed-length one-time security code. |
+| Structured inputs | File & folder path picker | `bloodlineui.desktop.form_path_picker` | Pick a local file or directory via native open/save dialogs and reveal it in Finder. |
 | Structured inputs | Shortcut recorder | `bloodlineui.desktop.form_shortcut` | Capture a keyboard shortcut with modifiers in place. |
 | Rich inputs | Multiline editor | `bloodlineui.desktop.form_textarea` | Write multiline prose or code with line numbers, grapheme counts and validation. |
 | Rich inputs | Numeric input | `bloodlineui.desktop.form_number_input` | Type or step bounded decimal values with tabular numerals and unit suffix. |
@@ -84,7 +84,6 @@
 | History and charts | Trend line | `bloodlineui.desktop.history · HistoryLayout.Trend` | Select a point to inspect the change that day. |
 | History and charts | Event history | `bloodlineui.desktop.history · HistoryLayout.Events` | Trace the people and events behind each change. |
 | Tables and disclosure | Sortable data table | `bloodlineui.desktop.data_table` | Sort columns, select rows in bulk, and scan status badges. |
-| Tables and disclosure | Paged collection | `bloodlineui.desktop.pagination` | Step across a large collection with stable page windows. |
 | Tables and disclosure | Disclosure sections | `bloodlineui.desktop.accordion_list` | Expand one or several unbounded reference sections in single or multi mode. |
 | Tables and disclosure | People and presence | `bloodlineui.desktop.member_list` | Scan contributors with initials avatars, roles, and status. |
 | Large collections | Full-depth table | `bloodlineui.desktop.data_table_pro` | Search, filter chips, toggle or resize columns, expand rows and run bulk actions. |
@@ -114,10 +113,9 @@
 | Confirmation and recovery | Resolve recoverable versions | `bloodlineui.desktop.version_resolution` | Compare a saved version with a recovered draft. |
 | On-demand information | Adjacent help | `bloodlineui.desktop.local_help` | Explain a choice next to the control. |
 | On-demand information | Technical detail | `bloodlineui.desktop.details_toggle` | Reveal diagnostic details on request. |
-| On-demand information | Finite guidance | `bloodlineui.desktop.walkthrough` | Offer a short guide with a way out at each step. |
 | On-demand information | Responsive inspector | `bloodlineui.desktop.context_inspector` | Inspect a file while keeping its controls in reach. |
 | Layered notices | Toast stack | `bloodlineui.desktop.toast_stack` | Stack non-blocking notices with inline recovery actions. |
-| Layered notices | Loading skeleton | `bloodlineui.desktop.loading_skeleton` | Hold the real layout shape while content loads. |
+| Layered notices | HUD bezel | `bloodlineui.desktop.hud_bezel` | Confirm a shortcut, zoom, or hardware state change with a non-blocking desktop HUD bezel. |
 | Layered notices | Popover and dialog | `bloodlineui.desktop.popover_panel` | Choose an anchored popover for quick edits or a single dialog for a decision. |
 | Base primitives | Selection controls | `bloodlineui.desktop.checkbox · switch · radio_group` | Combine tri-state checkboxes, toggle switches and roving radio groups. |
 | Base primitives | Sliders and segments | `bloodlineui.desktop.slider · range_slider · segmented_control` | Adjust continuous values, ordered ranges and single-silhouette segment switches. |
@@ -146,3 +144,26 @@
 | Workspace chrome | Diff viewer | `bloodlineui.desktop.diff_viewer` | Inspect unified or side-by-side code hunks with jump navigation and collapse controls. |
 | Workspace chrome | Structured notes | `bloodlineui.desktop.rich_notes` | Read Markdown headings, callouts, lists, fenced code blocks and pipe tables beside an outline. |
 | Workspace chrome | Workspace chrome | `bloodlineui.desktop.workflow · FlowDesign.WorkspaceBar` | Switch view modes with a toggle group and monitor live status below. |
+
+## Desktop
+
+| 场景 | 设计 | API / 变体 | 适用时机 |
+|---|---|---|---|
+| Application menus & chrome | Application menu bar | `bloodlineui.desktop.app_menu_bar` | Navigate top-level application menus directly from Blood's ui.MenuNode hierarchy with KeyChord hints. |
+| Application menus & chrome | Unified titlebar & proxy | `bloodlineui.desktop.unified_titlebar` | Align traffic-light clearance with Toolbar.Unified, display document dirty state and path popover, and anchor window actions. |
+| Application menus & chrome | Contextual tool strip | `bloodlineui.desktop.command_ribbon` | Group domain tools into icon+label clusters with KeyChord hints and responsive overflow collapse. |
+| Application menus & chrome | Shortcut map & hotkeys | `bloodlineui.desktop.shortcut_sheet` | Search categorized shortcuts and inspect or toggle global hotkeys with conflict indicators. |
+| Window & workspace management | Multi-window switcher | `bloodlineui.desktop.window_switcher` | Inspect open Standard, FloatingPanel, and OverlayHud windows, focus or hide them, or merge to native tabs. |
+| Window & workspace management | Floating inspector palette | `bloodlineui.desktop.floating_palette` | Keep an auxiliary tool palette above documents without stealing keyboard focus. |
+| Window & workspace management | Accessory status popover | `bloodlineui.desktop.accessory_popover` | Present live daemon status, quick toggles, and recent activity in a compact FloatingPanel/OverlayHud companion. |
+| Window & workspace management | Display, scale & privacy | `bloodlineui.desktop.display_controls` | Control per-window UI zoom scale, screen-share privacy hiding, window level, and app quit policy. |
+| Native preferences window | Categorized sidebar settings | `bloodlineui.desktop.preferences_sidebar` | Search and edit multi-category desktop settings with immediate vs. restart-required indicators. |
+| Native preferences window | Icon-tabbed preferences | `bloodlineui.desktop.preferences_toolbar` | Switch across 3–5 focused utility preference panes with keyboard-roving icon tabs. |
+| Native preferences window | Keychain credential vault | `bloodlineui.desktop.credential_vault` | Manage OS keychain entries with explicit reveal, rotate, delete, and CredentialError states. |
+| Native file & clipboard I/O | File intake & staging | `bloodlineui.desktop.file_intake_zone` | Stage local files via native open panels or clipboard paste with extension checks and Reveal in Finder. |
+| Native file & clipboard I/O | Export destination sheet | `bloodlineui.desktop.export_destination_sheet` | Configure filename, format, overwrite policy, and native Save destination with post-export reveal and copy. |
+| Native file & clipboard I/O | Rich clipboard bridge | `bloodlineui.desktop.clipboard_tray` | Inspect live text, file-list, or PNG clipboard payloads before pasting or writing back. |
+| Native file & clipboard I/O | Recent documents launcher | `bloodlineui.desktop.recent_documents` | Browse pinned and recent local workspaces with middle-truncated paths, missing-file badges, and Reveal in Finder. |
+| Inspector & system bridge | Multi-section property inspector | `bloodlineui.desktop.property_inspector` | Inspect selected objects across Layout, Style, and Behavior tabs with collapsible groups and Mixed multi-select states. |
+| Inspector & system bridge | Scrubbable transform matrix | `bloodlineui.desktop.transform_matrix` | Adjust paired geometry parameters (X/Y, W/H, Rotation, Opacity) via horizontal drag-scrubbing and aspect lock. |
+| Inspector & system bridge | OS notification & dock badge | `bloodlineui.desktop.os_notification_bridge` | Dispatch, click-route, and dismiss native OS notifications while managing the Dock badge label. |

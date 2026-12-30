@@ -5,7 +5,12 @@ import json
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-groups = ("navigation", "forms", "data", "feedback", "workflows")
+groups = ("navigation", "forms", "data", "feedback", "workflows", "desktop")
+desktop_sources = "\n".join(
+    p.read_text()
+    for p in sorted((root / "packages" / "desktop").glob("*.blood"))
+    if not p.name.endswith("_tests.blood")
+)
 rows = []
 for group in groups:
     path = root / "docs" / "patterns" / f"{group}.json"
@@ -16,8 +21,7 @@ for group in groups:
             api_name = row["api"].split(" · ",1)[0].split(".")[-1]
             if not row["api"].startswith("bloodlineui.desktop."):
                 raise ValueError(f"expected bloodlineui.desktop.* API for {row['slug']}: {row['api']}")
-            source = (root / "packages" / "desktop" / (group + ".blood")).read_text() + "\n" + (root / "packages" / "desktop" / "primitives.blood").read_text()
-            if f"pub fn {api_name}(" not in source and f"pub fn {api_name}<" not in source:
+            if f"pub fn {api_name}(" not in desktop_sources and f"pub fn {api_name}<" not in desktop_sources:
                 raise ValueError(f"public API missing for {row['slug']}: {api_name}")
             if not (root / row["example"]).is_file():
                 raise ValueError(f"demo missing: {row['slug']}")

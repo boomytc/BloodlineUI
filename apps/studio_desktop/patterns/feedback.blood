@@ -161,18 +161,6 @@ priv fn pattern_feedback(s: Model, mut v: ui.View<Msg>, scene: str) {
                     }
                 } else { fb_demo_outcome(mut v, bloodlineui.core.tr(t, "MP4 sample opened", "已打开 MP4 示例"), t) }
             }
-            "pattern:feedback-walkthrough" => {
-                let pages = [
-                    bloodlineui.desktop.GuidePage { heading: bloodlineui.core.tr(t, "Choose a source", "选择源素材"), instruction: bloodlineui.core.tr(t, "The original files stay in place.", "原始文件会完整保留在原目录中。") },
-                    bloodlineui.desktop.GuidePage { heading: bloodlineui.core.tr(t, "Review the timeline", "检查时间线区间"), instruction: bloodlineui.core.tr(t, "Select the range you want to save.", "选取需要导出保存的时间片段。") },
-                    bloodlineui.desktop.GuidePage { heading: bloodlineui.core.tr(t, "Export a copy", "导出成片副本"), instruction: bloodlineui.core.tr(t, "Choose where to save the result.", "指定最终输出文件的保存位置。") }
-                ]
-                if expanded || selected >= 3 {
-                    fb_demo_outcome(mut v, if expanded { bloodlineui.core.tr(t, "Guide closed", "已关闭引导") } else { bloodlineui.core.tr(t, "Guide complete", "已完成引导") }, t)
-                    bloodlineui.desktop.action(mut v, "restart", bloodlineui.core.tr(t, "Restart guide", "重新开始引导"), t, secondary, .Reset)
-                }
-                else { bloodlineui.desktop.walkthrough(mut v, "guide", pages, selected, t, .PatternChoose(if selected == 0 { 0 } else { selected - 1 }), .PatternChoose(selected + 1), .PatternToggle(0)) }
-            }
             "pattern:feedback-context-inspector" => {
                 bloodlineui.desktop.context_inspector(mut v, "detail", bloodlineui.core.tr(t, "Image details", "图像详情"), expanded, t, .PatternToggle(0), { mut v =>
                     bloodlineui.desktop.heading(mut v, "file", bloodlineui.core.tr(t, "Cover photo.png", "封面图.png"), t, 18.0)
@@ -206,12 +194,38 @@ priv fn pattern_feedback(s: Model, mut v: ui.View<Msg>, scene: str) {
                     v.describe_live_polite()
                 }
             }
-            "pattern:feedback-skeleton" => {
-                bloodlineui.desktop.action_pair(mut v, "toggle-load", [bloodlineui.core.tr(t, "Show skeleton", "显示骨架屏"), bloodlineui.core.tr(t, "Finish loading", "完成加载")], s.pattern_flags[0], t,
-                    bloodlineui.desktop.Action { kind: .Outline }, .PatternToggle { index: 0 })
-                bloodlineui.desktop.loading_skeleton(mut v, "loader", s.pattern_flags[0], bloodlineui.core.tr(t, "Loading workspace records…", "正在加载工作区记录…"), 3, t) { mut v =>
-                    fb_demo_files(s, mut v)
+            "pattern:feedback-hud-bezel" => {
+                let presets: [bloodlineui.desktop.SegmentItem; 3] = [
+                    bloodlineui.desktop.SegmentItem { key: "zoom", label: bloodlineui.core.tr(t, "Zoom 125%", "缩放 125%") },
+                    bloodlineui.desktop.SegmentItem { key: "privacy", label: bloodlineui.core.tr(t, "Privacy On", "隐私已开启") },
+                    bloodlineui.desktop.SegmentItem { key: "saved", label: bloodlineui.core.tr(t, "Snapshot Saved", "快照已保存") }
+                ]
+                v.row("controls", ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center }) { mut v =>
+                    bloodlineui.desktop.segmented_control(mut v, "preset", presets, std.num.min(2u64, selected), t,
+                        { i => .PatternChoose { value: i } }, .Sm)
+                    bloodlineui.desktop.action_pair(mut v, "toggle-hud",
+                        [bloodlineui.core.tr(t, "Show HUD", "显示浮层"), bloodlineui.core.tr(t, "Hide HUD", "隐藏浮层")],
+                        s.pattern_flags[0], t, bloodlineui.desktop.Action { kind: .Outline, size: .Sm }, .PatternToggle { index: 0 })
                 }
+                let spec = if selected == 1u64 {
+                    bloodlineui.desktop.HudBezelSpec {
+                        glyph: .EyeOff, title: bloodlineui.core.tr(t, "Screen Share Protected", "已开启防录屏保护"),
+                        subtitle: bloodlineui.core.tr(t, "Hidden from capture", "在共享与录屏中隐藏"),
+                        shortcut: "⇧⌘P", tone: .Accent
+                    }
+                } else if selected == 2u64 {
+                    bloodlineui.desktop.HudBezelSpec {
+                        glyph: .Success, title: bloodlineui.core.tr(t, "Snapshot Saved", "已保存快照"),
+                        subtitle: "build/capture.png", shortcut: "⌘S", tone: .Success
+                    }
+                } else {
+                    bloodlineui.desktop.HudBezelSpec {
+                        glyph: .Maximize, title: bloodlineui.core.tr(t, "Canvas Zoom 125%", "画布缩放 125%"),
+                        subtitle: bloodlineui.core.tr(t, "Window scale", "窗口缩放比例"),
+                        meter: .Some(0.625), shortcut: "⌘+", tone: .Neutral
+                    }
+                }
+                bloodlineui.desktop.hud_bezel(mut v, "hud", s.pattern_flags[0], spec, t)
             }
             "pattern:feedback-popover-dialog" => {
                 v.row("triggers", ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center }) { mut v =>

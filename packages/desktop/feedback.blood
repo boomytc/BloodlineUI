@@ -342,29 +342,6 @@ pub fn details_toggle<Msg>(mut v: ui.View<Msg>, key: str, label: str, expanded: 
 }
 
 /// A step has one short title and instruction; progress comes from the caller.
-pub struct GuidePage {
-    pub heading: str
-    pub instruction: str
-}
-
-/// Finite contextual walkthrough that never blocks exiting.
-pub fn walkthrough<Msg>(mut v: ui.View<Msg>, key: str, pages: [GuidePage], at: u64, t: bloodlineui.core.Theme, move previous: Msg, move next: Msg, move exit: Msg) {
-    if at >= pages.len() { return }
-    v.col(key, ui.Box { gap: 12.0, pad: ui.Insets.all(12.0), style: surface_style(mut v, t, .Raised, false) }) { mut v =>
-        v.row("position", ui.Box { align: .Center }) { mut v =>
-            text(mut v, "count", bloodlineui.core.tr(t, "${at + 1} of ${pages.len()}", "第 ${at + 1} / ${pages.len()} 步"), t, Text { muted: true, fill: true })
-            fb_button(mut v, "exit", bloodlineui.core.tr(t, "Skip guide", "跳过引导"), t, .Ghost, move exit)
-        }
-        fb_title(mut v, "title", pages[at].heading, t)
-        v.describe_live_polite()
-        fb_note(mut v, "instruction", pages[at].instruction, t)
-        v.row("navigation", ui.Box { justify: .End, gap: 8.0 }) { mut v =>
-            action(mut v, "back", bloodlineui.core.tr(t, "Back", "上一步"), t, Action { kind: .Ghost, disabled: at == 0 }, move previous)
-            action_pair(mut v, "next", [bloodlineui.core.tr(t, "Next", "下一步"), bloodlineui.core.tr(t, "Done", "完成")], at + 1 == pages.len(), t, Action { kind: .Primary }, move next)
-        }
-    }
-}
-
 /// Keep the object visible beside an optional nonmodal inspector.
 pub fn context_inspector<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, name: str, expanded: bool, t: bloodlineui.core.Theme, move toggle: Msg, content: (mut ui.View<Msg>) -> (), details: (mut ui.View<Msg>) -> (), available: f32 = 0.0) {
     let avail = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
@@ -496,26 +473,89 @@ pub fn toast_stack<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [Toa
     }
 }
 
-/// Known-shape loading surface with an animated header and skeleton rows honoring reduced motion;
-/// replaces cleanly with live content when ready.
-pub fn loading_skeleton<Msg>(mut v: ui.View<Msg>, key: str, loading: bool, status_label: str, row_count: u64, t: bloodlineui.core.Theme,
-    content: (mut ui.View<Msg>) -> ()) {
-    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_MD }) { mut v =>
-        if loading {
-            v.row("header", ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center }) { mut v =>
-                if t.is_reduced_motion() {
-                    icon(mut v, "spin", .Refresh, 16.0, t.accent)
+/// Semantic tone for transient desktop HUD bezels.
+@derive(Copy, Eq)
+pub enum HudBezelTone { Neutral, Accent, Success, Warning, Danger }
+
+/// Configuration for macOS-style transient non-blocking HUD bezel (`WindowKind.OverlayHud` / `overlay_floating`).
+pub struct HudBezelSpec {
+    pub glyph: IconGlyph = .Check
+    pub title: str
+    pub subtitle: str = ""
+    pub meter: Option<f32> = .None
+    pub shortcut: str = ""
+    pub tone: HudBezelTone = .Neutral
+    pub overlay: bool = false
+}
+
+priv fn hud_bezel_card<Msg>(mut v: ui.View<Msg>, spec: HudBezelSpec, t: bloodlineui.core.Theme) {
+    let ink: u32 = match spec.tone {
+        .Neutral => t.text
+        .Accent => t.accent
+        .Success => t.success
+        .Warning => t.warning
+        .Danger => t.danger
+    }
+    let p_tone: ProgressTone = match spec.tone {
+        .Success => .Success
+        .Warning => .Warning
+        .Danger => .Danger
+        _ => .Accent
+    }
+    let base = if spec.overlay { overlay_surface_unfrosted_style(mut v, t, false) } else { popup_surface_style(mut v, t) }
+    let card_st = v.style(ui.Style { direction: theme_direction(t), ..v.lookup_style(base) })
+    v.col("bezel", ui.Box {
+        w: .Fixed { pt: 224.0 }, align: .Center, gap: bloodlineui.core.SPACE_SM,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_LG, bloodlineui.core.SPACE_LG), style: card_st
+    }) { mut v =>
+        v.row("icon-wrap", ui.Box {
+            w: .Fixed { pt: 48.0 }, h: .Fixed { pt: 48.0 }, align: .Center, justify: .Center,
+            style: v.style(ui.Style { bg: .Some(color(t.raised)), corners: preset_corners(t), radius: 14.0 })
+        }) { mut v =>
+            icon(mut v, "glyph", spec.glyph, 24.0, ink)
+        }
+        text(mut v, "title", spec.title, t, Text { size: 15.0, strong: true })
+        if !spec.subtitle.is_empty() {
+            text(mut v, "subtitle", spec.subtitle, t, Text { size: bloodlineui.core.META_SIZE, muted: true })
+        }
+        if spec.meter is .Some(frac) {
+            progress(mut v, "meter", frac, t, 176.0, p_tone)
+        }
+        if !spec.shortcut.is_empty() {
+            kbd(mut v, "shortcut", spec.shortcut, t)
+        }
+        v.describe_live_polite()
+    }
+}
+
+/// Transient non-blocking desktop HUD bezel for shortcut, mode, zoom or hardware confirmations.
+pub fn hud_bezel<Msg>(mut v: ui.View<Msg>, key: str, visible: bool, spec: HudBezelSpec, t: bloodlineui.core.Theme) {
+    if !visible { return }
+    if spec.overlay {
+        v.col(key, ui.Box {
+            w: .Fill, h: .Fill, align: .Center, justify: .End,
+            pad: ui.Insets { bottom: bloodlineui.core.SPACE_XL },
+            style: v.style(ui.Style { overlay: true, blocks_input: false, direction: .LeftToRight })
+        }) { mut v =>
+            overlay_floating(mut v, "floating", t) { mut v =>
+                if t.is_glass() {
+                    v.col("shadow", ui.Box { w: .Hug, h: .Hug, style: fb_glass_shadow_style(mut v, t, true, false) }) { mut v =>
+                        hud_bezel_card(mut v, spec, t)
+                    }
                 } else {
-                    spinner(mut v, "spin", 16.0, t.accent)
+                    hud_bezel_card(mut v, spec, t)
                 }
-                text(mut v, "status", status_label, t, Text { muted: true, fill: true })
-                v.describe_live_polite()
             }
-            skeleton_rows(mut v, "rows", std.num.clamp(row_count, 1u64, 6u64), t)
+        }
+        return
+    }
+    v.col(key, ui.Box { w: .Hug, h: .Hug }) { mut v =>
+        if t.is_glass() {
+            v.col("shadow", ui.Box { w: .Hug, h: .Hug, style: fb_glass_shadow_style(mut v, t, false, false) }) { mut v =>
+                hud_bezel_card(mut v, spec, t)
+            }
         } else {
-            v.col("ready", ui.Box { gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { fade_enter: !t.is_reduced_motion() }) }) { mut v =>
-                content(mut v)
-            }
+            hud_bezel_card(mut v, spec, t)
         }
     }
 }
