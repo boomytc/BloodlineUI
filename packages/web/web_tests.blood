@@ -69,9 +69,10 @@ test "tokens_css emits all 10 core palettes, 4 presets, AAA/reduced-transparency
     assert !base.contains("padding-left:")
     assert !base.contains("text-align: left")
 
-    // Full combined stylesheet & apply_theme_attrs
+    // Full combined stylesheet & apply_theme_attrs (library CSS must never reference app classes)
     let full = bloodline_stylesheet()
     assert full.len() > tok.len() + base.len()
+    assert !full.contains(".bl-studio-bar")
 
     let glass_zh_rtl = bloodlineui.core.theme_styled(true, .LiquidGlass, .Zh).with_density(.Compact).with_rtl(true).with_reduced_motion(true)
     let attr_html = web_runtime.render_html { v =>
@@ -475,6 +476,10 @@ test "all remaining Tier 2 interactive reducers handle edge cases cleanly" {
     assert inb.read_ids.len() == 1u64 && inb.unread_only
     notice_inbox_update(mut inb, .MarkAllRead)
     assert inb.read_ids.len() == 3u64
+    notice_inbox_update(mut inb, .Close)
+    assert !inb.open
+    notice_inbox_update(mut inb, .Close)
+    assert !inb.open
 
     let cm = NoticeConfirmModalState {}
     notice_confirm_modal_update(mut cm, .Confirm)
@@ -533,6 +538,12 @@ test "all remaining Tier 2 interactive reducers handle edge cases cleanly" {
 
     let mp = CartMiniPopoverState {}
     cart_mini_popover_update(mut mp, .ToggleOpen)
+    assert !mp.open
+    cart_mini_popover_update(mut mp, .ToggleOpen)
+    assert mp.open
+    cart_mini_popover_update(mut mp, .Close)
+    assert !mp.open
+    cart_mini_popover_update(mut mp, .Close)
     assert !mp.open
 
     let stp = CheckoutStepperState {}

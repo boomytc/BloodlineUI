@@ -12,9 +12,6 @@ pub fn studio_chrome_css() -> str {
     out.push_str("\n/* BloodlineUI Web Studio Chrome */\n")
     out.push_str("body { background: var(--bl-page-bg); color: var(--bl-text); font-family: var(--bl-font-sans); margin: 0; min-height: 100vh; overflow-x: clip; }\n")
     out.push_str(".bl-studio-bar { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--bl-space-sm) var(--bl-space-md); padding-block: var(--bl-space-sm); padding-inline: var(--bl-space-lg); background: var(--bl-panel); border-block-end: var(--bl-border-w) solid var(--bl-border); box-shadow: var(--bl-shadow-panel); }\n")
-    out.push_str(":root[data-bl-contrast=\"high\"] .bl-studio-bar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--bl-panel) !important; box-shadow: var(--bl-shadow-panel) !important; }\n")
-    out.push_str("@media (prefers-contrast: more), (forced-colors: active) { :root:not([data-bl-contrast=\"normal\"]) .bl-studio-bar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--bl-panel) !important; box-shadow: var(--bl-shadow-panel) !important; } }\n")
-    out.push_str("@media (prefers-reduced-transparency: reduce) { .bl-studio-bar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--bl-panel) !important; box-shadow: var(--bl-shadow-panel) !important; } }\n")
     out.push_str(".bl-studio-brand { display: inline-flex; align-items: center; gap: var(--bl-space-sm); color: var(--bl-text); text-decoration: none; font-weight: 600; font-size: var(--bl-fs-section); letter-spacing: -0.01em; }\n")
     out.push_str(".bl-studio-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bl-space-xs); }\n")
     out.push_str(".bl-studio-ctrl { display: inline-flex; align-items: center; gap: 4px; background: var(--bl-raised); border: var(--bl-border-w) solid var(--bl-border); border-radius: var(--bl-radius-control); padding: 2px; }\n")
@@ -218,7 +215,7 @@ priv fn ctrl_btn(mut v: web_runtime.View<()>, group: str, val: str, label: str, 
 
 /// Top Studio control bar with glass optics + automatic AAA solid fallback.
 pub fn draw_studio_bar(mut v: web_runtime.View<()>, back_href: str) {
-    v.header(web_runtime.Attrs { class: "bl-studio-bar bl-glass" }) { v =>
+    v.header(web_runtime.Attrs { class: "bl-studio-bar bl-surface-bar bl-glass" }) { v =>
         v.attr("data-bl-surface", "bar")
         v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
             v.link("/", web_runtime.Attrs { class: "bl-studio-brand" }) { v =>

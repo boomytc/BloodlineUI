@@ -51,7 +51,7 @@ Prerequisites: Blood 0.0.26, `wasm-ld` (e.g. `brew install lld` on macOS, auto-d
 ./start_web.sh --port 4173     # 指定本地预览端口
 ```
 
-网页工作室按真实产品场景组织为 3 大类别（App/SaaS、Content/Marketing/Docs、Commerce/Consumer），支持实时切换 `Style`、`Theme`（Auto/Light/Dark）、`Contrast`（Auto/AA/AAA）、`Density`、`Motion`（Auto/Full/Reduced）、`RTL`、`EN/中文` 与 `Mobile/Tablet/Desktop` 视口预览。独立的 `/preview/<route_slug>/` 路由严格按分层交付脚本：Tier 0（15 项，0B JS / 0B WASM）、Tier 1（19 项，`blood-tap.min.js` ~1.9 KB gz / 0B WASM）、Tier 2（42 项，`blood-boot.min.js` + 零导入 `studio-web.wasm`）。
+网页工作室按真实产品场景组织为 3 大类别（App/SaaS、Content/Marketing/Docs、Commerce/Consumer），支持实时切换 `Style`、`Theme`（Auto/Light/Dark）、`Contrast`（Auto/AA/AAA）、`Density`、`Motion`（Auto/Full/Reduced）、`RTL`、`EN/中文` 与 `Mobile/Tablet/Desktop` 视口预览。独立的 `/preview/<route_slug>/` 路由严格按分层交付脚本：Tier 0（15 项，0B JS / 0B WASM）、Tier 1（19 项，`blood-tap.min.js` ~2.0 KB gz / 0B WASM）、Tier 2（42 项，`blood-boot.min.js` + 零导入 `studio-web.wasm`）。
 
 启动脚本均从 `workspace.blood` 读取 Blood 版本，优先使用显式 `BLOOD=/absolute/path/blood`，其次查找 `.blood/toolchains/0.0.26/blood`，再查找 `~/.local/share/blood-toolchains/0.0.26/blood`，并将缓存与 store 隔离于 `${XDG_CACHE_HOME:-$HOME/.cache}/bloodlineui-{native,web}-0.0.26/`（桌面与网页分开隔离，不污染工作区）。
 

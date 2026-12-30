@@ -64,7 +64,7 @@ blood check
 blood lint                                  # ok: 0 lint findings (all 12 workspace members)
 blood test --engine native                  # 244 / 244 passed (core 7, desktop 104, studio 18, web 13, studio_web 3, web_runtime* 99)
 ./start.sh --build-only && python3 scripts/interactions.py && python3 scripts/verify.py   # 120 probes, 313 PNGs
-./start_web.sh --build-only && node scripts/web_qa/verify_web.mjs                         # 154 routes, 20 probes, 12 PNGs
+./start_web.sh --build-only && node scripts/web_qa/verify_web.mjs                         # 154 routes, 22 probes, 12 PNGs
 ```
 
 ## Documentation Map

@@ -185,6 +185,13 @@ async function runInteractionProbes(page, baseUrl, selectedSlugs) {
   // 1. Tier 1 blood-tap: tabs + keyboard ArrowRight/End roving + per-panel Copy in docs_code_block
   if (has("content-pricing-tiers")) {
     await page.goto(`${baseUrl}/preview/content-pricing-tiers/`, { waitUntil: "networkidle" });
+    const badgeFit = await page.evaluate(() => {
+      const card = document.querySelector('[data-bw-panel-id="monthly"] .bl-card .bl-badge')?.closest(".bl-card");
+      const badge = card?.querySelector(".bl-badge");
+      if (!card || !badge) return null;
+      return { badgeW: badge.getBoundingClientRect().width, cardW: card.getBoundingClientRect().width };
+    });
+    assert.ok(badgeFit && badgeFit.badgeW > 0 && badgeFit.badgeW < badgeFit.cardW * 0.75, `pricing_tiers .bl-badge must remain fit-content and not stretch full card width: ${JSON.stringify(badgeFit)}`);
     const tabs = page.locator('[data-bw-tap="tab"]');
     await tabs.nth(1).click();
     assert.equal(await tabs.nth(1).getAttribute("aria-selected"), "true");
@@ -372,6 +379,37 @@ async function runInteractionProbes(page, baseUrl, selectedSlugs) {
     results.push("T2:cmd-k:app-shell-command");
   }
 
+  // 9b. Tier 2 popover Escape dismissal (both unfocused and focused inside popover)
+  if (has("app-notice-inbox")) {
+    await page.goto(`${baseUrl}/preview/app-notice-inbox/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    const pop = page.locator("#inbox-pop");
+    assert.equal(await pop.isVisible(), true, "app-notice-inbox popover should start open");
+    await page.keyboard.press("Escape");
+    assert.equal(await pop.isHidden(), true, "Escape (unfocused) must dismiss app-notice-inbox popover");
+    await page.getByRole("button", { name: /Inbox/ }).click();
+    assert.equal(await pop.isVisible(), true, "app-notice-inbox popover should reopen");
+    await pop.locator("button").first().focus();
+    await page.keyboard.press("Escape");
+    assert.equal(await pop.isHidden(), true, "Escape (focused inside popover) must dismiss app-notice-inbox popover");
+    results.push("T2:popover-esc:app-notice-inbox");
+  }
+
+  if (has("commerce-cart-mini")) {
+    await page.goto(`${baseUrl}/preview/commerce-cart-mini/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    const pop = page.locator("#mini-cart-pop");
+    assert.equal(await pop.isVisible(), true, "commerce-cart-mini popover should start open");
+    await page.keyboard.press("Escape");
+    assert.equal(await pop.isHidden(), true, "Escape (unfocused) must dismiss commerce-cart-mini popover");
+    await page.getByRole("button", { name: /Cart/ }).click();
+    assert.equal(await pop.isVisible(), true, "commerce-cart-mini popover should reopen");
+    await pop.locator("a").first().focus();
+    await page.keyboard.press("Escape");
+    assert.equal(await pop.isHidden(), true, "Escape (focused inside popover) must dismiss commerce-cart-mini popover");
+    results.push("T2:popover-esc:commerce-cart-mini");
+  }
+
   // 10. Tier 1 M8: live Chromium window.scrollTo for [data-bw-progress] & [data-bw-scrollspy]
   if (has("content-article-progress")) {
     await page.goto(`${baseUrl}/preview/content-article-progress/`, { waitUntil: "networkidle" });
@@ -461,12 +499,53 @@ async function runDesignSystemMatrix(browser, baseUrl) {
     });
 
   try {
-    // Verify Studio bar initial Auto contrast & Motion controls
+    // Verify Studio bar initial Auto contrast & Motion controls + single-line index card badges
     await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
     assert.equal(await page.locator('[data-studio-set="contrast"][data-studio-val="auto"]').getAttribute("aria-pressed"), "true", "Contrast Auto must be initially pressed");
     assert.equal(await page.locator('[data-studio-set="motion"][data-studio-val="auto"]').getAttribute("aria-pressed"), "true", "Motion Auto must be initially pressed");
+    const indexBadgeCheck = await page.evaluate(() => {
+      const badges = [...document.querySelectorAll(".bl-studio-card .bl-badge")];
+      const wrapped = badges
+        .map((el) => ({ text: el.innerText.trim(), height: el.getBoundingClientRect().height }))
+        .filter((b) => b.height >= 30);
+      return { total: badges.length, wrapped };
+    });
+    assert.equal(indexBadgeCheck.total, 76, `expected 76 index card badges, got ${indexBadgeCheck.total}`);
+    assert.deepEqual(indexBadgeCheck.wrapped, [], `index card .bl-badge must stay single-line (< 30px): ${JSON.stringify(indexBadgeCheck.wrapped)}`);
     await page.locator('[data-studio-set="motion"][data-studio-val="reduced"]').click();
     assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-bl-motion")), "reduced");
+
+    // Visual geometry regression checks: hero badge centering, topbar badge vertical centering & unclipped avatar dot
+    await page.goto(`${baseUrl}/preview/content-hero-centered/`, { waitUntil: "networkidle" });
+    const heroGeom = await page.evaluate(() => {
+      const hero = document.querySelector(".bl-hero-centered")?.getBoundingClientRect();
+      const badge = document.querySelector(".bl-hero-centered .bl-badge")?.getBoundingClientRect();
+      if (!hero || !badge) return null;
+      return {
+        heroCenterX: hero.left + hero.width / 2,
+        badgeCenterX: badge.left + badge.width / 2,
+        diff: Math.abs((hero.left + hero.width / 2) - (badge.left + badge.width / 2)),
+      };
+    });
+    assert.ok(heroGeom && heroGeom.diff <= 2, `content-hero-centered .bl-badge must be centered within 2px of hero center: ${JSON.stringify(heroGeom)}`);
+
+    await page.goto(`${baseUrl}/preview/app-shell-sidebar/`, { waitUntil: "networkidle" });
+    const shellGeom = await page.evaluate(() => {
+      const badge = document.querySelector(".bl-topbar .bl-badge");
+      const row = badge?.closest(".bl-row");
+      const avatar = document.querySelector(".bl-topbar .bl-avatar");
+      if (!badge || !row || !avatar) return null;
+      const br = badge.getBoundingClientRect();
+      const rr = row.getBoundingClientRect();
+      return {
+        badgeCenterY: br.top + br.height / 2,
+        rowCenterY: rr.top + rr.height / 2,
+        diffY: Math.abs((br.top + br.height / 2) - (rr.top + rr.height / 2)),
+        avatarOverflow: getComputedStyle(avatar).overflow,
+      };
+    });
+    assert.ok(shellGeom && shellGeom.diffY <= 2, `app-shell-sidebar .bl-badge must be vertically centered in .bl-row within 2px: ${JSON.stringify(shellGeom)}`);
+    assert.notEqual(shellGeom.avatarOverflow, "hidden", `app-shell-sidebar .bl-avatar overflow must not be hidden (clips .bl-avatar-dot): ${JSON.stringify(shellGeom)}`);
 
     const snapshots = {};
     for (const style of ["standard", "liquid-glass", "editorial", "elevated"]) {

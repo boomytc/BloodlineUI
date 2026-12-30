@@ -1130,17 +1130,21 @@ pub fn sheet_drawer<M: std.Storable>(
     }
 }
 
-/// Anchored floating popover container.
+/// Anchored floating popover container with optional Escape dismissal.
 pub fn popover<M: std.Storable>(
     t: bloodlineui.core.Theme,
     mut v: web_runtime.View<M>,
     id: str,
     open: bool,
     label: str,
+    on_close: Option<fn() -> M> = .None,
     body: (mut web_runtime.View<M>) -> (),
 ) {
     let pop_cls = surface_class(t, .Floating, "bl-popover")
-    v.div(web_runtime.Attrs { id, class: pop_cls, role: "region", label, hidden: !open }, body)
+    v.div(web_runtime.Attrs { id, class: pop_cls, role: "region", label, hidden: !open }) { v =>
+        menu_bind_escape(mut v, on_close)
+        body(mut v)
+    }
 }
 
 priv fn menu_bind_escape<M: std.Storable>(mut v: web_runtime.View<M>, on_close: Option<fn() -> M>) {

@@ -1163,6 +1163,7 @@ pub struct NoticeInboxState {
 @derive(Copy, Eq, Show)
 pub enum NoticeInboxMsg {
     ToggleOpen
+    Close
     SetUnreadOnly(bool)
     MarkRead(u64)
     MarkAllRead
@@ -1171,6 +1172,7 @@ pub enum NoticeInboxMsg {
 pub fn notice_inbox_update(mut s: NoticeInboxState, move msg: NoticeInboxMsg) {
     match msg {
         .ToggleOpen => s.open = !s.open,
+        .Close => s.open = false,
         .SetUnreadOnly(u) => s.unread_only = u,
         .MarkRead(id) => {
             if !bloodlineui.core.id_set_contains(s.read_ids.view_of(), id) { s.read_ids.push(id) }
@@ -1193,7 +1195,7 @@ pub fn notice_inbox(t: bloodlineui.core.Theme, state: NoticeInboxState, mut v: w
             button(t, mut v, "inbox-bell", bell_lbl, ButtonSpec { tone: .Secondary, icon_glyph: .Some(.Bell) }, .Some({ => .ToggleOpen }))
             if unread > 0u64 { badge(t, mut v, unread_lbl, .Accent) }
         }
-        popover(t, mut v, "inbox-pop", state.open, bloodlineui.core.tr(t, "Notifications", "通知列表")) { v =>
+        popover(t, mut v, "inbox-pop", state.open, bloodlineui.core.tr(t, "Notifications", "通知列表"), .Some({ => .Close })) { v =>
             v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
                 segmented_control(t, mut v, "inbox-filter", bloodlineui.core.tr(t, "Filter notifications", "筛选通知"), if state.unread_only { 1u64 } else { 0u64 }, [bloodlineui.core.tr(t, "All", "全部"), bloodlineui.core.tr(t, "Unread", "未读")], .Some({ i => .SetUnreadOnly(i == 1u64) }))
                 button(t, mut v, "inbox-mark-all", bloodlineui.core.tr(t, "Mark all read", "全部已读"), ButtonSpec { tone: .Ghost, size: .Sm }, .Some({ => .MarkAllRead }))

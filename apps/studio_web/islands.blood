@@ -168,8 +168,13 @@ priv fn d_app_notice_inbox(s: bloodlineui.web.NoticeInboxState, mut v: web_runti
 priv fn u_app_notice_inbox(mut s: bloodlineui.web.NoticeInboxState, move m: bloodlineui.web.NoticeInboxMsg, mut _c: web_runtime.Cmds<bloodlineui.web.NoticeInboxMsg>) {
     bloodlineui.web.notice_inbox_update(mut s, move m)
 }
+priv fn l_app_notice_inbox(s: bloodlineui.web.NoticeInboxState, mut sub: web_runtime.Subs<bloodlineui.web.NoticeInboxMsg>) {
+    if s.open {
+        sub.shortcut("Escape", .Close, web_runtime.ShortcutOptions { ignore_inputs: false })
+    }
+}
 pub fn island_app_notice_inbox() -> web_runtime.App<bloodlineui.web.NoticeInboxState, bloodlineui.web.NoticeInboxMsg, ()> {
-    web_runtime.App.new("app-notice-inbox", d_app_notice_inbox, u_app_notice_inbox)
+    web_runtime.App.new("app-notice-inbox", d_app_notice_inbox, u_app_notice_inbox).listen(l_app_notice_inbox)
 }
 
 priv fn d_app_notice_toasts(s: bloodlineui.web.NoticeToastStackState, mut v: web_runtime.View<bloodlineui.web.NoticeToastStackMsg>) {
@@ -352,8 +357,13 @@ priv fn d_commerce_cart_mini(s: bloodlineui.web.CartMiniPopoverState, mut v: web
 priv fn u_commerce_cart_mini(mut s: bloodlineui.web.CartMiniPopoverState, move m: bloodlineui.web.CartMiniPopoverMsg, mut _c: web_runtime.Cmds<bloodlineui.web.CartMiniPopoverMsg>) {
     bloodlineui.web.cart_mini_popover_update(mut s, move m)
 }
+priv fn l_commerce_cart_mini(s: bloodlineui.web.CartMiniPopoverState, mut sub: web_runtime.Subs<bloodlineui.web.CartMiniPopoverMsg>) {
+    if s.open {
+        sub.shortcut("Escape", .Close, web_runtime.ShortcutOptions { ignore_inputs: false })
+    }
+}
 pub fn island_commerce_cart_mini() -> web_runtime.App<bloodlineui.web.CartMiniPopoverState, bloodlineui.web.CartMiniPopoverMsg, ()> {
-    web_runtime.App.new("commerce-cart-mini", d_commerce_cart_mini, u_commerce_cart_mini)
+    web_runtime.App.new("commerce-cart-mini", d_commerce_cart_mini, u_commerce_cart_mini).listen(l_commerce_cart_mini)
 }
 
 priv fn d_commerce_checkout_steps(s: bloodlineui.web.CheckoutStepperState, mut v: web_runtime.View<bloodlineui.web.CheckoutStepperMsg>) {

@@ -527,10 +527,16 @@ pub struct CartMiniPopoverState {
 }
 
 @derive(Copy, Eq, Show)
-pub enum CartMiniPopoverMsg { ToggleOpen }
+pub enum CartMiniPopoverMsg {
+    ToggleOpen
+    Close
+}
 
 pub fn cart_mini_popover_update(mut s: CartMiniPopoverState, move msg: CartMiniPopoverMsg) {
-    match msg { .ToggleOpen => s.open = !s.open }
+    match msg {
+        .ToggleOpen => s.open = !s.open,
+        .Close => s.open = false,
+    }
 }
 
 pub fn cart_mini_popover(t: bloodlineui.core.Theme, state: CartMiniPopoverState, mut v: web_runtime.View<CartMiniPopoverMsg>) {
@@ -539,7 +545,7 @@ pub fn cart_mini_popover(t: bloodlineui.core.Theme, state: CartMiniPopoverState,
         v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
             button(t, mut v, "mini-cart-btn", btn_lbl, ButtonSpec { tone: .Secondary, icon_glyph: .Some(.Cart) }, .Some({ => .ToggleOpen }))
         }
-        popover(t, mut v, "mini-cart-pop", state.open, bloodlineui.core.tr(t, "Recent cart items", "近期加购商品")) { v =>
+        popover(t, mut v, "mini-cart-pop", state.open, bloodlineui.core.tr(t, "Recent cart items", "近期加购商品"), .Some({ => .Close })) { v =>
             v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
                 v.span() { v => v.text("Studio 75") }
                 v.span(web_runtime.Attrs { class: "bl-tabular" }) { v => v.text("$189") }
