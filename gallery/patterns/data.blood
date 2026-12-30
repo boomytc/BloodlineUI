@@ -48,8 +48,9 @@ priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
         if search {
             v.row("search", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                 bloodlineui.text(mut v, "label", bloodlineui.tr(t, "Search", "搜索"), t, bloodlineui.Text {})
+                let q_h = bloodlineui.control_metrics_for(.Md, t.density).height
                 v.field("query", bloodlineui.tr(t, "Search files and collections", "搜索文件与所属集合"), s.pattern_text,
-                    ui.FieldSpec { w: .Fill, h: .Fixed { pt: 36.0 }, style: bloodlineui.field_style(mut v, t, false) }) { move value => .PatternText { value: move value } }
+                    ui.FieldSpec { w: .Fill, h: .Fixed { pt: q_h }, style: bloodlineui.field_style(mut v, t, false) }) { move value => .PatternText { value: move value } }
                 if !s.pattern_text.is_empty() { v.on_key(.Escape, ui.Mods {}, .PatternText { value: "" }) }
                 bloodlineui.action(mut v, "clear", bloodlineui.tr(t, "Clear", "清除"), t, bloodlineui.Action { kind: .Ghost, disabled: s.pattern_text.is_empty() }, .PatternText { value: "" })
             }
@@ -57,14 +58,16 @@ priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
             v.row("order", ui.Box { gap: bloodlineui.SPACE_SM, align: .Center }) { mut v =>
                 let newest = bloodlineui.tr(t, "Newest first", "最新优先")
                 let oldest = bloodlineui.tr(t, "Oldest first", "最早优先")
+                let sort_m = bloodlineui.control_metrics_for(.Md, t.density)
                 let sort_w = std.f32.max(bloodlineui.action_width(mut v, newest), bloodlineui.action_width(mut v, oldest)) + 20.0
                 let sort_st = v.style(ui.Style {
-                    bg: .Some(bloodlineui.color(t.raised)), radius: bloodlineui.CONTROL_RADIUS, border_w: 1.0,
+                    bg: .Some(bloodlineui.color(t.raised)), corners: bloodlineui.preset_corners(t),
+                    radius: bloodlineui.preset_control_radius(t, sort_m), border_w: 1.0,
                     border: .Some(ui.Color.clear()), hover_bg: .Some(bloodlineui.color(t.raised).mix_srgb(bloodlineui.color(t.accent), 0.06)),
                     pressed_bg: .Some(bloodlineui.color(t.border)), pressed_border: .Some(bloodlineui.color(t.accent)),
                     focus_for: v.scope_id().child("sort")
                 })
-                v.row("sort", ui.Box { w: .Fixed { pt: sort_w }, h: .Fixed { pt: bloodlineui.CONTROL_HEIGHT }, gap: 6.0, align: .Center, justify: .Center,
+                v.row("sort", ui.Box { w: .Fixed { pt: sort_w }, h: .Fixed { pt: sort_m.height }, gap: 6.0, align: .Center, justify: .Center,
                     pad: ui.Insets.xy(bloodlineui.CONTROL_INSET, 0.0), style: sort_st }) { mut v =>
                     bloodlineui.text(mut v, "label", if s.pattern_flags[0] { oldest } else { newest }, t, bloodlineui.Text {})
                     bloodlineui.icon(mut v, "dir", if s.pattern_flags[0] { .SortAsc } else { .SortDesc }, 14.0, t.text)

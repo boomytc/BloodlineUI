@@ -429,3 +429,29 @@ test "studio data-table-pro actually sorts rows by active sort_col and sort_orde
     let .Some(r50_desc) = scene.rect_of(tbl.index(50)) else { assert false; return }
     assert r50_desc.y < r10_desc.y
 }
+
+test "studio Cmd+K palette enables frosted glass in LiquidGlass and AAA shows style-lock cue" {
+    let m = studio_model(false, "pattern:form-quick", .En)
+    m.theme = m.theme.with_style(.LiquidGlass)
+    m.palette_open = true
+    let scene = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let pal_id = studio_palette_id()
+    let pal_frosted = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == pal_id {
+            let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+            pal_frosted = st.frost > 0.0 && st.glass == .Surface
+        }
+    }
+    assert pal_frosted
+
+    // Enable AAA high contrast -> style-lock cue appears and non-Standard style buttons are disabled.
+    m.palette_open = false
+    m.theme = bloodlineui.theme_high_contrast(false, .En)
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(studio_root().child("sidebar").child("a11y").child("style-lock")).is_some()
+}

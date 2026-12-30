@@ -7,7 +7,14 @@ priv fn sidebar_style<Msg>(mut v: ui.View<Msg>, key: str, selected: bool, t: The
     let m = control_metrics_for(.Md, t.density)
     let r = preset_control_radius(t, m)
     let corners = preset_corners(t)
-    let use_glass = selected && t.is_glass()
+    let is_glass = t.is_glass()
+    let use_glass = selected && is_glass
+    let hov = if is_glass {
+        color(if selected { t.accent_soft } else { t.raised }).with_alpha(if t.dark { 0.88 } else { 0.92 })
+    } else {
+        color(if selected { t.accent_soft } else { t.raised })
+    }
+    let prs = if is_glass { color(t.accent_soft).with_alpha(0.94) } else { color(t.accent_soft) }
     v.style(ui.Style {
         corners, radius: r, focus_for: v.scope_id().child(key),
         bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if selected { color(t.accent_soft) } else { ui.Color.clear() }),
@@ -15,8 +22,8 @@ priv fn sidebar_style<Msg>(mut v: ui.View<Msg>, key: str, selected: bool, t: The
         border_w: if use_glass { 1.0 } else { 0.0 },
         glass: if use_glass { .Surface } else { .Flat },
         glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
-        hover_bg: .Some(color(if selected { t.accent_soft } else { t.raised })),
-        pressed_bg: .Some(color(t.accent_soft)),
+        hover_bg: .Some(hov),
+        pressed_bg: .Some(prs),
         direction: theme_direction(t)
     })
 }
@@ -43,7 +50,13 @@ pub fn sidebar_group<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, 
     let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
     let inner_r = preset_inset_radius(t, ctrl_r, SIDEBAR_INSET)
     let corners = preset_corners(t)
-    let use_glass = current && t.is_glass()
+    let is_glass = t.is_glass()
+    let use_glass = current && is_glass
+    let header_hov = if is_glass {
+        color(if current { t.accent_soft } else { t.raised }).with_alpha(if t.dark { 0.88 } else { 0.92 })
+    } else {
+        color(if current { t.accent_soft } else { t.raised })
+    }
     let header_st = v.style(ui.Style {
         corners, radius: ctrl_r,
         bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if current { color(t.accent_soft) } else { ui.Color.clear() }),
@@ -51,7 +64,7 @@ pub fn sidebar_group<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, 
         border_w: if use_glass { 1.0 } else { 0.0 },
         glass: if use_glass { .Surface } else { .Flat },
         glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
-        hover_bg: .Some(color(if current { t.accent_soft } else { t.raised })),
+        hover_bg: .Some(header_hov),
         direction: dir
     })
     v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
@@ -88,7 +101,7 @@ pub fn sidebar_group<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, 
 /// Keep the full destination name visible, including in a narrow sidebar.
 pub fn sidebar_item<Msg>(mut v: ui.View<Msg>, key: str, label: str, selected: bool, t: Theme, move open: Msg) {
     let st = sidebar_style(mut v, key, selected, t)
-    v.row(key, ui.Box { min_h: CONTROL_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st }) { mut v =>
+    v.row(key, ui.Box { min_h: field_height(t), align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st }) { mut v =>
         text(mut v, "label", label, t, Text { fill: true, ink: .Some(if selected { t.accent } else { t.text }) })
     }
     v.on_click(move open)

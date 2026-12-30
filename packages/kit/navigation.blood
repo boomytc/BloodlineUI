@@ -17,9 +17,16 @@ priv enum RouteKind { Centered, List, Drill, Branch }
 
 priv fn route_target<Msg>(mut v: ui.View<Msg>, key: str, title: str, label: str, active: bool, blocked: bool, width: ui.Sizing, kind: RouteKind, t: Theme, move event: Msg) {
     let centered = kind == .Centered
-    let use_glass = active && !blocked && t.is_glass()
+    let is_glass = t.is_glass()
+    let use_glass = active && !blocked && is_glass
     let base = if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) }
         else if active { color(t.accent_soft) } else { ui.Color.clear() }
+    let hov = if blocked || active { base }
+        else if is_glass { color(t.raised).with_alpha(if t.dark { 0.88 } else { 0.92 }) }
+        else { color(t.raised) }
+    let prs = if blocked { base }
+        else if is_glass { color(t.accent_soft).with_alpha(0.92) }
+        else { color(t.accent_soft) }
     let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
     let st = v.style(ui.Style {
         focus_for: if blocked { ui.Id.none() } else { v.scope_id().child(key) },
@@ -27,8 +34,8 @@ priv fn route_target<Msg>(mut v: ui.View<Msg>, key: str, title: str, label: str,
         border_w: 1.0, border: .Some(if active && centered { color(t.accent) } else if use_glass { color(t.accent).with_alpha(0.32) } else { ui.Color.clear() }),
         glass: if use_glass { .Surface } else { .Flat },
         glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
-        hover_bg: .Some(if blocked || active { base } else { color(t.raised) }),
-        pressed_bg: .Some(if blocked { base } else { color(t.accent_soft) }),
+        hover_bg: .Some(hov),
+        pressed_bg: .Some(prs),
         direction: theme_direction(t)
     })
     v.row(key, ui.Box { w: width, min_h: ROW_HEIGHT, gap: SPACE_SM, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st,
@@ -624,7 +631,7 @@ priv fn command_palette_body<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>,
     v.row("search", ui.Box { gap: SPACE_SM, align: .Center, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
         icon(mut v, "icon", .Search, 16.0, t.muted)
         v.field("query", tr(t, "Type a command or search", "输入命令或搜索"), query,
-            ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL_HEIGHT }, style: field_style(mut v, t, false) }, edit)
+            ui.FieldSpec { w: .Fill, h: .Fixed { pt: field_height(t) }, style: field_style(mut v, t, false) }, edit)
         v.on_key(.Escape, ui.Mods {}, close.clone())
         if active_opt is .Some(pos) {
             if roving_prev(pos, disabled.view_of(), true) is .Some(prev_pos) {
@@ -662,14 +669,15 @@ priv fn command_palette_body<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>,
                     last_group = cmd.group.clone()
                 }
                 let selected = active_opt == .Some(pos)
+                let cmd_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
                 let st = v.style(ui.Style {
-                    radius: CONTROL_RADIUS, focus_for: if cmd.unavailable { ui.Id.none() } else { v.scope_id().child(cmd.id) },
+                    corners: preset_corners(t), radius: cmd_r, focus_for: if cmd.unavailable { ui.Id.none() } else { v.scope_id().child(cmd.id) },
                     bg: .Some(if selected && !cmd.unavailable { color(t.accent_soft) } else { ui.Color.clear() }),
                     hover_bg: .Some(if cmd.unavailable { ui.Color.clear() } else if selected { color(t.accent_soft) } else { color(t.raised) }),
                     pressed_bg: .Some(if cmd.unavailable { ui.Color.clear() } else { color(t.accent_soft) }),
                     direction: theme_direction(t)
                 })
-                v.row(cmd.id, ui.Box { min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st }) { mut v =>
+                v.row(cmd.id, ui.Box { min_h: field_height(t), gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st }) { mut v =>
                     text(mut v, "title", cmd.title, t, Text { fill: true, muted: cmd.unavailable, ink: if selected && !cmd.unavailable { .Some(t.accent) } else { .None } })
                     if !cmd.shortcut.is_empty() { kbd(mut v, "shortcut", cmd.shortcut, t) }
                 }
@@ -708,6 +716,14 @@ pub fn command_palette<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: 
         v.col(key, ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: popup_surface_style(mut v, t) }) { mut v =>
             command_palette_body(mut v, query, commands, highlighted, t, edit, highlight, run, move close)
         }
+    }
+}
+
+/// Frosted overlay-styled command palette panel for hosts that manage their own root backdrop and focus paths.
+pub fn command_palette_frosted<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, query: str, commands: [PaletteCommand], highlighted: u64, t: Theme,
+    edit: (move str) -> Msg, highlight: (u64) -> Msg, run: (u64) -> Msg, move close: Msg) {
+    v.col(key, ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: overlay_surface_style(mut v, t, true) }) { mut v =>
+        command_palette_body(mut v, query, commands, highlighted, t, edit, highlight, run, move close)
     }
 }
 
@@ -807,16 +823,20 @@ pub fn action_menu<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str,
     v.col(key, ui.Box { gap: SPACE_XS, align: .Start }) { mut v =>
         let trig_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
         let trig_glass = t.is_glass()
-        v.row("trigger", ui.Box { w: .Hug, min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center,
+        let trig_hov = if trig_glass { color(if opened { t.accent_soft } else { t.raised }).with_alpha(if t.dark { 0.88 } else { 0.92 }) }
+            else { color(if opened { t.accent_soft } else { t.raised }) }
+        let trig_prs = if trig_glass { color(t.accent_soft).with_alpha(0.94) } else { color(t.accent_soft) }
+        v.row("trigger", ui.Box { w: .Hug, min_h: field_height(t), gap: SPACE_SM, align: .Center,
             pad: ui.Insets.xy(CONTROL_INSET, 0.0),
             style: v.style(ui.Style {
-                bg: .Some(if opened { color(t.accent_soft) } else if trig_glass { glass_fill_color(t, .None, if t.dark { 0.68 } else { 0.80 }) } else { ui.Color.clear() }),
+                bg: .Some(if opened { if trig_glass { color(t.accent_soft).with_alpha(if t.dark { 0.82 } else { 0.88 }) } else { color(t.accent_soft) } }
+                    else if trig_glass { glass_fill_color(t, .None, if t.dark { 0.68 } else { 0.80 }) } else { ui.Color.clear() }),
                 border: .Some(if opened { color(t.accent) } else if trig_glass { glass_rim_ink(t) } else { color(t.border) }), border_w: 1.0,
                 corners: preset_corners(t), radius: trig_r,
                 glass: if trig_glass { .Surface } else { .Flat },
                 glass_rim: if trig_glass { .Some(glass_rim_for(t, false)) } else { .None },
-                hover_bg: .Some(color(if opened { t.accent_soft } else { t.raised })),
-                pressed_bg: .Some(color(t.accent_soft)),
+                hover_bg: .Some(trig_hov),
+                pressed_bg: .Some(trig_prs),
                 focus_for: v.scope_id().child("trigger"),
                 direction: theme_direction(t)
             }) }) { mut v =>
@@ -862,16 +882,20 @@ pub fn action_menu_overlay<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
     v.col(key, ui.Box { gap: SPACE_XS, align: .Start }) { mut v =>
         let trig_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
         let trig_glass = t.is_glass()
-        v.row("trigger", ui.Box { w: .Hug, min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center,
+        let trig_hov = if trig_glass { color(if opened { t.accent_soft } else { t.raised }).with_alpha(if t.dark { 0.88 } else { 0.92 }) }
+            else { color(if opened { t.accent_soft } else { t.raised }) }
+        let trig_prs = if trig_glass { color(t.accent_soft).with_alpha(0.94) } else { color(t.accent_soft) }
+        v.row("trigger", ui.Box { w: .Hug, min_h: field_height(t), gap: SPACE_SM, align: .Center,
             pad: ui.Insets.xy(CONTROL_INSET, 0.0),
             style: v.style(ui.Style {
-                bg: .Some(if opened { color(t.accent_soft) } else if trig_glass { glass_fill_color(t, .None, if t.dark { 0.68 } else { 0.80 }) } else { ui.Color.clear() }),
+                bg: .Some(if opened { if trig_glass { color(t.accent_soft).with_alpha(if t.dark { 0.82 } else { 0.88 }) } else { color(t.accent_soft) } }
+                    else if trig_glass { glass_fill_color(t, .None, if t.dark { 0.68 } else { 0.80 }) } else { ui.Color.clear() }),
                 border: .Some(if opened { color(t.accent) } else if trig_glass { glass_rim_ink(t) } else { color(t.border) }), border_w: 1.0,
                 corners: preset_corners(t), radius: trig_r,
                 glass: if trig_glass { .Surface } else { .Flat },
                 glass_rim: if trig_glass { .Some(glass_rim_for(t, false)) } else { .None },
-                hover_bg: .Some(color(if opened { t.accent_soft } else { t.raised })),
-                pressed_bg: .Some(color(t.accent_soft)),
+                hover_bg: .Some(trig_hov),
+                pressed_bg: .Some(trig_prs),
                 focus_for: v.scope_id().child("trigger"),
                 direction: theme_direction(t)
             }) }) { mut v =>
@@ -1479,6 +1503,19 @@ pub fn drawer_sheet<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, t
     v.stack(key, ui.Box { min_h: stack_min_h }) { mut v =>
         v.col("main", ui.Box { gap: SPACE_MD }) { mut v => main(mut v) }
         if open {
+            let sw: ui.Sizing = if horizontal { if full_sheet { .Fill } else { .Fixed { pt: sheet_w } } } else { .Fill }
+            let sh: ui.Sizing = if horizontal { .Fill } else if full_sheet { .Fill } else { .Fixed { pt: sheet_h } }
+            if t.is_glass() {
+                let sh_layer_st = v.style(ui.Style { overlay: true, blocks_input: false, direction: .LeftToRight })
+                let sh_layer = if horizontal {
+                    v.open_row("sheet-shadow-layer", ui.Box { w: .Fill, h: .Fill, justify: if edge == .Right { .End } else { .Start }, style: sh_layer_st })
+                } else {
+                    v.open_col("sheet-shadow-layer", ui.Box { w: .Fill, h: .Fill, justify: if edge == .Bottom { .End } else { .Start }, style: sh_layer_st })
+                }
+                v.rect("sheet-shadow", ui.Box { w: sw, h: sh, style: overlay_glass_shadow_style(mut v, t, 0.0, false) })
+                v.decorative()
+                v.end(move sh_layer)
+            }
             let scrim_base = overlay_scrim_style(mut v, t, true)
             let layer_style = v.style(ui.Style { direction: .LeftToRight, ..v.lookup_style(scrim_base) })
             let layer = if horizontal {
@@ -1491,8 +1528,6 @@ pub fn drawer_sheet<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, t
                 v.on_click(close.clone())
                 v.describe(0u8, tr(t, "Dismiss $title", "关闭 $title"))
             }
-            let sw: ui.Sizing = if horizontal { if full_sheet { .Fill } else { .Fixed { pt: sheet_w } } } else { .Fill }
-            let sh: ui.Sizing = if horizontal { .Fill } else if full_sheet { .Fill } else { .Fixed { pt: sheet_h } }
             let sheet_base = overlay_surface_style(mut v, t, true)
             let sheet_st = v.style(ui.Style { direction: theme_direction(t), ..v.lookup_style(sheet_base) })
             v.col("sheet", ui.Box { w: sw, h: sh, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG),

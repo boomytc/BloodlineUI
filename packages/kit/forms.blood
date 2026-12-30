@@ -49,7 +49,7 @@ fn form_editor<Msg>(mut v: ui.View<Msg>, key: str, f: FormField, t: Theme, edit:
     }
     let base = field_style(mut v, t, !f.error.is_empty())
     let style = if f.disabled { v.style(ui.Style { bg: .Some(color(t.raised)), color: .Some(color(t.muted)), ..v.lookup_style(base) }) } else { base }
-    v.field(key, name, f.value, ui.FieldSpec { h: .Fixed { pt: CONTROL_HEIGHT }, style }, edit)
+    v.field(key, name, f.value, ui.FieldSpec { h: .Fixed { pt: field_height(t) }, style }, edit)
     if f.disabled { v.describe(ui.DISABLED, "") }
     v.col("error-space", ui.Box { min_h: 18.0 }) { mut v =>
         if !f.error.is_empty() {
@@ -287,7 +287,7 @@ pub fn form_transfer<Msg>(mut v: ui.View<Msg>, key: str, items: [FormOption], se
 
 priv fn form_search_field<Msg>(mut v: ui.View<Msg>, key: str, query: str, label: str, t: Theme, edit: (move str) -> Msg) {
     v.row(key, ui.Box { gap: 6.0, align: .Center }) { mut v =>
-        v.field("query", label, query, ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL_HEIGHT }, style: field_style(mut v, t, false) }, edit)
+        v.field("query", label, query, ui.FieldSpec { w: .Fill, h: .Fixed { pt: field_height(t) }, style: field_style(mut v, t, false) }, edit)
         // Always occupy the clear affordance's geometry to avoid a typing-related shift.
         action(mut v, "clear", tr(t, "Clear", "清除"), t, Action { kind: .Ghost, disabled: query.is_empty() }, edit(""))
     }
@@ -589,14 +589,12 @@ pub fn form_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: st
     v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         text(mut v, "label", label, t, Text { strong: true })
         let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
-        let trig_glass = t.is_glass()
-        v.row("trigger", ui.Box { min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, 0.0),
+        let trig_h = field_height(t)
+        v.row("trigger", ui.Box { min_h: trig_h, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, 0.0),
             style: v.style(ui.Style {
-                bg: .Some(if trig_glass { glass_fill_color(t, .None, if t.dark { 0.72 } else { 0.84 }) } else { color(t.panel) }),
-                border: .Some(if opened { color(t.accent) } else if trig_glass { glass_rim_ink(t) } else { color(t.border) }), border_w: 1.0,
+                bg: .Some(color(t.panel)),
+                border: .Some(if opened { color(t.accent) } else { color(t.border) }), border_w: 1.0,
                 corners: preset_corners(t), radius: ctrl_r,
-                glass: if trig_glass { .Surface } else { .Flat },
-                glass_rim: if trig_glass { .Some(glass_rim_for(t, false)) } else { .None },
                 hover_bg: .Some(color(t.raised)), pressed_bg: .Some(color(t.accent_soft)),
                 focus_for: v.scope_id().child("trigger"), direction: dir
             }) }) { mut v =>
@@ -632,7 +630,7 @@ pub fn form_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: st
                 v.row("filter", ui.Box { gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
                     icon(mut v, "search-icon", .Search, 14.0, t.muted)
                     v.field("query", tr(t, "Filter options", "筛选选项"), query,
-                        ui.FieldSpec { w: .Fill, h: .Fixed { pt: 32.0 }, style: field_style(mut v, t, false) }, edit)
+                        ui.FieldSpec { w: .Fill, h: .Fixed { pt: field_height(t, .Sm) }, style: field_style(mut v, t, false) }, edit)
                     v.on_key(.Escape, ui.Mods {}, close.clone())
                     if active_m is .Some(pos) {
                         v.on_key(.Enter, ui.Mods {}, choose(matched[pos]))
@@ -709,15 +707,14 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
         let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
         let inner_r = preset_inset_radius(t, ctrl_r, 3.0)
         let corners = preset_corners(t)
-        let trig_glass = t.is_glass()
-        v.row("trigger-bar", ui.Box { min_h: CONTROL_HEIGHT, gap: SPACE_XS, align: .Center,
+        let trig_h = field_height(t)
+        let tog_pt = std.f32.max(24.0, trig_h - 6.0)
+        v.row("trigger-bar", ui.Box { min_h: trig_h, gap: SPACE_XS, align: .Center,
             pad: ui.Insets.all(3.0),
             style: v.style(ui.Style {
-                bg: .Some(if trig_glass { glass_fill_color(t, .None, if t.dark { 0.72 } else { 0.84 }) } else { color(t.panel) }),
-                border: .Some(if opened { color(t.accent) } else if trig_glass { glass_rim_ink(t) } else { color(t.border) }), border_w: 1.0,
+                bg: .Some(color(t.panel)),
+                border: .Some(if opened { color(t.accent) } else { color(t.border) }), border_w: 1.0,
                 corners, radius: ctrl_r,
-                glass: if trig_glass { .Surface } else { .Flat },
-                glass_rim: if trig_glass { .Some(glass_rim_for(t, false)) } else { .None },
                 direction: dir
             }) }) { mut v =>
             v.row("chips", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0),
@@ -740,7 +737,7 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
                 focus_for: v.scope_id().child("toggle")
             })
             let tog_label = tr(t, "Toggle $label options", "展开或收起 $label 选项")
-            v.row("toggle", ui.Box { w: .Fixed { pt: CONTROL_HEIGHT - 6.0 }, h: .Fixed { pt: CONTROL_HEIGHT - 6.0 },
+            v.row("toggle", ui.Box { w: .Fixed { pt: tog_pt }, h: .Fixed { pt: tog_pt },
                 align: .Center, justify: .Center, style: tog_st }) { mut v =>
                 icon(mut v, "glyph", if opened { .ChevronUp } else { .ChevronDown }, 14.0, if opened { t.accent } else { t.muted })
             }
@@ -767,7 +764,7 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
                 v.row("filter", ui.Box { gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
                     icon(mut v, "search-icon", .Search, 14.0, t.muted)
                     v.field("query", tr(t, "Filter tags", "筛选标签"), query,
-                        ui.FieldSpec { w: .Fill, h: .Fixed { pt: 32.0 }, style: field_style(mut v, t, false) }, edit_query)
+                        ui.FieldSpec { w: .Fill, h: .Fixed { pt: field_height(t, .Sm) }, style: field_style(mut v, t, false) }, edit_query)
                     v.on_key(.Escape, ui.Mods {}, close.clone())
                     if first_m is .Some(fm) {
                         v.on_key(.Enter, ui.Mods {}, toggle_item(matched[fm]))
@@ -904,10 +901,11 @@ pub fn form_calendar<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, view_year
                 let bg = if is_selected { color(t.accent) } else { ui.Color.clear() }
                 let ink = if is_selected { t.on_accent } else if is_today { t.accent } else { t.text }
                 let border = if is_today && !is_selected { color(t.accent) } else { ui.Color.clear() }
+                let day_r = preset_control_radius(t, control_metrics_for(.Sm, t.density))
                 let st = v.style(ui.Style {
                     bg: .Some(bg), color: .Some(color(ink)),
                     font: ui.Font { size_pt: BODY_SIZE, face: if is_selected || is_today { ui.FACE_SEMIBOLD } else { ui.FACE_MONO } },
-                    radius: CONTROL_RADIUS, text_align: .Some(.Center), text_trim: .Cap,
+                    corners: preset_corners(t), radius: day_r, text_align: .Some(.Center), text_trim: .Cap,
                     border_w: 1.0, border: .Some(border),
                     hover_bg: .Some(if is_selected { bg.mix_srgb(color(t.text), 0.09) } else { color(t.raised) }),
                     pressed_bg: .Some(if is_selected { bg.mix_srgb(color(t.text), 0.18) } else { color(t.accent_soft) }),
@@ -1010,10 +1008,11 @@ pub fn form_date_range<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, view_ye
                 let bg = if is_edge { color(t.accent) } else if in_span { color(t.accent_soft) } else { ui.Color.clear() }
                 let ink = if is_edge { t.on_accent } else if in_span || is_today { t.accent } else { t.text }
                 let border = if is_today && !is_edge { color(t.accent) } else { ui.Color.clear() }
+                let day_r = preset_control_radius(t, control_metrics_for(.Sm, t.density))
                 let st = v.style(ui.Style {
                     bg: .Some(bg), color: .Some(color(ink)),
                     font: ui.Font { size_pt: BODY_SIZE, face: if is_edge || is_today { ui.FACE_SEMIBOLD } else { ui.FACE_MONO } },
-                    radius: CONTROL_RADIUS, text_align: .Some(.Center), text_trim: .Cap,
+                    corners: preset_corners(t), radius: day_r, text_align: .Some(.Center), text_trim: .Cap,
                     border_w: 1.0, border: .Some(border),
                     hover_bg: .Some(if is_edge { bg.mix_srgb(color(t.text), 0.09) } else { color(t.raised) }),
                     pressed_bg: .Some(if is_edge { bg.mix_srgb(color(t.text), 0.18) } else { color(t.accent_soft) }),
@@ -1066,8 +1065,10 @@ pub fn form_otp<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str, leng
         text(mut v, "label", label, t, Text { strong: true, fill: true })
         text(mut v, "progress", "${clean.len()} / $count", t, Text { size: META_SIZE, mono: true, muted: true })
     }
+    let otp_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+    let otp_corners = preset_corners(t)
     let tracks: [ui.GridTrack; 8] = [.Fr { n: 1.0 }; 8]
-    v.grid("input", ui.Box { gap: SPACE_SM, style: v.style(ui.Style { focus_for: v.scope_id().child("input"), radius: CONTROL_RADIUS, direction: .LeftToRight }) }, tracks[0..count]) { mut v =>
+    v.grid("input", ui.Box { gap: SPACE_SM, style: v.style(ui.Style { focus_for: v.scope_id().child("input"), corners: otp_corners, radius: otp_r, direction: .LeftToRight }) }, tracks[0..count]) { mut v =>
         for i in 0..count {
             let filled = i < clean.len()
             let active = i == clean.len() || (clean.len() == count && i + 1 == count)
@@ -1077,7 +1078,7 @@ pub fn form_otp<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str, leng
                 style: v.style(ui.Style {
                     bg: .Some(color(if filled { t.panel } else { t.raised })),
                     border: .Some(color(edge)), border_w: if active || invalid { 1.5 } else { 1.0 },
-                    radius: CONTROL_RADIUS
+                    corners: otp_corners, radius: otp_r
                 }) }) { mut v =>
                 text(mut v, "digit", if filled { ch } else if active { "_" } else { "" }, t,
                     Text { size: 20.0, mono: true, strong: true, ink: .Some(if filled { t.text } else { t.accent }) })
@@ -1167,12 +1168,13 @@ pub fn form_shortcut<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, 
     v.col(key, ui.Box { gap: SPACE_SM }) { mut v =>
         text(mut v, "label", label, t, Text { strong: true })
         v.row("row", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
-            v.row("capture", ui.Box { w: .Fill, min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center,
+            let cap_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+            v.row("capture", ui.Box { w: .Fill, min_h: field_height(t), gap: SPACE_SM, align: .Center,
                 pad: ui.Insets.xy(CONTROL_INSET, 0.0),
                 style: v.style(ui.Style {
                     bg: .Some(color(if recording { t.accent_soft } else { t.panel })),
                     border: .Some(color(if recording { t.accent } else { t.border })), border_w: if recording { 1.5 } else { 1.0 },
-                    radius: CONTROL_RADIUS, hover_bg: .Some(color(if recording { t.accent_soft } else { t.raised })),
+                    corners: preset_corners(t), radius: cap_r, hover_bg: .Some(color(if recording { t.accent_soft } else { t.raised })),
                     focus_for: v.scope_id().child("capture")
                 }) }) { mut v =>
                 icon(mut v, "kb", .Keyboard, 16.0, if recording { t.accent } else { t.muted })
@@ -1337,6 +1339,10 @@ pub fn form_textarea<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str,
                     if k == .Tab || k == .Escape { return .Pass }
                     if k == .Enter {
                         let next = textarea_normalize("${value}\n", max_len)
+                        return .Send(edit(move next))
+                    }
+                    if k == .Space {
+                        let next = textarea_normalize("${value} ", max_len)
                         return .Send(edit(move next))
                     }
                     if k == .Backspace || k == .Delete {
@@ -1549,9 +1555,10 @@ pub fn form_time_picker<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: T
     let norm = time_normalize(value.hour, value.minute)
     let m_step = std.num.clamp(minute_step, 1u64, 30u64).to_i32()
     let dir = theme_direction(t)
+    let cell_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
     let cell_st = v.style(ui.Style {
         bg: .Some(color(if disabled { t.raised } else { t.panel })),
-        border: .Some(color(t.border)), border_w: 1.0, radius: CONTROL_RADIUS,
+        border: .Some(color(t.border)), border_w: 1.0, corners: preset_corners(t), radius: cell_r,
         direction: .LeftToRight
     })
     v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
@@ -1707,8 +1714,10 @@ pub fn form_color_picker<Msg>(mut v: ui.View<Msg>, key: str, label: str, hsv: Hs
     v.col(key, ui.Box { w: .Hug, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: cp_st }) { mut v =>
         text(mut v, "label", label, t, Text { strong: true })
         // 2D Saturation/Value square: 8x6 Gouraud triangle mesh (96 tris <= 128 cap) + reticle stroke.
+        let cp_ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+        let cp_corners = preset_corners(t)
         v.canvas_static_styled("sv", ui.Size { w: sv_w, h: sv_h },
-            v.style(ui.Style { radius: CONTROL_RADIUS, border: .Some(color(t.border)), border_w: 1.0,
+            v.style(ui.Style { corners: cp_corners, radius: cp_ctrl_r, border: .Some(color(t.border)), border_w: 1.0,
                 clip_children: true, focus_for: if disabled { ui.Id.none() } else { v.scope_id().child("sv") } })) { mut ctx =>
             let cols = 8u64
             let rows = 6u64
@@ -1789,15 +1798,16 @@ pub fn form_color_picker<Msg>(mut v: ui.View<Msg>, key: str, label: str, hsv: Hs
         v.describe_range(cur.h, 0.0, 360.0, !disabled, true)
 
         // Swatch preview + Hex readout/input.
+        let hex_h = field_height(t, .Sm)
         v.row("readout", ui.Box { w: .Fixed { pt: sv_w }, align: .Center, gap: SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
-            v.rect("swatch", ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 },
-                style: v.style(ui.Style { bg: .Some(color(rgb)), border: .Some(color(t.border)), border_w: 1.0, radius: CONTROL_RADIUS }) })
+            v.rect("swatch", ui.Box { w: .Fixed { pt: hex_h }, h: .Fixed { pt: hex_h },
+                style: v.style(ui.Style { bg: .Some(color(rgb)), border: .Some(color(t.border)), border_w: 1.0, corners: cp_corners, radius: cp_ctrl_r }) })
             v.decorative()
             let hex_invalid = !hex_draft.is_empty() && hex_to_rgb(hex_draft).is_none()
             let base_st = field_style(mut v, t, hex_invalid)
             let hex_st = v.style(ui.Style { font: ui.Font { size_pt: META_SIZE, face: ui.FACE_MONO }, ..v.lookup_style(base_st) })
             v.field("hex", tr(t, "Hex color", "十六进制颜色"), hex_shown,
-                ui.FieldSpec { w: .Fill, h: .Fixed { pt: 32.0 }, style: hex_st }, on_hex)
+                ui.FieldSpec { w: .Fill, h: .Fixed { pt: hex_h }, style: hex_st }, on_hex)
             if !disabled {
                 if hex_to_rgb(hex_shown) is .Some(parsed_rgb) {
                     v.on_key(.Enter, ui.Mods {}, on_change(rgb_to_hsv(parsed_rgb)))

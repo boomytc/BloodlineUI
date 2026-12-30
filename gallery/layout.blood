@@ -34,6 +34,7 @@ priv fn density_from_index(i: u64) -> bloodlineui.Density {
 
 priv fn style_preset_grid(mut v: ui.View<Msg>, t: bloodlineui.Theme) {
     let dir = bloodlineui.theme_direction(t)
+    let hc = t.is_high_contrast()
     let active = t.effective_style()
     let cols: [ui.GridTrack; 2] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
     v.grid("style", ui.Box { w: .Fill, gap: bloodlineui.SPACE_XS, style: v.style(ui.Style { direction: dir }) }, cols) { mut v =>
@@ -45,14 +46,18 @@ priv fn style_preset_grid(mut v: ui.View<Msg>, t: bloodlineui.Theme) {
             bloodlineui.Action { kind: if is_std { .Primary } else { .Outline }, size: .Sm, full: true, selected: is_std },
             .SetStyle { value: .Standard })
         bloodlineui.action(mut v, "glass", bloodlineui.tr(t, "Liquid Glass", "液态玻璃"), t,
-            bloodlineui.Action { kind: if is_glass { .Primary } else { .Outline }, size: .Sm, full: true, selected: is_glass },
+            bloodlineui.Action { kind: if is_glass { .Primary } else { .Outline }, size: .Sm, full: true, selected: is_glass, disabled: hc },
             .SetStyle { value: .LiquidGlass })
         bloodlineui.action(mut v, "editorial", bloodlineui.tr(t, "Editorial", "极简"), t,
-            bloodlineui.Action { kind: if is_edit { .Primary } else { .Outline }, size: .Sm, full: true, selected: is_edit },
+            bloodlineui.Action { kind: if is_edit { .Primary } else { .Outline }, size: .Sm, full: true, selected: is_edit, disabled: hc },
             .SetStyle { value: .Editorial })
         bloodlineui.action(mut v, "elevated", bloodlineui.tr(t, "Elevated", "高程"), t,
-            bloodlineui.Action { kind: if is_elev { .Primary } else { .Outline }, size: .Sm, full: true, selected: is_elev },
+            bloodlineui.Action { kind: if is_elev { .Primary } else { .Outline }, size: .Sm, full: true, selected: is_elev, disabled: hc },
             .SetStyle { value: .Elevated })
+    }
+    if hc {
+        bloodlineui.text(mut v, "style-lock", bloodlineui.tr(t, "AAA → Standard", "AAA 已锁定为标准风格"), t,
+            bloodlineui.Text { size: 12.0, muted: true, fill: true })
     }
 }
 

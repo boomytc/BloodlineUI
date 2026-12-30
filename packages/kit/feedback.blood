@@ -588,7 +588,7 @@ pub fn popover_panel<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, trigger_labe
             let center = v.open_col("center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center,
                 style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) })
             let content = v.open_col("content", ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center,
-                style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) })
+                style: overlay_glass_shadow_style(mut v, t, 0.0, true) })
             v.key(.Escape, ui.Mods {}, close.clone())
             popover_card(mut v, title, t, move close, spec, body)
             v.end(move content)
@@ -669,7 +669,7 @@ pub fn modal_dialog<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, s
             style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) })
         defer v.end(move center)
         let content = v.open_col("content", ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center,
-            style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) })
+            style: overlay_glass_shadow_style(mut v, t, 0.0, true) })
         defer v.end(move content)
         v.key(.Escape, ui.Mods {}, cancel.clone())
         modal_dialog_card(mut v, spec, t, move cancel, move confirm, body)

@@ -150,7 +150,7 @@ priv fn flow_edit<Msg>(mut v: ui.View<Msg>, state: FlowView, spec: FlowSpec, sub
     v.col("draft", ui.Box { gap: 6.0 }) { mut v =>
         text(mut v, "label", spec.input_label, t, Text { strong: true })
         let id = state.selected
-        v.field("edit", spec.input_label, state.draft, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: 40.0 } }) { move value =>
+        v.field("edit", spec.input_label, state.draft, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: field_height(t) } }) { move value =>
             emit(.Draft { id, value: move value })
         }
         if submit { v.on_key(.Enter, ui.Mods { cmd: true }, emit(.Perform)) }
@@ -333,7 +333,7 @@ priv fn flow_media<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpec,
         let box = ui.Box { gap: 12.0 }
         let g = if flow_width(v, spec) >= 540.0 && spec.items.len() == 2 { v.open_row("pair", box) } else { v.open_col("pair", box) }
         for item in spec.items {
-            v.col("candidate-${item.id}", ui.Box { gap: 10.0, pad: ui.Insets.all(12.0), style: v.style(ui.Style { bg: .Some(color(t.panel)), radius: 8.0 }) }) { mut v =>
+            v.col("candidate-${item.id}", ui.Box { gap: 10.0, pad: ui.Insets.all(12.0), style: surface_style(mut v, t, .Panel, false) }) { mut v =>
                 flow_row(mut v, "source", item, item.id == state.selected, false, t, emit)
                 flow_body(mut v, "frame", item.content, t, false)
             }
@@ -361,7 +361,7 @@ priv fn flow_browser<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpe
     }
     v.col("detail", ui.Box { gap: 12.0 }) { mut v =>
         if terminal {
-            v.col("output", ui.Box { gap: 8.0, pad: ui.Insets.all(14.0), min_h: 82.0, style: v.style(ui.Style { bg: .Some(color(t.panel)), radius: 8.0 }) }) { mut v =>
+            v.col("output", ui.Box { gap: 8.0, pad: ui.Insets.all(14.0), min_h: 82.0, style: surface_style(mut v, t, .Panel, false) }) { mut v =>
                 flow_inspect(mut v, spec, state, true, t)
                 for item in spec.items { if item.id == state.selected { flow_item_action(mut v, item, t, emit) } }
             }
@@ -649,7 +649,7 @@ pub fn workflow<Msg>(mut v: ui.View<Msg>, key: str, design: FlowDesign, spec: Fl
                 if spec.items.is_empty() { flow_meta(mut v, "empty", flow_empty(spec, t), t) }
                 for item in spec.items {
                     v.col("message-${item.id}", ui.Box { gap: 6.0, pad: ui.Insets.all(SPACE_MD),
-                        style: v.style(ui.Style { bg: .Some(color(t.panel)), radius: CONTROL_RADIUS }) }) { mut v =>
+                        style: surface_style(mut v, t, .Panel, false) }) { mut v =>
                         v.row("author", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
                             avatar(mut v, "avatar", avatar_initials(item.label), 24.0, t, item.label == "Assistant" || item.label == "助手")
                             text(mut v, "speaker", item.label, t, Text { strong: true })
@@ -1263,8 +1263,9 @@ priv fn rich_notes_blocks<Msg>(mut v: ui.View<Msg>, content: str, t: Theme) {
                     .Warning => (t.warning_soft, t.warning, .Warning, tr(t, "Warning", "注意"))
                     .Caution => (t.danger_soft, t.danger, .Error, tr(t, "Caution", "警示"))
                 }
+                let call_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
                 let call_g = v.open_col("callout-$b_idx", ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM),
-                    style: v.style(ui.Style { bg: .Some(color(bg)), border: .Some(color(if kind == .Quote { t.border } else { ink })), border_w: 1.0, radius: CONTROL_RADIUS }) })
+                    style: v.style(ui.Style { bg: .Some(color(bg)), border: .Some(color(if kind == .Quote { t.border } else { ink })), border_w: 1.0, corners: preset_corners(t), radius: call_r }) })
                 if !label.is_empty() {
                     let hdr_g = v.open_row("hdr", ui.Box { gap: SPACE_XS, align: .Center })
                     icon(mut v, "ico", glyph, 15.0, ink)
@@ -1277,8 +1278,9 @@ priv fn rich_notes_blocks<Msg>(mut v: ui.View<Msg>, content: str, t: Theme) {
                 v.end(move call_g)
             }
             .CodeBlock { lang, code } => {
+                let code_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
                 let code_g = v.open_col("code-$b_idx", ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM),
-                    style: v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, radius: CONTROL_RADIUS, direction: .LeftToRight }) })
+                    style: v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, corners: preset_corners(t), radius: code_r, direction: .LeftToRight }) })
                 if !lang.is_empty() {
                     text(mut v, "lang", lang, t, Text { size: 12.0, mono: true, muted: true })
                 }
@@ -1505,8 +1507,9 @@ pub fn dialogue_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, turns: [D
     }
     v.end(move turns_g)
     if state.streaming {
+        let st_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
         let stream_g = v.open_row("streaming", ui.Box { gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM),
-            style: v.style(ui.Style { bg: .Some(color(t.accent_soft)), radius: CONTROL_RADIUS }) })
+            style: v.style(ui.Style { bg: .Some(color(t.accent_soft)), corners: preset_corners(t), radius: st_r }) })
         if t.is_reduced_motion() {
             icon(mut v, "spin", .Refresh, 16.0, t.accent)
         } else {
@@ -1521,7 +1524,7 @@ pub fn dialogue_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, turns: [D
     let comp_box = ui.Box { gap: SPACE_SM, align: if narrow { .Start } else { .Center } }
     let comp = if narrow { v.open_col("composer", comp_box) } else { v.open_row("composer", comp_box) }
     let ph = if state.placeholder.is_empty() { tr(t, "Write a message…", "输入消息…") } else { state.placeholder.clone() }
-    v.field("input", ph, state.draft, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: CONTROL_HEIGHT } }) { move value =>
+    v.field("input", ph, state.draft, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: field_height(t) } }) { move value =>
         emit(.Draft { value: move value })
     }
     if can_send { v.on_key(.Enter, ui.Mods { cmd: true }, emit(.Send)) }
@@ -1608,7 +1611,7 @@ pub fn log_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, entries: [LogE
         emit(.SetFilter { filter: next })
     }, .Sm, narrow_bar, width)
     let sw_g = v.open_row("search-wrap", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center })
-    v.field("query", tr(t, "Filter logs…", "搜索日志…"), query, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: CONTROL_HEIGHT } }) { move value =>
+    v.field("query", tr(t, "Filter logs…", "搜索日志…"), query, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: field_height(t) } }) { move value =>
         emit(.SetQuery { query: move value })
     }
     if !query.is_empty() {
@@ -1736,7 +1739,7 @@ pub fn terminal_console<Msg>(mut v: ui.View<Msg>, key: str, title: str, lines: [
     let cmd_g = v.open_row("cmd-wrap", ui.Box { w: .Fill, gap: SPACE_SM, align: .Center,
         style: v.style(ui.Style { direction: .LeftToRight }) })
     text(mut v, "prompt", prompt, t, Text { mono: true, strong: true, ink: .Some(t.accent) })
-    v.field("command", tr(t, "Run command…", "输入命令…"), state.command, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: CONTROL_HEIGHT } }) { move value =>
+    v.field("command", tr(t, "Run command…", "输入命令…"), state.command, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: field_height(t) } }) { move value =>
         emit(.EditCommand { value: move value })
     }
     if can_run { v.on_key(.Enter, ui.Mods {}, emit(.Run)) }

@@ -423,4 +423,14 @@ test "form_multi_combobox arrow keys do not mutate selection and OTP/time picker
     let .Some(hr) = rscene.rect_of(wrap.child("clock").child("columns").child("hour")) else { assert false; return }
     let .Some(mn) = rscene.rect_of(wrap.child("clock").child("columns").child("minute")) else { assert false; return }
     assert hr.x < mn.x
+
+    // 3. form_textarea accepts .Space key fallback cleanly.
+    let tm = StructuredFormsProbe { notes: "hello" }
+    let tscene = ui.Scene.open<StructuredMsg>(1024, 680.0, 1600.0)
+    tscene.prefer(.Instant)
+    let _ = tscene.step_outline(tm, mut shell, ui.OutlineText {})
+    let ta_in = ui.key("wrap").child("ta").child("input")
+    tscene.input(mut tm, .Focus { id: ta_in })
+    tscene.input(mut tm, .Key { key: .Space })
+    assert tm.notes == "hello "
 }

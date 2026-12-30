@@ -610,3 +610,72 @@ test "StylePreset packs cleanly in Theme flags, degrades under AAA, and renders 
         assert scene.rect_of(stage.child("page").child("card")).is_some()
     }
 }
+
+@derive(Copy)
+priv struct GlassPolicyProbe {
+    preset: StylePreset = .LiquidGlass
+    hc: bool = false
+}
+
+impl ui.App<StyleGlassMsg> for GlassPolicyProbe {
+    fn draw(s: GlassPolicyProbe, mut v: ui.View<StyleGlassMsg>) {
+        let base = if s.hc { theme_high_contrast(false) } else { theme_styled(false, s.preset) }
+        v.col("wrap", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            v.field("fld", "Name", "Ada", ui.FieldSpec { h: .Fixed { pt: field_height(base) }, style: field_style(mut v, base, false) }, { move _ => .Click })
+            icon_button(mut v, "ib", .Star, "Star", base, Action { kind: .Secondary }, .Click)
+            slider(mut v, "sl", 50.0, 0.0, 100.0, base, { _ => .Click })
+            v.col("sh", ui.Box { w: .Fixed { pt: 120.0 }, h: .Fixed { pt: 40.0 }, style: overlay_glass_shadow_style(mut v, base, 0.0, true) }) { mut _v => () }
+        }
+    }
+    fn on(mut _s: GlassPolicyProbe, _msg: StyleGlassMsg, mut _cmds: ui.Cmds<StyleGlassMsg>) {}
+}
+
+test "field_style stays opaque flat under LiquidGlass, Editorial slider drops shadow and overlay_glass_shadow_style adapts" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<StyleGlassMsg>(256, 480.0, 360.0)
+    scene.prefer(.Instant)
+
+    // 1. LiquidGlass: field_style keeps glass == .Flat (no QUAD_GLASS glare on dense inputs) while overlay_glass_shadow_style carries drop shadow.
+    let m = GlassPolicyProbe { preset: .LiquidGlass, hc: false }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let fld_id = ui.key("wrap").child("fld")
+    let sh_id = ui.key("wrap").child("sh")
+    assert scene.rect_of(fld_id).is_some() && scene.rect_of(sh_id).is_some()
+    let found_flat_field = false
+    let found_glass_shadow = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == fld_id { found_flat_field = st.glass == .Flat && st.corners == .Squircle }
+        if nid == sh_id { found_glass_shadow = st.shadow_blur > 0.0 && st.corners == .Squircle }
+    }
+    assert found_flat_field && found_glass_shadow
+
+    // 2. Editorial: slider thumb must carry zero shadow.
+    m.preset = .Editorial
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let thumb_id = ui.key("wrap").child("sl").child("thumb-wrap").child("pos").child("thumb")
+    let thumb_zero_shadow = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == thumb_id {
+            let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+            thumb_zero_shadow = st.shadow_blur == 0.0 && st.shadow_alpha == 0.0
+        }
+    }
+    assert thumb_zero_shadow
+
+    // 3. Elevated: icon_button carries elevation drop shadow.
+    m.preset = .Elevated
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let ib_id = ui.key("wrap").child("ib")
+    let ib_elev_shadow = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == ib_id {
+            let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+            ib_elev_shadow = st.shadow_blur > 0.0 && st.shadow_alpha > 0.0
+        }
+    }
+    assert ib_elev_shadow
+}

@@ -307,7 +307,8 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
             for i in 0..docs.len() {
                 if s.pattern_flags[3] && count > 0 && !s.pattern_flags[i] { continue }
                 let checked = s.pattern_flags[i]
-                let style = v.style(ui.Style { radius: bloodlineui.CONTROL_RADIUS, focus_for: v.scope_id().child(docs[i].id),
+                let row_r = bloodlineui.preset_control_radius(t, bloodlineui.control_metrics_for(.Md, t.density))
+                let style = v.style(ui.Style { corners: bloodlineui.preset_corners(t), radius: row_r, focus_for: v.scope_id().child(docs[i].id),
                     bg: .Some(bloodlineui.color(if checked { t.accent_soft } else { t.panel })),
                     hover_bg: .Some(bloodlineui.color(if checked { t.accent_soft } else { t.raised })), pressed_bg: .Some(bloodlineui.color(t.accent_soft)) })
                 v.row(docs[i].id, ui.Box { gap: bloodlineui.SPACE_SM, align: .Center, pad: ui.Insets.xy(bloodlineui.CONTROL_INSET, bloodlineui.SPACE_SM), min_h: bloodlineui.ROW_HEIGHT, style }) { mut v =>

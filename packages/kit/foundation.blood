@@ -207,7 +207,7 @@ priv fn glass_rim_ink(t: Theme) -> ui.Color {
     if t.dark {
         ui.Color.from_rgb(0xffffffu32, 0.20)
     } else {
-        color(t.border).mix_srgb(ui.Color.from_rgb(0xffffffu32, 1.0), 0.25).with_alpha(0.78)
+        color(t.border).with_alpha(0.88)
     }
 }
 
@@ -390,6 +390,25 @@ pub fn glass_pill<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, body: |mut ui.Vi
     body(mut v)
 }
 
+/// Shared outer drop-shadow wrapper style for Liquid Glass floating/modal overlays (since QUAD_GLASS
+/// repurposes quad shadow lanes for specular rim lighting). Degrades to a transparent overlay wrapper
+/// on non-glass and high-contrast themes.
+pub fn overlay_glass_shadow_style<Msg>(mut v: ui.View<Msg>, t: Theme, radius: f32 = 0.0, blocks_input: bool = true) -> ui.StyleId {
+    let dir = theme_direction(t)
+    if !t.is_glass() {
+        return v.style(ui.Style { overlay: true, blocks_input, direction: dir })
+    }
+    let r = if radius.is_finite() && radius > 0.0 { radius } else { preset_popup_radius(t) }
+    let reduced = t.is_reduced_motion()
+    v.style(ui.Style {
+        bg: .Some(ui.Color.clear()), corners: .Squircle, radius: r,
+        shadow_blur: if t.dark { 24.0 } else { 20.0 }, shadow_dy: 8.0,
+        shadow_alpha: if t.dark { 0.48 } else { 0.16 },
+        fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 4.0 },
+        overlay: true, blocks_input, direction: dir
+    })
+}
+
 /// Product-ready frosted Liquid Glass modal sheet with an outer shadow container (since QUAD_GLASS
 /// repurposes quad shadow lanes for specular rim lighting) and automatic opaque AAA degradation.
 @inline
@@ -407,10 +426,12 @@ pub fn glass_sheet<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, t: Theme, move
     let shadow_st = if t.is_high_contrast() {
         v.style(ui.Style { overlay: true, blocks_input: true, direction: dir })
     } else {
+        let reduced = t.is_reduced_motion()
         v.style(ui.Style {
             bg: .Some(ui.Color.clear()), corners: .Squircle, radius: 16.0,
             shadow_blur: if t.dark { 24.0 } else { 20.0 }, shadow_dy: 8.0,
             shadow_alpha: if t.dark { 0.48 } else { 0.16 },
+            fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 4.0 },
             overlay: true, blocks_input: true, direction: dir
         })
     }
@@ -636,7 +657,7 @@ priv fn action_height(spec: Action, density: Density) -> f32 {
     if spec.height != CONTROL_HEIGHT { spec.height } else { control_metrics_for(spec.size, density).height }
 }
 
-priv fn action_style<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, spec: Action) -> ui.StyleId {
+priv fn button_chrome_style<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, spec: Action, is_icon: bool) -> (ui.StyleId, u32) {
     let m = control_metrics_for(spec.size, t.density)
     let preset = t.effective_style()
     let corners = preset_corners(t)
@@ -674,28 +695,52 @@ priv fn action_style<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, spec: Action)
         else if use_glass && !filled { glass_rim_ink(t) }
         else { ui.Color.clear() }
     let hover = if filled { base.mix_srgb(color(t.text), 0.09) }
-        else if use_glass { if spec.selected { color(t.accent_soft).with_alpha(0.92) } else { color(t.raised).with_alpha(if t.dark { 0.86 } else { 0.92 }) } }
+        else if use_glass { if spec.selected { color(t.accent_soft).with_alpha(0.92) } else { color(t.raised).with_alpha(if t.dark { 0.88 } else { 0.92 }) } }
         else if quiet { color(t.raised) } else { base.mix_srgb(color(t.accent), 0.06) }
     let press = if filled { base.mix_srgb(color(t.text), 0.18) }
+        else if use_glass { if spec.selected { color(t.accent_soft).with_alpha(0.94) } else { color(t.border).with_alpha(if t.dark { 0.88 } else { 0.92 }) } }
         else if spec.selected { color(t.accent_soft) } else { color(t.border) }
     let elev_shadow = preset == .Elevated && !spec.disabled && (filled || spec.kind == .Secondary)
-    v.style(ui.Style {
-        bg: .Some(base), color: .Some(color(ink)), font: ui.Font { size_pt: m.font_pt, face: ui.FACE_MEDIUM },
-        corners: if is_glass_btn { .Squircle } else { corners },
-        radius: if is_glass_btn { m.radius + 2.0 } else { radius },
-        glass: if use_glass { .Surface } else { .Flat },
-        glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
-        shadow_blur: if elev_shadow { if t.dark { 8.0 } else { 6.0 } } else { 0.0 },
-        shadow_dy: if elev_shadow { 2.0 } else { 0.0 },
-        shadow_alpha: if elev_shadow { if t.dark { 0.28 } else { 0.10 } } else { 0.0 },
-        pad: ui.Insets.xy(m.inset_x, 0.0), text_trim: .Cap,
-        text_align: .Some(if spec.full && (spec.kind == .Ghost || spec.kind == .Secondary) { .Left } else { .Center }),
-        border_w: 1.0, border: .Some(edge),
-        hover_bg: .Some(if spec.disabled { base } else { hover }),
-        pressed_bg: .Some(if spec.disabled { base } else { press }),
-        pressed_border: .Some(if spec.disabled { edge } else if filled { color(ink) } else { color(t.accent) }),
-        focus_for: if spec.disabled { ui.Id.none() } else { v.scope_id().child(key) }
-    })
+    let st = if is_icon {
+        v.style(ui.Style {
+            bg: .Some(base), corners: if is_glass_btn { .Squircle } else { corners },
+            radius: if is_glass_btn { m.radius + 2.0 } else { radius },
+            glass: if use_glass { .Surface } else { .Flat },
+            glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
+            shadow_blur: if elev_shadow { if t.dark { 8.0 } else { 6.0 } } else { 0.0 },
+            shadow_dy: if elev_shadow { 2.0 } else { 0.0 },
+            shadow_alpha: if elev_shadow { if t.dark { 0.28 } else { 0.10 } } else { 0.0 },
+            border_w: 1.0, border: .Some(edge),
+            hover_bg: .Some(if spec.disabled { base } else { hover }),
+            pressed_bg: .Some(if spec.disabled { base } else { press }),
+            pressed_border: .Some(if spec.disabled { edge } else if filled { color(ink) } else { color(t.accent) }),
+            focus_for: if spec.disabled { ui.Id.none() } else { v.scope_id().child(key) }
+        })
+    } else {
+        v.style(ui.Style {
+            bg: .Some(base), color: .Some(color(ink)), font: ui.Font { size_pt: m.font_pt, face: ui.FACE_MEDIUM },
+            corners: if is_glass_btn { .Squircle } else { corners },
+            radius: if is_glass_btn { m.radius + 2.0 } else { radius },
+            glass: if use_glass { .Surface } else { .Flat },
+            glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
+            shadow_blur: if elev_shadow { if t.dark { 8.0 } else { 6.0 } } else { 0.0 },
+            shadow_dy: if elev_shadow { 2.0 } else { 0.0 },
+            shadow_alpha: if elev_shadow { if t.dark { 0.28 } else { 0.10 } } else { 0.0 },
+            pad: ui.Insets.xy(m.inset_x, 0.0), text_trim: .Cap,
+            text_align: .Some(if spec.full && (spec.kind == .Ghost || spec.kind == .Secondary) { .Left } else { .Center }),
+            border_w: 1.0, border: .Some(edge),
+            hover_bg: .Some(if spec.disabled { base } else { hover }),
+            pressed_bg: .Some(if spec.disabled { base } else { press }),
+            pressed_border: .Some(if spec.disabled { edge } else if filled { color(ink) } else { color(t.accent) }),
+            focus_for: if spec.disabled { ui.Id.none() } else { v.scope_id().child(key) }
+        })
+    }
+    (st, ink)
+}
+
+priv fn action_style<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, spec: Action) -> ui.StyleId {
+    let (st, _) = button_chrome_style(mut v, key, t, spec, false)
+    st
 }
 
 priv fn draw_action<Msg>(mut v: ui.View<Msg>, key: str, label: str, t: Theme, spec: Action, width: ui.Sizing, move msg: Msg) {
@@ -778,7 +823,7 @@ pub fn overlay_backdrop<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, t: Theme,
         style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) })
     defer v.end(move g_center)
     let g_content: ui.Group = v.open_col("content", ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center,
-        style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) })
+        style: overlay_glass_shadow_style(mut v, t, 0.0, true) })
     defer v.end(move g_content)
     v.key(.Escape, ui.Mods {}, move on_dismiss)
     body(mut v)
@@ -809,24 +854,27 @@ pub fn surface<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, layout: ui.Box, bor
     body(mut v)
 }
 
+/// Density-scaled control height for inputs and dropdown triggers matching action buttons.
+priv fn field_height(t: Theme, size: ControlSize = .Md) -> f32 {
+    control_metrics_for(size, t.density).height
+}
+
 /// Input style with a fixed border width; errors change the ink, not the geometry.
+/// Dense text fields stay crisp and opaque even under LiquidGlass (per Apple Liquid Glass legibility guidelines),
+/// while inheriting preset corner geometry and density scaling.
 pub fn field_style<Msg>(mut v: ui.View<Msg>, t: Theme, invalid: bool) -> ui.StyleId {
     let edge = if invalid { t.danger } else { t.accent }
     let m = control_metrics_for(.Md, t.density)
-    let use_glass = t.is_glass()
-    let bg = if use_glass { glass_fill_color(t, .None, if t.dark { 0.72 } else { 0.84 }) } else { color(t.panel) }
+    let pad_y: f32 = if t.density == .Compact { 4.0 } else { 8.0 }
     let border = if invalid { color(t.danger) }
-        else if use_glass { glass_rim_ink(t) }
         else { color(t.muted).mix_srgb(color(t.panel), 0.22) }
     v.style(ui.Style {
-        bg: .Some(bg), color: .Some(color(t.text)), caret_ink: .Some(color(t.accent)),
+        bg: .Some(color(t.panel)), color: .Some(color(t.text)), caret_ink: .Some(color(t.accent)),
         border: .Some(border),
         hover_border: .Some(color(if invalid { t.danger } else { t.muted })),
         pressed_border: .Some(color(edge)), border_w: 1.0,
         corners: preset_corners(t), radius: preset_control_radius(t, m),
-        glass: if use_glass { .Surface } else { .Flat },
-        glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
-        font: ui.Font { size_pt: BODY_SIZE }, pad: ui.Insets.xy(CONTROL_INSET, 8.0)
+        font: ui.Font { size_pt: m.font_pt }, pad: ui.Insets.xy(CONTROL_INSET, pad_y)
     })
 }
 

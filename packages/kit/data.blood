@@ -1425,7 +1425,7 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                     v.row("search-row", ui.Box { w: .Fill, gap: SPACE_SM, align: .Center }) { mut v =>
                         icon(mut v, "search-icon", .Search, 15.0, t.muted)
                         v.field("search", tr(t, "Filter rows", "搜索数据行"), state.search_query,
-                            ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL_HEIGHT }, style: field_style(mut v, t, false) },
+                            ui.FieldSpec { w: .Fill, h: .Fixed { pt: field_height(t) }, style: field_style(mut v, t, false) },
                             { move q => on_event(.Search { query: move q }) })
                     }
                 }
@@ -1672,6 +1672,7 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                             pad: ui.Insets { left: CONTROL_INSET + 36.0, right: CONTROL_INSET, top: SPACE_SM, bottom: SPACE_MD },
                             style: v.style(ui.Style {
                                 bg: .Some(color(t.raised).with_alpha(0.55)),
+                                corners: preset_corners(t),
                                 radii: if is_last { .Some(ui.CornerRadii.new(0.0, 0.0, bottom_r, bottom_r)) } else { .None },
                                 fade_enter: !reduced
                             })
@@ -2034,7 +2035,11 @@ pub fn virtual_table<Msg: std.Clone + std.Storable>(
         let at = list.shown()
         let first = std.num.min(at.first, rows.len())
         let end = std.num.min(at.end, rows.len())
-        let list_st = v.style(ui.Style { clip_children: true })
+        let list_st = v.style(ui.Style {
+            clip_children: true,
+            corners: preset_corners(t),
+            radii: .Some(ui.CornerRadii.new(0.0, 0.0, vtop_r, vtop_r))
+        })
         v.list("rows", ui.Box { w: .Fill, h: .Fixed { pt: vh }, style: list_st }, at) { mut v =>
             for r in first..end {
                 let row = rows[r]

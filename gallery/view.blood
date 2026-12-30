@@ -214,8 +214,8 @@ priv fn studio_palette(s: Model, mut v: ui.View<Msg>) {
         v.describe(0u8, bloodlineui.tr(t, "Dismiss quick jump", "关闭快速跳转"))
         v.col("center", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(bloodlineui.SPACE_LG, 56.0), align: .Center }) { mut v =>
             v.col("palette-frame", ui.Box { max_w: 560.0,
-                style: v.style(ui.Style { overlay: true, blocks_input: true }) }) { mut v =>
-                bloodlineui.command_palette(mut v, "quick-jump", s.palette_query, commands, s.palette_index, t,
+                style: bloodlineui.overlay_glass_shadow_style(mut v, t, 0.0, true) }) { mut v =>
+                bloodlineui.command_palette_frosted(mut v, "quick-jump", s.palette_query, commands, s.palette_index, t,
                     { move value => .PaletteQuery { value: move value } },
                     { index => .PaletteHighlight { index } },
                     { index => .Open { id: SLUGS[index].clone() } },
