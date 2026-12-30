@@ -19,7 +19,9 @@ pub struct FormOption {
     pub disabled: bool = false
 }
 
-priv fn form_theme(t: Theme) -> ui.tokens.Theme { if t.dark { .Dark } else { .Light } }
+/// Presentation layer for dropdown popups.
+@derive(Copy, Eq)
+pub enum PopupMode { Inline, Overlay }
 
 priv fn form_valid_field(f: FormField) -> bool {
     f.error.is_empty() && (!f.required || !f.value.trim().is_empty())
@@ -71,7 +73,7 @@ pub fn form_quick<Msg>(mut v: ui.View<Msg>, key: str, f: FormField, verb: str, r
 pub fn form_pair<Msg>(mut v: ui.View<Msg>, key: str, first: FormField, second: FormField, verb: str, ready: bool, t: Theme,
     edit_first: (move str) -> Msg, edit_second: (move str) -> Msg, move commit: Msg, move discard: Msg) {
     v.col(key, ui.Box { gap: 16.0 }) { mut v =>
-        if v.width() >= 500.0 {
+        if v.vp().w >= 500.0 {
             v.row("fields", ui.Box { gap: SPACE_LG }) { mut v =>
                 form_field(mut v, "first", first, t, edit_first)
                 form_field(mut v, "second", second, t, edit_second)
@@ -154,32 +156,47 @@ pub fn form_review<Msg>(mut v: ui.View<Msg>, key: str, fields: [FormField], stat
     }
 }
 
-/// Peer-mode switching. Native segment control owns keyboard and active indication.
+/// Peer-mode switching backed by BloodlineUI's themed segmented_control with roving keyboard focus.
 pub fn form_segments<Msg>(mut v: ui.View<Msg>, key: str, labels: [str], active: u64, t: Theme, select: |u64| -> Msg) {
     if labels.len() == 0 { return }
-    ui.kit.segments(mut v, key, labels, std.num.min(active, labels.len() - 1), std.f32.max(80.0, std.f32.min(v.width() - 32.0, 480.0)), form_theme(t), select)
+    let items: Vec<SegmentItem> = []
+    for i in 0..labels.len() {
+        items.push(SegmentItem { key: "seg-$i", label: labels[i].clone() })
+    }
+    segmented_control(mut v, key, items.view_of(), std.num.min(active, labels.len() - 1), t, { i => select(i) }, .Md, false, 0.0)
 }
 
-/// Rich option target with a fixed-height, decorative two-line layout.
-priv fn form_compare_option<Msg>(mut v: ui.View<Msg>, key: str, option: FormOption, active: bool, t: Theme, move choose: Msg) {
-    v.stack(key, ui.Box { h: .Fixed { pt: if option.detail.is_empty() { 48.0 } else { 72.0 } } }) { mut v =>
+/// Rich option target with a fixed-height, decorative two-line layout and roving arrow keys.
+priv fn form_compare_option<Msg>(mut v: ui.View<Msg>, key: str, option: FormOption, active: bool, t: Theme,
+    move choose: Msg, move on_prev: Option<Msg>, move on_next: Option<Msg>, move on_first: Option<Msg>, move on_last: Option<Msg>) {
+    let dir = theme_direction(t)
+    let anim = !t.is_reduced_motion()
+    v.stack(key, ui.Box { h: .Fixed { pt: if option.detail.is_empty() { 48.0 } else { 72.0 } },
+        style: v.style(ui.Style { direction: dir }) }) { mut v =>
         let owner = v.scope_id().child("choose")
         let st = v.style(ui.Style {
             radius: CONTROL_RADIUS, bg: .Some(color(if option.disabled { t.raised } else if active { t.accent_soft } else { t.panel })),
-            hover_bg: .Some(color(if active { t.accent_soft } else { t.raised })),
-            pressed_bg: .Some(color(t.accent_soft)), color: .Some(ui.Color.clear()),
-            focus_for: if option.disabled { ui.Id.none() } else { owner }, animate: true,
+            hover_bg: .Some(color(if option.disabled { t.raised } else if active { t.accent_soft } else { t.raised })),
+            pressed_bg: .Some(color(if option.disabled { t.raised } else { t.accent_soft })), color: .Some(ui.Color.clear()),
+            focus_for: if option.disabled { ui.Id.none() } else { owner }, animate: anim,
             border_w: 1.0, border: .Some(color(if active { t.accent } else { t.border }))
         })
         v.button_box("choose", option.title, .Fill, .Fill, st, move choose)
+        if !option.disabled {
+            if move on_prev is .Some(m) { v.on_key(.Up, ui.Mods {}, move m) }
+            if move on_next is .Some(m) { v.on_key(.Down, ui.Mods {}, move m) }
+            if move on_first is .Some(m) { v.on_key(.Home, ui.Mods {}, move m) }
+            if move on_last is .Some(m) { v.on_key(.End, ui.Mods {}, move m) }
+        }
         v.describe_radio(active)
         v.describe(if option.disabled { ui.DISABLED } else { 0u8 }, option.detail)
-        v.row("content", ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM), gap: 12.0 }) { mut v =>
+        v.row("content", ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM), gap: 12.0,
+            style: v.style(ui.Style { direction: dir }) }) { mut v =>
             v.decorative()
             v.col("radio", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center,
                 style: v.style(ui.Style { radius: 9.0, border_w: 1.5, border: .Some(color(if active { t.accent } else { t.muted })) }) }) { mut v =>
                 v.rect("dot", ui.Box { w: .Fixed { pt: 8.0 }, h: .Fixed { pt: 8.0 }, style: v.style(ui.Style {
-                    radius: 4.0, bg: .Some(color(t.accent)), opacity: if active { 1.0 } else { 0.0 }, animate: true
+                    radius: 4.0, bg: .Some(color(t.accent)), opacity: if active { 1.0 } else { 0.0 }, animate: anim
                 }) })
             }
             v.col("copy", ui.Box { gap: 3.0 }) { mut v =>
@@ -190,27 +207,34 @@ priv fn form_compare_option<Msg>(mut v: ui.View<Msg>, key: str, option: FormOpti
     }
 }
 
-/// A comparative option list: selection is a whole-row action, not a separate tiny hit target.
+/// A comparative option list: selection is a whole-row action with Up/Down/Home/End roving focus.
 pub fn form_option_list<Msg>(mut v: ui.View<Msg>, key: str, items: [FormOption], selected: u64, t: Theme, select: (u64) -> Msg) {
-    v.col(key, ui.Box { gap: 8.0 }) { mut v =>
+    let disabled: Vec<bool> = []
+    for i in 0..items.len() { disabled.push(items[i].disabled) }
+    let first_idx = roving_first(disabled.view_of())
+    let last_idx = roving_last(disabled.view_of())
+    v.col(key, ui.Box { gap: 8.0, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
         for i in 0..items.len() {
-            form_compare_option(mut v, items[i].key, items[i], i == selected, t, select(i))
+            let prev_msg: Option<Msg> = if roving_prev(i, disabled.view_of(), true) is .Some(p) { .Some(select(p)) } else { .None }
+            let next_msg: Option<Msg> = if roving_next(i, disabled.view_of(), true) is .Some(n) { .Some(select(n)) } else { .None }
+            let first_msg: Option<Msg> = if first_idx is .Some(f) { .Some(select(f)) } else { .None }
+            let last_msg: Option<Msg> = if last_idx is .Some(l) { .Some(select(l)) } else { .None }
+            form_compare_option(mut v, items[i].key, items[i], i == selected, t, select(i), move prev_msg, move next_msg, move first_msg, move last_msg)
         }
     }
 }
 
-priv fn form_check<Msg>(mut v: ui.View<Msg>, key: str, title: str, on: bool, locked: bool, t: Theme, move toggle: Msg) {
-    v.row(key, ui.Box { align: .Center, gap: 8.0 }) { mut v =>
-        ui.kit.checkbox(mut v, "check", title, if on { .Checked } else { .Unchecked }, move toggle, form_theme(t))
+priv fn form_check<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, title: str, on: bool, locked: bool, t: Theme, move toggle: Msg) {
+    v.row(key, ui.Box { align: .Center, gap: 8.0, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
+        checkbox(mut v, "check", title, if on { .Checked } else { .Unchecked }, t, move toggle, locked)
         if locked {
-            v.describe(ui.DISABLED, "")
             text(mut v, "lock", if on { tr(t, "Required", "必选") } else { tr(t, "Unavailable", "不可用") }, t, Text { muted: true })
         }
     }
 }
 
 /// Independent checkboxes with an explicit count; selection is supplied in stable source order.
-pub fn form_checklist<Msg>(mut v: ui.View<Msg>, key: str, title: str, items: [FormOption], selected: [bool], t: Theme, toggle: (u64) -> Msg) {
+pub fn form_checklist<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, title: str, items: [FormOption], selected: [bool], t: Theme, toggle: (u64) -> Msg) {
     let count: u64 = 0
     for i in 0..items.len() { if i < selected.len() && selected[i] { count += 1 } }
     v.col(key, ui.Box { gap: SPACE_SM }) { mut v =>
@@ -242,7 +266,7 @@ priv fn form_transfer_lane<Msg>(mut v: ui.View<Msg>, key: str, included: bool, i
 
 /// Separate available and picked lists make adding/removing many items explicit.
 pub fn form_transfer<Msg>(mut v: ui.View<Msg>, key: str, items: [FormOption], selected: [bool], t: Theme, toggle: (u64) -> Msg) {
-    if v.width() >= 460.0 {
+    if v.vp().w >= 460.0 {
         v.row(key, ui.Box { gap: 16.0 }) { mut v =>
             form_transfer_lane(mut v, "available", false, items, selected, t, toggle)
             form_transfer_lane(mut v, "included", true, items, selected, t, toggle)
@@ -321,7 +345,7 @@ pub fn form_advanced_search<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, qu
             action_pair(mut v, "toggle", [tr(t, "More filters", "更多筛选"), tr(t, "Hide filters", "收起筛选")], expanded, t, Action {}, move disclose)
             v.describe(if expanded { ui.EXPANDED } else { 0u8 }, "")
         }
-        if expanded { v.col("details", ui.Box { gap: 12.0, style: v.style(ui.Style { fade_enter: true }) }) { mut v => body(mut v) } }
+        if expanded { v.col("details", ui.Box { gap: 12.0, style: v.style(ui.Style { fade_enter: !t.is_reduced_motion() }) }) { mut v => body(mut v) } }
         v.row("actions", ui.Box { gap: 8.0, justify: .End }) { mut v =>
             action(mut v, "reset", tr(t, "Reset filters", "重置筛选"), t, Action { kind: .Ghost }, move reset)
             action(mut v, "apply", tr(t, "Apply filters", "应用筛选"), t, Action { kind: .Primary }, move apply)
@@ -371,7 +395,7 @@ pub fn form_stepper<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: u64, 
     }
 }
 
-/// Continuous native slider plus optional exact presets.
+/// Continuous themed slider plus optional exact presets.
 pub fn form_slider_presets<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, value: f32, minimum: f32, maximum: f32, presets: [f32], t: Theme, change: |f32| -> Msg) {
     v.col(key, ui.Box { gap: 12.0 }) { mut v =>
         let floor = std.f32.min(minimum, maximum)
@@ -382,7 +406,7 @@ pub fn form_slider_presets<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label:
             heading(mut v, "label", label, t, 16.0)
             number(mut v, "value", "$shown", BODY_SIZE, t.text, .Hug)
         }
-        ui.kit.slider(mut v, "slider", label, at, ui.kit.SliderSpec { min: floor, max: ceil, step: 1.0, disabled: floor == ceil, width: std.f32.max(40.0, std.f32.min(v.width() - 32.0, 480.0)) }, form_theme(t), change)
+        slider(mut v, "slider", at, floor, ceil, t, { x => change(x) }, 1.0, floor == ceil, label)
         v.row("presets", ui.Box { gap: 6.0 }) { mut v =>
             for i in 0..presets.len() {
                 let p = presets[i]
@@ -407,7 +431,7 @@ pub fn form_range_edit(range: FormRange, lower: bool, value: f32, min: f32, max:
     else { FormRange { low: start, high: std.f32.clamp(value, start, ceil) } }
 }
 
-/// Two separately focused handles share ordered bounds and display exact values.
+/// Two separately focused themed handles share ordered bounds and display exact values.
 pub fn form_interval<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, range: FormRange, minimum: f32, maximum: f32, t: Theme, lower: |f32| -> Msg, upper: |f32| -> Msg) {
     let floor = std.f32.min(minimum, maximum)
     let ceil = std.f32.max(minimum, maximum)
@@ -415,11 +439,10 @@ pub fn form_interval<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, range: FormR
     let lo = r.low.round().to_i64()
     let hi = r.high.round().to_i64()
     v.col(key, ui.Box { gap: SPACE_LG }) { mut v =>
-        let width = std.f32.max(40.0, std.f32.min(v.width() - 32.0, 480.0))
         text(mut v, "lower", tr(t, "From $lo", "起点 $lo"), t, Text { strong: true })
-        ui.kit.slider(mut v, "start", tr(t, "Start of range", "范围起点"), r.low, ui.kit.SliderSpec { min: floor, max: r.high, step: 1.0, width, disabled: r.high <= floor }, form_theme(t), lower)
+        slider(mut v, "start", r.low, floor, r.high, t, { x => lower(x) }, 1.0, r.high <= floor, tr(t, "Start of range", "范围起点"))
         text(mut v, "upper", tr(t, "To $hi", "终点 $hi"), t, Text { strong: true })
-        ui.kit.slider(mut v, "end", tr(t, "End of range", "范围终点"), r.high, ui.kit.SliderSpec { min: r.low, max: ceil, step: 1.0, width, disabled: r.low >= ceil }, form_theme(t), upper)
+        slider(mut v, "end", r.high, r.low, ceil, t, { x => upper(x) }, 1.0, r.low >= ceil, tr(t, "End of range", "范围终点"))
     }
 }
 
@@ -471,14 +494,13 @@ pub fn form_schedule<Msg>(mut v: ui.View<Msg>, key: str, date: str, time: str, t
 /// One owner-controlled preference, with a lock and its genuine consequence.
 pub struct FormPreference { pub key: str, pub title: str, pub consequence: str = "", pub enabled: bool, pub locked: bool = false }
 
-/// Low-risk personal preferences update immediately with a native toggle.
-pub fn form_preferences<Msg>(mut v: ui.View<Msg>, key: str, rows: [FormPreference], t: Theme, toggle: (u64) -> Msg) {
+/// Low-risk personal preferences update immediately with a themed switch.
+pub fn form_preferences<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, rows: [FormPreference], t: Theme, toggle: (u64) -> Msg) {
     v.col(key, ui.Box { gap: SPACE_SM }) { mut v =>
         for i in 0..rows.len() {
             let item = rows[i]
             v.col(item.key, ui.Box { gap: SPACE_XS }) { mut v =>
-                ui.kit.switch_compact(mut v, "toggle", item.title, item.enabled, toggle(i), form_theme(t))
-                if item.locked { v.describe(ui.DISABLED, "") }
+                switch(mut v, "toggle", item.title, item.enabled, t, toggle(i), SwitchSpec { disabled: item.locked, size: .Sm })
                 if !item.consequence.is_empty() || item.locked {
                     v.row("details", ui.Box { pad: ui.Insets.xy(16.0, 0.0), gap: 8.0 }) { mut v =>
                         if !item.consequence.is_empty() { text(mut v, "detail", item.consequence, t, Text { muted: true, size: META_SIZE, fill: true }) }
@@ -492,7 +514,7 @@ pub fn form_preferences<Msg>(mut v: ui.View<Msg>, key: str, rows: [FormPreferenc
 }
 
 /// High-impact permissions are explicitly reviewed and saved, rather than applied on every click.
-pub fn form_permissions<Msg>(mut v: ui.View<Msg>, key: str, rows: [FormPreference], dirty: bool, t: Theme, toggle: (u64) -> Msg, move save: Msg, move revert: Msg) {
+pub fn form_permissions<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, rows: [FormPreference], dirty: bool, t: Theme, toggle: (u64) -> Msg, move save: Msg, move revert: Msg) {
     v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
         for i in 0..rows.len() {
             let row = rows[i]
@@ -550,19 +572,20 @@ pub fn form_guarded_setting<Msg>(mut v: ui.View<Msg>, key: str, title: str, cons
     }
 }
 
-/// Filterable select / combobox choosing one option from a longer list in a shared popup surface.
+/// Filterable select / combobox with roving Up/Down/Home/End navigation, Enter selection, Escape close and optional true overlay mode.
 pub fn form_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, label: str, placeholder: str, options: [FormOption],
     selected: Option<u64>, query: str, opened: bool, t: Theme,
-    move toggle: Msg, edit: (move str) -> Msg, choose: (u64) -> Msg, move close: Msg) {
+    move toggle: Msg, edit: (move str) -> Msg, choose: (u64) -> Msg, move close: Msg, mode: PopupMode = .Inline) {
     let caption = if selected is .Some(ix) && ix < options.len() { options[ix].title.clone() } else { placeholder.clone() }
     let has_selection = selected is .Some(ix) && ix < options.len()
-    v.col(key, ui.Box { gap: SPACE_XS }) { mut v =>
+    let dir = theme_direction(t)
+    v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         text(mut v, "label", label, t, Text { strong: true })
         v.row("trigger", ui.Box { min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, 0.0),
             style: v.style(ui.Style {
                 bg: .Some(color(t.panel)), border: .Some(color(if opened { t.accent } else { t.border })), border_w: 1.0,
                 radius: CONTROL_RADIUS, hover_bg: .Some(color(t.raised)), pressed_bg: .Some(color(t.accent_soft)),
-                focus_for: v.scope_id().child("trigger")
+                focus_for: v.scope_id().child("trigger"), direction: dir
             }) }) { mut v =>
             text(mut v, "value", caption, t, Text { fill: true, muted: !has_selection })
             icon(mut v, "chevron", if opened { .ChevronUp } else { .ChevronDown }, 14.0, if opened { t.accent } else { t.muted })
@@ -571,40 +594,61 @@ pub fn form_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: st
         v.describe(if opened { ui.EXPANDED } else { 0u8 }, label)
         if opened { v.on_key(.Escape, ui.Mods {}, close.clone()) }
         if opened {
-            let first_enabled: Option<u64> = .None
+            let matched: Vec<u64> = []
+            let matched_disabled: Vec<bool> = []
+            let cur_pos: Option<u64> = .None
             for i in 0..options.len() {
-                if !options[i].disabled && form_match(options[i], query) {
-                    first_enabled = .Some(i)
-                    break
-                }
+                if !form_match(options[i], query) { continue }
+                let m_ix = matched.len()
+                matched.push(i)
+                matched_disabled.push(options[i].disabled)
+                if selected == .Some(i) && !options[i].disabled { cur_pos = .Some(m_ix) }
             }
-            v.col("popup", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_SM), style: popup_surface_style(mut v, t) }) { mut v =>
-                v.row("filter", ui.Box { gap: SPACE_XS, align: .Center }) { mut v =>
+            let first_m = roving_first(matched_disabled.view_of())
+            let last_m = roving_last(matched_disabled.view_of())
+            let active_m: Option<u64> = match cur_pos {
+                .Some(p) => .Some(p)
+                .None => first_m
+            }
+            let pop_st = match mode {
+                .Overlay => overlay_surface_style(mut v, t, true)
+                .Inline => popup_surface_style(mut v, t)
+            }
+            v.col("popup", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_SM), style: pop_st }) { mut v =>
+                if mode == .Overlay { v.key(.Escape, ui.Mods {}, close.clone()) }
+                v.row("filter", ui.Box { gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
                     icon(mut v, "search-icon", .Search, 14.0, t.muted)
                     v.field("query", tr(t, "Filter options", "筛选选项"), query,
                         ui.FieldSpec { w: .Fill, h: .Fixed { pt: 32.0 }, style: field_style(mut v, t, false) }, edit)
                     v.on_key(.Escape, ui.Mods {}, close.clone())
-                    if first_enabled is .Some(top) {
-                        v.on_key(.Enter, ui.Mods {}, choose(top))
+                    if active_m is .Some(pos) {
+                        v.on_key(.Enter, ui.Mods {}, choose(matched[pos]))
+                        if roving_next(pos, matched_disabled.view_of(), true) is .Some(np) {
+                            v.on_key(.Down, ui.Mods {}, choose(matched[np]))
+                        }
+                        if roving_prev(pos, matched_disabled.view_of(), true) is .Some(pp) {
+                            v.on_key(.Up, ui.Mods {}, choose(matched[pp]))
+                        }
                     }
+                    if first_m is .Some(fm) { v.on_key(.Home, ui.Mods {}, choose(matched[fm])) }
+                    if last_m is .Some(lm) { v.on_key(.End, ui.Mods {}, choose(matched[lm])) }
                     if !query.is_empty() {
                         icon_button(mut v, "clear", .Close, tr(t, "Clear filter", "清除筛选"), t, Action { kind: .Ghost, size: .Sm }, edit(""))
                     }
                 }
                 divider(mut v, "rule", t, false)
                 v.scroll("options", ui.Box { max_h: 220.0, gap: 2.0, style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
-                    let matches = 0u64
-                    for i in 0..options.len() {
+                    for m_ix in 0..matched.len() {
+                        let i = matched[m_ix]
                         let item = options[i]
-                        if !form_match(item, query) { continue }
-                        matches += 1
                         let active = selected == .Some(i)
                         let st = v.style(ui.Style {
                             radius: INSET_RADIUS + 2.0,
                             focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.key) },
                             bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
                             hover_bg: .Some(if item.disabled { ui.Color.clear() } else if active { color(t.accent_soft) } else { color(t.raised) }),
-                            pressed_bg: .Some(if item.disabled { ui.Color.clear() } else { color(t.accent_soft) })
+                            pressed_bg: .Some(if item.disabled { ui.Color.clear() } else { color(t.accent_soft) }),
+                            direction: dir
                         })
                         v.row(item.key, ui.Box { min_h: 36.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, SPACE_XS), style: st }) { mut v =>
                             v.row("check-lane", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center }) { mut v =>
@@ -617,11 +661,126 @@ pub fn form_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: st
                         }
                         if !item.disabled {
                             v.on_click(choose(i))
+                            v.on_key(.Enter, ui.Mods {}, choose(i))
+                            v.on_key(.Space, ui.Mods {}, choose(i))
                             v.on_key(.Escape, ui.Mods {}, close.clone())
+                            if roving_next(m_ix, matched_disabled.view_of(), true) is .Some(np) {
+                                v.on_key(.Down, ui.Mods {}, choose(matched[np]))
+                            }
+                            if roving_prev(m_ix, matched_disabled.view_of(), true) is .Some(pp) {
+                                v.on_key(.Up, ui.Mods {}, choose(matched[pp]))
+                            }
+                            if first_m is .Some(fm) { v.on_key(.Home, ui.Mods {}, choose(matched[fm])) }
+                            if last_m is .Some(lm) { v.on_key(.End, ui.Mods {}, choose(matched[lm])) }
                         }
                         v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }) | (if item.disabled { ui.DISABLED } else { 0u8 }), item.title)
                     }
-                    if matches == 0 {
+                    if matched.is_empty() {
+                        text(mut v, "empty", tr(t, "No matching options", "无匹配选项"), t, Text { muted: true, fill: true })
+                        v.describe_live_polite()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Searchable multi-select combobox rendering selected items as removable tag chips with roving keyboard navigation.
+pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, label: str, placeholder: str,
+    options: [FormOption], selected_indices: [u64], query: str, opened: bool, t: Theme,
+    move toggle_open: Msg, edit_query: (move str) -> Msg, toggle_item: (u64) -> Msg, move close: Msg,
+    mode: PopupMode = .Inline) {
+    let dir = theme_direction(t)
+    v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        text(mut v, "label", label, t, Text { strong: true })
+        v.row("trigger-bar", ui.Box { min_h: CONTROL_HEIGHT, gap: SPACE_XS, align: .Center,
+            pad: ui.Insets.xy(SPACE_SM, SPACE_XS),
+            style: v.style(ui.Style {
+                bg: .Some(color(t.panel)), border: .Some(color(if opened { t.accent } else { t.border })), border_w: 1.0,
+                radius: CONTROL_RADIUS, direction: dir
+            }) }) { mut v =>
+            v.row("chips", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                let shown = 0u64
+                for i in 0..options.len() {
+                    if !id_set_contains(selected_indices, i) { continue }
+                    shown += 1
+                    tag(mut v, "chip-${options[i].key}", options[i].title, .Accent, t, true, .None, .Some(toggle_item(i)))
+                }
+                if shown == 0 {
+                    text(mut v, "placeholder", placeholder, t, Text { muted: true, fill: true })
+                }
+            }
+            icon_button(mut v, "toggle", if opened { .ChevronUp } else { .ChevronDown },
+                tr(t, "Toggle $label options", "展开或收起 $label 选项"), t, Action { kind: .Ghost, size: .Sm, selected: opened }, move toggle_open)
+            if opened { v.on_key(.Escape, ui.Mods {}, close.clone()) }
+        }
+        if opened {
+            let matched: Vec<u64> = []
+            let matched_disabled: Vec<bool> = []
+            for i in 0..options.len() {
+                if !form_match(options[i], query) { continue }
+                matched.push(i)
+                matched_disabled.push(options[i].disabled)
+            }
+            let first_m = roving_first(matched_disabled.view_of())
+            let last_m = roving_last(matched_disabled.view_of())
+            let pop_st = match mode {
+                .Overlay => overlay_surface_style(mut v, t, true)
+                .Inline => popup_surface_style(mut v, t)
+            }
+            v.col("popup", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_SM), style: pop_st }) { mut v =>
+                if mode == .Overlay { v.key(.Escape, ui.Mods {}, close.clone()) }
+                v.row("filter", ui.Box { gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                    icon(mut v, "search-icon", .Search, 14.0, t.muted)
+                    v.field("query", tr(t, "Filter tags", "筛选标签"), query,
+                        ui.FieldSpec { w: .Fill, h: .Fixed { pt: 32.0 }, style: field_style(mut v, t, false) }, edit_query)
+                    v.on_key(.Escape, ui.Mods {}, close.clone())
+                    if first_m is .Some(fm) {
+                        v.on_key(.Enter, ui.Mods {}, toggle_item(matched[fm]))
+                        v.on_key(.Home, ui.Mods {}, toggle_item(matched[fm]))
+                    }
+                    if last_m is .Some(lm) { v.on_key(.End, ui.Mods {}, toggle_item(matched[lm])) }
+                    if !query.is_empty() {
+                        icon_button(mut v, "clear", .Close, tr(t, "Clear filter", "清除筛选"), t, Action { kind: .Ghost, size: .Sm }, edit_query(""))
+                    }
+                }
+                divider(mut v, "rule", t, false)
+                v.scroll("options", ui.Box { max_h: 220.0, gap: 2.0, style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
+                    for m_ix in 0..matched.len() {
+                        let i = matched[m_ix]
+                        let item = options[i]
+                        let active = id_set_contains(selected_indices, i)
+                        let st = v.style(ui.Style {
+                            radius: INSET_RADIUS + 2.0,
+                            focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.key) },
+                            bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
+                            hover_bg: .Some(if item.disabled { ui.Color.clear() } else if active { color(t.accent_soft) } else { color(t.raised) }),
+                            pressed_bg: .Some(if item.disabled { ui.Color.clear() } else { color(t.accent_soft) }),
+                            direction: dir
+                        })
+                        v.row(item.key, ui.Box { min_h: 36.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, SPACE_XS), style: st }) { mut v =>
+                            v.row("check-lane", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center }) { mut v =>
+                                if active { icon(mut v, "check", .Check, 14.0, t.accent) }
+                            }
+                            text(mut v, "title", item.title, t, Text { fill: true, muted: item.disabled, ink: if active { .Some(t.accent) } else { .None } })
+                        }
+                        if !item.disabled {
+                            v.on_click(toggle_item(i))
+                            v.on_key(.Enter, ui.Mods {}, toggle_item(i))
+                            v.on_key(.Space, ui.Mods {}, toggle_item(i))
+                            v.on_key(.Escape, ui.Mods {}, close.clone())
+                            if roving_next(m_ix, matched_disabled.view_of(), true) is .Some(np) {
+                                v.on_key(.Down, ui.Mods {}, toggle_item(matched[np]))
+                            }
+                            if roving_prev(m_ix, matched_disabled.view_of(), true) is .Some(pp) {
+                                v.on_key(.Up, ui.Mods {}, toggle_item(matched[pp]))
+                            }
+                            if first_m is .Some(fm) { v.on_key(.Home, ui.Mods {}, toggle_item(matched[fm])) }
+                            if last_m is .Some(lm) { v.on_key(.End, ui.Mods {}, toggle_item(matched[lm])) }
+                        }
+                        v.describe(ui.SELECTABLE | (if active { ui.SELECTED | ui.CHECKED } else { 0u8 }) | (if item.disabled { ui.DISABLED } else { 0u8 }), item.title)
+                    }
+                    if matched.is_empty() {
                         text(mut v, "empty", tr(t, "No matching options", "无匹配选项"), t, Text { muted: true, fill: true })
                         v.describe_live_polite()
                     }
@@ -661,6 +820,14 @@ pub fn calendar_step_month(year: u64, month: u64, delta: i64) -> (u64, u64) {
     ((total / 12).to_u64(), (total % 12 + 1).to_u64())
 }
 
+/// Compare two civil dates: -1 if a < b, 0 if equal, +1 if a > b.
+pub fn calendar_compare(a: CalendarDate, b: CalendarDate) -> i32 {
+    if a.year != b.year { return if a.year < b.year { -1 } else { 1 } }
+    if a.month != b.month { return if a.month < b.month { -1 } else { 1 } }
+    if a.day != b.day { return if a.day < b.day { -1 } else { 1 } }
+    0
+}
+
 priv fn pad2(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
 
 pub fn calendar_format_iso(d: CalendarDate) -> str {
@@ -672,7 +839,7 @@ priv fn calendar_month_name(month: u64) -> str {
     names[std.num.clamp(month, 1u64, 12u64) - 1].clone()
 }
 
-/// Interactive civil calendar grid with month navigation, today highlight, and exact date readout.
+/// Interactive civil calendar grid with month navigation, RTL-aware keyboard stepping, today highlight and exact date readout.
 pub fn form_calendar<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, view_year: u64, view_month: u64,
     selected: CalendarDate, today: CalendarDate, t: Theme,
     move prev_month: Msg, move next_month: Msg, pick: (CalendarDate) -> Msg) {
@@ -680,26 +847,28 @@ pub fn form_calendar<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, view_year
     let month = std.num.clamp(view_month, 1u64, 12u64)
     let days = calendar_days_in_month(year, month)
     let first_dow = calendar_weekday(year, month, 1)
+    let dir = theme_direction(t)
+    let rtl = t.is_rtl()
     let cols: [ui.GridTrack; 7] = [.Fr { n: 1.0 }; 7]
     let weekdays = if t.locale == .Zh { ["日", "一", "二", "三", "四", "五", "六"] } else { ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] }
     let month_title = if t.locale == .Zh { "${year}年${month}月" } else { "${calendar_month_name(month)} $year" }
     v.col(key, ui.Box { max_w: 336.0, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD),
-        style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS }) }) { mut v =>
-        v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
+        style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS, direction: dir }) }) { mut v =>
+        v.row("header", ui.Box { align: .Center, gap: SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
             icon_button(mut v, "prev", .ChevronLeft, tr(t, "Previous month", "上个月"), t, Action { kind: .Ghost, size: .Sm }, move prev_month)
             v.row("month", ui.Box { w: .Fill, justify: .Center }) { mut v =>
                 text(mut v, "label", month_title, t, Text { strong: true })
             }
             icon_button(mut v, "next", .ChevronRight, tr(t, "Next month", "下个月"), t, Action { kind: .Ghost, size: .Sm }, move next_month)
         }
-        v.grid("weekdays", ui.Box { gap: SPACE_XS }, cols) { mut v =>
+        v.grid("weekdays", ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }, cols) { mut v =>
             for d in 0..7 {
                 v.row("w-$d", ui.Box { h: .Fixed { pt: 24.0 }, align: .Center, justify: .Center }) { mut v =>
                     text(mut v, "lbl", weekdays[d], t, Text { size: 12.0, muted: true, strong: true })
                 }
             }
         }
-        v.grid("days", ui.Box { gap: SPACE_XS }, cols) { mut v =>
+        v.grid("days", ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }, cols) { mut v =>
             for blank in 0..first_dow {
                 v.spacer("pad-$blank", .Fill, .Fixed { pt: 34.0 })
             }
@@ -720,6 +889,16 @@ pub fn form_calendar<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, view_year
                     focus_for: v.scope_id().child("d-$day")
                 })
                 v.button_box("d-$day", "$day", .Fill, .Fixed { pt: 34.0 }, st, pick(candidate))
+                let prev_d = if day > 1 { day - 1 } else { 1 }
+                let next_d = if day < days { day + 1 } else { days }
+                let up_d = if day > 7 { day - 7 } else { 1 }
+                let down_d = if day + 7 <= days { day + 7 } else { days }
+                v.on_key(.Left, ui.Mods {}, pick(CalendarDate { year, month, day: if rtl { next_d } else { prev_d } }))
+                v.on_key(.Right, ui.Mods {}, pick(CalendarDate { year, month, day: if rtl { prev_d } else { next_d } }))
+                v.on_key(.Up, ui.Mods {}, pick(CalendarDate { year, month, day: up_d }))
+                v.on_key(.Down, ui.Mods {}, pick(CalendarDate { year, month, day: down_d }))
+                v.on_key(.Home, ui.Mods {}, pick(CalendarDate { year, month, day: 1 }))
+                v.on_key(.End, ui.Mods {}, pick(CalendarDate { year, month, day: days }))
                 v.describe(ui.SELECTABLE | (if is_selected { ui.SELECTED } else { 0u8 }), calendar_format_iso(candidate))
             }
         }
@@ -729,6 +908,109 @@ pub fn form_calendar<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, view_year
             text(mut v, "selected", tr(t, "Selected", "已选日期"), t, Text { size: META_SIZE, muted: true })
             v.spacer("push", .Fill, .Hug)
             text(mut v, "iso", calendar_format_iso(selected), t, Text { size: META_SIZE, mono: true, strong: true })
+        }
+    }
+}
+
+/// Ordered inclusive date range enforcing end >= start.
+@derive(Copy, Eq)
+pub struct DateRange {
+    pub start: CalendarDate
+    pub end: CalendarDate
+}
+
+/// Normalize any pair of dates so end >= start.
+pub fn date_range_normalize(start: CalendarDate, end: CalendarDate) -> DateRange {
+    if calendar_compare(start, end) <= 0 { DateRange { start, end } } else { DateRange { start: end, end: start } }
+}
+
+/// Apply a picked date to either start or end while strictly preserving end >= start.
+pub fn date_range_apply(current: DateRange, picked: CalendarDate, picking_end: bool) -> DateRange {
+    let norm = date_range_normalize(current.start, current.end)
+    if picking_end {
+        if calendar_compare(picked, norm.start) < 0 {
+            DateRange { start: picked, end: norm.start }
+        } else {
+            DateRange { start: norm.start, end: picked }
+        }
+    } else {
+        if calendar_compare(picked, norm.end) > 0 {
+            DateRange { start: picked, end: picked }
+        } else {
+            DateRange { start: picked, end: norm.end }
+        }
+    }
+}
+
+/// Dual CalendarDate start..end picker enforcing end >= start, with month stepping and RTL-aware keyboard nav.
+pub fn form_date_range<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, view_year: u64, view_month: u64,
+    range: DateRange, today: CalendarDate, t: Theme,
+    move prev_month: Msg, move next_month: Msg, pick: (DateRange) -> Msg, picking_end: bool = false) {
+    let norm = date_range_normalize(range.start, range.end)
+    let year = std.num.max(1u64, view_year)
+    let month = std.num.clamp(view_month, 1u64, 12u64)
+    let days = calendar_days_in_month(year, month)
+    let first_dow = calendar_weekday(year, month, 1)
+    let dir = theme_direction(t)
+    let rtl = t.is_rtl()
+    let cols: [ui.GridTrack; 7] = [.Fr { n: 1.0 }; 7]
+    let weekdays = if t.locale == .Zh { ["日", "一", "二", "三", "四", "五", "六"] } else { ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] }
+    let month_title = if t.locale == .Zh { "${year}年${month}月" } else { "${calendar_month_name(month)} $year" }
+    v.col(key, ui.Box { max_w: 336.0, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD),
+        style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS, direction: dir }) }) { mut v =>
+        v.row("header", ui.Box { align: .Center, gap: SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            icon_button(mut v, "prev", .ChevronLeft, tr(t, "Previous month", "上个月"), t, Action { kind: .Ghost, size: .Sm }, move prev_month)
+            v.row("month", ui.Box { w: .Fill, justify: .Center }) { mut v =>
+                text(mut v, "label", month_title, t, Text { strong: true })
+            }
+            icon_button(mut v, "next", .ChevronRight, tr(t, "Next month", "下个月"), t, Action { kind: .Ghost, size: .Sm }, move next_month)
+        }
+        v.grid("weekdays", ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }, cols) { mut v =>
+            for d in 0..7 {
+                v.row("w-$d", ui.Box { h: .Fixed { pt: 24.0 }, align: .Center, justify: .Center }) { mut v =>
+                    text(mut v, "lbl", weekdays[d], t, Text { size: 12.0, muted: true, strong: true })
+                }
+            }
+        }
+        v.grid("days", ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }, cols) { mut v =>
+            for blank in 0..first_dow {
+                v.spacer("pad-$blank", .Fill, .Fixed { pt: 34.0 })
+            }
+            for day in 1..(days + 1) {
+                let candidate = CalendarDate { year, month, day }
+                let is_edge = candidate == norm.start || candidate == norm.end
+                let in_span = calendar_compare(candidate, norm.start) >= 0 && calendar_compare(candidate, norm.end) <= 0
+                let is_today = candidate == today
+                let bg = if is_edge { color(t.accent) } else if in_span { color(t.accent_soft) } else { ui.Color.clear() }
+                let ink = if is_edge { t.on_accent } else if in_span || is_today { t.accent } else { t.text }
+                let border = if is_today && !is_edge { color(t.accent) } else { ui.Color.clear() }
+                let st = v.style(ui.Style {
+                    bg: .Some(bg), color: .Some(color(ink)),
+                    font: ui.Font { size_pt: BODY_SIZE, face: if is_edge || is_today { ui.FACE_SEMIBOLD } else { ui.FACE_MONO } },
+                    radius: CONTROL_RADIUS, text_align: .Some(.Center), text_trim: .Cap,
+                    border_w: 1.0, border: .Some(border),
+                    hover_bg: .Some(if is_edge { bg.mix_srgb(color(t.text), 0.09) } else { color(t.raised) }),
+                    pressed_bg: .Some(if is_edge { bg.mix_srgb(color(t.text), 0.18) } else { color(t.accent_soft) }),
+                    focus_for: v.scope_id().child("d-$day")
+                })
+                v.button_box("d-$day", "$day", .Fill, .Fixed { pt: 34.0 }, st, pick(date_range_apply(norm, candidate, picking_end)))
+                let prev_d = if day > 1 { day - 1 } else { 1 }
+                let next_d = if day < days { day + 1 } else { days }
+                let up_d = if day > 7 { day - 7 } else { 1 }
+                let down_d = if day + 7 <= days { day + 7 } else { days }
+                v.on_key(.Left, ui.Mods {}, pick(date_range_apply(norm, CalendarDate { year, month, day: if rtl { next_d } else { prev_d } }, picking_end)))
+                v.on_key(.Right, ui.Mods {}, pick(date_range_apply(norm, CalendarDate { year, month, day: if rtl { prev_d } else { next_d } }, picking_end)))
+                v.on_key(.Up, ui.Mods {}, pick(date_range_apply(norm, CalendarDate { year, month, day: up_d }, picking_end)))
+                v.on_key(.Down, ui.Mods {}, pick(date_range_apply(norm, CalendarDate { year, month, day: down_d }, picking_end)))
+                v.on_key(.Home, ui.Mods {}, pick(date_range_apply(norm, CalendarDate { year, month, day: 1 }, picking_end)))
+                v.on_key(.End, ui.Mods {}, pick(date_range_apply(norm, CalendarDate { year, month, day: days }, picking_end)))
+                v.describe(ui.SELECTABLE | (if in_span { ui.SELECTED } else { 0u8 }), calendar_format_iso(candidate))
+            }
+        }
+        divider(mut v, "rule", t, false)
+        v.row("footer", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
+            icon(mut v, "cal", .Calendar, 14.0, t.muted)
+            text(mut v, "range", "${calendar_format_iso(norm.start)} – ${calendar_format_iso(norm.end)}", t, Text { size: META_SIZE, mono: true, strong: true, fill: true })
         }
     }
 }
@@ -747,40 +1029,68 @@ pub fn otp_normalize(raw: str, length: u64, digits_only: bool) -> str {
     move out
 }
 
-/// Fixed-length verification code with distinct character cells backed by one native field.
+/// Single-surface verification code with direct keyboard/paste capture on the digit-cell grid.
 pub fn form_otp<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str, length: u64, digits_only: bool, error: str, t: Theme, edit: (move str) -> Msg) {
     let count = std.num.clamp(length, 4u64, 8u64)
     let clean = otp_normalize(value, count, digits_only)
     let invalid = !error.is_empty()
-    v.col(key, ui.Box { gap: SPACE_SM, max_w: 360.0 }) { mut v =>
-        v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
-            text(mut v, "label", label, t, Text { strong: true, fill: true })
-            text(mut v, "progress", "${clean.len()} / $count", t, Text { size: META_SIZE, mono: true, muted: true })
-        }
-        let tracks: [ui.GridTrack; 8] = [.Fr { n: 1.0 }; 8]
-        v.grid("cells", ui.Box { gap: SPACE_SM }, tracks[0..count]) { mut v =>
-            for i in 0..count {
-                let filled = i < clean.len()
-                let active = i == clean.len()
-                let ch = if filled { clean[i..(i + 1)] } else { "" }
-                let edge = if invalid { t.danger } else if active { t.accent } else { t.border }
-                v.row("cell-$i", ui.Box { h: .Fixed { pt: 46.0 }, align: .Center, justify: .Center,
-                    style: v.style(ui.Style {
-                        bg: .Some(color(if filled { t.panel } else { t.raised })),
-                        border: .Some(color(edge)), border_w: if active || invalid { 1.5 } else { 1.0 },
-                        radius: CONTROL_RADIUS
-                    }) }) { mut v =>
-                    text(mut v, "digit", if filled { ch } else if active { "_" } else { "" }, t,
-                        Text { size: 20.0, mono: true, strong: true, ink: .Some(if filled { t.text } else { t.accent }) })
-                }
-                v.decorative()
+    let root = v.open_col(key, ui.Box { gap: SPACE_SM, max_w: 360.0 })
+    defer v.end(move root)
+    v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
+        text(mut v, "label", label, t, Text { strong: true, fill: true })
+        text(mut v, "progress", "${clean.len()} / $count", t, Text { size: META_SIZE, mono: true, muted: true })
+    }
+    let tracks: [ui.GridTrack; 8] = [.Fr { n: 1.0 }; 8]
+    v.grid("input", ui.Box { gap: SPACE_SM, style: v.style(ui.Style { focus_for: v.scope_id().child("input"), radius: CONTROL_RADIUS }) }, tracks[0..count]) { mut v =>
+        for i in 0..count {
+            let filled = i < clean.len()
+            let active = i == clean.len() || (clean.len() == count && i + 1 == count)
+            let ch = if filled { clean[i..(i + 1)] } else { "" }
+            let edge = if invalid { t.danger } else if active { t.accent } else { t.border }
+            v.row("cell-$i", ui.Box { h: .Fixed { pt: 46.0 }, align: .Center, justify: .Center,
+                style: v.style(ui.Style {
+                    bg: .Some(color(if filled { t.panel } else { t.raised })),
+                    border: .Some(color(edge)), border_w: if active || invalid { 1.5 } else { 1.0 },
+                    radius: CONTROL_RADIUS
+                }) }) { mut v =>
+                text(mut v, "digit", if filled { ch } else if active { "_" } else { "" }, t,
+                    Text { size: 20.0, mono: true, strong: true, ink: .Some(if filled { t.text } else { t.accent }) })
             }
+            v.decorative()
         }
-        v.field("input", label, clean, ui.FieldSpec { h: .Fixed { pt: CONTROL_HEIGHT }, style: field_style(mut v, t, invalid) }, edit)
-        if invalid {
-            text(mut v, "error", error, t, Text { size: META_SIZE, ink: .Some(t.danger), fill: true })
-            v.describe_live_polite()
+    }
+    let mask = ui.InputMask.of(.Down).with(.Key).with(.Text)
+    v.on_input_masked(mask) { move ev =>
+        match ev.kind {
+            .Down { button: .Left, .. } => .Take
+            .Text { text } => {
+                let next = otp_normalize("${clean}$text", count, digits_only)
+                .Send(edit(move next))
+            }
+            .Key { key: k, .. } => {
+                if k == .Tab || k == .Escape { return .Pass }
+                if k == .Backspace || k == .Delete {
+                    if clean.is_empty() { return .Take }
+                    let trimmed = clean[0..(clean.len() - 1)].clone()
+                    return .Send(edit(move trimmed))
+                }
+                if k is .Char { ch } {
+                    if ev.mods.cmd || ev.mods.ctrl || ev.mods.opt { return .Pass }
+                    let piece = ""
+                    piece.push_scalar(ch)
+                    let next = otp_normalize("${clean}$piece", count, digits_only)
+                    if next != clean { return .Send(edit(move next)) }
+                    return .Take
+                }
+                .Pass
+            }
+            _ => .Pass
         }
+    }
+    v.describe(0u8, "$label ${clean.len()} / $count")
+    if invalid {
+        text(mut v, "error", error, t, Text { size: META_SIZE, ink: .Some(t.danger), fill: true })
+        v.describe_live_polite()
     }
 }
 
@@ -876,6 +1186,595 @@ pub fn form_shortcut<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, 
     }
 }
 
+/// Display and editing options for form_textarea.
+pub struct TextareaSpec {
+    pub placeholder: str = ""
+    pub error: str = ""
+    pub min_h: f32 = 96.0
+    pub max_h: f32 = 240.0
+    pub max_len: u64 = 0u64
+    pub mono: bool = false
+    pub show_line_numbers: bool = false
+    pub disabled: bool = false
+}
+
+/// Normalize CRLF/CR line endings to LF and clamp to max_len graphemes when max_len > 0.
+pub fn textarea_normalize(raw: str, max_len: u64) -> str {
+    let norm = std.text.Builder.with_capacity(raw.len())
+    let prev_cr = false
+    for ch in raw.chars() {
+        if ch == 13u32 {
+            norm.push_str("\n")
+            prev_cr = true
+        } else if ch == 10u32 && prev_cr {
+            prev_cr = false
+        } else {
+            norm.push_scalar(ch)
+            prev_cr = false
+        }
+    }
+    let clean = norm.finish()
+    if max_len == 0u64 { return move clean }
+    let pos = 0u64
+    let g_count = 0u64
+    let n = clean.len()
+    while pos < n && g_count < max_len {
+        let next = std.text.next_grapheme(clean, pos)
+        if next <= pos { break }
+        pos = next
+        g_count += 1
+    }
+    if pos >= n { return move clean }
+    let out = std.text.Builder.with_capacity(pos)
+    out.push_str_range(clean, 0, pos)
+    out.finish()
+}
+
+/// Remove the last grapheme cluster from a UTF-8 string safely.
+pub fn textarea_backspace(value: str) -> str {
+    if value.is_empty() { return "" }
+    let cut = std.text.prev_grapheme(value, value.len())
+    let out = std.text.Builder.with_capacity(cut)
+    out.push_str_range(value, 0, cut)
+    out.finish()
+}
+
+/// Count logical lines in a multiline text value (always >= 1).
+pub fn textarea_line_count(value: str) -> u64 {
+    let lines = 1u64
+    for i in 0..value.len() {
+        if value.byte(i) == 10u8 { lines += 1 }
+    }
+    lines
+}
+
+/// Multiline text/code editor with direct keyboard/paste capture, line numbers, counter and validation.
+pub fn form_textarea<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str, t: Theme,
+    edit: (move str) -> Msg, spec: TextareaSpec = TextareaSpec {}) {
+    let min_h = if spec.min_h.is_finite() && spec.min_h >= 48.0 { spec.min_h } else { 96.0 }
+    let max_h = if spec.max_h.is_finite() && spec.max_h >= min_h { spec.max_h } else { std.f32.max(min_h, 240.0) }
+    let max_len = spec.max_len
+    let invalid = !spec.error.is_empty()
+    let lines_n = textarea_line_count(value)
+    let g_count = std.text.grapheme_count(value)
+    let counter = if max_len > 0u64 {
+        "$lines_n ln · $g_count / $max_len"
+    } else {
+        "$lines_n ln"
+    }
+    let dir = theme_direction(t)
+    let edge = if invalid { color(t.danger) } else { color(t.border) }
+    let root = v.open_col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) })
+    defer v.end(move root)
+    v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
+        text(mut v, "label", label, t, Text { strong: true, fill: true })
+        text(mut v, "counter", counter, t, Text { size: META_SIZE, mono: true, muted: true })
+    }
+    let surf_st = v.style(ui.Style {
+        bg: .Some(color(if spec.disabled { t.raised } else { t.panel })),
+        border: .Some(edge), border_w: 1.0, radius: CONTROL_RADIUS,
+        pad: ui.Insets.all(SPACE_SM),
+        focus_for: if spec.disabled { ui.Id.none() } else { v.scope_id().child("input") },
+        direction: dir
+    })
+    v.col("input", ui.Box { w: .Fill, min_h, max_h, style: surf_st }) { mut v =>
+        v.scroll("scroll", ui.Box { w: .Fill, h: .Fill, gap: 2.0 }) { mut v =>
+            if value.is_empty() {
+                text(mut v, "placeholder", spec.placeholder, t, Text { muted: true, mono: spec.mono, fill: true })
+            } else {
+                let parts = value.split("\n")
+                let ln = 0u64
+                for part in parts {
+                    ln += 1
+                    let line_txt = if part.is_empty() { " " } else { part.clone() }
+                    v.row("ln-$ln", ui.Box { w: .Fill, gap: SPACE_SM, align: .Start }) { mut v =>
+                        if spec.show_line_numbers {
+                            number(mut v, "num", "$ln", META_SIZE, t.muted, .Fixed { pt: 28.0 })
+                        }
+                        text(mut v, "txt", line_txt, t, Text { mono: spec.mono, muted: spec.disabled, fill: true })
+                    }
+                }
+            }
+        }
+    }
+    if !spec.disabled {
+        let mask = ui.InputMask.of(.Down).with(.Key).with(.Text)
+        v.on_input_masked(mask) { move ev =>
+            match ev.kind {
+                .Down { button: .Left, .. } => .Take
+                .Text { text } => {
+                    let next = textarea_normalize("${value}$text", max_len)
+                    .Send(edit(move next))
+                }
+                .Key { key: k, .. } => {
+                    if k == .Tab || k == .Escape { return .Pass }
+                    if k == .Enter {
+                        let next = textarea_normalize("${value}\n", max_len)
+                        return .Send(edit(move next))
+                    }
+                    if k == .Backspace || k == .Delete {
+                        if value.is_empty() { return .Take }
+                        let next = textarea_backspace(value)
+                        return .Send(edit(move next))
+                    }
+                    if k is .Char { ch } {
+                        if ev.mods.cmd || ev.mods.ctrl || ev.mods.opt { return .Pass }
+                        if ch < 32u32 { return .Pass }
+                        let piece = ""
+                        piece.push_scalar(ch)
+                        let next = textarea_normalize("${value}$piece", max_len)
+                        return .Send(edit(move next))
+                    }
+                    .Pass
+                }
+                _ => .Pass
+            }
+        }
+    }
+    v.describe(if spec.disabled { ui.DISABLED } else { 0u8 }, label)
+    if invalid {
+        text(mut v, "error", spec.error, t, Text { size: META_SIZE, ink: .Some(t.danger), fill: true })
+        v.describe_live_polite()
+    }
+}
+
+/// Bounds, step and decimal precision for form_number_input.
+@derive(Copy)
+pub struct NumberInputSpec {
+    pub min_v: f64 = 0.0
+    pub max_v: f64 = 100.0
+    pub step: f64 = 1.0
+    pub decimals: u8 = 0u8
+    pub disabled: bool = false
+}
+
+/// Clamp a floating-point value into [min_v, max_v], handling non-finite values safely.
+pub fn number_clamp(val: f64, spec: NumberInputSpec) -> f64 {
+    let lo = if spec.min_v.is_finite() { spec.min_v } else { 0.0 }
+    let hi = if spec.max_v.is_finite() { spec.max_v } else { lo }
+    let floor = std.f64.min(lo, hi)
+    let ceil = std.f64.max(lo, hi)
+    if !val.is_finite() { return floor }
+    std.f64.clamp(val, floor, ceil)
+}
+
+/// Step a numeric value by delta_steps * step and clamp within spec bounds.
+pub fn number_step(val: f64, delta_steps: i32, spec: NumberInputSpec) -> f64 {
+    let s = if spec.step.is_finite() && spec.step > 0.0 { spec.step } else { 1.0 }
+    let cur = number_clamp(val, spec)
+    number_clamp(cur + delta_steps.to_f64() * s, spec)
+}
+
+/// Format a finite number with fixed decimal places (0..=6) in tabular-friendly ASCII.
+pub fn number_format(val: f64, decimals: u8) -> str {
+    if !val.is_finite() { return "0" }
+    let d = std.num.min(decimals, 6u8)
+    if d == 0u8 {
+        let r = val.round().to_i64()
+        return "$r"
+    }
+    let scale = 1u64
+    for _ in 0..d.to_u64() { scale *= 10u64 }
+    let scaled = (val * scale.to_f64()).round().to_i64()
+    let neg = scaled < 0
+    let mag = if neg { (-scaled).to_u64() } else { scaled.to_u64() }
+    let whole = mag / scale
+    let frac = mag % scale
+    let frac_raw = "$frac"
+    let out = std.text.Builder.with_capacity(24)
+    if neg { out.push_str("-") }
+    out.push_u64(whole)
+    out.push_str(".")
+    if frac_raw.len() < d.to_u64() {
+        for _ in 0..(d.to_u64() - frac_raw.len()) { out.push_str("0") }
+    }
+    out.push_str(frac_raw)
+    out.finish()
+}
+
+/// Parse a decimal number string without throwing; rejects empty or malformed input.
+pub fn number_parse(raw: str) -> Option<f64> {
+    let s = raw.trim()
+    if s.is_empty() { return .None }
+    let i = 0u64
+    let n = s.len()
+    let neg = false
+    if s.byte(0) == 45u8 { neg = true; i = 1 }
+    else if s.byte(0) == 43u8 { i = 1 }
+    let acc: f64 = 0.0
+    let frac_div: f64 = 1.0
+    let seen_dot = false
+    let digits = 0u64
+    while i < n {
+        let b = s.byte(i)
+        if b == 46u8 {
+            if seen_dot { return .None }
+            seen_dot = true
+        } else if b >= 48u8 && b <= 57u8 {
+            let d = (b - 48u8).to_u64().to_f64()
+            if seen_dot {
+                frac_div *= 10.0
+                acc += d / frac_div
+            } else {
+                acc = acc * 10.0 + d
+            }
+            digits += 1
+        } else {
+            return .None
+        }
+        i += 1
+    }
+    if digits == 0 { return .None }
+    let res = if neg { -acc } else { acc }
+    if res.is_finite() { .Some(res) } else { .None }
+}
+
+/// Direct numeric text entry paired with -/+ stepper buttons, Up/Down stepping and tabular-nums formatting.
+pub fn form_number_input<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: f64, draft: str, unit: str, error: str, t: Theme,
+    on_draft: (move str) -> Msg, on_commit: (f64) -> Msg, spec: NumberInputSpec = NumberInputSpec {}) {
+    let cur = number_clamp(value, spec)
+    let raw_lo = if spec.min_v.is_finite() { spec.min_v } else { 0.0 }
+    let raw_hi = if spec.max_v.is_finite() { spec.max_v } else { raw_lo }
+    let lo = std.f64.min(raw_lo, raw_hi)
+    let hi = std.f64.max(raw_lo, raw_hi)
+    let shown = if draft.is_empty() { number_format(cur, spec.decimals) } else { draft.clone() }
+    let invalid = !error.is_empty()
+    let dir = theme_direction(t)
+    let m = control_metrics_for(.Md, t.density)
+    let base_st = field_style(mut v, t, invalid)
+    let num_st = v.style(ui.Style {
+        font: ui.Font { size_pt: m.font_pt, face: ui.FACE_MONO },
+        text_align: .Some(.Right),
+        bg: .Some(color(if spec.disabled { t.raised } else { t.panel })),
+        color: .Some(color(if spec.disabled { t.muted } else { t.text })),
+        ..v.lookup_style(base_st)
+    })
+    v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        text(mut v, "label", label, t, Text { strong: true })
+        v.row("controls", ui.Box { align: .Center, gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            icon_button(mut v, "decrease", .Minus, tr(t, "Decrease $label", "减少 $label"), t,
+                Action { disabled: spec.disabled || cur <= lo }, on_commit(number_step(cur, -1, spec)))
+            v.field("input", label, shown, ui.FieldSpec { w: .Fill, h: .Fixed { pt: m.height }, style: num_st }, on_draft)
+            if !spec.disabled {
+                v.on_key(.Up, ui.Mods {}, on_commit(number_step(cur, 1, spec)))
+                v.on_key(.Down, ui.Mods {}, on_commit(number_step(cur, -1, spec)))
+                let parsed = number_parse(shown)
+                let committed = match parsed {
+                    .Some(x) => number_clamp(x, spec)
+                    .None => cur
+                }
+                v.on_key(.Enter, ui.Mods {}, on_commit(committed))
+            } else {
+                v.describe(ui.DISABLED, "")
+            }
+            if !unit.is_empty() {
+                text(mut v, "unit", unit, t, Text { size: META_SIZE, muted: true })
+            }
+            icon_button(mut v, "increase", .Plus, tr(t, "Increase $label", "增加 $label"), t,
+                Action { disabled: spec.disabled || cur >= hi }, on_commit(number_step(cur, 1, spec)))
+        }
+        if invalid {
+            text(mut v, "error", error, t, Text { size: META_SIZE, ink: .Some(t.danger), fill: true })
+            v.describe_live_polite()
+        }
+    }
+}
+
+/// Structured 24-hour wall-clock time (hour 0..23, minute 0..59).
+@derive(Copy, Eq)
+pub struct TimeValue {
+    pub hour: u64
+    pub minute: u64
+}
+
+/// Clamp/wrap hour into 0..23 and minute into 0..59.
+pub fn time_normalize(hour: u64, minute: u64) -> TimeValue {
+    TimeValue { hour: hour % 24u64, minute: minute % 60u64 }
+}
+
+/// Step the hour field modulo 24.
+pub fn time_step_hour(val: TimeValue, delta: i32) -> TimeValue {
+    let base = (val.hour % 24u64).to_i64()
+    let next = ((base + delta.to_i64()) % 24 + 24) % 24
+    TimeValue { hour: next.to_u64(), minute: val.minute % 60u64 }
+}
+
+/// Step the minute field modulo 60.
+pub fn time_step_minute(val: TimeValue, delta: i32) -> TimeValue {
+    let base = (val.minute % 60u64).to_i64()
+    let next = ((base + delta.to_i64()) % 60 + 60) % 60
+    TimeValue { hour: val.hour % 24u64, minute: next.to_u64() }
+}
+
+/// Format a TimeValue as strict 24-hour HH:MM.
+pub fn time_format_24h(val: TimeValue) -> str {
+    let norm = time_normalize(val.hour, val.minute)
+    "${pad2(norm.hour)}:${pad2(norm.minute)}"
+}
+
+/// Structured 24-hour hour/minute picker with increment/decrement controls and keyboard stepping.
+pub fn form_time_picker<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: TimeValue, t: Theme,
+    on_change: (TimeValue) -> Msg, minute_step: u64 = 1u64, disabled: bool = false) {
+    let norm = time_normalize(value.hour, value.minute)
+    let m_step = std.num.clamp(minute_step, 1u64, 30u64).to_i32()
+    let dir = theme_direction(t)
+    let cell_st = v.style(ui.Style {
+        bg: .Some(color(if disabled { t.raised } else { t.panel })),
+        border: .Some(color(t.border)), border_w: 1.0, radius: CONTROL_RADIUS
+    })
+    v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
+            text(mut v, "label", label, t, Text { strong: true, fill: true })
+            badge(mut v, "readout", time_format_24h(norm), .Neutral, t)
+        }
+        v.row("columns", ui.Box { w: .Hug, align: .Center, gap: SPACE_SM, pad: ui.Insets.all(SPACE_SM), style: cell_st }) { mut v =>
+            v.col("hour", ui.Box { w: .Fixed { pt: 56.0 }, align: .Center, gap: SPACE_XS }) { mut v =>
+                icon_button(mut v, "up", .ChevronUp, tr(t, "Next hour", "增加小时"), t, Action { kind: .Ghost, size: .Sm, disabled }, on_change(time_step_hour(norm, 1)))
+                v.row("val", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, align: .Center, justify: .Center,
+                    style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: INSET_RADIUS,
+                        focus_for: if disabled { ui.Id.none() } else { v.scope_id().child("val") } }) }) { mut v =>
+                    text(mut v, "txt", pad2(norm.hour), t, Text { size: SECTION_SIZE, mono: true, strong: true, muted: disabled })
+                }
+                if !disabled {
+                    v.on_click(on_change(norm))
+                    v.on_key(.Up, ui.Mods {}, on_change(time_step_hour(norm, 1)))
+                    v.on_key(.Down, ui.Mods {}, on_change(time_step_hour(norm, -1)))
+                }
+                v.describe(if disabled { ui.DISABLED } else { 0u8 }, tr(t, "Hour ${pad2(norm.hour)}", "小时 ${pad2(norm.hour)}"))
+                icon_button(mut v, "down", .ChevronDown, tr(t, "Previous hour", "减少小时"), t, Action { kind: .Ghost, size: .Sm, disabled }, on_change(time_step_hour(norm, -1)))
+            }
+            text(mut v, "colon", ":", t, Text { size: SECTION_SIZE, mono: true, strong: true, muted: true })
+            v.col("minute", ui.Box { w: .Fixed { pt: 56.0 }, align: .Center, gap: SPACE_XS }) { mut v =>
+                icon_button(mut v, "up", .ChevronUp, tr(t, "Next minute", "增加分钟"), t, Action { kind: .Ghost, size: .Sm, disabled }, on_change(time_step_minute(norm, m_step)))
+                v.row("val", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, align: .Center, justify: .Center,
+                    style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: INSET_RADIUS,
+                        focus_for: if disabled { ui.Id.none() } else { v.scope_id().child("val") } }) }) { mut v =>
+                    text(mut v, "txt", pad2(norm.minute), t, Text { size: SECTION_SIZE, mono: true, strong: true, muted: disabled })
+                }
+                if !disabled {
+                    v.on_click(on_change(norm))
+                    v.on_key(.Up, ui.Mods {}, on_change(time_step_minute(norm, m_step)))
+                    v.on_key(.Down, ui.Mods {}, on_change(time_step_minute(norm, -m_step)))
+                }
+                v.describe(if disabled { ui.DISABLED } else { 0u8 }, tr(t, "Minute ${pad2(norm.minute)}", "分钟 ${pad2(norm.minute)}"))
+                icon_button(mut v, "down", .ChevronDown, tr(t, "Previous minute", "减少分钟"), t, Action { kind: .Ghost, size: .Sm, disabled }, on_change(time_step_minute(norm, -m_step)))
+            }
+        }
+    }
+}
+
+/// HSV color coordinates: h in [0, 360), s in [0, 1], v in [0, 1].
+@derive(Copy)
+pub struct HsvColor {
+    pub h: f32
+    pub s: f32
+    pub v: f32
+}
+
+priv fn hsv_clamp(c: HsvColor) -> HsvColor {
+    let h = if c.h.is_finite() { std.f32.rem_euclid(c.h, 360.0) } else { 0.0 }
+    let s = if c.s.is_finite() { std.f32.clamp(c.s, 0.0, 1.0) } else { 0.0 }
+    let v = if c.v.is_finite() { std.f32.clamp(c.v, 0.0, 1.0) } else { 0.0 }
+    HsvColor { h, s, v }
+}
+
+/// Convert HSV color coordinates into packed 24-bit sRGB (0xRRGGBB).
+pub fn hsv_to_rgb(c: HsvColor) -> u32 {
+    let n = hsv_clamp(c)
+    let chroma = n.v * n.s
+    let sector = n.h / 60.0
+    let x = chroma * (1.0 - std.f32.abs(std.f32.rem_euclid(sector, 2.0) - 1.0))
+    let m = n.v - chroma
+    let (r1, g1, b1): (f32, f32, f32) = if sector < 1.0 {
+        (chroma, x, 0.0)
+    } else if sector < 2.0 {
+        (x, chroma, 0.0)
+    } else if sector < 3.0 {
+        (0.0, chroma, x)
+    } else if sector < 4.0 {
+        (0.0, x, chroma)
+    } else if sector < 5.0 {
+        (x, 0.0, chroma)
+    } else {
+        (chroma, 0.0, x)
+    }
+    let r = std.f32.clamp((r1 + m) * 255.0, 0.0, 255.0).round().to_u32()
+    let g = std.f32.clamp((g1 + m) * 255.0, 0.0, 255.0).round().to_u32()
+    let b = std.f32.clamp((b1 + m) * 255.0, 0.0, 255.0).round().to_u32()
+    (r << 16u32) | (g << 8u32) | b
+}
+
+/// Convert packed 24-bit sRGB (0xRRGGBB) into HSV color coordinates.
+pub fn rgb_to_hsv(rgb: u32) -> HsvColor {
+    let r = ((rgb >> 16u32) & 0xffu32).to_f32() / 255.0
+    let g = ((rgb >> 8u32) & 0xffu32).to_f32() / 255.0
+    let b = (rgb & 0xffu32).to_f32() / 255.0
+    let max_c = std.f32.max(r, std.f32.max(g, b))
+    let min_c = std.f32.min(r, std.f32.min(g, b))
+    let delta = max_c - min_c
+    let h = if delta <= 1e-6 {
+        0.0
+    } else if max_c == r {
+        60.0 * std.f32.rem_euclid((g - b) / delta, 6.0)
+    } else if max_c == g {
+        60.0 * (((b - r) / delta) + 2.0)
+    } else {
+        60.0 * (((r - g) / delta) + 4.0)
+    }
+    let s = if max_c <= 1e-6 { 0.0 } else { delta / max_c }
+    HsvColor { h: std.f32.rem_euclid(h, 360.0), s, v: max_c }
+}
+
+priv fn hex_nibble(n: u32) -> u32 {
+    if n < 10u32 { 48u32 + n } else { 65u32 + (n - 10u32) }
+}
+
+/// Format packed 24-bit sRGB as uppercase "#RRGGBB".
+pub fn rgb_to_hex(rgb: u32) -> str {
+    let out = std.text.Builder.with_capacity(7)
+    out.push_str("#")
+    for shift in [20u32, 16u32, 12u32, 8u32, 4u32, 0u32] {
+        out.push_scalar(hex_nibble((rgb >> shift) & 0xfu32))
+    }
+    out.finish()
+}
+
+priv fn parse_hex_byte(b: u8) -> Option<u32> {
+    if b >= 48u8 && b <= 57u8 { return .Some((b - 48u8).to_u32()) }
+    if b >= 65u8 && b <= 70u8 { return .Some((10u8 + (b - 65u8)).to_u32()) }
+    if b >= 97u8 && b <= 102u8 { return .Some((10u8 + (b - 97u8)).to_u32()) }
+    .None
+}
+
+/// Parse "#RRGGBB" or "RRGGBB" hex color into packed 24-bit sRGB.
+pub fn hex_to_rgb(raw: str) -> Option<u32> {
+    let s = raw.trim()
+    let start = if !s.is_empty() && s.byte(0) == 35u8 { 1u64 } else { 0u64 }
+    if s.len() - start != 6u64 { return .None }
+    let acc = 0u32
+    for i in 0u64..6u64 {
+        let .Some(d) = parse_hex_byte(s.byte(start + i)) else { return .None }
+        acc = (acc << 4u32) | d
+    }
+    .Some(acc)
+}
+
+/// Interactive color picker with 2D SV canvas, Hue bar (both supporting v.on_drag & keyboard stepping),
+/// swatch preview and hex input/readout.
+pub fn form_color_picker<Msg>(mut v: ui.View<Msg>, key: str, label: str, hsv: HsvColor, hex_draft: str, t: Theme,
+    on_change: (HsvColor) -> Msg, on_hex: (move str) -> Msg, disabled: bool = false) {
+    let cur = hsv_clamp(hsv)
+    let rgb = hsv_to_rgb(cur)
+    let hex_shown = if hex_draft.is_empty() { rgb_to_hex(rgb) } else { hex_draft.clone() }
+    let sv_w: f32 = 192.0
+    let sv_h: f32 = 132.0
+    let hue_h: f32 = 18.0
+    let dir = theme_direction(t)
+    v.col(key, ui.Box { w: .Hug, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD),
+        style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS, direction: dir }) }) { mut v =>
+        text(mut v, "label", label, t, Text { strong: true })
+        // 2D Saturation/Value square: 8x6 Gouraud triangle mesh (96 tris <= 128 cap) + reticle stroke.
+        v.canvas_static_styled("sv", ui.Size { w: sv_w, h: sv_h },
+            v.style(ui.Style { radius: CONTROL_RADIUS, border: .Some(color(t.border)), border_w: 1.0,
+                clip_children: true, focus_for: if disabled { ui.Id.none() } else { v.scope_id().child("sv") } })) { mut ctx =>
+            let cols = 8u64
+            let rows = 6u64
+            let cw = sv_w / cols.to_f32()
+            let ch = sv_h / rows.to_f32()
+            for r in 0..rows {
+                let v0 = 1.0 - r.to_f32() / rows.to_f32()
+                let v1 = 1.0 - (r + 1).to_f32() / rows.to_f32()
+                let y0 = r.to_f32() * ch
+                let y1 = (r + 1).to_f32() * ch
+                for c in 0..cols {
+                    let s0 = c.to_f32() / cols.to_f32()
+                    let s1 = (c + 1).to_f32() / cols.to_f32()
+                    let x0 = c.to_f32() * cw
+                    let x1 = (c + 1).to_f32() * cw
+                    let c00 = color(hsv_to_rgb(HsvColor { h: cur.h, s: s0, v: v0 }))
+                    let c10 = color(hsv_to_rgb(HsvColor { h: cur.h, s: s1, v: v0 }))
+                    let c01 = color(hsv_to_rgb(HsvColor { h: cur.h, s: s0, v: v1 }))
+                    let c11 = color(hsv_to_rgb(HsvColor { h: cur.h, s: s1, v: v1 }))
+                    let p00 = ui.canvas.Pt.new(x0, y0)
+                    let p10 = ui.canvas.Pt.new(x1, y0)
+                    let p01 = ui.canvas.Pt.new(x0, y1)
+                    let p11 = ui.canvas.Pt.new(x1, y1)
+                    ctx.tri(p00, p10, p11, c00, c10, c11, 0u32)
+                    ctx.tri(p00, p11, p01, c00, c11, c01, 0u32)
+                }
+            }
+            let px = cur.s * sv_w
+            let py = (1.0 - cur.v) * sv_h
+            let ring_ink = if cur.v > 0.55 && cur.s < 0.45 { color(0x11151c) } else { color(0xffffff) }
+            ctx.arc(ui.canvas.Pt.new(px, py), 5.5, 0.0, 6.2832, ui.canvas.StrokeStyle { width: 2.0, ink: ring_ink })
+        }
+        if !disabled {
+            v.on_drag { ev =>
+                if ev.kind == .Cancel || ev.rect.w <= 0.0 || ev.rect.h <= 0.0 { return .None }
+                let ns = std.f32.clamp((ev.x - ev.rect.x) / ev.rect.w, 0.0, 1.0)
+                let nv = std.f32.clamp(1.0 - (ev.y - ev.rect.y) / ev.rect.h, 0.0, 1.0)
+                .Some(on_change(HsvColor { h: cur.h, s: ns, v: nv }))
+            }
+            v.on_key(.Right, ui.Mods {}, on_change(HsvColor { h: cur.h, s: std.f32.clamp(cur.s + 0.05, 0.0, 1.0), v: cur.v }))
+            v.on_key(.Left, ui.Mods {}, on_change(HsvColor { h: cur.h, s: std.f32.clamp(cur.s - 0.05, 0.0, 1.0), v: cur.v }))
+            v.on_key(.Up, ui.Mods {}, on_change(HsvColor { h: cur.h, s: cur.s, v: std.f32.clamp(cur.v + 0.05, 0.0, 1.0) }))
+            v.on_key(.Down, ui.Mods {}, on_change(HsvColor { h: cur.h, s: cur.s, v: std.f32.clamp(cur.v - 0.05, 0.0, 1.0) }))
+        }
+        v.describe(if disabled { ui.DISABLED } else { 0u8 }, tr(t, "Saturation and brightness", "饱和度与明度"))
+
+        // Hue spectrum bar: 6 segments (12 tris) + indicator line.
+        v.canvas_static_styled("hue", ui.Size { w: sv_w, h: hue_h },
+            v.style(ui.Style { radius: hue_h * 0.5, border: .Some(color(t.border)), border_w: 1.0,
+                clip_children: true, focus_for: if disabled { ui.Id.none() } else { v.scope_id().child("hue") } })) { mut ctx =>
+            let seg_w = sv_w / 6.0
+            for seg in 0u64..6u64 {
+                let x0 = seg.to_f32() * seg_w
+                let x1 = (seg + 1).to_f32() * seg_w
+                let c0 = color(hsv_to_rgb(HsvColor { h: seg.to_f32() * 60.0, s: 1.0, v: 1.0 }))
+                let c1 = color(hsv_to_rgb(HsvColor { h: ((seg + 1) % 6).to_f32() * 60.0, s: 1.0, v: 1.0 }))
+                let p00 = ui.canvas.Pt.new(x0, 0.0)
+                let p10 = ui.canvas.Pt.new(x1, 0.0)
+                let p01 = ui.canvas.Pt.new(x0, hue_h)
+                let p11 = ui.canvas.Pt.new(x1, hue_h)
+                ctx.tri(p00, p10, p11, c0, c1, c1, 0u32)
+                ctx.tri(p00, p11, p01, c0, c1, c0, 0u32)
+            }
+            let hx = std.f32.clamp(cur.h / 360.0 * sv_w, 2.0, sv_w - 2.0)
+            ctx.line(ui.canvas.Pt.new(hx, 2.0), ui.canvas.Pt.new(hx, hue_h - 2.0),
+                ui.canvas.StrokeStyle { width: 2.5, ink: color(0xffffff), caps: ui.CAP_ROUND })
+        }
+        if !disabled {
+            v.on_drag { ev =>
+                if ev.kind == .Cancel || ev.rect.w <= 0.0 { return .None }
+                let nh = std.f32.clamp((ev.x - ev.rect.x) / ev.rect.w, 0.0, 1.0) * 359.0
+                .Some(on_change(HsvColor { h: nh, s: cur.s, v: cur.v }))
+            }
+            v.on_key(.Right, ui.Mods {}, on_change(HsvColor { h: std.f32.rem_euclid(cur.h + 10.0, 360.0), s: cur.s, v: cur.v }))
+            v.on_key(.Left, ui.Mods {}, on_change(HsvColor { h: std.f32.rem_euclid(cur.h - 10.0, 360.0), s: cur.s, v: cur.v }))
+        }
+        v.describe(if disabled { ui.DISABLED } else { 0u8 }, tr(t, "Hue", "色相"))
+        v.describe_range(cur.h, 0.0, 360.0, !disabled, true)
+
+        // Swatch preview + Hex readout/input.
+        v.row("readout", ui.Box { w: .Fixed { pt: sv_w }, align: .Center, gap: SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            v.rect("swatch", ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 },
+                style: v.style(ui.Style { bg: .Some(color(rgb)), border: .Some(color(t.border)), border_w: 1.0, radius: CONTROL_RADIUS }) })
+            v.decorative()
+            let hex_invalid = !hex_draft.is_empty() && hex_to_rgb(hex_draft).is_none()
+            let base_st = field_style(mut v, t, hex_invalid)
+            let hex_st = v.style(ui.Style { font: ui.Font { size_pt: META_SIZE, face: ui.FACE_MONO }, ..v.lookup_style(base_st) })
+            v.field("hex", tr(t, "Hex color", "十六进制颜色"), hex_shown,
+                ui.FieldSpec { w: .Fill, h: .Fixed { pt: 32.0 }, style: hex_st }, on_hex)
+            if !disabled {
+                if hex_to_rgb(hex_shown) is .Some(parsed_rgb) {
+                    v.on_key(.Enter, ui.Mods {}, on_change(rgb_to_hsv(parsed_rgb)))
+                }
+            } else {
+                v.describe(ui.DISABLED, "")
+            }
+        }
+    }
+}
 
 test "Date and time entries reject impossible civil values" {
     assert form_valid_date("2024-02-29")

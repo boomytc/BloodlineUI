@@ -380,29 +380,31 @@ pub fn overlay_scrim_style<Msg>(mut v: ui.View<Msg>, t: Theme, blocks_input: boo
 }
 
 /// Root-layer modal backdrop with click-on-scrim dismissal, Escape dismissal and click-absorbing foreground content.
-pub fn overlay_backdrop<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, t: Theme, move on_dismiss: Msg, body: (mut ui.View<Msg>) -> ()) {
+@inline
+pub fn overlay_backdrop<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, t: Theme, move on_dismiss: Msg, body: |mut ui.View<Msg>| -> ()) {
     let dir = theme_direction(t)
-    v.stack(key, ui.Box { w: .Fill, h: .Fill,
-        style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) }) { mut v =>
-        v.rect("scrim", ui.Box { w: .Fill, h: .Fill, style: overlay_scrim_style(mut v, t, true) })
-        v.on_click(on_dismiss.clone())
-        v.col("center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center,
-            style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) }) { mut v =>
-            v.col("content", ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center,
-                style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) }) { mut v =>
-                v.key(.Escape, ui.Mods {}, move on_dismiss)
-                body(mut v)
-            }
-        }
-    }
+    let g_stack: ui.Group = v.open_stack(key, ui.Box { w: .Fill, h: .Fill,
+        style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) })
+    defer v.end(move g_stack)
+    v.rect("scrim", ui.Box { w: .Fill, h: .Fill, style: overlay_scrim_style(mut v, t, true) })
+    v.on_click(on_dismiss.clone())
+    let g_center: ui.Group = v.open_col("center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center,
+        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) })
+    defer v.end(move g_center)
+    let g_content: ui.Group = v.open_col("content", ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center,
+        style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) })
+    defer v.end(move g_content)
+    v.key(.Escape, ui.Mods {}, move on_dismiss)
+    body(mut v)
 }
 
 /// Non-blocking overlay container for floating toasts, status chips and tooltips.
-pub fn overlay_floating<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, body: (mut ui.View<Msg>) -> ()) {
-    v.col(key, ui.Box { w: .Hug, h: .Hug,
-        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: theme_direction(t) }) }) { mut v =>
-        body(mut v)
-    }
+@inline
+pub fn overlay_floating<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, body: |mut ui.View<Msg>| -> ()) {
+    let g: ui.Group = v.open_col(key, ui.Box { w: .Hug, h: .Hug,
+        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: theme_direction(t) }) })
+    defer v.end(move g)
+    body(mut v)
 }
 
 /// A single hairline used only for structural separation.
@@ -413,13 +415,16 @@ pub fn divider<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, vertical: bool) {
 }
 
 /// A surface for an independent object, not a mandatory card around every section.
-pub fn surface<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, layout: ui.Box, bordered: bool = false, body: (mut ui.View<Msg>) -> ()) {
+@inline
+pub fn surface<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, layout: ui.Box, bordered: bool = false, body: |mut ui.View<Msg>| -> ()) {
     let st = if bordered {
         v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS })
     } else {
         v.style(ui.Style { bg: .Some(color(t.panel)), radius: SURFACE_RADIUS })
     }
-    v.col(key, ui.Box { style: st, ..layout }) { mut v => body(mut v) }
+    let g: ui.Group = v.open_col(key, ui.Box { style: st, ..layout })
+    defer v.end(move g)
+    body(mut v)
 }
 
 /// Input style with a fixed border width; errors change the ink, not the geometry.
