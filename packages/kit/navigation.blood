@@ -1488,6 +1488,8 @@ pub fn drawer_sheet<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, t
             let sw: ui.Sizing = if horizontal { if full_sheet { .Fill } else { .Fixed { pt: sheet_w } } } else { .Fill }
             let sh: ui.Sizing = if horizontal { .Fill } else if full_sheet { .Fill } else { .Fixed { pt: sheet_h } }
             if t.is_glass() {
+                v.rect("scrim-bg", ui.Box { w: .Fill, h: .Fill, style: overlay_scrim_style(mut v, t, false) })
+                v.decorative()
                 let sh_layer_st = v.style(ui.Style { overlay: true, blocks_input: false, direction: .LeftToRight })
                 let sh_layer = if horizontal {
                     v.open_row("sheet-shadow-layer", ui.Box { w: .Fill, h: .Fill, justify: if edge == .Right { .End } else { .Start }, style: sh_layer_st })
@@ -1498,8 +1500,12 @@ pub fn drawer_sheet<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, t
                 v.decorative()
                 v.end(move sh_layer)
             }
-            let scrim_base = overlay_scrim_style(mut v, t, true)
-            let layer_style = v.style(ui.Style { direction: .LeftToRight, ..v.lookup_style(scrim_base) })
+            let layer_style = if t.is_glass() {
+                v.style(ui.Style { overlay: true, blocks_input: true, direction: .LeftToRight })
+            } else {
+                let scrim_base = overlay_scrim_style(mut v, t, true)
+                v.style(ui.Style { direction: .LeftToRight, ..v.lookup_style(scrim_base) })
+            }
             let layer = if horizontal {
                 v.open_row("layer", ui.Box { w: .Fill, h: .Fill, justify: if edge == .Right { .End } else { .Start }, style: layer_style })
             } else {

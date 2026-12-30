@@ -924,3 +924,61 @@ test "RTL accordion indents from right edge and charts pin axes to LTR" {
     let .Some(hx1) = scene.rect_of(hist.child("x-axis").child("x-last")) else { assert false; return }
     assert hx0.x < hx1.x
 }
+
+@derive(Copy)
+priv struct RtlTableProbe {}
+
+impl ui.App<DataRtlMsg> for RtlTableProbe {
+    fn draw(_s: RtlTableProbe, mut v: ui.View<DataRtlMsg>) {
+        let t = theme(false).with_rtl(true)
+        let cols = [
+            TableColumn { id: "name", title: "Name", sortable: true },
+            TableColumn { id: "size", title: "Size", numeric: true, sortable: true, width: 120.0 }
+        ]
+        let rows = [
+            TableRow { id: 1, cells: ["Alpha", "12 KB"], status: "Ready", status_tone: .Success }
+        ]
+        let vlist = vlist_from_count(1u64, ROW_HEIGHT, 120.0)
+        // Deliberately mount without an RTL ancestor to verify standalone RTL table parity.
+        v.col("stage", ui.Box { w: .Fill, gap: SPACE_MD, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            data_table(mut v, "dt", cols, rows, .None, .None, t, { _ => .Noop }, { _ => .Noop }, .Noop, 640.0)
+            data_table_pro(mut v, "dtp", cols, rows, TableProState {}, t, { move _ => .Noop }, { mut _v, _id => () }, TableConfig {}, 640.0)
+            virtual_table(mut v, "vt", cols, rows, vlist, .None, .None, t, { _ => .Noop }, { _ => .Noop }, .Noop, { _ => .Noop }, VirtualSpec { height: 120.0 }, 640.0)
+        }
+    }
+    fn on(mut _s: RtlTableProbe, _msg: DataRtlMsg, mut _cmds: ui.Cmds<DataRtlMsg>) {}
+}
+
+test "standalone RTL data_table, data_table_pro and virtual_table align numeric headers and body cells on trailing left edge" {
+    let scene = ui.Scene.open<DataRtlMsg>(2048, 720.0, 900.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(RtlTableProbe {}, mut shell, ui.OutlineText {})
+    let stage = ui.key("stage")
+
+    // data_table: header and body columns mirror in RTL, and numeric text aligns to physical left edge.
+    let dt = stage.child("dt")
+    let .Some(dt_hdr_name) = scene.rect_of(dt.child("header").child("col-name")) else { assert false; return }
+    let .Some(dt_hdr_size) = scene.rect_of(dt.child("header").child("col-size")) else { assert false; return }
+    let .Some(dt_body_name) = scene.rect_of(dt.index(1).child("c-0")) else { assert false; return }
+    let .Some(dt_body_size) = scene.rect_of(dt.index(1).child("c-1")) else { assert false; return }
+    let .Some(dt_num_v) = scene.rect_of(dt.index(1).child("c-1").child("v")) else { assert false; return }
+    assert dt_hdr_size.x < dt_hdr_name.x && dt_body_size.x < dt_body_name.x
+    assert std.f32.abs(dt_num_v.x - (dt_body_size.x + SPACE_XS)) <= 1.5
+
+    // data_table_pro: numeric value's physical left edge aligns with sort title's physical left edge (past 16pt resize grip).
+    let dtp = stage.child("dtp").child("table")
+    let .Some(dtp_sort) = scene.rect_of(dtp.child("header").child("col-size").child("sort")) else { assert false; return }
+    let .Some(dtp_num_v) = scene.rect_of(dtp.index(1).child("main").child("c-1").child("v")) else { assert false; return }
+    assert std.f32.abs(dtp_num_v.x - (dtp_sort.x + SPACE_XS)) <= 1.5
+
+    // virtual_table: standalone RTL mirrors body rows to match header and aligns numeric value to trailing left edge.
+    let vt = stage.child("vt")
+    let .Some(vt_hdr_name) = scene.rect_of(vt.child("header").child("col-name")) else { assert false; return }
+    let .Some(vt_hdr_size) = scene.rect_of(vt.child("header").child("col-size")) else { assert false; return }
+    let .Some(vt_body_name) = scene.rect_of(vt.child("rows").index(0).child("row").child("c-0")) else { assert false; return }
+    let .Some(vt_body_size) = scene.rect_of(vt.child("rows").index(0).child("row").child("c-1")) else { assert false; return }
+    let .Some(vt_num_v) = scene.rect_of(vt.child("rows").index(0).child("row").child("c-1").child("v")) else { assert false; return }
+    assert vt_hdr_size.x < vt_hdr_name.x && vt_body_size.x < vt_body_name.x
+    assert std.f32.abs(vt_num_v.x - (vt_body_size.x + SPACE_XS)) <= 1.5
+}

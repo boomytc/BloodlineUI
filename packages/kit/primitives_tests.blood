@@ -1140,7 +1140,8 @@ test "range_slider avoids hit-zone teleportation, f0 > 0.95 inversion, supports 
     scene.input(mut m, .Up { x: rr.x + rr.w * 0.35, y: ry })
     assert m.lo == 35.0 && m.hi == 80.0
 
-    // f0 > 0.95 edge case: with lo=98, hi=100, dragging at 97% must move low down, never invert to high.
+    // f0 > 0.95 edge case: with lo=98, hi=100, dragging at 97% moves low down, and dragging
+    // at 99.5% moves high down (never inverted or trapped behind drag-low).
     m.lo = 98.0
     m.hi = 100.0
     scene.invalidate()
@@ -1149,6 +1150,49 @@ test "range_slider avoids hit-zone teleportation, f0 > 0.95 inversion, supports 
     scene.input(mut m, .Move { x: rr.x + rr.w * 0.70, y: ry })
     scene.input(mut m, .Up { x: rr.x + rr.w * 0.70, y: ry })
     assert m.lo == 70.0 && m.hi == 100.0
+
+    m.lo = 96.0
+    m.hi = 100.0
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Down { x: rr.x + rr.w * 0.99, y: ry })
+    scene.input(mut m, .Move { x: rr.x + rr.w * 0.97, y: ry })
+    scene.input(mut m, .Up { x: rr.x + rr.w * 0.97, y: ry })
+    assert m.lo == 96.0 && m.hi == 97.0
+
+    // Tight mid-range (lo=21, hi=24): dragging low at 21% moves low; dragging high at 24% moves high.
+    m.lo = 21.0
+    m.hi = 24.0
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Down { x: rr.x + rr.w * 0.21, y: ry })
+    scene.input(mut m, .Move { x: rr.x + rr.w * 0.15, y: ry })
+    scene.input(mut m, .Up { x: rr.x + rr.w * 0.15, y: ry })
+    assert m.lo == 15.0 && m.hi == 24.0
+    m.lo = 21.0
+    m.hi = 24.0
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Down { x: rr.x + rr.w * 0.24, y: ry })
+    scene.input(mut m, .Move { x: rr.x + rr.w * 0.60, y: ry })
+    scene.input(mut m, .Up { x: rr.x + rr.w * 0.60, y: ry })
+    assert m.lo == 21.0 && m.hi == 60.0
+
+    // Pointer click on low/high handle zone immediately supports keyboard arrow stepping.
+    m.lo = 30.0
+    m.hi = 70.0
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Down { x: rr.x + rr.w * 0.30, y: ry })
+    scene.input(mut m, .Up { x: rr.x + rr.w * 0.30, y: ry })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.lo == 31.0 && m.hi == 70.0
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Down { x: rr.x + rr.w * 0.70, y: ry })
+    scene.input(mut m, .Up { x: rr.x + rr.w * 0.70, y: ry })
+    scene.input(mut m, .Key { key: .Left })
+    assert m.lo == 31.0 && m.hi == 69.0
 
     // RTL drag + tag padding parity (close button on physical left with small 2pt inset, label on right with 8pt inset).
     m.lo = 20.0

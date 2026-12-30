@@ -825,7 +825,7 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
     }
         let top_r = preset_inset_radius(t, preset_surface_radius(t), 1.0)
         v.row("header", ui.Box { min_h: ROW_HEIGHT, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS),
-            style: v.style(ui.Style { bg: .Some(color(t.raised)), corners: preset_corners(t), radii: .Some(ui.CornerRadii.new(top_r, top_r, 0.0, 0.0)) }) }) { mut v =>
+            style: v.style(ui.Style { bg: .Some(color(t.raised)), corners: preset_corners(t), radii: .Some(ui.CornerRadii.new(top_r, top_r, 0.0, 0.0)), direction: dir }) }) { mut v =>
             data_table_checkbox(mut v, "select-all",
                 if compact { tr(t, "Select all ($selected_total/$enabled_total)", "全选（$selected_total/$enabled_total）") } else { "" },
                 tr(t, "Select all rows ($selected_total of $enabled_total selected)", "全选所有行（已选 $selected_total / $enabled_total）"),
@@ -883,7 +883,8 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
                 bg: .Some(row_bg),
                 corners: preset_corners(t),
                 radii: if is_last { .Some(ui.CornerRadii.new(0.0, 0.0, bottom_r, bottom_r)) } else { .None },
-                hover_bg: if row.disabled || row.selected { .None } else { .Some(color(t.raised)) }
+                hover_bg: if row.disabled || row.selected { .None } else { .Some(color(t.raised)) },
+                direction: dir
             })
             if compact {
                 v.col_ix(row.id, ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM), style: st }) { mut v =>
@@ -922,7 +923,7 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
                         let w: ui.Sizing = if col.width > 0.0 { .Fixed { pt: col.width } } else { .Fill }
                         if col.numeric {
                             v.row("c-$c", ui.Box { w, align: .Center, justify: .End, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
-                                number(mut v, "v", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Fill)
+                                number(mut v, "v", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Hug)
                             }
                         } else {
                             v.row("c-$c", ui.Box { w, align: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
@@ -1673,7 +1674,7 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                                 if col.numeric {
                                     let num_pad = ui.Insets { left: SPACE_XS, right: SPACE_XS + (if config.resizable { 16.0 } else { 0.0 }) }
                                     v.row("c-$c", ui.Box { w: sizing, align: .Center, justify: .End, pad: num_pad }) { mut v =>
-                                        number(mut v, "v", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Fill)
+                                        number(mut v, "v", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Hug)
                                     }
                                 } else {
                                     v.row("c-$c", ui.Box { w: sizing, align: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
@@ -2075,10 +2076,12 @@ pub fn virtual_table<Msg: std.Clone + std.Storable>(
                 let row_bg = if row.selected && !row.disabled { color(t.accent_soft) } else { ui.Color.clear() }
                 let st = v.style(ui.Style {
                     bg: .Some(row_bg),
-                    hover_bg: if row.disabled || row.selected { .None } else { .Some(color(t.raised)) }
+                    hover_bg: if row.disabled || row.selected { .None } else { .Some(color(t.raised)) },
+                    direction: dir
                 })
                 v.col_ix(r, ui.Box { w: .Fill, h: .Fixed { pt: rh }, style: st }) { mut v =>
-                    v.row("row", ui.Box { w: .Fill, h: .Fill, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, 0.0) }) { mut v =>
+                    v.row("row", ui.Box { w: .Fill, h: .Fill, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, 0.0),
+                        style: v.style(ui.Style { direction: dir }) }) { mut v =>
                         data_table_checkbox(mut v, "pick", "", tr(t, "Select $row_label", "选择 $row_label"),
                             if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id), row.selected && !row.disabled)
                         if !row.disabled {
@@ -2093,7 +2096,7 @@ pub fn virtual_table<Msg: std.Clone + std.Storable>(
                             let w: ui.Sizing = if col.width > 0.0 { .Fixed { pt: col.width } } else { .Fill }
                             if col.numeric {
                                 v.row("c-$c", ui.Box { w, align: .Center, justify: .End, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
-                                    number(mut v, "v", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Fill)
+                                    number(mut v, "v", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Hug)
                                 }
                             } else if spec.rev != 0u64 {
                                 let cell_bits = (if row.disabled { 1u64 } else { 0u64 }) | (if c == 0 { 2u64 } else { 0u64 })

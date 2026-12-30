@@ -977,13 +977,17 @@ pub fn range_slider<Msg>(mut v: ui.View<Msg>, key: str, low: f32, high: f32, min
             }
         }
         if !disabled {
-            // 20 constant-geometry high-handle drag slices layered around full-width drag-low
-            // based on mid = (f0 + f1) / 2. Every slice keeps a stable ui.Id and constant width
-            // (track_w / 20) across frames so Blood's DragGrip never drifts, never drops, and
-            // never flips handles mid-drag, while routing clicks/drags to the nearest handle
-            // even when f0 > 0.95.
-            let slices: u64 = 20u64
-            let slice_f: f32 = 20.0
+            // 10 constant-geometry high-handle drag slices plus an exact tight-range tail slice
+            // layered around full-width drag-low. All drag nodes stay mounted with invariant keys
+            // and drift-free widths across frames, carry matching keyboard bindings so clicking a
+            // handle immediately supports arrow stepping, and mark the layer decorative so a11y
+            // exposes only the two labeled thumb range sliders.
+            let slices: u64 = 10u64
+            let slice_f: f32 = 10.0
+            let tight = (f1 - f0) <= (1.0 / slice_f)
+            let f0_tail = std.f32.min(0.999, f0 + 0.002)
+            let hi_span = std.f32.max(0.0001, 1.0 - f0_tail)
+            let tail_front = tight && f0 < 0.998
             v.stack("drag-zones", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { direction: dir }) }) { mut v =>
                 for pass in 0u64..2u64 {
                     if pass == 1u64 {
@@ -995,10 +999,44 @@ pub fn range_slider<Msg>(mut v: ui.View<Msg>, key: str, low: f32, high: f32, min
                             let target = slider_snap(lo + frac * (hi - lo), lo, hi, step)
                             .Some(on_change(std.f32.min(target, cur_hi), cur_hi))
                         }
+                        v.on_key(.Right, ui.Mods {}, on_change(if rtl { lo_dec } else { lo_inc }, cur_hi))
+                        v.on_key(.Left, ui.Mods {}, on_change(if rtl { lo_inc } else { lo_dec }, cur_hi))
+                        v.on_key(.Up, ui.Mods {}, on_change(lo_inc, cur_hi))
+                        v.on_key(.Down, ui.Mods {}, on_change(lo_dec, cur_hi))
+                        v.on_key(.Home, ui.Mods {}, on_change(lo, cur_hi))
+                        v.on_key(.End, ui.Mods {}, on_change(cur_hi, cur_hi))
+                    }
+                    if (pass == 0u64 && !tail_front) || (pass == 1u64 && tail_front) {
+                        let tail_tracks: [ui.GridTrack; 2] = [
+                            .Fr { n: std.f32.max(0.0001, f0_tail) },
+                            .Fr { n: hi_span }
+                        ]
+                        v.grid("drag-hi-tail", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { direction: dir }) }, tail_tracks) { mut v =>
+                            v.spacer("pre", .Fill, .Fill)
+                            v.rect("hit", ui.Box { w: .Fill, h: .Fill })
+                            v.on_drag { ev =>
+                                if ev.kind == .Cancel || ev.rect.w <= 0.0 { return .None }
+                                let track_w = ev.rect.w / hi_span
+                                let frac = if rtl {
+                                    std.f32.clamp(1.0 - (ev.x - ev.rect.x) / track_w, 0.0, 1.0)
+                                } else {
+                                    let track_x = ev.rect.x - f0_tail * track_w
+                                    std.f32.clamp((ev.x - track_x) / track_w, 0.0, 1.0)
+                                }
+                                let target = slider_snap(lo + frac * (hi - lo), lo, hi, step)
+                                .Some(on_change(cur_lo, std.f32.max(target, cur_lo)))
+                            }
+                            v.on_key(.Right, ui.Mods {}, on_change(cur_lo, if rtl { hi_dec } else { hi_inc }))
+                            v.on_key(.Left, ui.Mods {}, on_change(cur_lo, if rtl { hi_inc } else { hi_dec }))
+                            v.on_key(.Up, ui.Mods {}, on_change(cur_lo, hi_inc))
+                            v.on_key(.Down, ui.Mods {}, on_change(cur_lo, hi_dec))
+                            v.on_key(.Home, ui.Mods {}, on_change(cur_lo, cur_lo))
+                            v.on_key(.End, ui.Mods {}, on_change(cur_lo, hi))
+                        }
                     }
                     for k in 0u64..slices {
                         let center = (k.to_f32() + 0.5) / slice_f
-                        let in_front = mid < 0.9999 && center >= mid
+                        let in_front = !tight && mid < 0.9999 && center >= mid
                         if (pass == 0u64 && !in_front) || (pass == 1u64 && in_front) {
                             let kf = k.to_f32()
                             let after_n = (slices - 1u64 - k).to_f32()
@@ -1023,12 +1061,19 @@ pub fn range_slider<Msg>(mut v: ui.View<Msg>, key: str, low: f32, high: f32, min
                                     let target = slider_snap(lo + frac * (hi - lo), lo, hi, step)
                                     .Some(on_change(cur_lo, std.f32.max(target, cur_lo)))
                                 }
+                                v.on_key(.Right, ui.Mods {}, on_change(cur_lo, if rtl { hi_dec } else { hi_inc }))
+                                v.on_key(.Left, ui.Mods {}, on_change(cur_lo, if rtl { hi_inc } else { hi_dec }))
+                                v.on_key(.Up, ui.Mods {}, on_change(cur_lo, hi_inc))
+                                v.on_key(.Down, ui.Mods {}, on_change(cur_lo, hi_dec))
+                                v.on_key(.Home, ui.Mods {}, on_change(cur_lo, cur_lo))
+                                v.on_key(.End, ui.Mods {}, on_change(cur_lo, hi))
                                 v.spacer("post", .Fill, .Fill)
                             }
                         }
                     }
                 }
             }
+            v.decorative()
         }
     }
 }

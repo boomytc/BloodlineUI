@@ -26,8 +26,8 @@
 | `python3 scripts/catalog.py --check` | 通过（34 类场景、120 种设计，目录与 Studio 注册表零漂移） |
 | `python3 scripts/contrast.py` | 4 套调色板 × 32 组 = **128 组** WCAG 对比度全部通过：浅色标准最低 **4.70∶1**（`success`/`accent_soft`）、深色标准最低 **5.46∶1**（`muted`/`accent_soft`）、高对比浅色 AAA 最低 **7.52∶1**（`success`/`accent_soft`）、高对比深色 AAA 最低 **7.67∶1**（`danger`/`accent_soft`） |
 | `blood lint packages/kit gallery` | 通过（**0 条**提示 / 0 lint findings） |
-| `blood test bloodlineui` | **88 / 88** 通过（0 失败、0 跳过、0 拒绝） |
-| `blood test studio` | **16 / 16** 通过（0 失败、0 跳过、0 拒绝）；无头单元测试合计 **104 / 104** 通过 |
+| `blood test bloodlineui` | **89 / 89** 通过（0 失败、0 跳过、0 拒绝） |
+| `blood test studio` | **16 / 16** 通过（0 失败、0 跳过、0 拒绝）；无头单元测试合计 **105 / 105** 通过 |
 | `./start.sh --build-only` | 通过（`build/bloodlineui-studio` 2,797,023 字节） |
 | `python3 scripts/interactions.py` | **87 / 87** 原生交互探针全部通过（`artifacts/interactions/report.json`） |
 | `python3 scripts/verify.py` | **276 / 276** 张有效无头 Metal PNG 截图（`artifacts/verification/report.json`：1200×800 亮/暗各 121 张 + 640×800 窄窗 34 张） |

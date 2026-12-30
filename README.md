@@ -106,7 +106,7 @@ pub fn main() -> u8 {
 python3 scripts/catalog.py --check          # 34 scenarios, 120 distinct designs
 python3 scripts/contrast.py                 # 4 palettes × 32 pairs = 128 WCAG pairs pass
 blood lint packages/kit gallery             # 0 lint findings
-blood test bloodlineui && blood test studio # 88 + 16 = 104 headless tests pass
+blood test bloodlineui && blood test studio # 89 + 16 = 105 headless tests pass
 ./start.sh --build-only                     # build/bloodlineui-studio
 python3 scripts/interactions.py             # 87 / 87 native interaction probes pass
 python3 scripts/verify.py                   # 276 / 276 headless Metal PNG captures pass

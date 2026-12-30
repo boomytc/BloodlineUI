@@ -1326,6 +1326,7 @@ pub fn form_textarea<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str,
                 }
                 .Key { key: k, .. } => {
                     if k == .Tab || k == .Escape { return .Pass }
+                    if ev.mods.cmd || ev.mods.ctrl || ev.mods.opt { return .Pass }
                     if k == .Enter {
                         let next = textarea_normalize("${value}\n", max_len)
                         return .Send(edit(move next))
@@ -1340,7 +1341,6 @@ pub fn form_textarea<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str,
                         return .Send(edit(move next))
                     }
                     if k is .Char { ch } {
-                        if ev.mods.cmd || ev.mods.ctrl || ev.mods.opt { return .Pass }
                         if ch < 32u32 { return .Pass }
                         let piece = ""
                         piece.push_scalar(ch)
