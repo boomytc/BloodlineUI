@@ -254,10 +254,16 @@ async function runInteractionProbes(page, baseUrl, selectedSlugs) {
     results.push("T2:sort:app-table-paginated");
   }
 
-  // 5. Tier 2 M6: table_filtered visible-only Select All + Bulk Archive
+  // 5. Tier 2 M6: table_filtered visible-only Select All + Bulk Archive + segmented_control arrow-key roving
   if (has("app-table-filtered")) {
     await page.goto(`${baseUrl}/preview/app-table-filtered/`, { waitUntil: "networkidle" });
     await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    const segBtns = page.locator('.bl-segmented button[role="radio"]');
+    await segBtns.nth(0).focus();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await segBtns.nth(1).getAttribute("aria-checked"), "true", "segmented_control ArrowRight must activate Needs review");
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await segBtns.nth(0).getAttribute("aria-checked"), "true", "segmented_control ArrowLeft must return to All");
     await page.getByRole("radio", { name: "Needs review" }).click();
     await page.getByLabel("Select all").click();
     const bulkText = await page.locator('[role="region"][aria-label="Bulk actions"]').innerText();
@@ -269,11 +275,14 @@ async function runInteractionProbes(page, baseUrl, selectedSlugs) {
     results.push("T2:filtered-bulk:app-table-filtered");
   }
 
-  // 6. Tier 2 M7: otp_input paste "482910" then overwrite cell 0 with "9" -> "982910"
+  // 6. Tier 2 M7: otp_input paste "482910", overwrite cell 0 with "9", reject non-digit "a" & duplicate "9"
   if (has("app-auth-mfa")) {
     await page.goto(`${baseUrl}/preview/app-auth-mfa/`, { waitUntil: "networkidle" });
     await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
     const cells = page.locator("input.bl-otp-cell");
+    await cells.nth(0).focus();
+    await page.keyboard.type("a");
+    assert.equal(await cells.nth(0).inputValue(), "", "OTP empty cell must reject non-digit 'a' via controlled reconciliation");
     await cells.nth(0).fill("482910");
     const vals1 = await cells.evaluateAll((els) => els.map((e) => e.value));
     assert.deepEqual(vals1, ["4", "8", "2", "9", "1", "0"], `OTP paste failed: ${JSON.stringify(vals1)}`);
@@ -281,6 +290,14 @@ async function runInteractionProbes(page, baseUrl, selectedSlugs) {
     await page.keyboard.type("9");
     const vals2 = await cells.evaluateAll((els) => els.map((e) => e.value));
     assert.deepEqual(vals2, ["9", "8", "2", "9", "1", "0"], `OTP occupied-cell overwrite failed: ${JSON.stringify(vals2)}`);
+    await cells.nth(0).focus();
+    await page.keyboard.type("a");
+    const vals3 = await cells.evaluateAll((els) => els.map((e) => e.value));
+    assert.deepEqual(vals3, ["9", "8", "2", "9", "1", "0"], `OTP must reject non-digit 'a' without DOM desync: ${JSON.stringify(vals3)}`);
+    await cells.nth(0).focus();
+    await page.keyboard.type("9");
+    const vals4 = await cells.evaluateAll((els) => els.map((e) => e.value));
+    assert.deepEqual(vals4, ["9", "8", "2", "9", "1", "0"], `OTP must reject duplicate '9' without DOM desync: ${JSON.stringify(vals4)}`);
     results.push("T2:otp-overwrite:app-auth-mfa");
   }
 
@@ -308,19 +325,41 @@ async function runInteractionProbes(page, baseUrl, selectedSlugs) {
     results.push("T2:grapheme-count:commerce-social-composer");
   }
 
-  // 9. Tier 2 M3: modal_dialog click isolation + Escape + backdrop click, and app_shell_command Ctrl+K / Escape
+  // 9. Tier 2 M3: modal_dialog & sheet_drawer Escape (even without clicking inside dialog first), click isolation, backdrop click, and Cmd/Ctrl+K
   if (has("app-notice-confirm")) {
     await page.goto(`${baseUrl}/preview/app-notice-confirm/`, { waitUntil: "networkidle" });
     await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
-    await page.locator('[role="dialog"] h3').click();
-    assert.equal(await page.locator('[role="dialog"]').count(), 1, "clicking inside dialog must NOT dismiss modal");
     await page.keyboard.press("Escape");
-    assert.equal(await page.locator('[role="dialog"]').count(), 0, "Escape must dismiss modal_dialog");
+    assert.equal(await page.locator('[role="dialog"]').count(), 0, "Escape must dismiss modal_dialog even when focus is outside dialog");
     await page.getByRole("button", { name: /Delete|Trigger/i }).first().click();
     assert.equal(await page.locator('[role="dialog"]').count(), 1, "modal should reopen");
+    await page.locator('[role="dialog"] h3').click();
+    assert.equal(await page.locator('[role="dialog"]').count(), 1, "clicking inside dialog must NOT dismiss modal");
     await page.locator(".bl-dialog-backdrop").click({ position: { x: 4, y: 4 } });
     assert.equal(await page.locator('[role="dialog"]').count(), 0, "clicking modal backdrop must dismiss dialog");
     results.push("T2:modal-dismiss:app-notice-confirm");
+  }
+
+  if (has("commerce-cart-drawer")) {
+    await page.goto(`${baseUrl}/preview/commerce-cart-drawer/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator('[role="dialog"]').count(), 0, "Escape must dismiss cart_drawer sheet_drawer without focusing inside first");
+    await page.getByRole("button", { name: /Open cart/i }).click();
+    assert.equal(await page.locator('[role="dialog"]').count(), 1, "cart_drawer should reopen");
+    await page.locator('[role="dialog"] h3').click();
+    assert.equal(await page.locator('[role="dialog"]').count(), 1, "clicking inside sheet_drawer must NOT dismiss it");
+    await page.locator(".bl-sheet-backdrop").click({ position: { x: 4, y: 4 } });
+    assert.equal(await page.locator('[role="dialog"]').count(), 0, "clicking sheet_drawer backdrop must dismiss it");
+    results.push("T2:sheet-dismiss:commerce-cart-drawer");
+  }
+
+  if (has("app-form-create-sheet")) {
+    await page.goto(`${baseUrl}/preview/app-form-create-sheet/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator('[role="dialog"]').count(), 0, "Escape must dismiss form_create_sheet without focusing inside first");
+    results.push("T2:sheet-esc:app-form-create-sheet");
   }
 
   if (has("app-shell-command")) {
@@ -333,7 +372,25 @@ async function runInteractionProbes(page, baseUrl, selectedSlugs) {
     results.push("T2:cmd-k:app-shell-command");
   }
 
-  // 10. Tier 2 m7 & m8: cart_page moved item & catalog_grid per-card swatch
+  // 10. Tier 1 M8: live Chromium window.scrollTo for [data-bw-progress] & [data-bw-scrollspy]
+  if (has("content-article-progress")) {
+    await page.goto(`${baseUrl}/preview/content-article-progress/`, { waitUntil: "networkidle" });
+    assert.equal(await page.locator("[data-bw-progress]").getAttribute("aria-valuenow"), "0", "reading bar starts at 0%");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForFunction(() => document.querySelector("[data-bw-progress]")?.getAttribute("aria-valuenow") === "100", null, { timeout: 4000 });
+    assert.equal(await page.locator("#bl-reading-pct").innerText(), "100%", "reading bar label must advance to 100% on scroll");
+    results.push("T1:scroll-progress:content-article-progress");
+  }
+
+  if (has("content-docs-shell")) {
+    await page.goto(`${baseUrl}/preview/content-docs-shell/`, { waitUntil: "networkidle" });
+    assert.equal(await page.locator('[data-bw-scrollspy] a[aria-current="location"]').getAttribute("href"), "#intro", "scrollspy starts at #intro");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForFunction(() => document.querySelector('[data-bw-scrollspy] a[aria-current="location"]')?.getAttribute("href") === "#tiers", null, { timeout: 4000 });
+    results.push("T1:scrollspy:content-docs-shell");
+  }
+
+  // 11. Tier 2 m7 & m8: cart_page moved item, catalog_grid per-card swatch, segmented_control keyboard roving, reviews_summary, social_thread
   if (has("commerce-cart-page")) {
     await page.goto(`${baseUrl}/preview/commerce-cart-page/`, { waitUntil: "networkidle" });
     await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
@@ -351,6 +408,24 @@ async function runInteractionProbes(page, baseUrl, selectedSlugs) {
     assert.equal(await silverBtns.nth(0).getAttribute("aria-pressed"), "true", "card 0 Silver should be pressed");
     assert.equal(await silverBtns.nth(1).getAttribute("aria-pressed"), "false", "card 1 Silver must remain unpressed");
     results.push("T2:swatch-isolated:commerce-catalog-grid");
+  }
+
+  if (has("commerce-reviews-summary")) {
+    await page.goto(`${baseUrl}/preview/commerce-reviews-summary/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    assert.equal(await page.locator(".bl-progress-track").count(), 5, "reviews_summary must render 5 rating distribution bars");
+    await page.getByRole("button", { name: /5★/ }).click();
+    const txt = await page.locator("[data-bw-island]").innerText();
+    assert.ok(txt.includes("142 / 194"), `5-star filter readout must show 142 / 194, got: ${txt}`);
+    results.push("T2:reviews-bars:commerce-reviews-summary");
+  }
+
+  if (has("commerce-social-thread")) {
+    await page.goto(`${baseUrl}/preview/commerce-social-thread/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    await page.getByRole("button", { name: "Copy link" }).click();
+    assert.equal(await page.getByRole("button", { name: "Link copied" }).count(), 1, "social_thread permalink copy must update state");
+    results.push("T2:permalink-copy:commerce-social-thread");
   }
 
   return results;
@@ -421,6 +496,18 @@ async function runDesignSystemMatrix(browser, baseUrl) {
     // LiquidGlass optics in normal mode vs opaque AAA fallback (bar + modal/floating surfaces)
     assert.ok(snapshots["liquid-glass:light"].backdropFilter.includes("blur("), `LiquidGlass normal mode must apply blur, got ${snapshots["liquid-glass:light"].backdropFilter}`);
     assert.equal(snapshots["liquid-glass:aaa"].backdropFilter, "none", `LiquidGlass AAA mode must disable blur, got ${snapshots["liquid-glass:aaa"].backdropFilter}`);
+
+    // Verify LiquidGlass .bl-studio-bar uses --bl-glass-bar-bg (not overwritten by generic .bl-glass)
+    await page.goto(`${baseUrl}/?style=liquid-glass&theme=light`, { waitUntil: "networkidle" });
+    const barCheck = await page.evaluate(() => {
+      const rootCs = getComputedStyle(document.documentElement);
+      const barCs = getComputedStyle(document.querySelector(".bl-studio-bar"));
+      return {
+        expected: rootCs.getPropertyValue("--bl-glass-bar-bg").trim(),
+        actual: barCs.backgroundColor,
+      };
+    });
+    assert.ok(barCheck.actual.includes("0.8"), `LiquidGlass .bl-studio-bar must use --bl-glass-bar-bg (0.80 alpha), got ${barCheck.actual} (expected ${barCheck.expected})`);
 
     // Verify LiquidGlass runtime switching on .bl-surface-modal & .bl-surface-floating
     await page.goto(`${baseUrl}/commerce/commerce-cart-drawer/?style=standard&theme=light`, { waitUntil: "networkidle" });

@@ -158,11 +158,11 @@ python3 scripts/interactions.py                   # 120 / 120 native interaction
 python3 scripts/verify.py                         # 313 / 313 headless Metal PNG captures pass
 
 # 4. 网页端 JS 运行时单测、SSG+WASM 构建与 Playwright 实机浏览器验收
-bun packages/web_runtime/js/test-v4.mjs           # 17 / 17 groups pass
+bun packages/web_runtime/js/test-v4.mjs           # 18 / 18 groups pass
 bun packages/web_runtime/js/test-worker.mjs       # 4 / 4 groups (.js + .min.js) pass
 bun packages/web_runtime/js/test.mjs
 ./start_web.sh --build-only                       # 42-island studio-web.wasm + 154 SSG routes
-node scripts/web_qa/verify_web.mjs                # 154 routes, 14 live probes, 4-preset/AAA/OS/RTL/ZH/390px matrix, 12 PNGs
+node scripts/web_qa/verify_web.mjs                # 154 routes, 20 live probes, 4-preset/AAA/OS/RTL/ZH/390px matrix, 12 PNGs
 ```
 
 ## 文档索引

@@ -123,8 +123,13 @@ priv fn d_app_form_create_sheet(s: bloodlineui.web.FormCreateSheetState, mut v: 
 priv fn u_app_form_create_sheet(mut s: bloodlineui.web.FormCreateSheetState, move m: bloodlineui.web.FormCreateSheetMsg, mut _c: web_runtime.Cmds<bloodlineui.web.FormCreateSheetMsg>) {
     bloodlineui.web.form_create_sheet_update(mut s, move m)
 }
+priv fn l_app_form_create_sheet(s: bloodlineui.web.FormCreateSheetState, mut sub: web_runtime.Subs<bloodlineui.web.FormCreateSheetMsg>) {
+    if s.open {
+        sub.shortcut("Escape", .Close, web_runtime.ShortcutOptions { ignore_inputs: false })
+    }
+}
 pub fn island_app_form_create_sheet() -> web_runtime.App<bloodlineui.web.FormCreateSheetState, bloodlineui.web.FormCreateSheetMsg, ()> {
-    web_runtime.App.new("app-form-create-sheet", d_app_form_create_sheet, u_app_form_create_sheet)
+    web_runtime.App.new("app-form-create-sheet", d_app_form_create_sheet, u_app_form_create_sheet).listen(l_app_form_create_sheet)
 }
 
 priv fn d_app_form_settings(s: bloodlineui.web.FormSettingsState, mut v: web_runtime.View<bloodlineui.web.FormSettingsMsg>) {
@@ -183,8 +188,13 @@ priv fn d_app_notice_confirm(s: bloodlineui.web.NoticeConfirmModalState, mut v: 
 priv fn u_app_notice_confirm(mut s: bloodlineui.web.NoticeConfirmModalState, move m: bloodlineui.web.NoticeConfirmModalMsg, mut _c: web_runtime.Cmds<bloodlineui.web.NoticeConfirmModalMsg>) {
     bloodlineui.web.notice_confirm_modal_update(mut s, move m)
 }
+priv fn l_app_notice_confirm(s: bloodlineui.web.NoticeConfirmModalState, mut sub: web_runtime.Subs<bloodlineui.web.NoticeConfirmModalMsg>) {
+    if s.open {
+        sub.shortcut("Escape", .Close, web_runtime.ShortcutOptions { ignore_inputs: false })
+    }
+}
 pub fn island_app_notice_confirm() -> web_runtime.App<bloodlineui.web.NoticeConfirmModalState, bloodlineui.web.NoticeConfirmModalMsg, ()> {
-    web_runtime.App.new("app-notice-confirm", d_app_notice_confirm, u_app_notice_confirm)
+    web_runtime.App.new("app-notice-confirm", d_app_notice_confirm, u_app_notice_confirm).listen(l_app_notice_confirm)
 }
 
 priv fn d_app_state_activity(s: bloodlineui.web.StateActivityFeedState, mut v: web_runtime.View<bloodlineui.web.StateActivityFeedMsg>) {
@@ -317,8 +327,13 @@ priv fn d_commerce_cart_drawer(s: bloodlineui.web.CartDrawerState, mut v: web_ru
 priv fn u_commerce_cart_drawer(mut s: bloodlineui.web.CartDrawerState, move m: bloodlineui.web.CartDrawerMsg, mut _c: web_runtime.Cmds<bloodlineui.web.CartDrawerMsg>) {
     bloodlineui.web.cart_drawer_update(mut s, move m)
 }
+priv fn l_commerce_cart_drawer(s: bloodlineui.web.CartDrawerState, mut sub: web_runtime.Subs<bloodlineui.web.CartDrawerMsg>) {
+    if s.open {
+        sub.shortcut("Escape", .Close, web_runtime.ShortcutOptions { ignore_inputs: false })
+    }
+}
 pub fn island_commerce_cart_drawer() -> web_runtime.App<bloodlineui.web.CartDrawerState, bloodlineui.web.CartDrawerMsg, ()> {
-    web_runtime.App.new("commerce-cart-drawer", d_commerce_cart_drawer, u_commerce_cart_drawer)
+    web_runtime.App.new("commerce-cart-drawer", d_commerce_cart_drawer, u_commerce_cart_drawer).listen(l_commerce_cart_drawer)
 }
 
 priv fn d_commerce_cart_page(s: bloodlineui.web.CartPageState, mut v: web_runtime.View<bloodlineui.web.CartPageMsg>) {

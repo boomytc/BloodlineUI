@@ -66,7 +66,25 @@ pub fn draw_design_demo(route_slug: str, t: bloodlineui.core.Theme, wasm_url: st
     if route_slug == "content-docs-code" { bloodlineui.web.docs_code_block(t, bloodlineui.web.DocsCodeBlockProps {}, mut v); return true }
     if route_slug == "content-docs-pager" { bloodlineui.web.docs_pager(t, bloodlineui.web.DocsPagerProps {}, mut v); return true }
     if route_slug == "content-article-prose" { bloodlineui.web.article_prose(t, mut v); return true }
-    if route_slug == "content-article-progress" { bloodlineui.web.article_reading_bar(t, bloodlineui.web.ArticleReadingBarProps {}, mut v); return true }
+    if route_slug == "content-article-progress" {
+        v.div(web_runtime.Attrs { class: "bl-stack-lg" }) { v =>
+            bloodlineui.web.article_reading_bar(t, bloodlineui.web.ArticleReadingBarProps {}, mut v)
+            bloodlineui.web.article_prose(t, mut v)
+            v.div(web_runtime.Attrs { class: "bl-prose bl-stack-lg" }) { v =>
+                v.section { v =>
+                    v.attr("style", "padding-block-end: 360px;")
+                    v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "1. Progressive Enhancement Budget", "一、渐进增强预算")) }
+                    v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Scroll this preview to watch the sticky reading progress bar advance smoothly from 0% to 100% via declarative data-bw-progress.", "向下滚动本预览页，观察吸顶阅读进度条通过声明式 data-bw-progress 从 0% 平滑推进至 100%。")) }
+                }
+                v.section { v =>
+                    v.attr("style", "padding-block-end: 360px;")
+                    v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "2. Zero-WASM Reading Surfaces", "二、零 WASM 阅读表面")) }
+                    v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Tier 1 articles stay lightweight with blood-tap alone, preserving instant first paint across mobile networks.", "Tier 1 文章仅需轻量 blood-tap，在移动网络下依旧保持瞬时首屏绘制。")) }
+                }
+            }
+        }
+        return true
+    }
     if route_slug == "content-article-index" { bloodlineui.web.article_index(t, bloodlineui.web.ArticleIndexProps {}, mut v); return true }
     if route_slug == "content-article-author" { bloodlineui.web.article_author_footer(t, mut v); return true }
     if route_slug == "content-footer-columns" { bloodlineui.web.footer_columns(t, mut v); return true }

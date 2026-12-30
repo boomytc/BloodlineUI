@@ -699,7 +699,12 @@ pub fn table_filtered_update(mut s: TableFilteredState, move msg: TableFilteredM
                 s.selected_ids = move kept
             } else {
                 let next: Vec<u64> = []
-                for i in 0..vis.len() { next.push(vis[i]) }
+                for i in 0..s.selected_ids.len() { next.push(s.selected_ids[i]) }
+                for i in 0..vis.len() {
+                    if !bloodlineui.core.id_set_contains(next.view_of(), vis[i]) {
+                        next.push(vis[i])
+                    }
+                }
                 s.selected_ids = move next
             }
         },

@@ -519,7 +519,7 @@ pub fn faq_searchable(t: bloodlineui.core.Theme, state: FaqSearchableState, mut 
 pub fn testimonials_grid<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
     let quotes: [(str, str, str, str); 3] = [
         ("Elena Vance", bloodlineui.core.tr(t, "VP Engineering, Helio", "工程副总裁 · Helio"), bloodlineui.core.tr(t, "Cutting our marketing pages to Tier 0 shaved 180KB of client JavaScript overnight.", "将营销页迁移至 Tier 0 后，客户端 JS 体积直接减少了 180KB。"), "-180KB JS"),
-        ("Wei Zhang", bloodlineui.core.tr(t, "Design Systems Lead, Arc", "设计系统负责人 · Arc"), bloodlineui.core.tr(t, "Sharing one verified palette between desktop and web eliminated every contrast regression.", "桌面端与网页端共享同一套经验证色板，彻底消除了对比度回归。"), "320 AAA"),
+        ("Wei Zhang", bloodlineui.core.tr(t, "Design Systems Lead, Arc", "设计系统负责人 · Arc"), bloodlineui.core.tr(t, "Sharing one verified palette between desktop and web eliminated every contrast regression.", "桌面端与网页端共享同一套经验证色板，彻底消除了对比度回归。"), "330 WCAG"),
         ("Priya Nair", bloodlineui.core.tr(t, "Staff Frontend, Kestrel", "资深前端 · Kestrel"), bloodlineui.core.tr(t, "Built-in logical RTL and keyboard roving cut our localization QA cycle in half.", "内置逻辑 RTL 与键盘漫游将我们的国际化验收周期缩短了一半。"), "2x faster QA"),
     ]
     v.section(web_runtime.Attrs { class: "bl-grid-3" }) { v =>
@@ -560,12 +560,22 @@ pub fn docs_layout<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtim
                 link(t, mut v, "#tiers", bloodlineui.core.tr(t, "Hydration Tiers", "水合层级"))
             }
             v.el("article", web_runtime.Attrs { class: "bl-prose" }) { v =>
-                v.h1(web_runtime.Attrs { id: "intro", class: "bl-title" }) { v => v.text(bloodlineui.core.tr(t, "Three-Tier Islands Guide", "三级孤岛水合指南")) }
-                v.p() { v => v.text(bloodlineui.core.tr(t, "BloodlineUI Web keeps prose readable at a 68ch measure on opaque panel surfaces, avoiding visual glare even in LiquidGlass mode.", "BloodlineUI Web 将正文行宽控制在舒适的 68ch，并始终采用不透明面板底色，确保在 LiquidGlass 预设下同样清晰易读。")) }
-                v.h2(web_runtime.Attrs { id: "tokens", class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Token Precedence", "令牌优先级")) }
-                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Explicit root attributes override OS media queries deterministically.", "显式根属性按确定规则覆盖系统媒体查询。")) }
-                v.h2(web_runtime.Attrs { id: "tiers", class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Hydration Tiers", "水合层级")) }
-                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Tier 0 emits 0B JS, Tier 1 uses declarative blood-tap, and Tier 2 mounts zero-marker WASM islands.", "Tier 0 输出零字节 JS，Tier 1 由声明式 blood-tap 驱动，Tier 2 挂载零标记 WASM 孤岛。")) }
+                v.section(web_runtime.Attrs { id: "intro", class: "bl-stack-sm" }) { v =>
+                    v.attr("style", "padding-block-end: 260px;")
+                    v.h1(web_runtime.Attrs { class: "bl-title" }) { v => v.text(bloodlineui.core.tr(t, "Three-Tier Islands Guide", "三级孤岛水合指南")) }
+                    v.p() { v => v.text(bloodlineui.core.tr(t, "BloodlineUI Web keeps prose readable at a 68ch measure on opaque panel surfaces, avoiding visual glare even in LiquidGlass mode.", "BloodlineUI Web 将正文行宽控制在舒适的 68ch，并始终采用不透明面板底色，确保在 LiquidGlass 预设下同样清晰易读。")) }
+                    v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Every page defaults to static semantic HTML and only ships interactive behavior where state actually lives.", "每个页面默认输出静态语义 HTML，仅在真正存在状态的地方交付交互能力。")) }
+                }
+                v.section(web_runtime.Attrs { id: "tokens", class: "bl-stack-sm" }) { v =>
+                    v.attr("style", "padding-block-end: 260px;")
+                    v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Token Precedence", "令牌优先级")) }
+                    v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Explicit root attributes override OS media queries deterministically, while high-contrast and reduced-transparency rules always degrade glass to opaque solid surfaces.", "显式根属性按确定规则覆盖系统媒体查询，同时高对比度与降透明规则始终将玻璃面降级为实体面。")) }
+                }
+                v.section(web_runtime.Attrs { id: "tiers", class: "bl-stack-sm" }) { v =>
+                    v.attr("style", "padding-block-end: 360px;")
+                    v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Hydration Tiers", "水合层级")) }
+                    v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Tier 0 emits 0B JS, Tier 1 uses declarative blood-tap, and Tier 2 mounts zero-marker WASM islands.", "Tier 0 输出零字节 JS，Tier 1 由声明式 blood-tap 驱动，Tier 2 挂载零标记 WASM 孤岛。")) }
+                }
             }
             v.aside(web_runtime.Attrs { class: "bl-surface-panel bl-card", label: toc_lbl }) { v =>
                 v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(toc_lbl) }

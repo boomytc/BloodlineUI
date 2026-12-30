@@ -608,6 +608,15 @@ test "table_filtered ToggleAll and BulkArchive operate strictly on visible rows"
     table_filtered_update(mut s, .BulkArchive)
     assert s.archived_ids.len() == 2u64
     assert !bloodlineui.core.id_set_contains(s.archived_ids.view_of(), 2u64)
+
+    // Pre-existing hidden selection (row 2) is preserved symmetrically across filtered ToggleAll.
+    let s2 = TableFilteredState { active_view: 1u64, selected_ids: [2u64] }
+    table_filtered_update(mut s2, .ToggleAll)
+    assert bloodlineui.core.id_set_contains(s2.selected_ids.view_of(), 1u64)
+    assert bloodlineui.core.id_set_contains(s2.selected_ids.view_of(), 2u64)
+    assert bloodlineui.core.id_set_contains(s2.selected_ids.view_of(), 3u64)
+    table_filtered_update(mut s2, .ToggleAll)
+    assert s2.selected_ids.len() == 1u64 && s2.selected_ids[0u64] == 2u64
 }
 
 test "otp_apply_input distinguishes occupied-cell overwrite from paste and handles Backspace" {
@@ -652,4 +661,10 @@ test "social_composer counts CJK graphemes, cart_page renders moved item, and em
     assert !tn_html.contains("<main")
     let ws_html = web_runtime.render_view<AppShellWorkspaceMsg> { v => app_shell_workspace(t, AppShellWorkspaceState {}, mut v, true) }
     assert !ws_html.contains("<main")
+
+    // dropdown_menu highlights active item via aria-current without conflating on_highlight with on_select.
+    let dm_html = web_runtime.render_view<u64> { v =>
+        dropdown_menu(t, mut v, "dm-hi", true, ["Edit", "Duplicate", "Delete"], .Some({ i => i }), .None, .Some(1u64), .Some({ i => i + 100u64 }))
+    }
+    assert dm_html.contains("aria-current=\"true\"") && dm_html.contains("Duplicate")
 }

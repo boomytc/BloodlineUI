@@ -1155,32 +1155,37 @@ priv fn menu_item_btn<M: std.Storable>(
     item_txt: str,
     idx: u64,
     count: u64,
+    is_highlighted: bool,
     on_select: Option<fn(u64) -> M>,
+    on_highlight: Option<fn(u64) -> M>,
 ) {
     let dis = Vec.filled<bool>(count, false)
     v.el("button", web_runtime.Attrs { key: mkey, class: "bl-menu-item", role: "menuitem" }) { v =>
         v.attr("type", "button")
+        if is_highlighted { v.attr("aria-current", "true") }
         if on_select is .Some(cb) {
             v.on_click(cb(idx))
+        }
+        if on_highlight is .Some(cb_hi) {
             v.on(web_runtime.KEY_DOWN) { ev =>
                 if ev.key == "ArrowDown" {
                     match bloodlineui.core.roving_next(idx, dis.view_of(), true) {
-                        .Some(nx) => .Some(cb(nx)),
+                        .Some(nx) => .Some(cb_hi(nx)),
                         .None => .None,
                     }
                 } else if ev.key == "ArrowUp" {
                     match bloodlineui.core.roving_prev(idx, dis.view_of(), true) {
-                        .Some(pv) => .Some(cb(pv)),
+                        .Some(pv) => .Some(cb_hi(pv)),
                         .None => .None,
                     }
                 } else if ev.key == "Home" {
                     match bloodlineui.core.roving_first(dis.view_of()) {
-                        .Some(fi) => .Some(cb(fi)),
+                        .Some(fi) => .Some(cb_hi(fi)),
                         .None => .None,
                     }
                 } else if ev.key == "End" {
                     match bloodlineui.core.roving_last(dis.view_of()) {
-                        .Some(li) => .Some(cb(li)),
+                        .Some(li) => .Some(cb_hi(li)),
                         .None => .None,
                     }
                 } else { .None }
@@ -1190,7 +1195,7 @@ priv fn menu_item_btn<M: std.Storable>(
     }
 }
 
-/// Semantic `role="menu"` dropdown list with `role="menuitem"` rows, arrow roving, and Escape close.
+/// Semantic `role="menu"` dropdown list with `role="menuitem"` rows, non-destructive arrow roving via `on_highlight`, and Escape close.
 pub fn dropdown_menu<M: std.Storable>(
     t: bloodlineui.core.Theme,
     mut v: web_runtime.View<M>,
@@ -1199,13 +1204,15 @@ pub fn dropdown_menu<M: std.Storable>(
     items: [str],
     on_select: Option<fn(u64) -> M> = .None,
     on_close: Option<fn() -> M> = .None,
+    highlighted: Option<u64> = .None,
+    on_highlight: Option<fn(u64) -> M> = .None,
 ) {
     let pop_cls = surface_class(t, .Floating, "bl-popover")
     v.div(web_runtime.Attrs { id, class: pop_cls, role: "menu", hidden: !open }) { v =>
         menu_bind_escape(mut v, on_close)
         for i in 0..items.len() {
             let mkey = "${id}-mi-${i}"
-            menu_item_btn(mut v, mkey, items[i], i, items.len(), on_select)
+            menu_item_btn(mut v, mkey, items[i], i, items.len(), highlighted == .Some(i), on_select, on_highlight)
         }
     }
 }
