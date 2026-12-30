@@ -390,6 +390,32 @@ pub fn icon_button<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, label: 
     v.describe_click_label(label)
 }
 
+/// Concentric inset icon target for compound rows, tabs, banners and chips so secondary
+/// disclosure/close/action buttons inherit parent silhouette, ink hierarchy and surface tint.
+priv fn inset_icon_target<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, label: str,
+    box_pt: f32, icon_pt: f32, radius: f32, ink: u32, tinted_surface: bool, disabled: bool,
+    t: Theme, move msg: Msg) {
+    let hover = if disabled { ui.Color.clear() }
+        else if tinted_surface { color(ink).with_alpha(0.12) }
+        else { color(t.border).with_alpha(0.45) }
+    let press = if disabled { ui.Color.clear() }
+        else if tinted_surface { color(ink).with_alpha(0.20) }
+        else { color(t.accent_soft) }
+    let st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear()),
+        radius,
+        hover_bg: .Some(hover),
+        pressed_bg: .Some(press),
+        focus_for: if disabled { ui.Id.none() } else { v.scope_id().child(key) }
+    })
+    v.row(key, ui.Box { w: .Fixed { pt: box_pt }, h: .Fixed { pt: box_pt }, align: .Center, justify: .Center, style: st }) { mut v =>
+        icon(mut v, "glyph", glyph, icon_pt, if disabled { t.muted } else { ink })
+    }
+    if !disabled { v.on_click(move msg) }
+    v.describe(if disabled { ui.DISABLED } else { 0u8 }, label)
+    v.describe_click_label(label)
+}
+
 /// Restrained status and count badge tones; default is Neutral, semantic hues carry meaning only.
 @derive(Copy, Eq)
 pub enum BadgeTone { Neutral, Accent, Success, Warning, Danger }
@@ -583,11 +609,12 @@ pub fn toggle_group<Msg>(mut v: ui.View<Msg>, key: str, items: [ToggleItem], act
             let item = items[i]
             let on = i < active.len() && active[i]
             if i > 0 { divider(mut v, "sep-$i", t, true) }
+            let rtl = t.is_rtl()
             let radii = if items.len() == 1 {
                 ui.CornerRadii.new(inner_r, inner_r, inner_r, inner_r)
-            } else if i == 0 {
+            } else if (!rtl && i == 0) || (rtl && i + 1 == items.len()) {
                 ui.CornerRadii.new(inner_r, 0.0, 0.0, inner_r)
-            } else if i + 1 == items.len() {
+            } else if (!rtl && i + 1 == items.len()) || (rtl && i == 0) {
                 ui.CornerRadii.new(0.0, inner_r, inner_r, 0.0)
             } else { ui.CornerRadii.zero() }
             let base = if item.disabled { color(t.raised) } else if on { color(t.accent_soft) } else { ui.Color.clear() }
@@ -1099,7 +1126,8 @@ pub fn alert_banner<Msg>(mut v: ui.View<Msg>, key: str, tone: AlertTone, title: 
             }
         }
         if move on_dismiss is .Some(dis_msg) {
-            icon_button(mut v, "dismiss", .Close, tr(t, "Dismiss", "关闭"), t, Action { kind: .Ghost, size: .Sm }, move dis_msg)
+            let sm = control_metrics_for(.Sm, t.density)
+            inset_icon_target(mut v, "dismiss", .Close, tr(t, "Dismiss", "关闭"), sm.height, sm.icon_pt, INSET_RADIUS, ink, true, false, t, move dis_msg)
         }
     }
     v.describe_live_polite()
@@ -1109,15 +1137,27 @@ pub fn alert_banner<Msg>(mut v: ui.View<Msg>, key: str, tone: AlertTone, title: 
 pub fn tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t: Theme,
     selected: bool = false, move on_select: Option<Msg> = .None, move on_remove: Option<Msg> = .None) {
     let (bg, ink) = badge_colors(tone, t)
-    let edge = if selected { color(t.accent) } else { color(t.border) }
+    let edge = if selected { color(if tone == .Neutral { t.accent } else { ink }) } else { color(t.border) }
     let has_rem = on_remove.is_some()
-    v.row(key, ui.Box { w: .Hug, min_h: 24.0, align: .Center, gap: SPACE_XS,
-        pad: ui.Insets { left: SPACE_SM, top: 2.0, right: if has_rem { 4.0 } else { SPACE_SM }, bottom: 2.0, specified: true },
+    let rtl = t.is_rtl()
+    let lead_pad = SPACE_SM
+    let trail_pad = if has_rem { 2.0 } else { SPACE_SM }
+    let pad = if rtl {
+        ui.Insets { left: trail_pad, top: 2.0, right: lead_pad, bottom: 2.0, specified: true }
+    } else {
+        ui.Insets { left: lead_pad, top: 2.0, right: trail_pad, bottom: 2.0, specified: true }
+    }
+    v.row(key, ui.Box { w: .Hug, min_h: 24.0, align: .Center, gap: SPACE_XS, pad,
         style: v.style(ui.Style { bg: .Some(color(bg)), border: .Some(edge), border_w: 1.0,
-            radius: INSET_RADIUS, direction: theme_direction(t) }) }) { mut v =>
+            radius: 6.0, direction: theme_direction(t) }) }) { mut v =>
         if move on_select is .Some(sel_msg) {
-            v.row("select", ui.Box { w: .Hug, min_h: 20.0, align: .Center,
-                style: v.style(ui.Style { radius: INSET_RADIUS, focus_for: v.scope_id().child("select") }) }) { mut v =>
+            v.row("select", ui.Box { w: .Hug, min_h: 20.0, align: .Center, pad: ui.Insets.xy(2.0, 0.0),
+                style: v.style(ui.Style {
+                    radius: INSET_RADIUS,
+                    hover_bg: .Some(color(ink).with_alpha(0.12)),
+                    pressed_bg: .Some(color(ink).with_alpha(0.20)),
+                    focus_for: v.scope_id().child("select")
+                }) }) { mut v =>
                 text(mut v, "label", label, t, Text { size: 12.0, strong: true, ink: .Some(ink) })
             }
             v.on_click(move sel_msg)
@@ -1128,10 +1168,12 @@ pub fn tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t: T
         }
         if move on_remove is .Some(rem_msg) {
             let rem_st = v.style(ui.Style {
-                radius: INSET_RADIUS, hover_bg: .Some(color(t.border).with_alpha(0.45)),
+                radius: INSET_RADIUS,
+                hover_bg: .Some(color(ink).with_alpha(0.12)),
+                pressed_bg: .Some(color(ink).with_alpha(0.20)),
                 focus_for: v.scope_id().child("remove")
             })
-            v.row("remove", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center, style: rem_st }) { mut v =>
+            v.row("remove", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center, style: rem_st }) { mut v =>
                 icon(mut v, "close", .Close, 10.0, ink)
             }
             v.on_click(move rem_msg)

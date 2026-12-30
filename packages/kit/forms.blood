@@ -377,15 +377,16 @@ pub fn form_history_search<Msg>(mut v: ui.View<Msg>, key: str, query: str, recen
 pub fn form_stepper<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: u64, minimum: u64, maximum: u64, unit: str, t: Theme, change: (u64) -> Msg) {
     let high = std.num.max(minimum, maximum)
     let at = std.num.clamp(value, minimum, high)
+    let m = control_metrics_for(.Md, t.density)
     let font = ui.Font { size_pt: SECTION_SIZE, face: ui.FACE_MONO }
     let widest = if unit.is_empty() { "$high" } else { "$high $unit" }
-    let controls = 2.0 * CONTROL_HEIGHT + 2.0 * SPACE_SM
-    let span = std.f32.max(240.0, controls + v.measure_text(widest, font).ceil() + 2.0 * CONTROL_INSET)
+    let controls = 2.0 * m.height + 2.0 * SPACE_SM
+    let span = std.f32.max(240.0, controls + v.measure_text(widest, font).ceil() + 2.0 * m.inset_x)
     v.col(key, ui.Box { gap: SPACE_SM }) { mut v =>
         text(mut v, "label", label, t, Text { strong: true })
-        v.row("stepper", ui.Box { align: .Center, max_w: span, gap: SPACE_SM }) { mut v =>
+        v.row("stepper", ui.Box { align: .Center, max_w: span, gap: SPACE_SM, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
             icon_button(mut v, "decrease", .Minus, tr(t, "Decrease $label", "减少 $label"), t, Action { disabled: at <= minimum }, change(if at > minimum { at - 1 } else { minimum }))
-            v.row("number", ui.Box { w: .Fill, min_h: CONTROL_HEIGHT, align: .Center, justify: .Center, style: v.style(ui.Style { radius: CONTROL_RADIUS, bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0 }) }) { mut v =>
+            v.row("number", ui.Box { w: .Fill, min_h: m.height, align: .Center, justify: .Center, style: v.style(ui.Style { radius: m.radius, bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0 }) }) { mut v =>
                 v.text_box("value", if unit.is_empty() { "$at" } else { "$at $unit" }, .Fill, .Hug,
                     v.style(ui.Style { font, text_align: .Some(.Center), color: .Some(color(t.text)) }))
                 v.describe_live_polite()
@@ -643,7 +644,7 @@ pub fn form_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: st
                         let item = options[i]
                         let active = selected == .Some(i)
                         let st = v.style(ui.Style {
-                            radius: INSET_RADIUS + 2.0,
+                            radius: INSET_RADIUS,
                             focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.key) },
                             bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
                             hover_bg: .Some(if item.disabled { ui.Color.clear() } else if active { color(t.accent_soft) } else { color(t.raised) }),
@@ -694,12 +695,13 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
     v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         text(mut v, "label", label, t, Text { strong: true })
         v.row("trigger-bar", ui.Box { min_h: CONTROL_HEIGHT, gap: SPACE_XS, align: .Center,
-            pad: ui.Insets.xy(SPACE_SM, SPACE_XS),
+            pad: ui.Insets.all(3.0),
             style: v.style(ui.Style {
                 bg: .Some(color(t.panel)), border: .Some(color(if opened { t.accent } else { t.border })), border_w: 1.0,
                 radius: CONTROL_RADIUS, direction: dir
             }) }) { mut v =>
-            v.row("chips", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            v.row("chips", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0),
+                style: v.style(ui.Style { direction: dir }) }) { mut v =>
                 let shown = 0u64
                 for i in 0..options.len() {
                     if !id_set_contains(selected_indices, i) { continue }
@@ -710,8 +712,21 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
                     text(mut v, "placeholder", placeholder, t, Text { muted: true, fill: true })
                 }
             }
-            icon_button(mut v, "toggle", if opened { .ChevronUp } else { .ChevronDown },
-                tr(t, "Toggle $label options", "展开或收起 $label 选项"), t, Action { kind: .Ghost, size: .Sm, selected: opened }, move toggle_open)
+            let tog_st = v.style(ui.Style {
+                bg: .Some(if opened { color(t.accent_soft) } else { ui.Color.clear() }),
+                radius: INSET_RADIUS,
+                hover_bg: .Some(if opened { color(t.accent).with_alpha(0.14) } else { color(t.raised) }),
+                pressed_bg: .Some(if opened { color(t.accent).with_alpha(0.22) } else { color(t.accent_soft) }),
+                focus_for: v.scope_id().child("toggle")
+            })
+            let tog_label = tr(t, "Toggle $label options", "展开或收起 $label 选项")
+            v.row("toggle", ui.Box { w: .Fixed { pt: CONTROL_HEIGHT - 6.0 }, h: .Fixed { pt: CONTROL_HEIGHT - 6.0 },
+                align: .Center, justify: .Center, style: tog_st }) { mut v =>
+                icon(mut v, "glyph", if opened { .ChevronUp } else { .ChevronDown }, 14.0, if opened { t.accent } else { t.muted })
+            }
+            v.on_click(move toggle_open)
+            v.describe(if opened { ui.EXPANDED } else { 0u8 }, tog_label)
+            v.describe_click_label(tog_label)
             if opened { v.on_key(.Escape, ui.Mods {}, close.clone()) }
         }
         if opened {
@@ -751,7 +766,7 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
                         let item = options[i]
                         let active = id_set_contains(selected_indices, i)
                         let st = v.style(ui.Style {
-                            radius: INSET_RADIUS + 2.0,
+                            radius: INSET_RADIUS,
                             focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.key) },
                             bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
                             hover_bg: .Some(if item.disabled { ui.Color.clear() } else if active { color(t.accent_soft) } else { color(t.raised) }),
@@ -855,11 +870,11 @@ pub fn form_calendar<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, view_year
     v.col(key, ui.Box { max_w: 336.0, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD),
         style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS, direction: dir }) }) { mut v =>
         v.row("header", ui.Box { align: .Center, gap: SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
-            icon_button(mut v, "prev", .ChevronLeft, tr(t, "Previous month", "上个月"), t, Action { kind: .Ghost, size: .Sm }, move prev_month)
+            icon_button(mut v, "prev", if rtl { .ChevronRight } else { .ChevronLeft }, tr(t, "Previous month", "上个月"), t, Action { kind: .Ghost, size: .Sm }, move prev_month)
             v.row("month", ui.Box { w: .Fill, justify: .Center }) { mut v =>
                 text(mut v, "label", month_title, t, Text { strong: true })
             }
-            icon_button(mut v, "next", .ChevronRight, tr(t, "Next month", "下个月"), t, Action { kind: .Ghost, size: .Sm }, move next_month)
+            icon_button(mut v, "next", if rtl { .ChevronLeft } else { .ChevronRight }, tr(t, "Next month", "下个月"), t, Action { kind: .Ghost, size: .Sm }, move next_month)
         }
         v.grid("weekdays", ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }, cols) { mut v =>
             for d in 0..7 {
@@ -959,11 +974,11 @@ pub fn form_date_range<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, view_ye
     v.col(key, ui.Box { max_w: 336.0, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD),
         style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS, direction: dir }) }) { mut v =>
         v.row("header", ui.Box { align: .Center, gap: SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
-            icon_button(mut v, "prev", .ChevronLeft, tr(t, "Previous month", "上个月"), t, Action { kind: .Ghost, size: .Sm }, move prev_month)
+            icon_button(mut v, "prev", if rtl { .ChevronRight } else { .ChevronLeft }, tr(t, "Previous month", "上个月"), t, Action { kind: .Ghost, size: .Sm }, move prev_month)
             v.row("month", ui.Box { w: .Fill, justify: .Center }) { mut v =>
                 text(mut v, "label", month_title, t, Text { strong: true })
             }
-            icon_button(mut v, "next", .ChevronRight, tr(t, "Next month", "下个月"), t, Action { kind: .Ghost, size: .Sm }, move next_month)
+            icon_button(mut v, "next", if rtl { .ChevronLeft } else { .ChevronRight }, tr(t, "Next month", "下个月"), t, Action { kind: .Ghost, size: .Sm }, move next_month)
         }
         v.grid("weekdays", ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }, cols) { mut v =>
             for d in 0..7 {
@@ -1442,9 +1457,12 @@ pub fn form_number_input<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: 
     let dir = theme_direction(t)
     let m = control_metrics_for(.Md, t.density)
     let base_st = field_style(mut v, t, invalid)
+    let pad_y = std.f32.max(4.0, (m.height - m.font_pt - 6.0) * 0.5)
     let num_st = v.style(ui.Style {
         font: ui.Font { size_pt: m.font_pt, face: ui.FACE_MONO },
         text_align: .Some(.Right),
+        radius: m.radius,
+        pad: ui.Insets.xy(m.inset_x, pad_y),
         bg: .Some(color(if spec.disabled { t.raised } else { t.panel })),
         color: .Some(color(if spec.disabled { t.muted } else { t.text })),
         ..v.lookup_style(base_st)

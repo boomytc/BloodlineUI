@@ -77,7 +77,7 @@ priv fn data_semantic<Msg>(mut v: ui.View<Msg>, label: str, chosen: bool, enable
 
 priv fn data_check<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, chosen: bool, enabled: bool = true) {
     v.row(key, ui.Box { w: .Fixed { pt: DATA_MARK }, h: .Fixed { pt: DATA_MARK }, align: .Center, justify: .Center }) { mut v =>
-        let glyph: IconGlyph = if !enabled { .Minus } else if chosen { .Check } else { .ChevronRight }
+        let glyph: IconGlyph = if !enabled { .Minus } else if chosen { .Check } else if t.is_rtl() { .ChevronLeft } else { .ChevronRight }
         icon(mut v, "tick", glyph, 14.0, if chosen { t.accent } else { t.muted })
     }
 }
@@ -402,31 +402,35 @@ pub fn details<Msg>(mut v: ui.View<Msg>, key: str, title: str, fields: [Fact], e
             }
         } else if layout == .Facts { data_fact_fields(mut v, "metadata", fields, width < 320.0, t) }
         else {
+            let rtl = t.is_rtl()
+            let dir = theme_direction(t)
+            let collapse_key: ui.KeyIn = if rtl { .Right } else { .Left }
+            let expand_key: ui.KeyIn = if rtl { .Left } else { .Right }
             for i in 0..fields.len() {
                 let field = fields[i]
                 let expandable = !field.explanation.is_empty()
                 let open = expandable && expanded == .Some(field.id)
-                v.col_ix(field.id, ui.Box { gap: 8.0 }) { mut v =>
+                v.col_ix(field.id, ui.Box { gap: 8.0, style: v.style(ui.Style { direction: dir }) }) { mut v =>
                     let id = v.scope_id().child("header")
                     let style = if expandable { data_hit(mut v, id, t, open, true) } else { ui.StyleId.none() }
                     v.row("header", ui.Box { min_h: ROW_HEIGHT, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style }) { mut v =>
-                        text(mut v, "name", field.name, t, Text { strong: true, fill: true })
-                        data_end(mut v, "value", field.value, t.muted)
+                        text(mut v, "name", field.name, t, Text { strong: true, fill: true, ink: if open { .Some(t.accent) } else { .None } })
+                        data_end(mut v, "value", field.value, if open { t.accent } else { t.muted })
                         if expandable {
-                            icon(mut v, "disclosure", if open { .Minus } else { .Plus }, 14.0, t.muted)
+                            icon(mut v, "disclosure", if open { .Minus } else { .Plus }, 14.0, if open { t.accent } else { t.muted })
                         }
                     }
                     if expandable {
                         v.on_click(select(if open { .None } else { .Some(field.id) }))
                         if open {
                             v.on_key(.Escape, ui.Mods {}, select(.None))
-                            v.on_key(.Left, ui.Mods {}, select(.None))
-                        } else { v.on_key(.Right, ui.Mods {}, select(.Some(field.id))) }
+                            v.on_key(collapse_key, ui.Mods {}, select(.None))
+                        } else { v.on_key(expand_key, ui.Mods {}, select(.Some(field.id))) }
                         v.describe(if open { ui.EXPANDED } else { 0u8 }, "${field.name}, ${field.value}")
                         v.describe_click_label(if open { tr(t, "Collapse", "收起") } else { tr(t, "Expand", "展开") })
                     }
                     if open {
-                        v.col("explanation", ui.Box { style: v.style(ui.Style { fade_enter: true }), pad: ui.Insets.xy(CONTROL_INSET, 0.0) }) { mut v => text(mut v, "text", field.explanation, t, Text { fill: true, muted: true }) }
+                        v.col("explanation", ui.Box { style: v.style(ui.Style { fade_enter: !t.is_reduced_motion() }), pad: ui.Insets.xy(CONTROL_INSET, 0.0) }) { mut v => text(mut v, "text", field.explanation, t, Text { fill: true, muted: true }) }
                     }
                 }
             }
@@ -742,15 +746,15 @@ pub struct TableRow {
 priv enum TableCheck { Unchecked, Checked, Indeterminate }
 
 priv fn data_table_checkbox<Msg>(mut v: ui.View<Msg>, key: str, visible_label: str, accessible_label: str,
-    state: TableCheck, disabled: bool, t: Theme, move msg: Msg) {
+    state: TableCheck, disabled: bool, t: Theme, move msg: Msg, on_selected_row: bool = false) {
     let active = state != .Unchecked
     let box_bg = if disabled { color(t.raised) } else if active { color(t.accent) } else { color(t.panel) }
     let box_edge = if disabled { color(t.border) } else if active { color(t.accent) } else { color(t.muted) }
     let mark_ink = if disabled { t.muted } else { t.on_accent }
     let row_st = v.style(ui.Style {
         radius: INSET_RADIUS,
-        hover_bg: if disabled { .None } else { .Some(color(t.raised)) },
-        pressed_bg: if disabled { .None } else { .Some(color(t.accent_soft)) },
+        hover_bg: if disabled { .None } else if on_selected_row { .Some(color(t.accent).with_alpha(0.12)) } else { .Some(color(t.raised)) },
+        pressed_bg: if disabled { .None } else if on_selected_row { .Some(color(t.accent).with_alpha(0.20)) } else { .Some(color(t.accent_soft)) },
         focus_for: if disabled { ui.Id.none() } else { v.scope_id().child(key) }
     })
     v.row(key, ui.Box { w: .Hug, min_h: 28.0, gap: SPACE_SM, align: .Center,
@@ -848,7 +852,7 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
                         let dir_desc = if !active { "" } else if sort_order == .Asc { tr(t, ", sorted ascending", "，升序排列") } else { tr(t, ", sorted descending", "，降序排列") }
                         v.describe(if active { ui.SELECTED } else { 0u8 }, tr(t, "Sort by ${col.title}${dir_desc}", "按 ${col.title} 排序${dir_desc}"))
                     } else {
-                        v.row("col-${col.id}", ui.Box { w, align: .Center, justify: if col.numeric { .End } else { .Start } }) { mut v =>
+                        v.row("col-${col.id}", ui.Box { w, align: .Center, justify: if col.numeric { .End } else { .Start }, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
                             text(mut v, "title", col.title, t, Text { size: META_SIZE, strong: true, muted: true })
                         }
                     }
@@ -877,7 +881,7 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
                 v.col_ix(row.id, ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM), style: st }) { mut v =>
                     v.row("top", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
                         data_table_checkbox(mut v, "pick", row_label, tr(t, "Select $row_label", "选择 $row_label"),
-                            if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id))
+                            if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id), row.selected && !row.disabled)
                         if !row.disabled {
                             if roving_prev(i, row_disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_toggle_row(rows[pi].id)) }
                             if roving_next(i, row_disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_toggle_row(rows[ni].id)) }
@@ -897,7 +901,7 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
             } else {
                 v.row_ix(row.id, ui.Box { min_h: ROW_HEIGHT, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st }) { mut v =>
                     data_table_checkbox(mut v, "pick", "", tr(t, "Select $row_label", "选择 $row_label"),
-                        if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id))
+                        if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id), row.selected && !row.disabled)
                     if !row.disabled {
                         if roving_prev(i, row_disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_toggle_row(rows[pi].id)) }
                         if roving_next(i, row_disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_toggle_row(rows[ni].id)) }
@@ -909,9 +913,11 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
                         let val = if c < row.cells.len() { row.cells[c] } else { "—" }
                         let w: ui.Sizing = if col.width > 0.0 { .Fixed { pt: col.width } } else { .Fill }
                         if col.numeric {
-                            number(mut v, "c-$c", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, w)
+                            v.row("c-$c", ui.Box { w, align: .Center, justify: .End, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
+                                number(mut v, "v", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Fill)
+                            }
                         } else {
-                            v.row("c-$c", ui.Box { w, align: .Center }) { mut v =>
+                            v.row("c-$c", ui.Box { w, align: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
                                 text(mut v, "v", val, t, Text { fill: true, strong: c == 0, muted: row.disabled || c > 0 })
                             }
                         }
@@ -959,16 +965,20 @@ pub fn pagination<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, 
     let slots = pagination_slots(cur, total)
     let prev = if cur > 1 { cur - 1 } else { 1u64 }
     let next = if cur < total { cur + 1 } else { total }
-    let box = ui.Box { gap: SPACE_SM, align: .Center }
+    let rtl = t.is_rtl()
+    let dir = theme_direction(t)
+    let prev_key: ui.KeyIn = if rtl { .Right } else { .Left }
+    let next_key: ui.KeyIn = if rtl { .Left } else { .Right }
+    let box = ui.Box { gap: SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }
     let root = if compact { v.open_col(key, box) } else { v.open_row(key, box) }
     if !range_label.is_empty() {
         text(mut v, "range", range_label, t, Text { size: META_SIZE, muted: true, mono: true })
         if !compact { v.spacer("push", .Fill, .Hug) }
     }
-    v.row("pages", ui.Box { w: .Hug, gap: SPACE_XS, align: .Center }) { mut v =>
-        icon_button(mut v, "prev", .ChevronLeft, tr(t, "Previous page", "上一页"), t, Action { kind: .Outline, size: .Sm, disabled: cur <= 1 }, go(prev))
-        if cur > 1 { v.on_key(.Left, ui.Mods {}, go(prev)) }
-        if cur < total { v.on_key(.Right, ui.Mods {}, go(next)) }
+    v.row("pages", ui.Box { w: .Hug, gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        icon_button(mut v, "prev", if rtl { .ChevronRight } else { .ChevronLeft }, tr(t, "Previous page", "上一页"), t, Action { kind: .Outline, size: .Sm, disabled: cur <= 1 }, go(prev))
+        if cur > 1 { v.on_key(prev_key, ui.Mods {}, go(prev)) }
+        if cur < total { v.on_key(next_key, ui.Mods {}, go(next)) }
         if compact {
             text(mut v, "compact", tr(t, "Page $cur of $total", "第 $cur / $total 页"), t, Text { size: META_SIZE, mono: true, strong: true })
         } else {
@@ -985,15 +995,15 @@ pub fn pagination<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, 
                         action(mut v, "p-$number", "$number", t,
                             Action { kind: if active { .Primary } else { .Ghost }, size: .Sm, selected: active }, go(number))
                         v.describe_click_label(tr(t, "Page $number", "第 $number 页"))
-                        if cur > 1 { v.on_key(.Left, ui.Mods {}, go(prev)) }
-                        if cur < total { v.on_key(.Right, ui.Mods {}, go(next)) }
+                        if cur > 1 { v.on_key(prev_key, ui.Mods {}, go(prev)) }
+                        if cur < total { v.on_key(next_key, ui.Mods {}, go(next)) }
                     }
                 }
             }
         }
-        icon_button(mut v, "next", .ChevronRight, tr(t, "Next page", "下一页"), t, Action { kind: .Outline, size: .Sm, disabled: cur >= total }, go(next))
-        if cur > 1 { v.on_key(.Left, ui.Mods {}, go(prev)) }
-        if cur < total { v.on_key(.Right, ui.Mods {}, go(next)) }
+        icon_button(mut v, "next", if rtl { .ChevronLeft } else { .ChevronRight }, tr(t, "Next page", "下一页"), t, Action { kind: .Outline, size: .Sm, disabled: cur >= total }, go(next))
+        if cur > 1 { v.on_key(prev_key, ui.Mods {}, go(prev)) }
+        if cur < total { v.on_key(next_key, ui.Mods {}, go(next)) }
     }
     v.end(move root)
 }
@@ -1016,6 +1026,16 @@ pub fn accordion<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [Accor
     let first_idx = roving_first(disabled.view_of())
     let last_idx = roving_last(disabled.view_of())
     let reduced = t.is_reduced_motion()
+    let rtl = t.is_rtl()
+    let dir = theme_direction(t)
+    let collapse_key: ui.KeyIn = if rtl { .Right } else { .Left }
+    let expand_key: ui.KeyIn = if rtl { .Left } else { .Right }
+    let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
+    let body_pad = if rtl {
+        ui.Insets { left: CONTROL_INSET, right: CONTROL_INSET + 22.0, bottom: SPACE_MD, top: SPACE_XS }
+    } else {
+        ui.Insets { left: CONTROL_INSET + 22.0, right: CONTROL_INSET, bottom: SPACE_MD, top: SPACE_XS }
+    }
     surface(mut v, key, t, ui.Box { pad: ui.Insets.all(SPACE_XS) }, true) { mut v =>
         if items.is_empty() {
             v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
@@ -1027,20 +1047,21 @@ pub fn accordion<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [Accor
             if i > 0 { divider(mut v, "rule-$i", t, false) }
             let item = items[i]
             let open = !item.disabled && i < 64u64 && ((open_mask & (1u64 << i)) != 0u64)
-            v.col(item.id, ui.Box { gap: 0.0 }) { mut v =>
+            v.col(item.id, ui.Box { gap: 0.0, style: v.style(ui.Style { direction: dir }) }) { mut v =>
                 let st = v.style(ui.Style {
                     radius: inner_r, focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child("trigger") },
                     hover_bg: if item.disabled { .None } else { .Some(color(t.raised)) },
-                    pressed_bg: if item.disabled { .None } else { .Some(color(t.accent_soft)) }
+                    pressed_bg: if item.disabled { .None } else { .Some(color(t.accent_soft)) },
+                    direction: dir
                 })
                 v.row("trigger", ui.Box { min_h: ROW_HEIGHT + 4.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM), style: st }) { mut v =>
-                    icon(mut v, "chevron", if open { .ChevronDown } else { .ChevronRight }, 14.0, if open { t.accent } else { t.muted })
+                    icon(mut v, "chevron", if open { .ChevronDown } else { collapsed_glyph }, 14.0, if open { t.accent } else { t.muted })
                     text(mut v, "title", item.title, t, Text { fill: true, strong: true, muted: item.disabled, ink: if open { .Some(t.accent) } else { .None } })
                     if !item.meta.is_empty() { text(mut v, "meta", item.meta, t, Text { size: META_SIZE, muted: true }) }
                 }
                 if !item.disabled {
                     v.on_click(toggle(i))
-                    v.on_key(if open { .Left } else { .Right }, ui.Mods {}, toggle(i))
+                    v.on_key(if open { collapse_key } else { expand_key }, ui.Mods {}, toggle(i))
                     if roving_prev(i, disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, toggle(pi)) }
                     if roving_next(i, disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, toggle(ni)) }
                     if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, toggle(fi)) }
@@ -1048,8 +1069,8 @@ pub fn accordion<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [Accor
                 }
                 v.describe((if open { ui.EXPANDED } else { 0u8 }) | (if item.disabled { ui.DISABLED } else { 0u8 }), item.title)
                 if open {
-                    v.col("body", ui.Box { pad: ui.Insets { left: CONTROL_INSET + 22.0, right: CONTROL_INSET, bottom: SPACE_MD, top: SPACE_XS },
-                        style: v.style(ui.Style { fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 3.0 } }) }) { mut v =>
+                    v.col("body", ui.Box { pad: body_pad,
+                        style: v.style(ui.Style { fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 3.0 }, direction: dir }) }) { mut v =>
                         text(mut v, "copy", item.body, t, Text { fill: true, muted: true })
                     }
                 }
@@ -1095,6 +1116,16 @@ pub fn accordion_list<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [
     let first_idx = roving_first(disabled.view_of())
     let last_idx = roving_last(disabled.view_of())
     let reduced = t.is_reduced_motion()
+    let rtl = t.is_rtl()
+    let dir = theme_direction(t)
+    let collapse_key: ui.KeyIn = if rtl { .Right } else { .Left }
+    let expand_key: ui.KeyIn = if rtl { .Left } else { .Right }
+    let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
+    let body_pad = if rtl {
+        ui.Insets { left: CONTROL_INSET, right: CONTROL_INSET + 22.0, bottom: SPACE_MD, top: SPACE_XS }
+    } else {
+        ui.Insets { left: CONTROL_INSET + 22.0, right: CONTROL_INSET, bottom: SPACE_MD, top: SPACE_XS }
+    }
     surface(mut v, key, t, ui.Box { pad: ui.Insets.all(SPACE_XS) }, true) { mut v =>
         if items.is_empty() {
             v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
@@ -1113,20 +1144,21 @@ pub fn accordion_list<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [
                     .Single => single_open_id == .Some(item.id)
                 }
             }
-            v.col_ix(item.id, ui.Box { gap: 0.0 }) { mut v =>
+            v.col_ix(item.id, ui.Box { gap: 0.0, style: v.style(ui.Style { direction: dir }) }) { mut v =>
                 let st = v.style(ui.Style {
                     radius: inner_r, focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child("trigger") },
                     hover_bg: if item.disabled { .None } else { .Some(color(t.raised)) },
-                    pressed_bg: if item.disabled { .None } else { .Some(color(t.accent_soft)) }
+                    pressed_bg: if item.disabled { .None } else { .Some(color(t.accent_soft)) },
+                    direction: dir
                 })
                 v.row("trigger", ui.Box { min_h: ROW_HEIGHT + 4.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM), style: st }) { mut v =>
-                    icon(mut v, "chevron", if open { .ChevronDown } else { .ChevronRight }, 14.0, if open { t.accent } else { t.muted })
+                    icon(mut v, "chevron", if open { .ChevronDown } else { collapsed_glyph }, 14.0, if open { t.accent } else { t.muted })
                     text(mut v, "title", item.title, t, Text { fill: true, strong: true, muted: item.disabled, ink: if open { .Some(t.accent) } else { .None } })
                     if !item.meta.is_empty() { text(mut v, "meta", item.meta, t, Text { size: META_SIZE, muted: true }) }
                 }
                 if !item.disabled {
                     v.on_click(toggle(item.id))
-                    v.on_key(if open { .Left } else { .Right }, ui.Mods {}, toggle(item.id))
+                    v.on_key(if open { collapse_key } else { expand_key }, ui.Mods {}, toggle(item.id))
                     if roving_prev(i, disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, toggle(items[pi].id)) }
                     if roving_next(i, disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, toggle(items[ni].id)) }
                     if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, toggle(items[fi].id)) }
@@ -1134,8 +1166,8 @@ pub fn accordion_list<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [
                 }
                 v.describe((if open { ui.EXPANDED } else { 0u8 }) | (if item.disabled { ui.DISABLED } else { 0u8 }), item.title)
                 if open {
-                    v.col("body", ui.Box { pad: ui.Insets { left: CONTROL_INSET + 22.0, right: CONTROL_INSET, bottom: SPACE_MD, top: SPACE_XS },
-                        style: v.style(ui.Style { fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 3.0 } }) }) { mut v =>
+                    v.col("body", ui.Box { pad: body_pad,
+                        style: v.style(ui.Style { fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 3.0 }, direction: dir }) }) { mut v =>
                         text(mut v, "copy", item.body, t, Text { fill: true, muted: true })
                     }
                 }
@@ -1425,6 +1457,10 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
         }
 
         // Layer 3–7: Bordered table surface with resizable headers, selection, expansion & row actions.
+        let sm = control_metrics_for(.Sm, t.density)
+        let collapse_key: ui.KeyIn = if rtl { .Right } else { .Left }
+        let expand_key: ui.KeyIn = if rtl { .Left } else { .Right }
+        let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
         surface(mut v, "table", t, ui.Box { w: .Fill }, true) { mut v =>
             if rows.is_empty() {
                 v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
@@ -1442,7 +1478,7 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                 })
             }) { mut v =>
                 if config.expandable && !compact {
-                    v.spacer("expand-head", .Fixed { pt: 28.0 }, .Hug)
+                    v.spacer("expand-head", .Fixed { pt: sm.height }, .Hug)
                 }
                 data_table_checkbox(mut v, "select-all",
                     if compact { tr(t, "Select all ($selected_total/$enabled_total)", "全选（$selected_total/$enabled_total）") } else { "" },
@@ -1519,7 +1555,7 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                         }
                     }
                     if config.row_actions {
-                        v.spacer("actions-head", .Fixed { pt: 32.0 }, .Hug)
+                        v.spacer("actions-head", .Fixed { pt: sm.height }, .Hug)
                     }
                 }
             }
@@ -1533,6 +1569,7 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                 let is_expanded = config.expandable && id_set_contains(state.expanded_ids.view_of(), row.id)
                 let row_label = if !row.cells.is_empty() { row.cells[0].clone() } else { tr(t, "Row ${row.id}", "第 ${row.id} 行") }
                 let row_bg = if is_selected { color(t.accent_soft) } else { ui.Color.clear() }
+                let row_ctrl_ink = if is_selected { t.accent } else { t.muted }
                 let bottom_r = SURFACE_RADIUS - 1.0
                 let st = v.style(ui.Style {
                     bg: .Some(row_bg),
@@ -1542,14 +1579,14 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                 v.col_ix(row.id, ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
                     if compact {
                         v.col("main", ui.Box { w: .Fill, gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM), style: st }) { mut v =>
-                            v.row("top", ui.Box { w: .Fill, gap: SPACE_SM, align: .Center }) { mut v =>
+                            v.row("top", ui.Box { w: .Fill, gap: SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
                                 if config.expandable {
-                                    icon_button(mut v, "expand", if is_expanded { .ChevronDown } else { .ChevronRight },
+                                    inset_icon_target(mut v, "expand", if is_expanded { .ChevronDown } else { collapsed_glyph },
                                         if is_expanded { tr(t, "Collapse $row_label", "收起 $row_label") } else { tr(t, "Expand $row_label", "展开 $row_label") },
-                                        t, Action { kind: .Ghost, size: .Sm }, on_event(.ToggleExpand { id: row.id }))
+                                        sm.height, sm.icon_pt, INSET_RADIUS, row_ctrl_ink, is_selected, false, t, on_event(.ToggleExpand { id: row.id }))
                                 }
                                 data_table_checkbox(mut v, "pick", row_label, tr(t, "Select $row_label", "选择 $row_label"),
-                                    if is_selected { .Checked } else { .Unchecked }, row.disabled, t, on_event(.ToggleRow { id: row.id }))
+                                    if is_selected { .Checked } else { .Unchecked }, row.disabled, t, on_event(.ToggleRow { id: row.id }), is_selected)
                                 if !row.disabled {
                                     if roving_prev(i, row_disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_event(.ToggleRow { id: rows[pi].id })) }
                                     if roving_next(i, row_disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_event(.ToggleRow { id: rows[ni].id })) }
@@ -1559,8 +1596,8 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                                 v.spacer("push", .Fill, .Hug)
                                 if !row.status.is_empty() { badge(mut v, "status", row.status, row.status_tone, t) }
                                 if config.row_actions {
-                                    icon_button(mut v, "more", .More, tr(t, "Row actions", "行操作"), t,
-                                        Action { kind: .Ghost, size: .Sm, disabled: row.disabled }, on_event(.RowAction { id: row.id }))
+                                    inset_icon_target(mut v, "more", .More, tr(t, "Row actions", "行操作"),
+                                        sm.height, sm.icon_pt, INSET_RADIUS, row_ctrl_ink, is_selected, row.disabled, t, on_event(.RowAction { id: row.id }))
                                 }
                             }
                             for c in 0..std.num.min(columns.len(), row.cells.len()) {
@@ -1574,19 +1611,19 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                     } else {
                         v.row("main", ui.Box { min_h: ROW_HEIGHT, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st }) { mut v =>
                             if config.expandable {
-                                icon_button(mut v, "expand", if is_expanded { .ChevronDown } else { .ChevronRight },
+                                inset_icon_target(mut v, "expand", if is_expanded { .ChevronDown } else { collapsed_glyph },
                                     if is_expanded { tr(t, "Collapse $row_label", "收起 $row_label") } else { tr(t, "Expand $row_label", "展开 $row_label") },
-                                    t, Action { kind: .Ghost, size: .Sm }, on_event(.ToggleExpand { id: row.id }))
+                                    sm.height, sm.icon_pt, INSET_RADIUS, row_ctrl_ink, is_selected, false, t, on_event(.ToggleExpand { id: row.id }))
                             }
                             data_table_checkbox(mut v, "pick", "", tr(t, "Select $row_label", "选择 $row_label"),
-                                if is_selected { .Checked } else { .Unchecked }, row.disabled, t, on_event(.ToggleRow { id: row.id }))
+                                if is_selected { .Checked } else { .Unchecked }, row.disabled, t, on_event(.ToggleRow { id: row.id }), is_selected)
                             if !row.disabled {
                                 if roving_prev(i, row_disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_event(.ToggleRow { id: rows[pi].id })) }
                                 if roving_next(i, row_disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_event(.ToggleRow { id: rows[ni].id })) }
                                 if first_row is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_event(.ToggleRow { id: rows[fi].id })) }
                                 if last_row is .Some(li) { v.on_key(.End, ui.Mods {}, on_event(.ToggleRow { id: rows[li].id })) }
                                 if config.expandable {
-                                    v.on_key(if is_expanded { .Left } else { .Right }, ui.Mods {}, on_event(.ToggleExpand { id: row.id }))
+                                    v.on_key(if is_expanded { collapse_key } else { expand_key }, ui.Mods {}, on_event(.ToggleExpand { id: row.id }))
                                 }
                             }
                             for c in 0..columns.len() {
@@ -1596,9 +1633,11 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                                 let col_w = table_resolved_width(col, state.col_widths.view_of(), c, min_w, max_w)
                                 let sizing: ui.Sizing = if col_w > 0.0 { .Fixed { pt: col_w } } else { .Fill }
                                 if col.numeric {
-                                    number(mut v, "c-$c", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, sizing)
+                                    v.row("c-$c", ui.Box { w: sizing, align: .Center, justify: .End, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
+                                        number(mut v, "v", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Fill)
+                                    }
                                 } else {
-                                    v.row("c-$c", ui.Box { w: sizing, align: .Center }) { mut v =>
+                                    v.row("c-$c", ui.Box { w: sizing, align: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
                                         text(mut v, "v", val, t, Text { fill: true, strong: c == primary_col, muted: row.disabled || c != primary_col })
                                     }
                                 }
@@ -1609,9 +1648,9 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                                 }
                             }
                             if config.row_actions {
-                                v.row("c-actions", ui.Box { w: .Fixed { pt: 32.0 }, justify: .End }) { mut v =>
-                                    icon_button(mut v, "more", .More, tr(t, "Row actions", "行操作"), t,
-                                        Action { kind: .Ghost, size: .Sm, disabled: row.disabled }, on_event(.RowAction { id: row.id }))
+                                v.row("c-actions", ui.Box { w: .Fixed { pt: sm.height }, justify: .End }) { mut v =>
+                                    inset_icon_target(mut v, "more", .More, tr(t, "Row actions", "行操作"),
+                                        sm.height, sm.icon_pt, INSET_RADIUS, row_ctrl_ink, is_selected, row.disabled, t, on_event(.RowAction { id: row.id }))
                                 }
                             }
                         }
@@ -1960,7 +1999,7 @@ pub fn virtual_table<Msg: std.Clone + std.Storable>(
                     if last_col is .Some(ec) { v.on_key(.End, ui.Mods {}, on_sort(ec)) }
                     v.describe(if active { ui.SELECTED } else { 0u8 }, tr(t, "Sort by ${col.title}", "按 ${col.title} 排序"))
                 } else {
-                    v.row("col-${col.id}", ui.Box { w, align: .Center, justify: if col.numeric { .End } else { .Start } }) { mut v =>
+                    v.row("col-${col.id}", ui.Box { w, align: .Center, justify: if col.numeric { .End } else { .Start }, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
                         text(mut v, "title", col.title, t, Text { size: META_SIZE, strong: true, muted: true })
                     }
                 }
@@ -1989,7 +2028,7 @@ pub fn virtual_table<Msg: std.Clone + std.Storable>(
                 v.col_ix(r, ui.Box { w: .Fill, h: .Fixed { pt: rh }, style: st }) { mut v =>
                     v.row("row", ui.Box { w: .Fill, h: .Fill, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, 0.0) }) { mut v =>
                         data_table_checkbox(mut v, "pick", "", tr(t, "Select $row_label", "选择 $row_label"),
-                            if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id))
+                            if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id), row.selected && !row.disabled)
                         if !row.disabled {
                             if trow_prev(rows, r) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_toggle_row(rows[pi].id)) }
                             if trow_next(rows, r) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_toggle_row(rows[ni].id)) }
@@ -2001,13 +2040,15 @@ pub fn virtual_table<Msg: std.Clone + std.Storable>(
                             let val = if c < row.cells.len() { row.cells[c] } else { "—" }
                             let w: ui.Sizing = if col.width > 0.0 { .Fixed { pt: col.width } } else { .Fill }
                             if col.numeric {
-                                number(mut v, "c-$c", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, w)
+                                v.row("c-$c", ui.Box { w, align: .Center, justify: .End, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
+                                    number(mut v, "v", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Fill)
+                                }
                             } else if spec.rev != 0u64 {
-                                memo_col(mut v, "c-$c", theme_rev_mix(spec.rev, row.id ^ (c << 32), t), ui.Box { w, justify: .Center }) { mut v =>
+                                memo_col(mut v, "c-$c", theme_rev_mix(spec.rev, row.id ^ (c << 32), t), ui.Box { w, justify: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
                                     text(mut v, "v", val, t, Text { fill: true, strong: c == 0, muted: row.disabled || c > 0 })
                                 }
                             } else {
-                                v.row("c-$c", ui.Box { w, align: .Center }) { mut v =>
+                                v.row("c-$c", ui.Box { w, align: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
                                     text(mut v, "v", val, t, Text { fill: true, strong: c == 0, muted: row.disabled || c > 0 })
                                 }
                             }
@@ -2112,6 +2153,7 @@ pub fn virtual_tree<Msg: std.Clone + std.Storable>(
                     focus_for: if row.disabled { ui.Id.none() } else { row_id },
                     direction: dir
                 })
+                let sm = control_metrics_for(.Sm, t.density)
                 v.col_ix(r, ui.Box { w: .Fill, h: .Fixed { pt: rh }, style: st }) { mut v =>
                     v.row("row", ui.Box { w: .Fill, h: .Fill, gap: SPACE_XS, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, 0.0) }) { mut v =>
                         if indent > 0.0 {
@@ -2119,19 +2161,20 @@ pub fn virtual_tree<Msg: std.Clone + std.Storable>(
                         }
                         if row.has_children {
                             let glyph: IconGlyph = if row.expanded { .ChevronDown } else if rtl { .ChevronLeft } else { .ChevronRight }
-                            icon_button(mut v, "toggle", glyph,
+                            inset_icon_target(mut v, "toggle", glyph,
                                 if row.expanded { tr(t, "Collapse ${row.label}", "收起 ${row.label}") } else { tr(t, "Expand ${row.label}", "展开 ${row.label}") },
-                                t, Action { kind: .Ghost, size: .Sm, disabled: row.disabled }, on_toggle(row.id))
+                                sm.height, sm.icon_pt, INSET_RADIUS, if chosen { t.accent } else { t.muted }, chosen, row.disabled, t, on_toggle(row.id))
                         } else {
-                            v.spacer("leaf", .Fixed { pt: 28.0 }, .Fixed { pt: 1.0 })
+                            v.spacer("leaf", .Fixed { pt: sm.height }, .Fixed { pt: 1.0 })
                         }
                         icon(mut v, "kind", if row.has_children { .Folder } else { .File }, 15.0, if chosen { t.accent } else { t.muted })
+                        let label_ink: Option<u32> = if chosen { .Some(t.accent) } else { .None }
                         if spec.rev != 0u64 {
-                            memo_col(mut v, "copy", theme_rev_mix(spec.rev, row.id, t), ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
-                                text(mut v, "label", row.label, t, Text { strong: row.has_children || chosen, fill: true, muted: row.disabled })
+                            memo_col(mut v, "copy", theme_rev_mix(spec.rev, row.id ^ (if chosen { 1u64 } else { 0u64 }), t), ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
+                                text(mut v, "label", row.label, t, Text { strong: row.has_children || chosen, fill: true, muted: row.disabled, ink: label_ink })
                             }
                         } else {
-                            text(mut v, "label", row.label, t, Text { strong: row.has_children || chosen, fill: true, muted: row.disabled })
+                            text(mut v, "label", row.label, t, Text { strong: row.has_children || chosen, fill: true, muted: row.disabled, ink: label_ink })
                         }
                         if !row.meta.is_empty() {
                             text(mut v, "meta", row.meta, t, Text { size: META_SIZE, muted: true })
@@ -2610,16 +2653,21 @@ pub fn sortable_list<Msg: std.Clone + std.Storable>(
             return
         }
         let n = items.len()
+        let inner_r = SURFACE_RADIUS - SPACE_XS
+        let sm = control_metrics_for(.Sm, t.density)
+        let dir = theme_direction(t)
         for i in 0..n {
             sortable_drop_slot(mut v, i, active_slot == .Some(i), t)
             let item = items[i]
             let is_dragged = drag.dragging == .Some(i)
+            let ctrl_ink = if is_dragged { t.accent } else { t.muted }
             let row_st = v.style(ui.Style {
                 bg: .Some(color(if is_dragged { t.accent_soft } else { t.panel })),
                 border: .Some(if is_dragged { color(t.accent) } else { color(t.border).with_alpha(0.5) }),
                 border_w: 1.0,
-                radius: CONTROL_RADIUS,
-                hover_bg: if item.disabled || is_dragged { .None } else { .Some(color(t.raised)) }
+                radius: inner_r,
+                hover_bg: if item.disabled || is_dragged { .None } else { .Some(color(t.raised)) },
+                direction: dir
             })
             v.row_ix(item.id, ui.Box {
                 w: .Fill, h: .Fixed { pt: rh }, gap: SPACE_SM, align: .Center,
@@ -2627,12 +2675,12 @@ pub fn sortable_list<Msg: std.Clone + std.Storable>(
             }) { mut v =>
                 let grip_st = v.style(ui.Style {
                     radius: INSET_RADIUS,
-                    hover_bg: if item.disabled { .None } else { .Some(color(t.raised)) },
-                    pressed_bg: if item.disabled { .None } else { .Some(color(t.accent_soft)) },
+                    hover_bg: if item.disabled { .None } else if is_dragged { .Some(color(t.accent).with_alpha(0.12)) } else { .Some(color(t.border).with_alpha(0.45)) },
+                    pressed_bg: if item.disabled { .None } else if is_dragged { .Some(color(t.accent).with_alpha(0.20)) } else { .Some(color(t.accent_soft)) },
                     focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child("grip") }
                 })
-                v.row("grip", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: grip_st }) { mut v =>
-                    icon(mut v, "handle", .GripVertical, 16.0, if is_dragged { t.accent } else { t.muted })
+                v.row("grip", ui.Box { w: .Fixed { pt: sm.height }, h: .Fixed { pt: sm.height }, align: .Center, justify: .Center, style: grip_st }) { mut v =>
+                    icon(mut v, "handle", .GripVertical, 16.0, ctrl_ink)
                 }
                 if !item.disabled {
                     v.on_drag { ev =>
@@ -2681,11 +2729,11 @@ pub fn sortable_list<Msg: std.Clone + std.Storable>(
                 }
                 let (up_src, up_dst) = reorder_move_index(n, i, if i > 0 { i - 1 } else { 0u64 })
                 let (dn_src, dn_dst) = reorder_move_index(n, i, i + 1)
-                icon_button(mut v, "move-up", .ChevronUp, tr(t, "Move ${item.title} up", "上移 ${item.title}"),
-                    t, Action { kind: .Ghost, size: .Sm, disabled: item.disabled || i == 0 },
+                inset_icon_target(mut v, "move-up", .ChevronUp, tr(t, "Move ${item.title} up", "上移 ${item.title}"),
+                    sm.height, sm.icon_pt, INSET_RADIUS, ctrl_ink, is_dragged, item.disabled || i == 0, t,
                     on_event(.Commit { from: up_src, to: up_dst }))
-                icon_button(mut v, "move-down", .ChevronDown, tr(t, "Move ${item.title} down", "下移 ${item.title}"),
-                    t, Action { kind: .Ghost, size: .Sm, disabled: item.disabled || i + 1 >= n },
+                inset_icon_target(mut v, "move-down", .ChevronDown, tr(t, "Move ${item.title} down", "下移 ${item.title}"),
+                    sm.height, sm.icon_pt, INSET_RADIUS, ctrl_ink, is_dragged, item.disabled || i + 1 >= n, t,
                     on_event(.Commit { from: dn_src, to: dn_dst }))
             }
         }

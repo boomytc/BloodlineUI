@@ -231,9 +231,40 @@ pub fn active_file(files: [OpenFile], current: str) -> Option<u64> {
 
 priv fn file_row<Msg>(mut v: ui.View<Msg>, file: OpenFile, index: u64, disabled: [bool], first_idx: Option<u64>, last_idx: Option<u64>, current: str, full: bool, t: Theme, select: (u64) -> Msg, move close: Msg) {
     let width: ui.Sizing = if full { .Fill } else { .Hug }
+    let active = file.id == current
     let dir = theme_direction(t)
-    v.row(file.id, ui.Box { w: width, align: .Center, gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
-        route_target(mut v, "file", file.title, file.title, file.id == current, false, width, if full { .List } else { .Centered }, t, select(index))
+    let anim = !t.is_reduced_motion()
+    let inset: f32 = 3.0
+    let inner_h: f32 = ROW_HEIGHT - 2.0 * inset
+    let outer_st = v.style(ui.Style {
+        radius: CONTROL_RADIUS, animate: anim,
+        bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
+        border_w: 1.0, border: .Some(if active && !full { color(t.accent) } else { ui.Color.clear() }),
+        hover_bg: .Some(if active { color(t.accent_soft) } else { color(t.raised) }),
+        direction: dir
+    })
+    v.row(file.id, ui.Box { w: width, min_h: ROW_HEIGHT, align: .Center, gap: SPACE_XS,
+        pad: ui.Insets.all(inset), style: outer_st }) { mut v =>
+        let file_st = v.style(ui.Style {
+            focus_for: v.scope_id().child("file"),
+            radius: INSET_RADIUS, animate: anim,
+            bg: .Some(ui.Color.clear()),
+            hover_bg: .Some(if active { color(t.accent).with_alpha(0.08) } else { color(t.raised) }),
+            pressed_bg: .Some(if active { color(t.accent).with_alpha(0.15) } else { color(t.accent_soft) }),
+            direction: dir
+        })
+        v.row("file", ui.Box { w: width, min_h: inner_h, gap: SPACE_SM,
+            pad: ui.Insets.xy(CONTROL_INSET - inset, 0.0), style: file_st,
+            justify: if full { .Start } else { .Center }, align: .Center }) { mut v =>
+            text(mut v, "label", file.title, t, Text { fill: full, ink: if active { .Some(t.accent) } else { .None } })
+            if full {
+                v.row("indicator", ui.Box { w: .Fixed { pt: SPACE_LG }, h: .Fixed { pt: SPACE_LG }, align: .Center, justify: .Center }) { mut v =>
+                    if active { icon(mut v, "mark", .Check, 14.0, t.accent) }
+                }
+            }
+        }
+        v.on_click(select(index))
+        v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }), file.title)
         if full {
             attach_vertical_roving(mut v, index, disabled, first_idx, last_idx, select)
         } else {
@@ -241,7 +272,8 @@ priv fn file_row<Msg>(mut v: ui.View<Msg>, file: OpenFile, index: u64, disabled:
         }
         if !file.protected {
             let close_label = if file.close_title.is_empty() { tr(t, "Close document", "关闭文档") } else { file.close_title.clone() }
-            icon_button(mut v, "close-file", .Close, close_label, t, Action { kind: .Ghost, size: .Sm }, move close)
+            let close_ink = if active { t.accent } else { t.muted }
+            inset_icon_target(mut v, "close-file", .Close, close_label, inner_h, 14.0, INSET_RADIUS, close_ink, active, false, t, move close)
         }
     }
 }
@@ -349,25 +381,52 @@ pub fn hierarchy_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, entries
     let dir = theme_direction(t)
     let collapse_key: ui.KeyIn = if rtl { .Right } else { .Left }
     let expand_key: ui.KeyIn = if rtl { .Left } else { .Right }
+    let anim = !t.is_reduced_motion()
+    let inset: f32 = 3.0
+    let inner_h: f32 = ROW_HEIGHT - 2.0 * inset
     v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         if entries.is_empty() { text(mut v, "empty", tr(t, "No items", "暂无项目"), t, Text { muted: true }) }
-        let indent: f32 = control_metrics_for(.Sm, t.density).height
         for i in 0..entries.len() {
             let d = entries[i]
+            let is_sel = selected == d.id
             let depth_pad = std.num.min(d.level, 4u64).to_f32() * SPACE_LG
-            let row_pad = if rtl { ui.Insets { right: depth_pad } } else { ui.Insets { left: depth_pad } }
-            v.row(d.id, ui.Box { align: .Center, gap: SPACE_XS, pad: row_pad, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            let row_st = v.style(ui.Style {
+                radius: CONTROL_RADIUS, animate: anim,
+                bg: .Some(if is_sel { color(t.accent_soft) } else { ui.Color.clear() }),
+                hover_bg: .Some(if is_sel { color(t.accent_soft) } else { color(t.raised) }),
+                direction: dir
+            })
+            v.row(d.id, ui.Box { min_h: ROW_HEIGHT, align: .Center, gap: SPACE_XS, pad: ui.Insets.all(inset), style: row_st }) { mut v =>
+                if depth_pad > 0.0 {
+                    v.spacer("depth", .Fixed { pt: depth_pad }, .Fixed { pt: 1.0 })
+                }
                 if d.folder {
                     let disc = if d.disclosure_title.is_empty() { tr(t, "Expand or collapse folder", "展开或收起文件夹") } else { d.disclosure_title.clone() }
                     let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
-                    icon_button(mut v, "disclosure", if d.expanded { .ChevronDown } else { collapsed_glyph },
-                        if d.expanded { tr(t, "Collapse ${d.title}", "收起 ${d.title}") } else { tr(t, "Expand ${d.title}", "展开 ${d.title}") }, t,
-                        Action { kind: .Ghost, size: .Sm }, toggle(i))
+                    let disc_label = if d.expanded { tr(t, "Collapse ${d.title}", "收起 ${d.title}") } else { tr(t, "Expand ${d.title}", "展开 ${d.title}") }
+                    inset_icon_target(mut v, "disclosure", if d.expanded { .ChevronDown } else { collapsed_glyph },
+                        disc_label, inner_h, 14.0, INSET_RADIUS, if is_sel { t.accent } else { t.muted }, is_sel, false, t, toggle(i))
                     v.describe(if d.expanded { ui.EXPANDED } else { 0u8 }, disc)
                     v.on_key(if d.expanded { collapse_key } else { expand_key }, ui.Mods {}, toggle(i))
                     attach_vertical_roving(mut v, i, disabled.view_of(), first_idx, last_idx, select)
-                } else { v.spacer("indent", .Fixed { pt: indent }, .Fixed { pt: indent }) }
-                route_target(mut v, "select", d.title, d.title, selected == d.id, false, .Fill, if d.folder { .Branch } else { .List }, t, select(i))
+                } else { v.spacer("indent", .Fixed { pt: inner_h }, .Fixed { pt: inner_h }) }
+                let sel_st = v.style(ui.Style {
+                    focus_for: v.scope_id().child("select"),
+                    radius: INSET_RADIUS, animate: anim,
+                    bg: .Some(ui.Color.clear()),
+                    hover_bg: .Some(if is_sel { color(t.accent).with_alpha(0.08) } else { color(t.raised) }),
+                    pressed_bg: .Some(if is_sel { color(t.accent).with_alpha(0.15) } else { color(t.accent_soft) }),
+                    direction: dir
+                })
+                v.row("select", ui.Box { w: .Fill, min_h: inner_h, gap: SPACE_SM,
+                    pad: ui.Insets.xy(SPACE_SM, 0.0), align: .Center, style: sel_st }) { mut v =>
+                    text(mut v, "label", d.title, t, Text { fill: true, strong: d.folder, ink: if is_sel { .Some(t.accent) } else { .None } })
+                    v.row("indicator", ui.Box { w: .Fixed { pt: SPACE_LG }, h: .Fixed { pt: SPACE_LG }, align: .Center, justify: .Center }) { mut v =>
+                        if is_sel { icon(mut v, "mark", .Check, 14.0, t.accent) }
+                    }
+                }
+                v.on_click(select(i))
+                v.describe(ui.SELECTABLE | (if is_sel { ui.SELECTED } else { 0u8 }), d.title)
                 attach_vertical_roving(mut v, i, disabled.view_of(), first_idx, last_idx, select)
                 if d.folder { v.on_key(if d.expanded { collapse_key } else { expand_key }, ui.Mods {}, toggle(i)) }
             }
@@ -1566,12 +1625,13 @@ priv fn dock_pane_view<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, pane:
                         let tab_edge = if active { color(t.accent) } else { color(t.border) }
                         let tab_st = v.style(ui.Style {
                             bg: .Some(tab_bg), border: .Some(tab_edge), border_w: 1.0, radius: CONTROL_RADIUS,
-                            pad: ui.Insets.xy(6.0, 2.0), direction: dir
+                            pad: ui.Insets.all(3.0), direction: dir
                         })
-                        v.row(tab.id, ui.Box { w: .Hug, min_h: 28.0, align: .Center, gap: SPACE_XS, style: tab_st }) { mut v =>
+                        v.row(tab.id, ui.Box { w: .Hug, min_h: 30.0, align: .Center, gap: 2.0, style: tab_st }) { mut v =>
                             let sel_st = v.style(ui.Style {
-                                radius: INSET_RADIUS, pad: ui.Insets.xy(SPACE_XS, 2.0),
-                                hover_bg: .Some(if active { color(t.accent_soft) } else { color(t.raised) }),
+                                radius: INSET_RADIUS, pad: ui.Insets.xy(SPACE_SM, 0.0),
+                                hover_bg: .Some(if active { color(t.accent).with_alpha(0.08) } else { color(t.raised) }),
+                                pressed_bg: .Some(if active { color(t.accent).with_alpha(0.15) } else { color(t.accent_soft) }),
                                 focus_for: v.scope_id().child("select")
                             })
                             v.row("select", ui.Box { w: .Hug, min_h: 24.0, align: .Center, style: sel_st }) { mut v =>
@@ -1620,8 +1680,9 @@ priv fn dock_pane_view<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, pane:
                             }
                             v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }), tab.title)
                             if tab.closable {
-                                icon_button(mut v, "close", .Close, tr(t, "Close ${tab.title}", "关闭 ${tab.title}"), t,
-                                    Action { kind: .Ghost, size: .Sm, height: 22.0 }, on_action(.CloseTab { pane: pi, tab: ti }))
+                                inset_icon_target(mut v, "close", .Close, tr(t, "Close ${tab.title}", "关闭 ${tab.title}"),
+                                    24.0, 12.0, INSET_RADIUS, if active { t.accent } else { t.muted }, active, false, t,
+                                    on_action(.CloseTab { pane: pi, tab: ti }))
                             }
                         }
                     }

@@ -230,14 +230,15 @@ pub fn event_history<Msg>(mut v: ui.View<Msg>, key: str, notices: [EventNotice],
             let style = v.style(ui.Style {
                 bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
                 hover_bg: .Some(color(if active { t.accent_soft } else { t.raised })),
-                pressed_bg: .Some(color(t.accent_soft)), radius: CONTROL_RADIUS, animate: true,
+                pressed_bg: .Some(color(t.accent_soft)), radius: CONTROL_RADIUS, animate: !t.is_reduced_motion(),
                 border_w: 1.0, border: .Some(if active { color(t.accent) } else { ui.Color.clear() }),
-                focus_for: v.scope_id().child(item.id).child("open")
+                focus_for: v.scope_id().child(item.id).child("open"),
+                direction: theme_direction(t)
             })
             v.col(item.id, ui.Box {}) { mut v =>
                 v.col("open", ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, 10.0), style }) { mut v =>
-                    v.row("heading", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
-                        fb_title(mut v, "title", item.title, t)
+                    v.row("heading", ui.Box { align: .Center, gap: 8.0, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
+                        text(mut v, "title", item.title, t, Text { strong: true, fill: true, size: 15.0, ink: if active { .Some(t.accent) } else { .None } })
                         if item.unread { text(mut v, "unread", tr(t, "Unread", "未读"), t, Text { ink: .Some(t.accent) }) }
                     }
                     fb_note(mut v, "detail", item.detail, t)
@@ -455,7 +456,8 @@ priv fn toast_items<Msg: std.Storable>(mut v: ui.View<Msg>, items: [ToastEntry],
             .Warning => (.Warning, t.warning)
             .Danger => (.Error, t.danger)
         }
-        let card_style = if overlay { overlay_surface_style(mut v, t, true) } else { popup_surface_style(mut v, t) }
+        let base_card = if overlay { overlay_surface_style(mut v, t, true) } else { popup_surface_style(mut v, t) }
+        let card_style = v.style(ui.Style { direction: theme_direction(t), ..v.lookup_style(base_card) })
         v.row_ix(item.id, ui.Box { gap: SPACE_MD, align: .Center, pad: ui.Insets.all(SPACE_MD), style: card_style }) { mut v =>
             icon(mut v, "tone", glyph, 18.0, ink)
             v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
@@ -553,7 +555,7 @@ priv fn popover_card<Msg: std.Clone>(mut v: ui.View<Msg>, title: str, t: Theme, 
         ui.Box { w: .Hug, min_w, max_w, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: popup_surface_style(mut v, t) }
     }
     let card_g = v.open_col("popover", box)
-    let hdr_g = v.open_row("header", ui.Box { align: .Center, gap: SPACE_SM })
+    let hdr_g = v.open_row("header", ui.Box { align: .Center, gap: SPACE_SM, style: v.style(ui.Style { direction: theme_direction(t) }) })
     text(mut v, "title", title, t, Text { strong: true, fill: true })
     icon_button(mut v, "close", .Close, tr(t, "Close $title", "关闭 $title"), t, Action { kind: .Ghost, size: .Sm }, close.clone())
     v.on_key(.Escape, ui.Mods {}, close.clone())
@@ -627,7 +629,7 @@ priv fn modal_dialog_card<Msg: std.Clone>(mut v: ui.View<Msg>, spec: ModalSpec, 
         ui.Box { max_w: 440.0, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG), style: popup_surface_style(mut v, t) }
     }
     let dlg = v.open_col("dialog", box)
-    let hdr = v.open_row("header", ui.Box { align: .Center, gap: SPACE_SM })
+    let hdr = v.open_row("header", ui.Box { align: .Center, gap: SPACE_SM, style: v.style(ui.Style { direction: theme_direction(t) }) })
     heading(mut v, "title", spec.title, t, SECTION_SIZE)
     icon_button(mut v, "close", .Close, tr(t, "Close ${spec.title}", "关闭 ${spec.title}"), t, Action { kind: .Ghost, size: .Sm }, cancel.clone())
     v.on_key(.Escape, ui.Mods {}, cancel.clone())
@@ -635,7 +637,7 @@ priv fn modal_dialog_card<Msg: std.Clone>(mut v: ui.View<Msg>, spec: ModalSpec, 
     if !spec.description.is_empty() { text(mut v, "description", spec.description, t, Text { muted: true, fill: true }) }
     body(mut v)
     divider(mut v, "rule", t, false)
-    let acts = v.open_row("actions", ui.Box { gap: SPACE_SM, justify: .End })
+    let acts = v.open_row("actions", ui.Box { gap: SPACE_SM, justify: .End, style: v.style(ui.Style { direction: theme_direction(t) }) })
     action(mut v, "cancel", tr(t, "Cancel", "取消"), t, Action { kind: .Ghost }, cancel.clone())
     v.on_key(.Escape, ui.Mods {}, cancel.clone())
     action(mut v, "confirm", spec.confirm_label, t, Action { kind: if spec.destructive { .Danger } else { .Primary } }, move confirm)
