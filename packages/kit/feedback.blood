@@ -299,8 +299,20 @@ pub fn phrase_gate<Msg>(mut v: ui.View<Msg>, key: str, spec: PhraseGateSpec, t: 
         let mismatch = !spec.draft.is_empty() && !spec.phrase.starts_with(spec.draft)
         let prompt = if missing { tr(t, "Confirmation unavailable", "当前不可确认") } else { tr(t, "Type ${spec.phrase}", "请输入 ${spec.phrase}") }
         let error = if !missing && mismatch { tr(t, "Match the letters, case and spacing.", "请完全匹配字符、大小写和空格。") } else { "" }
-        let field = FormField { key: "phrase", label: move prompt, value: spec.draft.clone(), error: move error, disabled: missing }
-        form_editor(mut v, field.key, field, t, edit)
+        v.col("caption", ui.Box { style: v.style(ui.Style { opacity: if spec.draft.is_empty() { 0.0 } else { 1.0 } }) }) { mut v =>
+            text(mut v, "label", prompt, t, Text { strong: true, fill: true })
+            v.decorative()
+        }
+        let base = field_style_sized(mut v, t, FieldStyleSpec { invalid: !error.is_empty(), empty: spec.draft.is_empty() })
+        let style = if missing { v.style(ui.Style { bg: .Some(color(t.raised)), color: .Some(color(t.muted)), ..v.lookup_style(base) }) } else { base }
+        v.field("phrase", prompt, spec.draft, ui.FieldSpec { h: .Fixed { pt: field_height(t) }, style }, edit)
+        if missing { v.describe(ui.DISABLED, "") }
+        v.col("error-space", ui.Box { min_h: 18.0 }) { mut v =>
+            if !error.is_empty() {
+                text(mut v, "error", error, t, Text { size: META_SIZE, ink: .Some(t.danger), fill: true })
+                v.describe_live_polite()
+            }
+        }
         v.row("actions", ui.Box { justify: .End, gap: 8.0 }) { mut v =>
             fb_button(mut v, "cancel", tr(t, "Cancel", "取消"), t, .Ghost, move cancel)
             action(mut v, "confirm", spec.confirm_label, t, Action { kind: .Danger, disabled: !exact_approval(spec.phrase, spec.draft) }, move proceed)
@@ -446,31 +458,51 @@ pub struct ToastEntry {
     pub action_label: str = ""
 }
 
+priv fn fb_glass_shadow_style<Msg>(mut v: ui.View<Msg>, t: Theme, overlay: bool, blocks_input: bool) -> ui.StyleId {
+    let base = overlay_glass_shadow_style(mut v, t, 0.0, blocks_input)
+    if overlay { base } else { v.style(ui.Style { overlay: false, ..v.lookup_style(base) }) }
+}
+
+priv fn toast_card<Msg: std.Storable>(mut v: ui.View<Msg>, item: ToastEntry, t: Theme,
+    overlay: bool, on_action: (u64) -> Msg, on_dismiss: (u64) -> Msg) {
+    let (glyph, ink): (IconGlyph, u32) = match item.level {
+        .Info => (.Info, t.accent)
+        .Success => (.Success, t.success)
+        .Warning => (.Warning, t.warning)
+        .Danger => (.Error, t.danger)
+    }
+    let base_card = if overlay { overlay_surface_style(mut v, t, true) } else { popup_surface_style(mut v, t) }
+    let card_style = v.style(ui.Style { direction: theme_direction(t), ..v.lookup_style(base_card) })
+    v.row_ix(item.id, ui.Box { w: .Fill, gap: SPACE_MD, align: .Center, pad: ui.Insets.all(SPACE_MD), style: card_style }) { mut v =>
+        icon(mut v, "tone", glyph, 18.0, ink)
+        v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+            text(mut v, "title", item.title, t, Text { strong: true, fill: true })
+            if !item.detail.is_empty() { text(mut v, "detail", item.detail, t, Text { size: META_SIZE, muted: true, fill: true }) }
+        }
+        v.describe_live_polite()
+        if !item.action_label.is_empty() {
+            action(mut v, "act", item.action_label, t, Action { kind: .Outline, size: .Sm }, on_action(item.id))
+        }
+        icon_button(mut v, "dismiss", .Close, tr(t, "Dismiss ${item.title}", "关闭 ${item.title}"), t, Action { kind: .Ghost, size: .Sm }, on_dismiss(item.id))
+    }
+}
+
 priv fn toast_items<Msg: std.Storable>(mut v: ui.View<Msg>, items: [ToastEntry], max_visible: u64, t: Theme,
     overlay: bool, on_action: (u64) -> Msg, on_dismiss: (u64) -> Msg) {
     let shown = toast_visible_count(items.len(), max_visible)
     let overflow = toast_overflow_count(items.len(), max_visible)
+    let use_glass = t.is_glass()
     for i in 0..shown {
         let item = items[i]
-        let (glyph, ink): (IconGlyph, u32) = match item.level {
-            .Info => (.Info, t.accent)
-            .Success => (.Success, t.success)
-            .Warning => (.Warning, t.warning)
-            .Danger => (.Error, t.danger)
-        }
-        let base_card = if overlay { overlay_surface_style(mut v, t, true) } else { popup_surface_style(mut v, t) }
-        let card_style = v.style(ui.Style { direction: theme_direction(t), ..v.lookup_style(base_card) })
-        v.row_ix(item.id, ui.Box { gap: SPACE_MD, align: .Center, pad: ui.Insets.all(SPACE_MD), style: card_style }) { mut v =>
-            icon(mut v, "tone", glyph, 18.0, ink)
-            v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                text(mut v, "title", item.title, t, Text { strong: true, fill: true })
-                if !item.detail.is_empty() { text(mut v, "detail", item.detail, t, Text { size: META_SIZE, muted: true, fill: true }) }
+        if use_glass {
+            v.col("glass-shadow-${item.id}", ui.Box {
+                w: .Fill, h: .Hug,
+                style: fb_glass_shadow_style(mut v, t, overlay, true)
+            }) { mut v =>
+                toast_card(mut v, item, t, overlay, on_action, on_dismiss)
             }
-            v.describe_live_polite()
-            if !item.action_label.is_empty() {
-                action(mut v, "act", item.action_label, t, Action { kind: .Outline, size: .Sm }, on_action(item.id))
-            }
-            icon_button(mut v, "dismiss", .Close, tr(t, "Dismiss ${item.title}", "关闭 ${item.title}"), t, Action { kind: .Ghost, size: .Sm }, on_dismiss(item.id))
+        } else {
+            toast_card(mut v, item, t, overlay, on_action, on_dismiss)
         }
     }
     if overflow > 0u64 {
@@ -592,7 +624,13 @@ pub fn popover_panel<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, trigger_labe
     v.describe(if open { ui.EXPANDED } else { 0u8 }, trigger_label)
     if open {
         v.on_key(.Escape, ui.Mods {}, close.clone())
-        popover_card(mut v, title, t, move close, spec, body)
+        if t.is_glass() {
+            let sh = v.open_col("glass-shadow", ui.Box { w: .Hug, h: .Hug, style: fb_glass_shadow_style(mut v, t, false, true) })
+            popover_card(mut v, title, t, move close, spec, body)
+            v.end(move sh)
+        } else {
+            popover_card(mut v, title, t, move close, spec, body)
+        }
     }
 }
 
@@ -657,7 +695,13 @@ pub fn modal_dialog<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, s
     let root = v.open_col(key, ui.Box { pad: ui.Insets.all(SPACE_LG), align: .Center, justify: .Center,
         style: v.style(ui.Style { bg: .Some(color(t.page).with_alpha(scrim_alpha)), corners: preset_corners(t), radius: preset_surface_radius(t), fade_enter: !t.is_reduced_motion() }) })
     defer v.end(move root)
-    modal_dialog_card(mut v, spec, t, move cancel, move confirm, body)
+    if t.is_glass() {
+        let sh = v.open_col("glass-shadow", ui.Box { w: .Fill, max_w: 440.0, h: .Hug, style: fb_glass_shadow_style(mut v, t, false, true) })
+        modal_dialog_card(mut v, spec, t, move cancel, move confirm, body)
+        v.end(move sh)
+    } else {
+        modal_dialog_card(mut v, spec, t, move cancel, move confirm, body)
+    }
 }
 
 /// Convenience wrapper for `modal_dialog` rendered inside `overlay_backdrop` (`overlay: true, blocks_input: true`).

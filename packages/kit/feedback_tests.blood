@@ -346,3 +346,77 @@ test "task_counter, context_inspector and loading_skeleton pass viewport-read li
     assert_clean_feedback_frame(narrow_scene, 380.0, 720.0)
     assert narrow_scene.rect_of(ui.key("root").child("skel").child("rows").index(0).child("lead").child("shimmer")).is_none()
 }
+
+priv struct FeedbackGlassProbe {
+    draft: str = ""
+}
+priv enum FeedbackGlassMsg { Edit(str), Noop }
+
+impl ui.App<FeedbackGlassMsg> for FeedbackGlassProbe {
+    fn draw(s: FeedbackGlassProbe, mut v: ui.View<FeedbackGlassMsg>) {
+        let t = theme(false).with_style(.LiquidGlass)
+        let toasts = [ToastEntry { id: 1, title: "Exported", detail: "Saved", level: .Success, action_label: "Undo" }]
+        v.stack("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.col("base", ui.Box { w: .Fill, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG) }) { mut v =>
+                phrase_gate(mut v, "gate", PhraseGateSpec {
+                    title: "Reset?", consequence: "Clears settings.", phrase: "RESET",
+                    draft: s.draft.clone(), confirm_label: "Reset"
+                }, t, { move val => .Edit(move val) }, .Noop, .Noop)
+                popover_panel(mut v, "pop", "Settings", true, "Quick settings", t, .Noop, .Noop) { mut v =>
+                    text(mut v, "body", "Glass popover", t, Text { fill: true })
+                }
+                modal_dialog(mut v, "dlg", true, ModalSpec { title: "Archive?", confirm_label: "Archive" }, t, .Noop, .Noop) { mut v =>
+                    text(mut v, "detail", "Glass inline modal", t, Text { fill: true })
+                }
+            }
+            toast_stack(mut v, "toasts", toasts, t, { _ => .Noop }, { _ => .Noop }, .BottomRight, 3u64)
+        }
+    }
+    fn on(mut s: FeedbackGlassProbe, msg: FeedbackGlassMsg, mut _cmds: ui.Cmds<FeedbackGlassMsg>) {
+        match msg {
+            .Edit(val) => s.draft = val.clone()
+            .Noop => ()
+        }
+    }
+}
+
+priv fn feedback_node_style<Msg>(scene: ui.Scene<Msg>, target: ui.Id) -> Option<ui.Style> {
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == target {
+            return .Some(scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()])
+        }
+    }
+    .None
+}
+
+test "LiquidGlass feedback overlays mount outer shadow wrappers and phrase_gate dims empty placeholder" {
+    let shell = ui.FakeShell {}
+    let m = FeedbackGlassProbe { draft: "" }
+    let scene = ui.Scene.open<FeedbackGlassMsg>(512, 800.0, 760.0)
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert_clean_feedback_frame(scene, 800.0, 760.0)
+
+    let t = theme(false).with_style(.LiquidGlass)
+    let stage = ui.key("stage")
+    let base = stage.child("base")
+
+    // LiquidGlass inline popover, inline modal and overlay toast each mount an outer shadow wrapper.
+    let .Some(pop_sh) = feedback_node_style(scene, base.child("pop").child("glass-shadow")) else { assert false; return }
+    assert pop_sh.shadow_alpha > 0.0 && pop_sh.glass == .Flat && !pop_sh.overlay
+    let .Some(dlg_sh) = feedback_node_style(scene, base.child("dlg").child("glass-shadow")) else { assert false; return }
+    assert dlg_sh.shadow_alpha > 0.0 && dlg_sh.glass == .Flat && !dlg_sh.overlay
+    let toast_sh_id = stage.child("toasts").child("floating").child("list").child("glass-shadow-1")
+    let .Some(toast_sh) = feedback_node_style(scene, toast_sh_id) else { assert false; return }
+    assert toast_sh.shadow_alpha > 0.0 && toast_sh.glass == .Flat && toast_sh.overlay
+
+    // phrase_gate empty input renders placeholder in t.muted, and switches to t.text when typed.
+    let phrase_id = base.child("gate").child("phrase")
+    let .Some(empty_st) = feedback_node_style(scene, phrase_id) else { assert false; return }
+    assert empty_st.color == .Some(color(t.muted))
+    m.draft = "RES"
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(typed_st) = feedback_node_style(scene, phrase_id) else { assert false; return }
+    assert typed_st.color == .Some(color(t.text))
+}

@@ -1336,6 +1336,70 @@ priv fn table_resolved_width(col: TableColumn, widths: [f32], col_idx: u64, min_
     0.0
 }
 
+priv fn data_table_col_pill<Msg>(mut v: ui.View<Msg>, key: str, title: str, visible: bool, is_primary: bool,
+    t: Theme, move on_toggle: Option<Msg>) {
+    let sm = control_metrics_for(.Sm, t.density)
+    let use_glass = t.is_glass()
+    let corners: ui.CornerShape = if use_glass { .Capsule } else { preset_corners(t) }
+    let radius = if use_glass { 0.0 } else { preset_control_radius(t, sm) }
+    let active = visible || is_primary
+    let bg = if active {
+        if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.78 } else { 0.86 }) }
+        else { color(t.accent_soft) }
+    } else if use_glass {
+        glass_fill_color(t, .None, if t.dark { 0.62 } else { 0.76 })
+    } else {
+        ui.Color.clear()
+    }
+    let edge = if is_primary {
+        color(t.accent).with_alpha(if t.dark { 0.55 } else { 0.45 })
+    } else if visible {
+        color(t.accent)
+    } else if use_glass {
+        glass_rim_ink(t)
+    } else {
+        color(t.border)
+    }
+    let ink = if active { t.accent } else { t.muted }
+    let hov = if is_primary { bg }
+        else if active {
+            if use_glass { color(t.accent_soft).with_alpha(0.92) } else { color(t.accent_soft) }
+        } else {
+            color(t.raised)
+        }
+    let prs = if is_primary { bg } else { color(t.accent_soft) }
+    let st = v.style(ui.Style {
+        bg: .Some(bg),
+        border: .Some(edge), border_w: 1.0,
+        corners, radius,
+        glass: if use_glass { .Pill } else { .Flat },
+        glass_rim: if use_glass { .Some(glass_rim_for(t, true)) } else { .None },
+        hover_bg: .Some(hov),
+        pressed_bg: .Some(prs),
+        focus_for: if is_primary { ui.Id.none() } else { v.scope_id().child(key) },
+        direction: theme_direction(t)
+    })
+    v.row(key, ui.Box {
+        w: .Hug, min_h: 26.0, gap: SPACE_XS, align: .Center,
+        pad: ui.Insets.xy(SPACE_SM, 2.0), style: st
+    }) { mut v =>
+        if is_primary {
+            icon(mut v, "lock", .Lock, 11.0, t.accent)
+        }
+        text(mut v, "label", title, t, Text { size: 12.0, strong: active, ink: .Some(ink) })
+    }
+    if !is_primary {
+        if move on_toggle is .Some(msg) { v.on_click(move msg) }
+    }
+    let desc = if is_primary {
+        tr(t, "$title (locked primary column)", "$title（锁定主列）")
+    } else {
+        title
+    }
+    let flags = ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }) | (if is_primary { ui.DISABLED } else { 0u8 })
+    v.describe(flags, desc)
+}
+
 /// Full-depth data table with resizable columns via v.on_drag, primary-protected column visibility toggles,
 /// column filter chips (clearing chips preserves search text), bulk selection bar replacing search/filter
 /// when selected_ids.len() > 0, expandable in-flow row detail, and row action overflow hooks.
@@ -1432,62 +1496,65 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                     Action { kind: .Ghost, size: .Sm }, on_event(.ClearSelection))
             }
         } else if config.show_search || !state.filters.is_empty() {
-            v.col("toolbar", ui.Box { w: .Fill, gap: SPACE_SM }) { mut v =>
-                if config.show_search {
-                    v.row("search-row", ui.Box { w: .Fill, gap: SPACE_SM, align: .Center }) { mut v =>
-                        icon(mut v, "search-icon", .Search, 15.0, t.muted)
-                        v.field("search", tr(t, "Filter rows", "搜索数据行"), state.search_query,
-                            ui.FieldSpec { w: .Fill, h: .Fixed { pt: field_height(t) }, style: field_style(mut v, t, false) },
-                            { move q => on_event(.Search { query: move q }) })
-                    }
+            let toolbar_inline = !compact && width >= 620.0
+            let tb_box = ui.Box {
+                w: .Fill, gap: if toolbar_inline { SPACE_MD } else { SPACE_SM },
+                align: if toolbar_inline { .Center } else { .Start },
+                style: v.style(ui.Style { direction: dir })
+            }
+            let tb_g = if toolbar_inline { v.open_row("toolbar", tb_box) } else { v.open_col("toolbar", tb_box) }
+            if config.show_search {
+                let search_box = if toolbar_inline && !state.filters.is_empty() {
+                    ui.Box { w: .Fill, max_w: 280.0, gap: SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }
+                } else {
+                    ui.Box { w: .Fill, gap: SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }
                 }
-                if !state.filters.is_empty() {
-                    let fg = if compact {
-                        v.open_col("filters", ui.Box { w: .Fill, gap: SPACE_XS, align: .Start, style: v.style(ui.Style { direction: dir }) })
-                    } else {
-                        v.open_row("filters", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) })
-                    }
-                    if !compact { icon(mut v, "filter-icon", .Filter, 14.0, t.muted) }
-                    for i in 0..state.filters.len() {
-                        let f = state.filters[i]
-                        tag(mut v, "chip-${f.id}", f.label, if f.active { .Accent } else { .Neutral }, t,
-                            f.active, .Some(on_event(.ToggleFilter { id: f.id.clone() })), .None)
-                    }
-                    if has_active_filter {
-                        action(mut v, "clear-filters", tr(t, "Clear filters", "清除筛选"), t,
-                            Action { kind: .Ghost, size: .Sm }, on_event(.ClearFilters))
-                    }
-                    v.end(move fg)
+                v.row("search-row", search_box) { mut v =>
+                    icon(mut v, "search-icon", .Search, 15.0, t.muted)
+                    v.field("search", tr(t, "Filter rows", "搜索数据行"), state.search_query,
+                        ui.FieldSpec {
+                            w: .Fill,
+                            h: .Fixed { pt: field_height(t, .Sm) },
+                            style: field_style_sized(mut v, t, FieldStyleSpec { empty: state.search_query.is_empty(), size: .Sm })
+                        },
+                        { move q => on_event(.Search { query: move q }) })
                 }
             }
+            if !state.filters.is_empty() {
+                let narrow_chips = width < 340.0
+                let fg = if narrow_chips {
+                    v.open_col("filters", ui.Box { w: .Fill, gap: SPACE_XS, align: .Start, style: v.style(ui.Style { direction: dir }) })
+                } else {
+                    v.open_row("filters", ui.Box { w: if toolbar_inline { .Hug } else { .Fill }, gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) })
+                }
+                if !narrow_chips { icon(mut v, "filter-icon", .Filter, 14.0, t.muted) }
+                for i in 0..state.filters.len() {
+                    let f = state.filters[i]
+                    tag(mut v, "chip-${f.id}", f.label, if f.active { .Accent } else { .Neutral }, t,
+                        f.active, .Some(on_event(.ToggleFilter { id: f.id.clone() })), .None)
+                }
+                if has_active_filter {
+                    action(mut v, "clear-filters", tr(t, "Clear filters", "清除筛选"), t,
+                        Action { kind: .Ghost, size: .Sm }, on_event(.ClearFilters))
+                }
+                v.end(move fg)
+            }
+            v.end(move tb_g)
         }
 
-        // Layer 2: Column visibility toggle bar (primary column stays protected and non-hideable).
+        // Layer 2: Column visibility toggle bar (primary column stays protected with active lock pill tint).
         if config.show_column_toggles && !columns.is_empty() {
-            if compact {
-                let cols_2: [ui.GridTrack; 2] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
-                v.grid("column-toggles", ui.Box { w: .Fill, gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }, cols_2) { mut v =>
-                    for c in 0..columns.len() {
-                        let col = columns[c]
-                        let is_primary = c == primary_col
-                        let visible = table_col_is_visible(state.hidden_cols.view_of(), c, primary_col)
-                        action(mut v, "col-toggle-${col.id}", col.title, t,
-                            Action { kind: if visible { .Secondary } else { .Outline }, size: .Sm, full: true, selected: visible, disabled: is_primary },
-                            on_event(.ToggleColumn { col: c }))
-                    }
-                }
-            } else {
-                v.row("column-toggles", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
-                    icon(mut v, "cols-icon", .Columns, 14.0, t.muted)
+            v.row("column-toggles", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                icon(mut v, "cols-icon", .Columns, 14.0, t.muted)
+                if !compact {
                     text(mut v, "cols-label", tr(t, "Columns", "显示列"), t, Text { size: META_SIZE, muted: true })
-                    for c in 0..columns.len() {
-                        let col = columns[c]
-                        let is_primary = c == primary_col
-                        let visible = table_col_is_visible(state.hidden_cols.view_of(), c, primary_col)
-                        action(mut v, "col-toggle-${col.id}", col.title, t,
-                            Action { kind: if visible { .Secondary } else { .Outline }, size: .Sm, selected: visible, disabled: is_primary },
-                            on_event(.ToggleColumn { col: c }))
-                    }
+                }
+                for c in 0..columns.len() {
+                    let col = columns[c]
+                    let is_primary = c == primary_col
+                    let visible = table_col_is_visible(state.hidden_cols.view_of(), c, primary_col)
+                    let msg: Option<Msg> = if is_primary { .None } else { .Some(on_event(.ToggleColumn { col: c })) }
+                    data_table_col_pill(mut v, "col-toggle-${col.id}", col.title, visible, is_primary, t, move msg)
                 }
             }
         }
@@ -1822,6 +1889,40 @@ priv fn vrow_prev(items: [VirtualRow], cur: u64) -> Option<u64> {
     vrow_last(items)
 }
 
+priv fn virtual_has_overflow(list: ui.VList, vh: f32) -> bool {
+    let total_h = ui.engine.points(list.rows.total())
+    total_h.is_finite() && total_h > vh + 0.5
+}
+
+priv fn virtual_scrollbar<Msg>(mut v: ui.View<Msg>, key: str, list: ui.VList, vh: f32, t: Theme) {
+    let total_h = ui.engine.points(list.rows.total())
+    if !total_h.is_finite() || total_h <= vh + 0.5 { return }
+    let max_scroll = std.f32.max(1.0, total_h - vh)
+    let scroll_pt = std.f32.clamp(ui.engine.points(list.offset()), 0.0, max_scroll)
+    let pad_y: f32 = 4.0
+    let track_h = std.f32.max(16.0, vh - 2.0 * pad_y)
+    let thumb_h = std.f32.clamp(track_h * (vh / total_h), std.f32.min(24.0, track_h), track_h)
+    let travel = std.f32.max(0.0, track_h - thumb_h)
+    let top_h = std.f32.clamp(travel * (scroll_pt / max_scroll), 0.0, travel)
+    let track_st = v.style(ui.Style {
+        bg: .Some(color(t.border).with_alpha(if t.dark { 0.30 } else { 0.36 })),
+        corners: .Capsule
+    })
+    let thumb_st = v.style(ui.Style {
+        bg: .Some(color(t.muted).with_alpha(if t.dark { 0.62 } else { 0.52 })),
+        corners: .Capsule
+    })
+    v.col(key, ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: vh }, align: .Center, pad: ui.Insets.xy(2.5, pad_y) }) { mut v =>
+        v.col("track", ui.Box { w: .Fixed { pt: 5.0 }, h: .Fixed { pt: track_h }, style: track_st }) { mut v =>
+            if top_h >= 0.5 {
+                v.spacer("before", .Fill, .Fixed { pt: top_h })
+            }
+            v.rect("thumb", ui.Box { w: .Fill, h: .Fixed { pt: thumb_h }, style: thumb_st })
+        }
+    }
+    v.decorative()
+}
+
 /// Virtualized selectable/focusable row list over arbitrary item counts backed by Blood 0.0.26's
 /// v.list + ui.VList, supporting sticky section headers, wheel scrolling, v.col_rev memoization, and roving keys.
 pub fn virtual_list<Msg: std.Clone + std.Storable>(
@@ -1837,9 +1938,13 @@ pub fn virtual_list<Msg: std.Clone + std.Storable>(
 ) {
     let vh = if spec.height.is_finite() && spec.height > 0.0 { spec.height } else { 320.0 }
     let rh = if spec.row_height.is_finite() && spec.row_height >= 24.0 { spec.row_height } else { ROW_HEIGHT }
-    surface(mut v, key, t, ui.Box { w: .Fill }, true) { mut v =>
+    let dir = theme_direction(t)
+    let surf_base = data_surface_style(mut v, t, true)
+    let root_st = v.style(ui.Style { direction: dir, ..v.lookup_style(surf_base) })
+    let root = v.open_row(key, ui.Box { w: .Fill, style: root_st })
+    defer v.end(move root)
         if items.is_empty() {
-            v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
+            v.row("empty", ui.Box { w: .Fill, min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
                 text(mut v, "note", tr(t, "No items", "暂无项目"), t, Text { muted: true, fill: true })
             }
             return
@@ -1930,7 +2035,7 @@ pub fn virtual_list<Msg: std.Clone + std.Storable>(
                 _ => .Pass
             }
         }
-    }
+        virtual_scrollbar(mut v, "scrollbar", list, vh, t)
 }
 
 priv fn trow_first(rows: [TableRow]) -> Option<u64> {
@@ -2010,9 +2115,11 @@ pub fn virtual_table<Msg: std.Clone + std.Storable>(
         }
         return
     }
+        let has_overflow = virtual_has_overflow(list, vh)
         let vtop_r = preset_inset_radius(t, preset_surface_radius(t), 1.0)
         v.row("header", ui.Box {
-            min_h: ROW_HEIGHT, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS),
+            min_h: ROW_HEIGHT, gap: SPACE_MD, align: .Center,
+            pad: ui.Insets { left: CONTROL_INSET, right: CONTROL_INSET + (if has_overflow { 10.0 } else { 0.0 }), top: SPACE_XS, bottom: SPACE_XS },
             style: v.style(ui.Style {
                 bg: .Some(color(t.raised)),
                 corners: preset_corners(t),
@@ -2069,61 +2176,64 @@ pub fn virtual_table<Msg: std.Clone + std.Storable>(
             corners: preset_corners(t),
             radii: .Some(ui.CornerRadii.new(0.0, 0.0, vtop_r, vtop_r))
         })
-        v.list("rows", ui.Box { w: .Fill, h: .Fixed { pt: vh }, style: list_st }, at) { mut v =>
-            for r in first..end {
-                let row = rows[r]
-                let row_label = if !row.cells.is_empty() { row.cells[0].clone() } else { tr(t, "Row ${row.id}", "第 ${row.id} 行") }
-                let row_bg = if row.selected && !row.disabled { color(t.accent_soft) } else { ui.Color.clear() }
-                let st = v.style(ui.Style {
-                    bg: .Some(row_bg),
-                    hover_bg: if row.disabled || row.selected { .None } else { .Some(color(t.raised)) },
-                    direction: dir
-                })
-                v.col_ix(r, ui.Box { w: .Fill, h: .Fixed { pt: rh }, style: st }) { mut v =>
-                    v.row("row", ui.Box { w: .Fill, h: .Fill, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, 0.0),
-                        style: v.style(ui.Style { direction: dir }) }) { mut v =>
-                        data_table_checkbox(mut v, "pick", "", tr(t, "Select $row_label", "选择 $row_label"),
-                            if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id), row.selected && !row.disabled)
-                        if !row.disabled {
-                            if trow_prev(rows, r) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_toggle_row(rows[pi].id)) }
-                            if trow_next(rows, r) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_toggle_row(rows[ni].id)) }
-                            if first_row is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_toggle_row(rows[fi].id)) }
-                            if last_row is .Some(li) { v.on_key(.End, ui.Mods {}, on_toggle_row(rows[li].id)) }
-                        }
-                        for c in 0..columns.len() {
-                            let col = columns[c]
-                            let val = if c < row.cells.len() { row.cells[c] } else { "—" }
-                            let w: ui.Sizing = if col.width > 0.0 { .Fixed { pt: col.width } } else { .Fill }
-                            if col.numeric {
-                                v.row("c-$c", ui.Box { w, align: .Center, justify: .End, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
-                                    number(mut v, "v", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Hug)
+        v.row("viewport", ui.Box { w: .Fill, h: .Fixed { pt: vh }, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            v.list("rows", ui.Box { w: .Fill, h: .Fixed { pt: vh }, style: list_st }, at) { mut v =>
+                for r in first..end {
+                    let row = rows[r]
+                    let row_label = if !row.cells.is_empty() { row.cells[0].clone() } else { tr(t, "Row ${row.id}", "第 ${row.id} 行") }
+                    let row_bg = if row.selected && !row.disabled { color(t.accent_soft) } else { ui.Color.clear() }
+                    let st = v.style(ui.Style {
+                        bg: .Some(row_bg),
+                        hover_bg: if row.disabled || row.selected { .None } else { .Some(color(t.raised)) },
+                        direction: dir
+                    })
+                    v.col_ix(r, ui.Box { w: .Fill, h: .Fixed { pt: rh }, style: st }) { mut v =>
+                        v.row("row", ui.Box { w: .Fill, h: .Fill, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, 0.0),
+                            style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                            data_table_checkbox(mut v, "pick", "", tr(t, "Select $row_label", "选择 $row_label"),
+                                if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id), row.selected && !row.disabled)
+                            if !row.disabled {
+                                if trow_prev(rows, r) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_toggle_row(rows[pi].id)) }
+                                if trow_next(rows, r) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_toggle_row(rows[ni].id)) }
+                                if first_row is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_toggle_row(rows[fi].id)) }
+                                if last_row is .Some(li) { v.on_key(.End, ui.Mods {}, on_toggle_row(rows[li].id)) }
+                            }
+                            for c in 0..columns.len() {
+                                let col = columns[c]
+                                let val = if c < row.cells.len() { row.cells[c] } else { "—" }
+                                let w: ui.Sizing = if col.width > 0.0 { .Fixed { pt: col.width } } else { .Fill }
+                                if col.numeric {
+                                    v.row("c-$c", ui.Box { w, align: .Center, justify: .End, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
+                                        number(mut v, "v", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Hug)
+                                    }
+                                } else if spec.rev != 0u64 {
+                                    let cell_bits = (if row.disabled { 1u64 } else { 0u64 }) | (if c == 0 { 2u64 } else { 0u64 })
+                                    memo_col(mut v, "c-$c", theme_rev_mix(spec.rev, row.id ^ (c << 32), t, cell_bits), ui.Box { w, justify: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
+                                        text(mut v, "v", val, t, Text { fill: true, strong: c == 0, muted: row.disabled || c > 0 })
+                                    }
+                                } else {
+                                    v.row("c-$c", ui.Box { w, align: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
+                                        text(mut v, "v", val, t, Text { fill: true, strong: c == 0, muted: row.disabled || c > 0 })
+                                    }
                                 }
-                            } else if spec.rev != 0u64 {
-                                let cell_bits = (if row.disabled { 1u64 } else { 0u64 }) | (if c == 0 { 2u64 } else { 0u64 })
-                                memo_col(mut v, "c-$c", theme_rev_mix(spec.rev, row.id ^ (c << 32), t, cell_bits), ui.Box { w, justify: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
-                                    text(mut v, "v", val, t, Text { fill: true, strong: c == 0, muted: row.disabled || c > 0 })
-                                }
-                            } else {
-                                v.row("c-$c", ui.Box { w, align: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
-                                    text(mut v, "v", val, t, Text { fill: true, strong: c == 0, muted: row.disabled || c > 0 })
+                            }
+                            if show_status {
+                                v.row("c-status", ui.Box { w: .Fixed { pt: 92.0 }, justify: .End }) { mut v =>
+                                    if !row.status.is_empty() { badge(mut v, "status", row.status, row.status_tone, t) }
                                 }
                             }
                         }
-                        if show_status {
-                            v.row("c-status", ui.Box { w: .Fixed { pt: 92.0 }, justify: .End }) { mut v =>
-                                if !row.status.is_empty() { badge(mut v, "status", row.status, row.status_tone, t) }
-                            }
-                        }
+                        divider(mut v, "rule", t, false)
                     }
-                    divider(mut v, "rule", t, false)
                 }
             }
-        }
-        v.on_input { move ev =>
-            match ev.kind {
-                .Wheel { dx: _, dy, precise: _ } => .Send(on_scroll(dy))
-                _ => .Pass
+            v.on_input { move ev =>
+                match ev.kind {
+                    .Wheel { dx: _, dy, precise: _ } => .Send(on_scroll(dy))
+                    _ => .Pass
+                }
             }
+            virtual_scrollbar(mut v, "scrollbar", list, vh, t)
         }
 }
 
@@ -2183,9 +2293,12 @@ pub fn virtual_tree<Msg: std.Clone + std.Storable>(
     let rh = if spec.row_height.is_finite() && spec.row_height >= 28.0 { spec.row_height } else { ROW_HEIGHT }
     let rtl = t.is_rtl()
     let dir = theme_direction(t)
-    surface(mut v, key, t, ui.Box { w: .Fill }, true) { mut v =>
+    let surf_base = data_surface_style(mut v, t, true)
+    let root_st = v.style(ui.Style { direction: dir, ..v.lookup_style(surf_base) })
+    let root = v.open_row(key, ui.Box { w: .Fill, style: root_st })
+    defer v.end(move root)
         if rows.is_empty() {
-            v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
+            v.row("empty", ui.Box { w: .Fill, min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
                 text(mut v, "note", tr(t, "No nodes", "暂无节点"), t, Text { muted: true, fill: true })
             }
             return
@@ -2270,7 +2383,7 @@ pub fn virtual_tree<Msg: std.Clone + std.Storable>(
                 _ => .Pass
             }
         }
-    }
+        virtual_scrollbar(mut v, "scrollbar", list, vh, t)
 }
 
 // ============================================================================
@@ -2349,6 +2462,10 @@ priv fn chart_index_at(local_x: f32, plot_w: f32, count: u64) -> u64 {
     std.num.min(raw, count - 1)
 }
 
+priv fn chart_x_tick_count(count: u64) -> u64 {
+    if count <= 7u64 { count } else { 5u64 }
+}
+
 /// Paint multi-series lines, budgeted Gouraud area fills, axes, gridlines and active crosshair directly
 /// onto a canvas context while staying strictly within Blood's 256-stroke and 128-triangle budgets.
 pub fn chart_paint_canvas(
@@ -2367,7 +2484,7 @@ pub fn chart_paint_canvas(
     let inner_h = std.f32.max(1.0, ctx.bounds.h - 2.0 * pad_y)
     let base_y = pad_y + inner_h
 
-    // 1. Axes and horizontal gridlines (<= 6 gridlines + 2 axes + 6 x-ticks = 14 strokes max).
+    // 1. Axes and horizontal gridlines (<= 6 gridlines + 2 axes + 7 x-ticks = 15 strokes max).
     let grid_pen = ui.canvas.StrokeStyle { width: 1.0, ink: color(t.border).with_alpha(0.65) }
     let axis_pen = ui.canvas.StrokeStyle { width: 1.0, ink: color(t.border) }
     let ticks = std.num.clamp(spec.y_ticks, 2u64, 6u64)
@@ -2380,7 +2497,7 @@ pub fn chart_paint_canvas(
     ctx.line(ui.canvas.Pt.new(pad_x, pad_y), ui.canvas.Pt.new(pad_x, base_y), axis_pen)
     ctx.line(ui.canvas.Pt.new(pad_x, base_y), ui.canvas.Pt.new(pad_x + inner_w, base_y), axis_pen)
     if max_n >= 2 {
-        let x_marks = std.num.min(max_n, 6u64)
+        let x_marks = chart_x_tick_count(max_n)
         for k in 0..x_marks {
             let idx = chart_sample_index(k, x_marks - 1, max_n)
             let tx = pad_x + inner_w * idx.to_f32() / (max_n - 1).to_f32()
@@ -2430,9 +2547,9 @@ pub fn chart_paint_canvas(
         }
     }
 
-    // 3. Budgeted multi-series polylines (<= 220 strokes total, leaving >= 22 for axes + crosshair).
+    // 3. Budgeted multi-series polylines + circular dots (<= 216 strokes total, leaving >= 40 for axes + halo markers).
     let drawn_series = std.num.min(series.len(), 12u64)
-    let budget_per_series = 220u64 / std.num.max(drawn_series, 1u64)
+    let budget_per_series = 216u64 / std.num.max(drawn_series, 1u64)
     for si in 0..drawn_series {
         let s = series[si]
         let n = s.values.len()
@@ -2442,7 +2559,7 @@ pub fn chart_paint_canvas(
         if n == 1 {
             let cx = pad_x + inner_w * 0.5
             let cy = pad_y + inner_h * (1.0 - (data_finite(s.values[0]) - lo) / spread)
-            ctx.line(ui.canvas.Pt.new(cx - 3.0, cy), ui.canvas.Pt.new(cx + 3.0, cy),
+            ctx.line(ui.canvas.Pt.new(cx - 0.1, cy), ui.canvas.Pt.new(cx + 0.1, cy),
                 ui.canvas.StrokeStyle { width: 6.0, ink: color(rgb), caps: ui.CAP_ROUND })
             continue
         }
@@ -2456,15 +2573,15 @@ pub fn chart_paint_canvas(
             let y = pad_y + inner_h * (1.0 - (data_finite(s.values[idx]) - lo) / spread)
             if step > 0 { ctx.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x, y), pen) }
             if show_dots {
-                ctx.line(ui.canvas.Pt.new(x - 2.0, y), ui.canvas.Pt.new(x + 2.0, y),
-                    ui.canvas.StrokeStyle { width: 4.5, ink: color(rgb), caps: ui.CAP_ROUND })
+                ctx.line(ui.canvas.Pt.new(x - 0.1, y), ui.canvas.Pt.new(x + 0.1, y),
+                    ui.canvas.StrokeStyle { width: 5.0, ink: color(rgb), caps: ui.CAP_ROUND })
             }
             x0 = x
             y0 = y
         }
     }
 
-    // 4. Crosshair line & series highlight dots for hovered (priority) or selected point (<= 9 strokes).
+    // 4. Crosshair line & circular halo markers for hovered (priority) or selected point (<= 17 strokes).
     let active_idx = if hovered.is_some() { hovered } else { selected }
     if active_idx is .Some(ai) {
         let clamped_i = std.num.min(ai, max_n - 1)
@@ -2477,8 +2594,10 @@ pub fn chart_paint_canvas(
             if clamped_i < s.values.len() {
                 let rgb = chart_series_rgb(s, si, t)
                 let cy = pad_y + inner_h * (1.0 - (data_finite(s.values[clamped_i]) - lo) / spread)
-                ctx.line(ui.canvas.Pt.new(cx - 4.0, cy), ui.canvas.Pt.new(cx + 4.0, cy),
-                    ui.canvas.StrokeStyle { width: 8.0, ink: color(rgb), caps: ui.CAP_ROUND })
+                ctx.line(ui.canvas.Pt.new(cx - 0.1, cy), ui.canvas.Pt.new(cx + 0.1, cy),
+                    ui.canvas.StrokeStyle { width: 11.0, ink: color(t.panel), caps: ui.CAP_ROUND })
+                ctx.line(ui.canvas.Pt.new(cx - 0.1, cy), ui.canvas.Pt.new(cx + 0.1, cy),
+                    ui.canvas.StrokeStyle { width: 7.5, ink: color(rgb), caps: ui.CAP_ROUND })
             }
         }
     }
@@ -2565,7 +2684,8 @@ pub fn chart_view<Msg: std.Storable + std.Clone>(
                 v.on_key(.Home, ui.Mods {}, on_event(.Select { index: 0u64 }))
                 v.on_key(.End, ui.Mods {}, on_event(.Select { index: max_n - 1 }))
 
-                if hovered is .Some(hi_raw) {
+                let active_tip = if hovered.is_some() { hovered } else { selected }
+                if active_tip is .Some(hi_raw) {
                     let hi_idx = std.num.min(hi_raw, max_n - 1)
                     let dock_left = max_n > 1 && hi_idx * 2 >= max_n
                     let tip_base = overlay_surface_style(mut v, t, false)
@@ -2577,28 +2697,33 @@ pub fn chart_view<Msg: std.Storable + std.Clone>(
                         style: v.style(ui.Style { overlay: true, blocks_input: false, direction: .LeftToRight })
                     }) { mut v =>
                         v.col("tooltip", ui.Box {
-                            w: .Hug, min_w: 120.0, max_w: 220.0, gap: 4.0,
-                            pad: ui.Insets.all(SPACE_SM),
-                            style: tip_st
+                            w: .Hug, h: .Hug,
+                            style: overlay_glass_shadow_style(mut v, t, 0.0, false)
                         }) { mut v =>
-                            let x_caption = if hi_idx < x_labels.len() && !x_labels[hi_idx].is_empty() {
-                                x_labels[hi_idx].clone()
-                            } else {
-                                "#${hi_idx + 1}"
-                            }
-                            text(mut v, "x", x_caption, t, Text { size: 12.0, strong: true })
-                            for si in 0..series.len() {
-                                let s = series[si]
-                                if hi_idx < s.values.len() {
-                                    let rgb = chart_series_rgb(s, si, t)
-                                    let num = chart_format_num(s.values[hi_idx])
-                                    let val_str = if s.unit.is_empty() { num } else { "$num ${s.unit}" }
-                                    v.row("v-${s.id}", ui.Box { w: .Fill, gap: SPACE_SM, align: .Center }) { mut v =>
-                                        v.rect("dot", ui.Box { w: .Fixed { pt: 7.0 }, h: .Fixed { pt: 7.0 },
-                                            style: v.style(ui.Style { bg: .Some(color(rgb)), radius: 3.5 }) })
-                                        v.decorative()
-                                        text(mut v, "name", s.name, t, Text { size: 12.0, muted: true, fill: true })
-                                        text(mut v, "val", val_str, t, Text { size: 12.0, mono: true, strong: true })
+                            v.col("surface", ui.Box {
+                                w: .Hug, min_w: 120.0, max_w: 220.0, gap: 4.0,
+                                pad: ui.Insets.all(SPACE_SM),
+                                style: tip_st
+                            }) { mut v =>
+                                let x_caption = if hi_idx < x_labels.len() && !x_labels[hi_idx].is_empty() {
+                                    x_labels[hi_idx].clone()
+                                } else {
+                                    "#${hi_idx + 1}"
+                                }
+                                text(mut v, "x", x_caption, t, Text { size: 12.0, strong: true })
+                                for si in 0..series.len() {
+                                    let s = series[si]
+                                    if hi_idx < s.values.len() {
+                                        let rgb = chart_series_rgb(s, si, t)
+                                        let num = chart_format_num(s.values[hi_idx])
+                                        let val_str = if s.unit.is_empty() { num } else { "$num ${s.unit}" }
+                                        v.row("v-${s.id}", ui.Box { w: .Fill, gap: SPACE_SM, align: .Center }) { mut v =>
+                                            v.rect("dot", ui.Box { w: .Fixed { pt: 7.0 }, h: .Fixed { pt: 7.0 },
+                                                style: v.style(ui.Style { bg: .Some(color(rgb)), radius: 3.5 }) })
+                                            v.decorative()
+                                            text(mut v, "name", s.name, t, Text { size: 12.0, muted: true, fill: true })
+                                            text(mut v, "val", val_str, t, Text { size: 12.0, mono: true, strong: true })
+                                        }
                                     }
                                 }
                             }
@@ -2610,8 +2735,8 @@ pub fn chart_view<Msg: std.Storable + std.Clone>(
 
         if !x_labels.is_empty() {
             let x_count = std.num.min(x_labels.len(), max_n)
-            let show_n = std.num.min(x_count, 5u64)
-            v.row("x-axis", ui.Box { w: .Fill, pad: ui.Insets { left: axis_w + SPACE_SM }, justify: .SpaceBetween,
+            let show_n = chart_x_tick_count(x_count)
+            v.row("x-axis", ui.Box { w: .Fixed { pt: axis_w + SPACE_SM + plot_w }, pad: ui.Insets { left: axis_w + SPACE_SM + 10.0, right: 10.0 }, justify: .SpaceBetween,
                 style: v.style(ui.Style { direction: .LeftToRight }) }) { mut v =>
                 if show_n == 1 {
                     text(mut v, "x-0", x_labels[0], t, Text { size: 11.0, muted: true })
@@ -2673,13 +2798,15 @@ pub fn reorder_vec<T>(mut items: Vec<T>, from: u64, to: u64) {
     }
 }
 
-priv fn sortable_drop_slot<Msg>(mut v: ui.View<Msg>, slot: u64, active: bool, t: Theme) {
+priv fn sortable_drop_slot<Msg>(mut v: ui.View<Msg>, slot: u64, active: bool, show_rule: bool, t: Theme) {
     v.row("drop-$slot", ui.Box { w: .Fill, h: .Fixed { pt: 3.0 }, align: .Center }) { mut v =>
         if active {
             v.rect("indicator", ui.Box {
                 w: .Fill, h: .Fixed { pt: 3.0 },
                 style: v.style(ui.Style { bg: .Some(color(t.accent)), radius: 1.5 })
             })
+        } else if show_rule {
+            divider(mut v, "rule", t, false)
         }
     }
     v.decorative()
@@ -2717,17 +2844,22 @@ pub fn sortable_list<Msg: std.Clone + std.Storable>(
         let sm = control_metrics_for(.Sm, t.density)
         let dir = theme_direction(t)
         let corners = preset_corners(t)
+        let lift_drag = t.effective_style() != .Editorial
         for i in 0..n {
-            sortable_drop_slot(mut v, i, active_slot == .Some(i), t)
+            let touches_drag = drag.dragging == .Some(i) || (i > 0 && drag.dragging == .Some(i - 1))
+            sortable_drop_slot(mut v, i, active_slot == .Some(i), i > 0 && !touches_drag, t)
             let item = items[i]
             let is_dragged = drag.dragging == .Some(i)
             let ctrl_ink = if is_dragged { t.accent } else { t.muted }
             let row_st = v.style(ui.Style {
                 bg: .Some(if is_dragged { color(t.accent_soft) } else { ui.Color.clear() }),
-                border: .Some(if is_dragged { color(t.accent) } else { color(t.border).with_alpha(0.5) }),
+                border: .Some(if is_dragged { color(t.accent) } else { ui.Color.clear() }),
                 border_w: 1.0,
                 corners,
                 radius: inner_r,
+                shadow_blur: if is_dragged && lift_drag { 10.0 } else { 0.0 },
+                shadow_dy: if is_dragged && lift_drag { 3.0 } else { 0.0 },
+                shadow_alpha: if is_dragged && lift_drag { if t.dark { 0.36 } else { 0.14 } } else { 0.0 },
                 hover_bg: if item.disabled || is_dragged { .None } else { .Some(color(t.raised)) },
                 direction: dir
             })
@@ -2799,6 +2931,6 @@ pub fn sortable_list<Msg: std.Clone + std.Storable>(
                     on_event(.Commit { from: dn_src, to: dn_dst }))
             }
         }
-        sortable_drop_slot(mut v, n, active_slot == .Some(n), t)
+        sortable_drop_slot(mut v, n, active_slot == .Some(n), false, t)
     }
 }

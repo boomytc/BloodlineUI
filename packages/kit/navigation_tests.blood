@@ -582,7 +582,7 @@ test "cascading_submenu preserves open submenu inside safe-triangle hover corrid
     scene.input(mut m, .Move { x: er.x + 120.0, y: er.y + er.h * 0.5 })
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     assert m.sub.open_parent == .Some(0u64) && m.sub.has_hover
-    assert scene.rect_of(casc.child("submenu").child("pdf")).is_some()
+    assert scene.rect_of(casc.child("submenu-slot").child("submenu").child("pdf")).is_some()
 
     // Diagonal move across Rename toward submenu stays inside safe corridor (submenu remains open!).
     scene.input(mut m, .Move { x: rr.x + rr.w - 16.0, y: rr.y + 8.0 })
@@ -599,7 +599,7 @@ test "cascading_submenu preserves open submenu inside safe-triangle hover corrid
     scene.input(mut m, .Key { key: .Right })
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     assert m.sub.open_parent == .Some(0u64)
-    let pdf_row = casc.child("submenu").child("pdf")
+    let pdf_row = casc.child("submenu-slot").child("submenu").child("pdf")
     scene.input(mut m, .Focus { id: pdf_row })
     scene.input(mut m, .Key { key: .Down })
     assert m.sub.child_index == 2
@@ -1087,4 +1087,123 @@ test "dock_area stacks 2 panes vertically at 580pt narrow stage width" {
     let .Some(p0) = scene.rect_of(ui.key("dock").child("left")) else { assert false; return }
     let .Some(p1) = scene.rect_of(ui.key("dock").child("right")) else { assert false; return }
     assert p0.y + p0.h <= p1.y + 0.5 && std.f32.abs(p0.x - p1.x) < 1.0
+}
+
+@derive(Copy)
+priv struct NavCraftProbe {
+    glass: bool = false
+    open_row: u64 = 1
+}
+
+impl ui.App<NavLintMsg> for NavCraftProbe {
+    fn draw(s: NavCraftProbe, mut v: ui.View<NavLintMsg>) {
+        let t = if s.glass { theme_styled(false, .LiquidGlass) } else { theme(false) }
+        let entries = [
+            SubmenuEntry { id: "new", title: "New" },
+            SubmenuEntry {
+                id: "export", title: "Export as",
+                children: [
+                    MenuAction { id: "pdf", title: "PDF", section: "Print" },
+                    MenuAction { id: "md", title: "Markdown", section: "Source" }
+                ]
+            },
+            SubmenuEntry {
+                id: "share", title: "Share",
+                children: [
+                    MenuAction { id: "ro", title: "Read-only", checked: true }
+                ]
+            }
+        ]
+        let menu_items = [
+            MenuAction { id: "rename", title: "Rename", section: "Edit" },
+            MenuAction { id: "copy", title: "Copy" }
+        ]
+        let checked_items = [
+            MenuAction { id: "wrap", title: "Word wrap", checked: true },
+            MenuAction { id: "minimap", title: "Minimap" }
+        ]
+        let cmds = [PaletteCommand { id: "open", title: "Open file" }]
+        let panes = nav_sample_dock_panes()
+        v.col("wrap", ui.Box { w: .Fill, gap: SPACE_MD, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            command_palette(mut v, "pal", "", cmds, 0, t, { move _ => .Noop }, { _ => .Noop }, { _ => .Noop }, .Noop, false)
+            action_menu_overlay(mut v, "plain-menu", "Plain", true, menu_items, 0, t, .Noop, { _ => .Noop }, { _ => .Noop }, .Noop, .Overlay)
+            action_menu(mut v, "chk-menu", "Checked", true, checked_items, t, .Noop, { _ => .Noop }, .Noop)
+            cascading_submenu(mut v, "casc", entries, SubmenuState { parent_index: s.open_row, open_parent: .Some(s.open_row) }, t, { _ => .Noop }, s.glass)
+            resizable_multi_split(mut v, "ms", 3, [0.3, 0.4, 0.3], 0.15, t, { move _ => .Noop },
+                { mut v, idx => text(mut v, "p", if idx == 0 { "Short" } else { "Longer pane content" }, t, Text { fill: true }) },
+                760.0, .Horizontal)
+            drawer_sheet(mut v, "dr", true, "Settings", 240.0, t, .Noop,
+                { mut v => text(mut v, "m", "Host", t, Text {}) },
+                { mut v => text(mut v, "s", "Body", t, Text {}) }, 760.0, .Right)
+            dock_area(mut v, "dock", panes.view_of(), .None, t, { _ => .Noop },
+                { mut v, _p, _t, id => text(mut v, "c", id, t, Text {}) }, 760.0, .Horizontal)
+        }
+    }
+    fn on(mut _s: NavCraftProbe, _msg: NavLintMsg, mut _cmds: ui.Cmds<NavLintMsg>) {}
+}
+
+test "navigation craft: submenu vertical offset, conditional check-lane, uniform multi-split, flush drawer, dock_area 260pt + shaded tabbar, muted palette placeholder & glass shadows" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<NavLintMsg>(1024, 840.0, 1800.0)
+    scene.prefer(.Instant)
+
+    let m = NavCraftProbe { glass: false, open_row: 1 }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let wrap = ui.key("wrap")
+    let t = theme(false)
+
+    // 1. Submenu vertically aligns with parent row 1 (offset ~36pt below parent top).
+    let .Some(par_r) = scene.rect_of(wrap.child("casc").child("parent")) else { assert false; return }
+    let .Some(sub_r) = scene.rect_of(wrap.child("casc").child("submenu-slot").child("submenu")) else { assert false; return }
+    assert sub_r.y >= par_r.y + 30.0
+
+    // 2. Conditional check-lane: omitted when no items are checked, present when an item is checked.
+    assert scene.rect_of(wrap.child("plain-menu").child("popup").child("rename").child("check-lane")).is_none()
+    assert scene.rect_of(wrap.child("casc").child("submenu-slot").child("submenu").child("pdf").child("check-lane")).is_none()
+    assert scene.rect_of(wrap.child("chk-menu").child("popup").child("wrap").child("check-lane")).is_some()
+
+    // 3. resizable_multi_split horizontal panes share uniform >= 220pt height.
+    let .Some(mp0) = scene.rect_of(wrap.child("ms").child("pane-0")) else { assert false; return }
+    let .Some(mp1) = scene.rect_of(wrap.child("ms").child("pane-1")) else { assert false; return }
+    let .Some(mp2) = scene.rect_of(wrap.child("ms").child("pane-2")) else { assert false; return }
+    assert mp0.h >= 220.0 && std.f32.abs(mp0.h - mp1.h) < 1.0 && std.f32.abs(mp1.h - mp2.h) < 1.0
+
+    // 4. drawer_sheet main fills flush >= 260pt height matching sheet.
+    let .Some(dr_main) = scene.rect_of(wrap.child("dr").child("main")) else { assert false; return }
+    let .Some(dr_sheet) = scene.rect_of(wrap.child("dr").child("layer").child("sheet")) else { assert false; return }
+    assert dr_main.h >= 260.0 && std.f32.abs(dr_main.h - dr_sheet.h) <= 1.0
+
+    // 5. dock_area pane has >= 260pt workspace height and shaded tabbar header.
+    let .Some(dp0) = scene.rect_of(wrap.child("dock").child("left")) else { assert false; return }
+    assert dp0.h >= 260.0
+    let tabbar_id = wrap.child("dock").child("left").child("tabbar")
+    let pal_q_id = wrap.child("pal").child("search").child("query")
+    let tabbar_shaded = false
+    let pal_muted = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == tabbar_id { tabbar_shaded = st.bg.is_some() }
+        if nid == pal_q_id { pal_muted = st.color == .Some(color(t.muted)) }
+    }
+    assert tabbar_shaded && pal_muted
+
+    // 6. LiquidGlass overlays wrap action_menu_overlay and cascading_submenu with outer drop shadows.
+    m.glass = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let menu_sh = wrap.child("plain-menu").child("popup-shadow")
+    let par_sh = wrap.child("casc").child("parent-shadow")
+    let sub_sh = wrap.child("casc").child("submenu-slot").child("submenu-shadow")
+    let has_menu_sh = false
+    let has_par_sh = false
+    let has_sub_sh = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == menu_sh { has_menu_sh = st.shadow_blur > 0.0 }
+        if nid == par_sh { has_par_sh = st.shadow_blur > 0.0 }
+        if nid == sub_sh { has_sub_sh = st.shadow_blur > 0.0 }
+    }
+    assert has_menu_sh && has_par_sh && has_sub_sh
 }

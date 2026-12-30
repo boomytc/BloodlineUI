@@ -362,9 +362,14 @@ test "data_table_pro handles resize drag, primary-protected visibility, filter c
     let pro = ui.key("wrap").child("pro")
     let tbl = pro.child("table")
 
-    // Initially toolbar is visible and bulk-bar is absent.
+    // Initially toolbar is visible (single desktop row combining search + filters), bulk-bar is absent,
+    // and primary column toggle displays the lock icon pill.
     assert scene.rect_of(pro.child("toolbar")).is_some()
     assert scene.rect_of(pro.child("bulk-bar")).is_none()
+    let .Some(sr_r) = scene.rect_of(pro.child("toolbar").child("search-row")) else { assert false; return }
+    let .Some(fl_r) = scene.rect_of(pro.child("toolbar").child("filters")) else { assert false; return }
+    assert sr_r.x + sr_r.w <= fl_r.x + 1.0 && std.f32.abs(sr_r.y - fl_r.y) < 12.0
+    assert scene.rect_of(pro.child("column-toggles").child("col-toggle-name").child("lock")).is_some()
 
     // Clearing filter chips clears active flags while preserving search_query == "alpha".
     scene.input(mut m, .Activate { id: pro.child("toolbar").child("filters").child("clear-filters") })
@@ -545,13 +550,18 @@ test "virtual_list, virtual_table and virtual_tree virtualize 500+ items with st
     assert lscene.rect_of(lrows.child("sticky")).is_some()
     assert lscene.rect_of(lrows.index(265)).is_some()
     assert lscene.rect_of(lrows.index(5)).is_none()
+    // Proportional right-edge scrollbar track & thumb reflects scroll position in 600 rows.
+    let lsb = ui.key("vlist").child("scrollbar").child("track")
+    let .Some(ltrack_r) = lscene.rect_of(lsb) else { assert false; return }
+    let .Some(lthumb_r) = lscene.rect_of(lsb.child("thumb")) else { assert false; return }
+    assert std.f32.abs(ltrack_r.w - 5.0) <= 0.5 && lthumb_r.y > ltrack_r.y + 40.0
     lscene.input(mut lm, .Activate { id: lrows.index(265) })
     assert lm.selected == 265u64
     lscene.input(mut lm, .Focus { id: lrows.index(265) })
     lscene.input(mut lm, .Key { key: .Down })
     assert lm.selected == 266u64
 
-    // 2. virtual_table with 550 rows + fixed header + sort + wheel scroll.
+    // 2. virtual_table with 550 rows + fixed header + proportional scrollbar + sort + wheel scroll.
     let trows: Vec<TableRow> = []
     for i in 0u64..550u64 {
         trows.push(TableRow { id: i, cells: ["Row $i", "${i * 2u64}"], status: "OK", status_tone: .Success })
@@ -565,13 +575,14 @@ test "virtual_list, virtual_table and virtual_tree virtualize 500+ items with st
     assert tat.count == 550u64 && (tat.end - tat.first) < 20u64
     let vtbl = ui.key("vtbl")
     assert tscene.rect_of(vtbl.child("header")).is_some()
+    assert tscene.rect_of(vtbl.child("viewport").child("scrollbar").child("track").child("thumb")).is_some()
     tscene.input(mut tm, .Activate { id: vtbl.child("header").child("col-name") })
     assert tm.sort_col == .Some(0u64) && tm.sort_order == .Asc
-    let .Some(tr_rect) = tscene.rect_of(vtbl.child("rows")) else { assert false; return }
+    let .Some(tr_rect) = tscene.rect_of(vtbl.child("viewport").child("rows")) else { assert false; return }
     tscene.input(mut tm, .Wheel { x: tr_rect.x + 20.0, y: tr_rect.y + 20.0, dy: 400.0 })
     assert tm.list.offset() > 0i64
 
-    // 3. virtual_tree with 520 rows + disclosure + Left/Right/Down keys.
+    // 3. virtual_tree with 520 rows + proportional scrollbar + disclosure + Left/Right/Down keys.
     let tree_rows: Vec<VirtualTreeRow> = []
     for i in 0u64..520u64 {
         let is_folder = i % 10u64 == 0u64
@@ -591,6 +602,7 @@ test "virtual_list, virtual_table and virtual_tree virtualize 500+ items with st
     let trat = trm.list.shown()
     assert trat.count == 520u64 && (trat.end - trat.first) < 20u64
     let vtree_rows = ui.key("vtree").child("rows")
+    assert trscene.rect_of(ui.key("vtree").child("scrollbar").child("track").child("thumb")).is_some()
     // Row 0 is expanded folder -> Right moves to first child (row 1); Left from row 1 moves to parent (row 0); Left on expanded row 0 collapses it.
     trscene.input(mut trm, .Focus { id: vtree_rows.index(0) })
     trscene.input(mut trm, .Key { key: .Right })
@@ -620,10 +632,10 @@ impl ui.App<ChartViewMsg> for ChartViewProbe {
     fn draw(s: ChartViewProbe, mut v: ui.View<ChartViewMsg>) {
         let t = theme(false)
         let series = [
-            ChartSeries { id: "cpu", name: "CPU", values: [22.0, 48.0, 61.0, 39.0, 74.0], unit: "%", area: true },
-            ChartSeries { id: "mem", name: "Memory", values: [35.0, 40.0, 44.0, 51.0, 58.0], unit: "%", area: true }
+            ChartSeries { id: "cpu", name: "CPU", values: [22.0, 48.0, 61.0, 39.0, 74.0, 52.0, 41.0], unit: "%", area: true },
+            ChartSeries { id: "mem", name: "Memory", values: [35.0, 40.0, 44.0, 51.0, 58.0, 49.0, 46.0], unit: "%", area: true }
         ]
-        let labels = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+        let labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
         v.col("wrap", ui.Box { w: .Fixed { pt: 640.0 }, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
             chart_view(mut v, "perf", "Utilization", series, labels, s.hovered, s.selected, t,
                 { ev => .Ev(ev) }, ChartSpec { height: 200.0, show_area: true }, 608.0)
@@ -637,8 +649,8 @@ impl ui.App<ChartViewMsg> for ChartViewProbe {
     }
 }
 
-test "chart_view renders multi-series hover crosshair/tooltip and stays strictly within canvas stroke/tri budget" {
-    // 1. Direct Ctx stress test: 4 series x 200 points = 800 points with area fill & crosshair -> Ctx.dropped() == 0!
+test "chart_view renders circular markers, aligned 7-day X-axis, active selected tooltip and stays within canvas budget" {
+    // 1. Direct Ctx stress test: 4 series x 200 points = 800 points with area fill & halo crosshair -> Ctx.dropped() == 0!
     let t = theme(false)
     let heavy: Vec<ChartSeries> = []
     for s in 0u64..4u64 {
@@ -654,20 +666,43 @@ test "chart_view renders multi-series hover crosshair/tooltip and stays strictly
     assert ctx.len() > 0u64 && ctx.len() <= ui.canvas.CTX_STROKES
     assert ctx.tri_len() > 0u64 && ctx.tri_len() <= ui.canvas.CTX_TRIS
 
-    // 2. Full Scene interaction: hover Move -> crosshair + floating tooltip; Down -> select; keyboard Right -> step.
-    let m = ChartViewProbe {}
+    // 2. 7-day chart with circular dots + halo markers also stays strictly within budget.
+    let week = [
+        ChartSeries { id: "r", name: "Render", values: [4.2, 5.1, 4.6, 6.4, 5.8, 4.9, 4.3], area: true },
+        ChartSeries { id: "l", name: "Layout", values: [1.8, 2.1, 1.9, 2.8, 2.4, 2.0, 1.7] }
+    ]
+    let wctx = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, 600.0, 210.0), 0u64)
+    chart_paint_canvas(mut wctx, week, .None, .Some(3u64), t, ChartSpec {})
+    assert wctx.dropped() == 0u64 && wctx.len() <= ui.canvas.CTX_STROKES
+
+    // 3. Full Scene interaction: selected point shows floating tooltip immediately; no selection hides tooltip;
+    //    all 7 X-axis labels mount aligned to canvas pad_x inset; hover overrides selected.
+    let m = ChartViewProbe { hovered: .None, selected: .None }
     let scene = ui.Scene.open<ChartViewMsg>(512, 700.0, 420.0)
     let shell = ui.FakeShell {}
     scene.prefer(.Instant)
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    let body = ui.key("wrap").child("perf").child("body")
+    let perf = ui.key("wrap").child("perf")
+    let body = perf.child("body")
     let plot_wrap = body.child("plot-wrap")
     let plot = plot_wrap.child("plot")
     let .Some(pr) = scene.rect_of(plot) else { assert false; return }
     assert scene.rect_of(plot_wrap.child("tooltip-anchor").child("tooltip")).is_none()
 
-    // Hover near 75% across plot -> index 3 ("Thu") and floating tooltip mounts.
-    let hx = pr.x + 10.0 + (pr.w - 20.0) * 0.75
+    // All 7 X-axis labels render and start inset by canvas pad_x (10pt).
+    let xaxis = perf.child("x-axis")
+    let .Some(x0_r) = scene.rect_of(xaxis.child("x-0")) else { assert false; return }
+    let .Some(x6_r) = scene.rect_of(xaxis.child("x-6")) else { assert false; return }
+    assert x0_r.x >= pr.x + 9.0 && x6_r.x + x6_r.w <= pr.x + pr.w - 9.0
+
+    // Setting selected (without hover) displays the active floating tooltip card.
+    m.selected = .Some(3u64)
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(plot_wrap.child("tooltip-anchor").child("tooltip")).is_some()
+
+    // Hover near 50% across 7-point plot -> index 3 ("Thu") and floating tooltip remains mounted.
+    let hx = pr.x + 10.0 + (pr.w - 20.0) * 0.5
     let hy = pr.y + pr.h * 0.5
     scene.input(mut m, .Move { x: hx, y: hy })
     assert m.hovered == .Some(3u64)
@@ -733,8 +768,9 @@ test "sortable_list reorders via drag with drop insertion indicator and via keyb
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     let list = ui.key("wrap").child("sort")
 
-    // No drop indicator before dragging.
+    // No drop indicator before dragging; clean hairline divider separates idle rows.
     assert scene.rect_of(list.child("drop-3").child("indicator")).is_none()
+    assert scene.rect_of(list.child("drop-1").child("rule")).is_some()
 
     // Drag item 0 (id=100) down by 2 row pitches (2 * 51 = 102pt) -> target index 2 -> drop-3 indicator renders.
     let grip0 = list.index(100).child("grip")
@@ -974,11 +1010,14 @@ test "standalone RTL data_table, data_table_pro and virtual_table align numeric 
 
     // virtual_table: standalone RTL mirrors body rows to match header and aligns numeric value to trailing left edge.
     let vt = stage.child("vt")
+    let vt_rows = vt.child("viewport").child("rows")
     let .Some(vt_hdr_name) = scene.rect_of(vt.child("header").child("col-name")) else { assert false; return }
     let .Some(vt_hdr_size) = scene.rect_of(vt.child("header").child("col-size")) else { assert false; return }
-    let .Some(vt_body_name) = scene.rect_of(vt.child("rows").index(0).child("row").child("c-0")) else { assert false; return }
-    let .Some(vt_body_size) = scene.rect_of(vt.child("rows").index(0).child("row").child("c-1")) else { assert false; return }
-    let .Some(vt_num_v) = scene.rect_of(vt.child("rows").index(0).child("row").child("c-1").child("v")) else { assert false; return }
+    let .Some(vt_body_name) = scene.rect_of(vt_rows.index(0).child("row").child("c-0")) else { assert false; return }
+    let .Some(vt_body_size) = scene.rect_of(vt_rows.index(0).child("row").child("c-1")) else { assert false; return }
+    let .Some(vt_num_v) = scene.rect_of(vt_rows.index(0).child("row").child("c-1").child("v")) else { assert false; return }
     assert vt_hdr_size.x < vt_hdr_name.x && vt_body_size.x < vt_body_name.x
     assert std.f32.abs(vt_num_v.x - (vt_body_size.x + SPACE_XS)) <= 1.5
+    // 1-row virtual_table does not overflow viewport -> no scrollbar mounted.
+    assert scene.rect_of(vt.child("viewport").child("scrollbar")).is_none()
 }

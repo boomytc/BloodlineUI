@@ -165,6 +165,10 @@ test "diff_viewer renders side-by-side at wide width, toggles/jumps hunks and fa
     let .Some(left_r) = scene.rect_of(split.child("srow-2").child("left")) else { assert false; return }
     let .Some(right_r) = scene.rect_of(split.child("srow-2").child("right")) else { assert false; return }
     assert left_r.x + left_r.w <= right_r.x + 1.0
+    // Separated 14pt +/- prefix gutter precedes code in side-by-side rows.
+    let .Some(lsign_r) = scene.rect_of(split.child("srow-2").child("left").child("sign")) else { assert false; return }
+    let .Some(lcode_r) = scene.rect_of(split.child("srow-2").child("left").child("code")) else { assert false; return }
+    assert std.f32.abs(lsign_r.w - 14.0) <= 0.5 && lsign_r.x + lsign_r.w <= lcode_r.x + 0.5
 
     // Jump to next hunk.
     scene.input(mut m, .Activate { id: dv.child("toolbar").child("controls").child("hunk-nav").child("next-hunk") })
@@ -185,6 +189,13 @@ test "diff_viewer renders side-by-side at wide width, toggles/jumps hunks and fa
     assert_clean_workflow_frame(nscene, 380.0, 600.0)
     assert nscene.rect_of(dv.child("body").child("unified-rows")).is_some()
     assert nscene.rect_of(dv.child("body").child("split-rows")).is_none()
+    // Unified rows render a dedicated 14pt +/- sign gutter between line numbers and code for clean hanging wrap.
+    let urow2 = dv.child("body").child("unified-rows").child("urow-2")
+    let .Some(unew_r) = nscene.rect_of(urow2.child("new")) else { assert false; return }
+    let .Some(usign_r) = nscene.rect_of(urow2.child("sign")) else { assert false; return }
+    let .Some(ucode_r) = nscene.rect_of(urow2.child("code")) else { assert false; return }
+    assert std.f32.abs(usign_r.w - 14.0) <= 0.5
+    assert unew_r.x + unew_r.w <= usign_r.x + 0.5 && usign_r.x + usign_r.w <= ucode_r.x + 0.5
 }
 
 @derive(Copy)
@@ -490,4 +501,81 @@ test "diff_side_by_side_rows preserves pre-hunk lines with has_hunk false when h
         }
     }
     assert found_hunk
+}
+
+priv struct ComposerAlignProbe {
+    width: f32 = 640.0
+    draft: str = ""
+}
+@derive(Copy)
+priv enum ComposerAlignMsg { Noop }
+
+impl ui.App<ComposerAlignMsg> for ComposerAlignProbe {
+    fn draw(s: ComposerAlignProbe, mut v: ui.View<ComposerAlignMsg>) {
+        let t = theme(false)
+        let chat_spec = FlowSpec {
+            title: "Notes",
+            items: [FlowItem { id: 0, label: "Assistant", content: "Ready." }],
+            primary: "Send",
+            input_label: "Question",
+            available: s.width
+        }
+        let term_spec = FlowSpec {
+            title: "Console",
+            items: [FlowItem { id: 0, label: "ls", summary: "Exit 0", content: "file.txt" }],
+            primary: "Run locally",
+            input_label: "Command",
+            available: s.width
+        }
+        v.col("wrap", ui.Box { gap: SPACE_MD, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            workflow(mut v, "chat", .Dialogue, chat_spec, FlowView { draft: s.draft.clone() }, t, { move _ => .Noop })
+            workflow(mut v, "term", .Terminal, term_spec, FlowView { draft: s.draft.clone() }, t, { move _ => .Noop })
+        }
+    }
+    fn on(mut _s: ComposerAlignProbe, _msg: ComposerAlignMsg, mut _cmds: ui.Cmds<ComposerAlignMsg>) {}
+}
+
+priv fn wf_node_style<Msg>(scene: ui.Scene<Msg>, target: ui.Id) -> Option<ui.Style> {
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == target {
+            return .Some(scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()])
+        }
+    }
+    .None
+}
+
+test "workflow Dialogue and Terminal align composer inline on wide layouts, stack below 440pt and dim empty placeholders" {
+    let shell = ui.FakeShell {}
+    let t = theme(false)
+    let wide = ui.Scene.open<ComposerAlignMsg>(1024, 680.0, 760.0)
+    wide.prefer(.Instant)
+    let _ = wide.step_outline(ComposerAlignProbe { width: 640.0, draft: "" }, mut shell, ui.OutlineText {})
+    assert_clean_workflow_frame(wide, 680.0, 760.0)
+
+    let chat_bar = ui.key("wrap").child("chat").child("draft").child("bar")
+    let .Some(ce_r) = wide.rect_of(chat_bar.child("edit")) else { assert false; return }
+    let .Some(cb_r) = wide.rect_of(chat_bar.child("confirm")) else { assert false; return }
+    assert ce_r.x + ce_r.w <= cb_r.x + 1.0 && std.f32.abs(ce_r.y - cb_r.y) < 12.0
+
+    let term_bar = ui.key("wrap").child("term").child("workspace").child("detail").child("input").child("draft").child("bar")
+    let .Some(te_r) = wide.rect_of(term_bar.child("edit")) else { assert false; return }
+    let .Some(tb_r) = wide.rect_of(term_bar.child("confirm")) else { assert false; return }
+    assert te_r.x + te_r.w <= tb_r.x + 1.0 && std.f32.abs(te_r.y - tb_r.y) < 12.0
+
+    // Empty placeholder renders in t.muted; non-empty text renders in t.text.
+    let .Some(empty_st) = wf_node_style(wide, chat_bar.child("edit")) else { assert false; return }
+    assert empty_st.color == .Some(color(t.muted))
+    wide.invalidate()
+    let _ = wide.step_outline(ComposerAlignProbe { width: 640.0, draft: "duration" }, mut shell, ui.OutlineText {})
+    let .Some(typed_st) = wf_node_style(wide, chat_bar.child("edit")) else { assert false; return }
+    assert typed_st.color == .Some(color(t.text))
+
+    // Narrow < 440pt stacks primary button below input cleanly.
+    let narrow = ui.Scene.open<ComposerAlignMsg>(1024, 380.0, 820.0)
+    narrow.prefer(.Instant)
+    let _ = narrow.step_outline(ComposerAlignProbe { width: 348.0, draft: "" }, mut shell, ui.OutlineText {})
+    assert_clean_workflow_frame(narrow, 380.0, 820.0)
+    let .Some(nce_r) = narrow.rect_of(chat_bar.child("edit")) else { assert false; return }
+    let .Some(ncb_r) = narrow.rect_of(chat_bar.child("confirm")) else { assert false; return }
+    assert nce_r.y + nce_r.h <= ncb_r.y + 1.0
 }

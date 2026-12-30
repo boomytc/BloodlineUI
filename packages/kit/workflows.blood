@@ -150,11 +150,45 @@ priv fn flow_edit<Msg>(mut v: ui.View<Msg>, state: FlowView, spec: FlowSpec, sub
     v.col("draft", ui.Box { gap: 6.0 }) { mut v =>
         text(mut v, "label", spec.input_label, t, Text { strong: true })
         let id = state.selected
-        v.field("edit", spec.input_label, state.draft, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: field_height(t) } }) { move value =>
+        v.field("edit", spec.input_label, state.draft, ui.FieldSpec {
+            style: field_style_sized(mut v, t, FieldStyleSpec { empty: state.draft.is_empty() }),
+            h: .Fixed { pt: field_height(t) }
+        }) { move value =>
             emit(.Draft { id, value: move value })
         }
         if submit { v.on_key(.Enter, ui.Mods { cmd: true }, emit(.Perform)) }
         if search && !state.draft.is_empty() { v.on_key(.Escape, ui.Mods {}, emit(.Draft { id, value: "" })) }
+    }
+}
+
+priv fn flow_composer<Msg>(mut v: ui.View<Msg>, state: FlowView, spec: FlowSpec, ready: bool, t: Theme, emit: (move FlowEvent) -> Msg from {}, avail_w: f32) -> () from {} {
+    let narrow = avail_w < 440.0
+    v.col("draft", ui.Box { gap: 6.0 }) { mut v =>
+        if !spec.input_label.is_empty() {
+            text(mut v, "label", spec.input_label, t, Text { strong: true })
+        }
+        let bar_box = ui.Box {
+            w: .Fill, gap: SPACE_SM,
+            align: if narrow { .Start } else { .Center },
+            style: v.style(ui.Style { direction: theme_direction(t) })
+        }
+        let bar = if narrow { v.open_col("bar", bar_box) } else { v.open_row("bar", bar_box) }
+        if !spec.input_label.is_empty() {
+            let id = state.selected
+            v.field("edit", spec.input_label, state.draft, ui.FieldSpec {
+                w: .Fill,
+                style: field_style_sized(mut v, t, FieldStyleSpec { empty: state.draft.is_empty() }),
+                h: .Fixed { pt: field_height(t) }
+            }) { move value =>
+                emit(.Draft { id, value: move value })
+            }
+            if ready { v.on_key(.Enter, ui.Mods { cmd: true }, emit(.Perform)) }
+        }
+        if !spec.primary.is_empty() {
+            let btn_style = Action { kind: .Primary, disabled: !ready, full: narrow }
+            action_pair(mut v, "confirm", [spec.primary.clone(), spec.reserve_label.clone()], false, t, btn_style, emit(.Perform))
+        }
+        v.end(move bar)
     }
 }
 
@@ -366,13 +400,19 @@ priv fn flow_browser<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpe
                 for item in spec.items { if item.id == state.selected { flow_item_action(mut v, item, t, emit) } }
             }
         } else { flow_inspect(mut v, spec, state, false, t) }
-        if !search && (terminal || flow_target(spec, state.selected)) {
-            let scope = if design == .OutlineEditor { "section-${state.selected}" } else { "input" }
-            v.col(scope, ui.Box {}) { mut v => flow_edit(mut v, state, spec, ready, false, t, emit) }
+        if terminal && spec.choices.is_empty() && !spec.input_label.is_empty() && !spec.primary.is_empty() {
+            flow_meta(mut v, "status", spec.status, t)
+            let detail_w = if wide { flow_width(v, spec) - index_width - gap } else { flow_width(v, spec) }
+            v.col("input", ui.Box {}) { mut v => flow_composer(mut v, state, spec, ready, t, emit, detail_w) }
+        } else {
+            if !search && (terminal || flow_target(spec, state.selected)) {
+                let scope = if design == .OutlineEditor { "section-${state.selected}" } else { "input" }
+                v.col(scope, ui.Box {}) { mut v => flow_edit(mut v, state, spec, ready, false, t, emit) }
+            }
+            flow_options(mut v, spec, state, t, emit, if wide { index_width + gap } else { 0.0 })
+            flow_meta(mut v, "status", spec.status, t)
+            flow_submit(mut v, spec, ready, t, emit)
         }
-        flow_options(mut v, spec, state, t, emit, if wide { index_width + gap } else { 0.0 })
-        flow_meta(mut v, "status", spec.status, t)
-        flow_submit(mut v, spec, ready, t, emit)
     }
 }
 
@@ -503,6 +543,21 @@ priv fn wf_bordered_surface<Msg>(mut v: ui.View<Msg>, t: Theme) -> ui.StyleId {
     v.style(ui.Style { clip_children: true, ..v.lookup_style(base) })
 }
 
+priv fn diff_split_prefix(line: str) -> (str, str) {
+    if line.is_empty() { return ("", "") }
+    if line.starts_with("+") { return ("+", line[1..line.len()].clone()) }
+    if line.starts_with("-") { return ("-", line[1..line.len()].clone()) }
+    if line.starts_with(" ") { return (" ", line[1..line.len()].clone()) }
+    ("", line.clone())
+}
+
+priv fn diff_sign_cell<Msg>(mut v: ui.View<Msg>, sign: str, ink: u32) {
+    v.text_box("sign", sign, .Fixed { pt: 14.0 }, .Hug, v.style(ui.Style {
+        color: .Some(color(ink)), text_align: .Some(.Center),
+        font: ui.Font { size_pt: META_SIZE, face: ui.FACE_MONO }
+    }))
+}
+
 priv fn flow_diff_block<Msg>(mut v: ui.View<Msg>, key: str, content: str, t: Theme) {
     if content.is_empty() { return }
     let lines = content.split("\n")
@@ -534,13 +589,17 @@ priv fn flow_diff_block<Msg>(mut v: ui.View<Msg>, key: str, content: str, t: The
         let right_no = match kind { .Added | .Context => "$new_n", _ => "" }
         if kind == .Removed || kind == .Context { old_n += 1 }
         if kind == .Added || kind == .Context { new_n += 1 }
-        let row_g = v.open_row_ix(i, ui.Box { min_h: 24.0, gap: SPACE_SM, align: .Start, pad: ui.Insets.xy(SPACE_SM, 3.0),
+        let row_g = v.open_row_ix(i, ui.Box { min_h: 24.0, gap: SPACE_XS, align: .Start, pad: ui.Insets.xy(SPACE_SM, 3.0),
             style: v.style(ui.Style { bg: .Some(bg) }) })
         if kind != .Hunk {
             number(mut v, "old", left_no, 12.0, t.muted, .Fixed { pt: 22.0 })
             number(mut v, "new", right_no, 12.0, t.muted, .Fixed { pt: 22.0 })
+            let (sign, body) = diff_split_prefix(line)
+            diff_sign_cell(mut v, sign, ink)
+            text(mut v, "code", body, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(ink) })
+        } else {
+            text(mut v, "code", line, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(ink) })
         }
-        text(mut v, "code", line, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(ink) })
         v.end(move row_g)
     }
 }
@@ -670,8 +729,12 @@ pub fn workflow<Msg>(mut v: ui.View<Msg>, key: str, design: FlowDesign, spec: Fl
                     }
                 }
                 flow_meta(mut v, "status", spec.status, t)
-                flow_edit(mut v, state, spec, ready, false, t, emit)
-                flow_submit(mut v, spec, ready, t, emit)
+                if !spec.input_label.is_empty() && !spec.primary.is_empty() {
+                    flow_composer(mut v, state, spec, ready, t, emit, flow_width(v, spec))
+                } else {
+                    flow_edit(mut v, state, spec, ready, false, t, emit)
+                    flow_submit(mut v, spec, ready, t, emit)
+                }
             }
         }
         if !state.receipt.is_empty() {
@@ -937,19 +1000,23 @@ pub fn diff_viewer<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str,
                 let (r_bg, r_ink) = diff_tone(row.right_kind, t)
                 let l_no = if row.left_line is .Some(n) { "$n" } else { "" }
                 let r_no = if row.right_line is .Some(n) { "$n" } else { "" }
+                let (l_sign, l_body) = diff_split_prefix(row.left_text)
+                let (r_sign, r_body) = diff_split_prefix(row.right_text)
                 let grid_g = v.open_grid("srow-$i", ui.Box { w: .Fill }, cols)
-                let left_g = v.open_row("left", ui.Box { min_h: 24.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, 3.0),
+                let left_g = v.open_row("left", ui.Box { min_h: 24.0, gap: SPACE_XS, align: .Start, pad: ui.Insets.xy(SPACE_SM, 3.0),
                     style: v.style(ui.Style { bg: .Some(l_bg) }) })
                 number(mut v, "no", l_no, 12.0, t.muted, .Fixed { pt: 26.0 })
-                text(mut v, "code", row.left_text, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(l_ink) })
+                diff_sign_cell(mut v, l_sign, l_ink)
+                text(mut v, "code", l_body, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(l_ink) })
                 v.end(move left_g)
-                let right_g = v.open_row("right", ui.Box { min_h: 24.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, 3.0),
+                let right_g = v.open_row("right", ui.Box { min_h: 24.0, gap: SPACE_XS, align: .Start, pad: ui.Insets.xy(SPACE_SM, 3.0),
                     style: v.style(ui.Style { bg: .Some(r_bg) }) })
                 v.rect("mid", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: 16.0 },
                     style: v.style(ui.Style { bg: .Some(color(t.border)) }) })
                 v.decorative()
                 number(mut v, "no", r_no, 12.0, t.muted, .Fixed { pt: 26.0 })
-                text(mut v, "code", row.right_text, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(r_ink) })
+                diff_sign_cell(mut v, r_sign, r_ink)
+                text(mut v, "code", r_body, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(r_ink) })
                 v.end(move right_g)
                 v.end(move grid_g)
             }
@@ -984,11 +1051,13 @@ pub fn diff_viewer<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str,
                 if kind == .Added || kind == .Context { new_n += 1u64 }
                 if !seen_hunk || !id_set_contains(collapsed_hunks, hunk_idx) {
                     let (bg, ink) = diff_tone(kind, t)
-                    let row_g = v.open_row("urow-$i", ui.Box { min_h: 24.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, 3.0),
+                    let (sign, body) = diff_split_prefix(line)
+                    let row_g = v.open_row("urow-$i", ui.Box { min_h: 24.0, gap: SPACE_XS, align: .Start, pad: ui.Insets.xy(SPACE_SM, 3.0),
                         style: v.style(ui.Style { bg: .Some(bg) }) })
                     number(mut v, "old", left_no, 12.0, t.muted, .Fixed { pt: 24.0 })
                     number(mut v, "new", right_no, 12.0, t.muted, .Fixed { pt: 24.0 })
-                    text(mut v, "code", line, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(ink) })
+                    diff_sign_cell(mut v, sign, ink)
+                    text(mut v, "code", body, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(ink) })
                     v.end(move row_g)
                 }
             }
@@ -1521,14 +1590,19 @@ pub fn dialogue_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, turns: [D
         action(mut v, "stop", tr(t, "Stop", "停止"), t, Action { kind: .Outline, size: .Sm }, emit(.Stop))
         v.end(move stream_g)
     }
-    let comp_box = ui.Box { gap: SPACE_SM, align: if narrow { .Start } else { .Center } }
-    let comp = if narrow { v.open_col("composer", comp_box) } else { v.open_row("composer", comp_box) }
+    let narrow_comp = width < 440.0
+    let comp_box = ui.Box { gap: SPACE_SM, align: if narrow_comp { .Start } else { .Center }, style: v.style(ui.Style { direction: theme_direction(t) }) }
+    let comp = if narrow_comp { v.open_col("composer", comp_box) } else { v.open_row("composer", comp_box) }
     let ph = if state.placeholder.is_empty() { tr(t, "Write a message…", "输入消息…") } else { state.placeholder.clone() }
-    v.field("input", ph, state.draft, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: field_height(t) } }) { move value =>
+    v.field("input", ph, state.draft, ui.FieldSpec {
+        w: .Fill,
+        style: field_style_sized(mut v, t, FieldStyleSpec { empty: state.draft.is_empty() }),
+        h: .Fixed { pt: field_height(t) }
+    }) { move value =>
         emit(.Draft { value: move value })
     }
     if can_send { v.on_key(.Enter, ui.Mods { cmd: true }, emit(.Send)) }
-    action(mut v, "send", tr(t, "Send", "发送"), t, Action { kind: .Primary, disabled: !can_send, full: narrow }, emit(.Send))
+    action(mut v, "send", tr(t, "Send", "发送"), t, Action { kind: .Primary, disabled: !can_send, full: narrow_comp }, emit(.Send))
     v.end(move comp)
 }
 
@@ -1611,7 +1685,10 @@ pub fn log_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, entries: [LogE
         emit(.SetFilter { filter: next })
     }, .Sm, narrow_bar, width)
     let sw_g = v.open_row("search-wrap", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center })
-    v.field("query", tr(t, "Filter logs…", "搜索日志…"), query, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: field_height(t) } }) { move value =>
+    v.field("query", tr(t, "Filter logs…", "搜索日志…"), query, ui.FieldSpec {
+        style: field_style_sized(mut v, t, FieldStyleSpec { empty: query.is_empty() }),
+        h: .Fixed { pt: field_height(t) }
+    }) { move value =>
         emit(.SetQuery { query: move value })
     }
     if !query.is_empty() {
@@ -1699,7 +1776,6 @@ pub enum TerminalConsoleEvent {
 pub fn terminal_console<Msg>(mut v: ui.View<Msg>, key: str, title: str, lines: [TerminalLine], state: TerminalConsoleState,
     t: Theme, emit: (move TerminalConsoleEvent) -> Msg from {}, available: f32 = 0.0) -> () from {} {
     let width = wf_avail(v, available)
-    let narrow = width < 480.0
     let can_run = !state.running && !state.command.trim().is_empty()
     let prompt = if state.prompt.is_empty() { "$" } else { state.prompt.clone() }
     let root = v.open_col(key, ui.Box { gap: SPACE_SM })
@@ -1734,16 +1810,21 @@ pub fn terminal_console<Msg>(mut v: ui.View<Msg>, key: str, title: str, lines: [
         }
     }
     v.end(move out_g)
-    let bar_box = ui.Box { gap: SPACE_SM, align: if narrow { .Start } else { .Center } }
-    let bar = if narrow { v.open_col("input-bar", bar_box) } else { v.open_row("input-bar", bar_box) }
+    let narrow_bar = width < 440.0
+    let bar_box = ui.Box { gap: SPACE_SM, align: if narrow_bar { .Start } else { .Center }, style: v.style(ui.Style { direction: theme_direction(t) }) }
+    let bar = if narrow_bar { v.open_col("input-bar", bar_box) } else { v.open_row("input-bar", bar_box) }
     let cmd_g = v.open_row("cmd-wrap", ui.Box { w: .Fill, gap: SPACE_SM, align: .Center,
         style: v.style(ui.Style { direction: .LeftToRight }) })
     text(mut v, "prompt", prompt, t, Text { mono: true, strong: true, ink: .Some(t.accent) })
-    v.field("command", tr(t, "Run command…", "输入命令…"), state.command, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: field_height(t) } }) { move value =>
+    v.field("command", tr(t, "Run command…", "输入命令…"), state.command, ui.FieldSpec {
+        w: .Fill,
+        style: field_style_sized(mut v, t, FieldStyleSpec { empty: state.command.is_empty() }),
+        h: .Fixed { pt: field_height(t) }
+    }) { move value =>
         emit(.EditCommand { value: move value })
     }
     if can_run { v.on_key(.Enter, ui.Mods {}, emit(.Run)) }
     v.end(move cmd_g)
-    action(mut v, "run", tr(t, "Run", "运行"), t, Action { kind: .Primary, disabled: !can_run, full: narrow }, emit(.Run))
+    action(mut v, "run", tr(t, "Run", "运行"), t, Action { kind: .Primary, disabled: !can_run, full: narrow_bar }, emit(.Run))
     v.end(move bar)
 }

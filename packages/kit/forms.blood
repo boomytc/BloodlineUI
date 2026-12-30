@@ -32,6 +32,16 @@ priv fn form_valid_fields(fields: [FormField]) -> bool {
     true
 }
 
+priv fn forms_with_glass_shadow<Msg>(mut v: ui.View<Msg>, key: str, enabled: bool, w: ui.Sizing, t: Theme, body: |mut ui.View<Msg>| -> ()) {
+    if enabled {
+        let g = v.open_col(key, ui.Box { w, h: .Hug, style: overlay_glass_shadow_style(mut v, t, 0.0, true) })
+        defer v.end(move g)
+        body(mut v)
+    } else {
+        body(mut v)
+    }
+}
+
 /// The scene field uses its accessible name as the empty hint. Keep one label
 /// visible after entry without shifting the editor or changing its native ID.
 pub fn form_field<Msg>(mut v: ui.View<Msg>, key: str, f: FormField, t: Theme, edit: (move str) -> Msg) {
@@ -47,7 +57,7 @@ fn form_editor<Msg>(mut v: ui.View<Msg>, key: str, f: FormField, t: Theme, edit:
         text(mut v, "label", name, t, Text { strong: true, fill: true })
         v.decorative()
     }
-    let base = field_style(mut v, t, !f.error.is_empty())
+    let base = field_style_sized(mut v, t, FieldStyleSpec { invalid: !f.error.is_empty(), empty: f.value.is_empty(), size: .Md })
     let style = if f.disabled { v.style(ui.Style { bg: .Some(color(t.raised)), color: .Some(color(t.muted)), ..v.lookup_style(base) }) } else { base }
     v.field(key, name, f.value, ui.FieldSpec { h: .Fixed { pt: field_height(t) }, style }, edit)
     if f.disabled { v.describe(ui.DISABLED, "") }
@@ -287,7 +297,7 @@ pub fn form_transfer<Msg>(mut v: ui.View<Msg>, key: str, items: [FormOption], se
 
 priv fn form_search_field<Msg>(mut v: ui.View<Msg>, key: str, query: str, label: str, t: Theme, edit: (move str) -> Msg) {
     v.row(key, ui.Box { gap: 6.0, align: .Center }) { mut v =>
-        v.field("query", label, query, ui.FieldSpec { w: .Fill, h: .Fixed { pt: field_height(t) }, style: field_style(mut v, t, false) }, edit)
+        v.field("query", label, query, ui.FieldSpec { w: .Fill, h: .Fixed { pt: field_height(t) }, style: field_style_sized(mut v, t, FieldStyleSpec { empty: query.is_empty(), size: .Md }) }, edit)
         // Always occupy the clear affordance's geometry to avoid a typing-related shift.
         action(mut v, "clear", tr(t, "Clear", "清除"), t, Action { kind: .Ghost, disabled: query.is_empty() }, edit(""))
     }
@@ -625,70 +635,72 @@ pub fn form_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: st
                 .Overlay => overlay_surface_style(mut v, t, true)
                 .Inline => popup_surface_style(mut v, t)
             }
-            v.col("popup", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_SM), style: pop_st }) { mut v =>
-                if mode == .Overlay { v.key(.Escape, ui.Mods {}, close.clone()) }
-                v.row("filter", ui.Box { gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
-                    icon(mut v, "search-icon", .Search, 14.0, t.muted)
-                    v.field("query", tr(t, "Filter options", "筛选选项"), query,
-                        ui.FieldSpec { w: .Fill, h: .Fixed { pt: field_height(t, .Sm) }, style: field_style(mut v, t, false) }, edit)
-                    v.on_key(.Escape, ui.Mods {}, close.clone())
-                    if active_m is .Some(pos) {
-                        v.on_key(.Enter, ui.Mods {}, choose(matched[pos]))
-                        if roving_next(pos, matched_disabled.view_of(), true) is .Some(np) {
-                            v.on_key(.Down, ui.Mods {}, choose(matched[np]))
-                        }
-                        if roving_prev(pos, matched_disabled.view_of(), true) is .Some(pp) {
-                            v.on_key(.Up, ui.Mods {}, choose(matched[pp]))
-                        }
-                    }
-                    if first_m is .Some(fm) { v.on_key(.Home, ui.Mods {}, choose(matched[fm])) }
-                    if last_m is .Some(lm) { v.on_key(.End, ui.Mods {}, choose(matched[lm])) }
-                    if !query.is_empty() {
-                        icon_button(mut v, "clear", .Close, tr(t, "Clear filter", "清除筛选"), t, Action { kind: .Ghost, size: .Sm }, edit(""))
-                    }
-                }
-                divider(mut v, "rule", t, false)
-                v.scroll("options", ui.Box { max_h: 220.0, gap: 2.0, style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
-                    for m_ix in 0..matched.len() {
-                        let i = matched[m_ix]
-                        let item = options[i]
-                        let active = selected == .Some(i)
-                        let st = v.style(ui.Style {
-                            radius: INSET_RADIUS,
-                            focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.key) },
-                            bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
-                            hover_bg: .Some(if item.disabled { ui.Color.clear() } else if active { color(t.accent_soft) } else { color(t.raised) }),
-                            pressed_bg: .Some(if item.disabled { ui.Color.clear() } else { color(t.accent_soft) }),
-                            direction: dir
-                        })
-                        v.row(item.key, ui.Box { min_h: 36.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, SPACE_XS), style: st }) { mut v =>
-                            v.row("check-lane", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center }) { mut v =>
-                                if active { icon(mut v, "check", .Check, 14.0, t.accent) }
-                            }
-                            v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                                text(mut v, "title", item.title, t, Text { fill: true, muted: item.disabled, ink: if active { .Some(t.accent) } else { .None } })
-                                if !item.detail.is_empty() { text(mut v, "detail", item.detail, t, Text { fill: true, muted: true, size: 12.0 }) }
-                            }
-                        }
-                        if !item.disabled {
-                            v.on_click(choose(i))
-                            v.on_key(.Enter, ui.Mods {}, choose(i))
-                            v.on_key(.Space, ui.Mods {}, choose(i))
-                            v.on_key(.Escape, ui.Mods {}, close.clone())
-                            if roving_next(m_ix, matched_disabled.view_of(), true) is .Some(np) {
+            forms_with_glass_shadow(mut v, "popup-shadow", mode == .Overlay && t.is_glass(), .Fill, t) { mut v =>
+                v.col("popup", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_SM), style: pop_st }) { mut v =>
+                    if mode == .Overlay { v.key(.Escape, ui.Mods {}, close.clone()) }
+                    v.row("filter", ui.Box { gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                        icon(mut v, "search-icon", .Search, 14.0, t.muted)
+                        v.field("query", tr(t, "Filter options", "筛选选项"), query,
+                            ui.FieldSpec { w: .Fill, h: .Fixed { pt: field_height(t, .Sm) }, style: field_style_sized(mut v, t, FieldStyleSpec { empty: query.is_empty(), size: .Sm }) }, edit)
+                        v.on_key(.Escape, ui.Mods {}, close.clone())
+                        if active_m is .Some(pos) {
+                            v.on_key(.Enter, ui.Mods {}, choose(matched[pos]))
+                            if roving_next(pos, matched_disabled.view_of(), true) is .Some(np) {
                                 v.on_key(.Down, ui.Mods {}, choose(matched[np]))
                             }
-                            if roving_prev(m_ix, matched_disabled.view_of(), true) is .Some(pp) {
+                            if roving_prev(pos, matched_disabled.view_of(), true) is .Some(pp) {
                                 v.on_key(.Up, ui.Mods {}, choose(matched[pp]))
                             }
-                            if first_m is .Some(fm) { v.on_key(.Home, ui.Mods {}, choose(matched[fm])) }
-                            if last_m is .Some(lm) { v.on_key(.End, ui.Mods {}, choose(matched[lm])) }
                         }
-                        v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }) | (if item.disabled { ui.DISABLED } else { 0u8 }), item.title)
+                        if first_m is .Some(fm) { v.on_key(.Home, ui.Mods {}, choose(matched[fm])) }
+                        if last_m is .Some(lm) { v.on_key(.End, ui.Mods {}, choose(matched[lm])) }
+                        if !query.is_empty() {
+                            icon_button(mut v, "clear", .Close, tr(t, "Clear filter", "清除筛选"), t, Action { kind: .Ghost, size: .Sm }, edit(""))
+                        }
                     }
-                    if matched.is_empty() {
-                        text(mut v, "empty", tr(t, "No matching options", "无匹配选项"), t, Text { muted: true, fill: true })
-                        v.describe_live_polite()
+                    divider(mut v, "rule", t, false)
+                    v.scroll("options", ui.Box { max_h: 220.0, gap: 2.0, style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
+                        for m_ix in 0..matched.len() {
+                            let i = matched[m_ix]
+                            let item = options[i]
+                            let active = selected == .Some(i)
+                            let st = v.style(ui.Style {
+                                radius: INSET_RADIUS,
+                                focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.key) },
+                                bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
+                                hover_bg: .Some(if item.disabled { ui.Color.clear() } else if active { color(t.accent_soft) } else { color(t.raised) }),
+                                pressed_bg: .Some(if item.disabled { ui.Color.clear() } else { color(t.accent_soft) }),
+                                direction: dir
+                            })
+                            v.row(item.key, ui.Box { min_h: 36.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, SPACE_XS), style: st }) { mut v =>
+                                v.row("check-lane", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center }) { mut v =>
+                                    if active { icon(mut v, "check", .Check, 14.0, t.accent) }
+                                }
+                                v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                                    text(mut v, "title", item.title, t, Text { fill: true, muted: item.disabled, ink: if active { .Some(t.accent) } else { .None } })
+                                    if !item.detail.is_empty() { text(mut v, "detail", item.detail, t, Text { fill: true, muted: true, size: 12.0 }) }
+                                }
+                            }
+                            if !item.disabled {
+                                v.on_click(choose(i))
+                                v.on_key(.Enter, ui.Mods {}, choose(i))
+                                v.on_key(.Space, ui.Mods {}, choose(i))
+                                v.on_key(.Escape, ui.Mods {}, close.clone())
+                                if roving_next(m_ix, matched_disabled.view_of(), true) is .Some(np) {
+                                    v.on_key(.Down, ui.Mods {}, choose(matched[np]))
+                                }
+                                if roving_prev(m_ix, matched_disabled.view_of(), true) is .Some(pp) {
+                                    v.on_key(.Up, ui.Mods {}, choose(matched[pp]))
+                                }
+                                if first_m is .Some(fm) { v.on_key(.Home, ui.Mods {}, choose(matched[fm])) }
+                                if last_m is .Some(lm) { v.on_key(.End, ui.Mods {}, choose(matched[lm])) }
+                            }
+                            v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }) | (if item.disabled { ui.DISABLED } else { 0u8 }), item.title)
+                        }
+                        if matched.is_empty() {
+                            text(mut v, "empty", tr(t, "No matching options", "无匹配选项"), t, Text { muted: true, fill: true })
+                            v.describe_live_polite()
+                        }
                     }
                 }
             }
@@ -748,51 +760,53 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
                 .Overlay => overlay_surface_style(mut v, t, true)
                 .Inline => popup_surface_style(mut v, t)
             }
-            v.col("popup", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_SM), style: pop_st }) { mut v =>
-                if mode == .Overlay { v.key(.Escape, ui.Mods {}, close.clone()) }
-                v.row("filter", ui.Box { gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
-                    icon(mut v, "search-icon", .Search, 14.0, t.muted)
-                    v.field("query", tr(t, "Filter tags", "筛选标签"), query,
-                        ui.FieldSpec { w: .Fill, h: .Fixed { pt: field_height(t, .Sm) }, style: field_style(mut v, t, false) }, edit_query)
-                    v.on_key(.Escape, ui.Mods {}, close.clone())
-                    if first_m is .Some(fm) {
-                        v.on_key(.Enter, ui.Mods {}, toggle_item(matched[fm]))
+            forms_with_glass_shadow(mut v, "popup-shadow", mode == .Overlay && t.is_glass(), .Fill, t) { mut v =>
+                v.col("popup", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_SM), style: pop_st }) { mut v =>
+                    if mode == .Overlay { v.key(.Escape, ui.Mods {}, close.clone()) }
+                    v.row("filter", ui.Box { gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                        icon(mut v, "search-icon", .Search, 14.0, t.muted)
+                        v.field("query", tr(t, "Filter tags", "筛选标签"), query,
+                            ui.FieldSpec { w: .Fill, h: .Fixed { pt: field_height(t, .Sm) }, style: field_style_sized(mut v, t, FieldStyleSpec { empty: query.is_empty(), size: .Sm }) }, edit_query)
+                        v.on_key(.Escape, ui.Mods {}, close.clone())
+                        if first_m is .Some(fm) {
+                            v.on_key(.Enter, ui.Mods {}, toggle_item(matched[fm]))
+                        }
+                        if !query.is_empty() {
+                            icon_button(mut v, "clear", .Close, tr(t, "Clear filter", "清除筛选"), t, Action { kind: .Ghost, size: .Sm }, edit_query(""))
+                        }
                     }
-                    if !query.is_empty() {
-                        icon_button(mut v, "clear", .Close, tr(t, "Clear filter", "清除筛选"), t, Action { kind: .Ghost, size: .Sm }, edit_query(""))
-                    }
-                }
-                divider(mut v, "rule", t, false)
-                v.scroll("options", ui.Box { max_h: 220.0, gap: 2.0, style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
-                    for m_ix in 0..matched.len() {
-                        let i = matched[m_ix]
-                        let item = options[i]
-                        let active = id_set_contains(selected_indices, i)
-                        let st = v.style(ui.Style {
-                            radius: INSET_RADIUS,
-                            focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.key) },
-                            bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
-                            hover_bg: .Some(if item.disabled { ui.Color.clear() } else if active { color(t.accent_soft) } else { color(t.raised) }),
-                            pressed_bg: .Some(if item.disabled { ui.Color.clear() } else { color(t.accent_soft) }),
-                            direction: dir
-                        })
-                        v.row(item.key, ui.Box { min_h: 36.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, SPACE_XS), style: st }) { mut v =>
-                            v.row("check-lane", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center }) { mut v =>
-                                if active { icon(mut v, "check", .Check, 14.0, t.accent) }
+                    divider(mut v, "rule", t, false)
+                    v.scroll("options", ui.Box { max_h: 220.0, gap: 2.0, style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
+                        for m_ix in 0..matched.len() {
+                            let i = matched[m_ix]
+                            let item = options[i]
+                            let active = id_set_contains(selected_indices, i)
+                            let st = v.style(ui.Style {
+                                radius: INSET_RADIUS,
+                                focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.key) },
+                                bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
+                                hover_bg: .Some(if item.disabled { ui.Color.clear() } else if active { color(t.accent_soft) } else { color(t.raised) }),
+                                pressed_bg: .Some(if item.disabled { ui.Color.clear() } else { color(t.accent_soft) }),
+                                direction: dir
+                            })
+                            v.row(item.key, ui.Box { min_h: 36.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, SPACE_XS), style: st }) { mut v =>
+                                v.row("check-lane", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center }) { mut v =>
+                                    if active { icon(mut v, "check", .Check, 14.0, t.accent) }
+                                }
+                                text(mut v, "title", item.title, t, Text { fill: true, muted: item.disabled, ink: if active { .Some(t.accent) } else { .None } })
                             }
-                            text(mut v, "title", item.title, t, Text { fill: true, muted: item.disabled, ink: if active { .Some(t.accent) } else { .None } })
+                            if !item.disabled {
+                                v.on_click(toggle_item(i))
+                                v.on_key(.Enter, ui.Mods {}, toggle_item(i))
+                                v.on_key(.Space, ui.Mods {}, toggle_item(i))
+                                v.on_key(.Escape, ui.Mods {}, close.clone())
+                            }
+                            v.describe(ui.SELECTABLE | (if active { ui.SELECTED | ui.CHECKED } else { 0u8 }) | (if item.disabled { ui.DISABLED } else { 0u8 }), item.title)
                         }
-                        if !item.disabled {
-                            v.on_click(toggle_item(i))
-                            v.on_key(.Enter, ui.Mods {}, toggle_item(i))
-                            v.on_key(.Space, ui.Mods {}, toggle_item(i))
-                            v.on_key(.Escape, ui.Mods {}, close.clone())
+                        if matched.is_empty() {
+                            text(mut v, "empty", tr(t, "No matching options", "无匹配选项"), t, Text { muted: true, fill: true })
+                            v.describe_live_polite()
                         }
-                        v.describe(ui.SELECTABLE | (if active { ui.SELECTED | ui.CHECKED } else { 0u8 }) | (if item.disabled { ui.DISABLED } else { 0u8 }), item.title)
-                    }
-                    if matched.is_empty() {
-                        text(mut v, "empty", tr(t, "No matching options", "无匹配选项"), t, Text { muted: true, fill: true })
-                        v.describe_live_polite()
                     }
                 }
             }
@@ -1287,16 +1301,18 @@ pub fn form_textarea<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str,
         text(mut v, "label", label, t, Text { strong: true, fill: true })
         text(mut v, "counter", counter, t, Text { size: META_SIZE, mono: true, muted: true })
     }
+    let gutter_mode = spec.show_line_numbers && !value.is_empty()
     let surf_st = v.style(ui.Style {
         bg: .Some(color(if spec.disabled { t.raised } else { t.panel })),
         border: .Some(edge), border_w: 1.0,
         corners: preset_corners(t), radius: preset_control_radius(t, control_metrics_for(.Md, t.density)),
-        pad: ui.Insets.all(SPACE_SM),
+        pad: if gutter_mode { ui.Insets.all(0.0) } else { ui.Insets.all(SPACE_SM) },
+        clip_children: true,
         focus_for: if spec.disabled { ui.Id.none() } else { v.scope_id().child("input") },
         direction: dir
     })
     v.col("input", ui.Box { w: .Fill, min_h, max_h, style: surf_st }) { mut v =>
-        v.scroll("scroll", ui.Box { w: .Fill, h: .Fill, gap: 2.0 }) { mut v =>
+        v.scroll("scroll", ui.Box { w: .Fill, h: .Fill, gap: if gutter_mode { 0.0 } else { 2.0 } }) { mut v =>
             if value.is_empty() {
                 text(mut v, "placeholder", spec.placeholder, t, Text { muted: true, mono: spec.mono, fill: true })
             } else {
@@ -1305,11 +1321,23 @@ pub fn form_textarea<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str,
                 for part in parts {
                     ln += 1
                     let line_txt = if part.is_empty() { " " } else { part.clone() }
-                    v.row("ln-$ln", ui.Box { w: .Fill, gap: SPACE_SM, align: .Start }) { mut v =>
-                        if spec.show_line_numbers {
-                            number(mut v, "num", "$ln", META_SIZE, t.muted, .Fixed { pt: 28.0 })
+                    if spec.show_line_numbers {
+                        let first_pad: f32 = if ln == 1 { SPACE_SM } else { 2.0 }
+                        v.row("ln-$ln", ui.Box { w: .Fill, gap: 0.0, align: .Start, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                            v.row("gutter", ui.Box { w: .Fixed { pt: 38.0 }, h: .Fill,
+                                pad: ui.Insets { left: 6.0, right: SPACE_SM, top: first_pad, bottom: 2.0, specified: true },
+                                style: v.style(ui.Style { bg: .Some(color(t.raised)) }) }) { mut v =>
+                                number(mut v, "num", "$ln", META_SIZE, t.muted, .Fill)
+                            }
+                            divider(mut v, "gutter-rule", t, true)
+                            v.row("code", ui.Box { w: .Fill, pad: ui.Insets { left: SPACE_SM, right: SPACE_SM, top: first_pad, bottom: 2.0, specified: true } }) { mut v =>
+                                text(mut v, "txt", line_txt, t, Text { mono: spec.mono, muted: spec.disabled, fill: true })
+                            }
                         }
-                        text(mut v, "txt", line_txt, t, Text { mono: spec.mono, muted: spec.disabled, fill: true })
+                    } else {
+                        v.row("ln-$ln", ui.Box { w: .Fill, gap: SPACE_SM, align: .Start }) { mut v =>
+                            text(mut v, "txt", line_txt, t, Text { mono: spec.mono, muted: spec.disabled, fill: true })
+                        }
                     }
                 }
             }
@@ -1368,6 +1396,7 @@ pub struct NumberInputSpec {
     pub step: f64 = 1.0
     pub decimals: u8 = 0u8
     pub disabled: bool = false
+    pub full: bool = false
 }
 
 /// Clamp a floating-point value into [min_v, max_v], handling non-finite values safely.
@@ -1463,24 +1492,37 @@ pub fn form_number_input<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: 
     let invalid = !error.is_empty()
     let dir = theme_direction(t)
     let m = control_metrics_for(.Md, t.density)
-    let base_st = field_style(mut v, t, invalid)
-    let pad_y = std.f32.max(4.0, (m.height - m.font_pt - 6.0) * 0.5)
+    let ctrl_r = preset_control_radius(t, m)
+    let inner_r = preset_inset_radius(t, ctrl_r, 2.0)
+    let corners = preset_corners(t)
+    let inner_h = std.f32.max(24.0, m.height - 4.0)
+    let pad_y = std.f32.max(3.0, (inner_h - m.font_pt - 4.0) * 0.5)
+    let frame_edge = if invalid { color(t.danger) } else { color(t.muted).mix_srgb(color(t.panel), 0.22) }
+    let frame_st = v.style(ui.Style {
+        bg: .Some(color(if spec.disabled { t.raised } else { t.panel })),
+        border: .Some(frame_edge),
+        hover_border: .Some(color(if invalid { t.danger } else { t.muted })),
+        border_w: 1.0,
+        corners, radius: ctrl_r,
+        pad: ui.Insets.all(2.0),
+        direction: dir
+    })
     let num_st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear()),
+        color: .Some(color(if spec.disabled || shown.is_empty() { t.muted } else { t.text })),
+        caret_ink: .Some(color(t.accent)),
         font: ui.Font { size_pt: m.font_pt, face: ui.FACE_MONO },
         text_align: .Some(.Right),
-        corners: preset_corners(t),
-        radius: preset_control_radius(t, m),
-        pad: ui.Insets.xy(m.inset_x, pad_y),
-        bg: .Some(if spec.disabled { color(t.raised) } else if t.is_glass() { glass_fill_color(t, .None, if t.dark { 0.72 } else { 0.84 }) } else { color(t.panel) }),
-        color: .Some(color(if spec.disabled { t.muted } else { t.text })),
-        ..v.lookup_style(base_st)
+        corners, radius: inner_r,
+        pad: ui.Insets.xy(SPACE_XS, pad_y)
     })
+    let ctrl_max_w: f32 = if spec.full { 0.0 } else { 220.0 }
     v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         text(mut v, "label", label, t, Text { strong: true })
-        v.row("controls", ui.Box { align: .Center, gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        v.row("controls", ui.Box { max_w: ctrl_max_w, min_h: m.height, align: .Center, gap: SPACE_XS, style: frame_st }) { mut v =>
             icon_button(mut v, "decrease", .Minus, tr(t, "Decrease $label", "减少 $label"), t,
-                Action { disabled: spec.disabled || cur <= lo }, on_commit(number_step(cur, -1, spec)))
-            v.field("input", label, shown, ui.FieldSpec { w: .Fill, h: .Fixed { pt: m.height }, style: num_st }, on_draft)
+                Action { kind: .Ghost, size: .Sm, height: inner_h, disabled: spec.disabled || cur <= lo }, on_commit(number_step(cur, -1, spec)))
+            v.field("input", label, shown, ui.FieldSpec { w: .Fill, h: .Fixed { pt: inner_h }, style: num_st }, on_draft)
             if !spec.disabled {
                 v.on_key(.Up, ui.Mods {}, on_commit(number_step(cur, 1, spec)))
                 v.on_key(.Down, ui.Mods {}, on_commit(number_step(cur, -1, spec)))
@@ -1494,10 +1536,12 @@ pub fn form_number_input<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: 
                 v.describe(ui.DISABLED, "")
             }
             if !unit.is_empty() {
-                text(mut v, "unit", unit, t, Text { size: META_SIZE, muted: true })
+                v.row("unit", ui.Box { w: .Hug, align: .Center, pad: ui.Insets { right: SPACE_XS } }) { mut v =>
+                    text(mut v, "txt", unit, t, Text { size: META_SIZE, mono: true, muted: true })
+                }
             }
             icon_button(mut v, "increase", .Plus, tr(t, "Increase $label", "增加 $label"), t,
-                Action { disabled: spec.disabled || cur >= hi }, on_commit(number_step(cur, 1, spec)))
+                Action { kind: .Ghost, size: .Sm, height: inner_h, disabled: spec.disabled || cur >= hi }, on_commit(number_step(cur, 1, spec)))
         }
         if invalid {
             text(mut v, "error", error, t, Text { size: META_SIZE, ink: .Some(t.danger), fill: true })
@@ -1550,9 +1594,9 @@ pub fn form_time_picker<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: T
         border: .Some(color(t.border)), border_w: 1.0, corners: preset_corners(t), radius: cell_r,
         direction: .LeftToRight
     })
-    v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
-        v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
-            text(mut v, "label", label, t, Text { strong: true, fill: true })
+    v.col(key, ui.Box { w: .Hug, gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        v.row("header", ui.Box { w: .Fill, align: .Center, justify: .SpaceBetween, gap: SPACE_SM }) { mut v =>
+            text(mut v, "label", label, t, Text { strong: true })
             badge(mut v, "readout", time_format_24h(norm), .Neutral, t)
         }
         v.row("columns", ui.Box { w: .Hug, align: .Center, gap: SPACE_SM, pad: ui.Insets.all(SPACE_SM), style: cell_st }) { mut v =>
@@ -1702,42 +1746,45 @@ pub fn form_color_picker<Msg>(mut v: ui.View<Msg>, key: str, label: str, hsv: Hs
     let cp_st = v.style(ui.Style { direction: dir, ..v.lookup_style(cp_base) })
     v.col(key, ui.Box { w: .Hug, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: cp_st }) { mut v =>
         text(mut v, "label", label, t, Text { strong: true })
-        // 2D Saturation/Value square: 8x6 Gouraud triangle mesh (96 tris <= 128 cap) + reticle stroke.
+        // 2D Saturation/Value square: exact seam-free bilinear HSV via layered 2-stop GPU gradients
+        // (solid pure hue -> horizontal white-to-clear saturation -> vertical clear-to-black value) + dual-ring reticle.
         let cp_ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
         let cp_corners = preset_corners(t)
-        v.canvas_static_styled("sv", ui.Size { w: sv_w, h: sv_h },
-            v.style(ui.Style { corners: cp_corners, radius: cp_ctrl_r, border: .Some(color(t.border)), border_w: 1.0,
-                clip_children: true, focus_for: if disabled { ui.Id.none() } else { v.scope_id().child("sv") } })) { mut ctx =>
-            let cols = 8u64
-            let rows = 6u64
-            let cw = sv_w / cols.to_f32()
-            let ch = sv_h / rows.to_f32()
-            for r in 0..rows {
-                let v0 = 1.0 - r.to_f32() / rows.to_f32()
-                let v1 = 1.0 - (r + 1).to_f32() / rows.to_f32()
-                let y0 = r.to_f32() * ch
-                let y1 = (r + 1).to_f32() * ch
-                for c in 0..cols {
-                    let s0 = c.to_f32() / cols.to_f32()
-                    let s1 = (c + 1).to_f32() / cols.to_f32()
-                    let x0 = c.to_f32() * cw
-                    let x1 = (c + 1).to_f32() * cw
-                    let c00 = color(hsv_to_rgb(HsvColor { h: cur.h, s: s0, v: v0 }))
-                    let c10 = color(hsv_to_rgb(HsvColor { h: cur.h, s: s1, v: v0 }))
-                    let c01 = color(hsv_to_rgb(HsvColor { h: cur.h, s: s0, v: v1 }))
-                    let c11 = color(hsv_to_rgb(HsvColor { h: cur.h, s: s1, v: v1 }))
-                    let p00 = ui.canvas.Pt.new(x0, y0)
-                    let p10 = ui.canvas.Pt.new(x1, y0)
-                    let p01 = ui.canvas.Pt.new(x0, y1)
-                    let p11 = ui.canvas.Pt.new(x1, y1)
-                    ctx.tri(p00, p10, p11, c00, c10, c11, 0u32)
-                    ctx.tri(p00, p11, p01, c00, c11, c01, 0u32)
-                }
+        let pure_hue = color(hsv_to_rgb(HsvColor { h: cur.h, s: 1.0, v: 1.0 }))
+        v.stack("sv", ui.Box { w: .Fixed { pt: sv_w }, h: .Fixed { pt: sv_h },
+            style: v.style(ui.Style {
+                bg: .Some(pure_hue),
+                corners: cp_corners, radius: cp_ctrl_r,
+                border: .Some(color(t.border)), border_w: 1.0,
+                clip_children: true,
+                focus_for: if disabled { ui.Id.none() } else { v.scope_id().child("sv") },
+                direction: .LeftToRight
+            }) }) { mut v =>
+            v.rect("sat", ui.Box { w: .Fill, h: .Fill,
+                style: v.style(ui.Style {
+                    gradient: .Some(ui.Gradient {
+                        from: ui.Color.from_rgb(0xffffffu32, 1.0),
+                        to: ui.Color.from_rgb(0xffffffu32, 0.0),
+                        vertical: false
+                    })
+                }) })
+            v.decorative()
+            v.rect("val", ui.Box { w: .Fill, h: .Fill,
+                style: v.style(ui.Style {
+                    gradient: .Some(ui.Gradient {
+                        from: ui.Color.from_rgb(0x000000u32, 0.0),
+                        to: ui.Color.from_rgb(0x000000u32, 1.0),
+                        vertical: true
+                    })
+                }) })
+            v.decorative()
+            v.canvas_static("reticle", ui.Size { w: sv_w, h: sv_h }) { mut ctx =>
+                let px = cur.s * sv_w
+                let py = (1.0 - cur.v) * sv_h
+                ctx.arc(ui.canvas.Pt.new(px, py), 6.5, 0.0, 6.2832, ui.canvas.StrokeStyle { width: 1.5, ink: ui.Color.from_rgb(0x0b0f14u32, 0.72) })
+                ctx.arc(ui.canvas.Pt.new(px, py), 5.0, 0.0, 6.2832, ui.canvas.StrokeStyle { width: 2.0, ink: color(0xffffffu32) })
             }
-            let px = cur.s * sv_w
-            let py = (1.0 - cur.v) * sv_h
-            let ring_ink = if cur.v > 0.55 && cur.s < 0.45 { color(0x11151c) } else { color(0xffffff) }
-            ctx.arc(ui.canvas.Pt.new(px, py), 5.5, 0.0, 6.2832, ui.canvas.StrokeStyle { width: 2.0, ink: ring_ink })
+            v.decorative()
         }
         if !disabled {
             v.on_drag { ev =>
@@ -1753,26 +1800,33 @@ pub fn form_color_picker<Msg>(mut v: ui.View<Msg>, key: str, label: str, hsv: Hs
         }
         v.describe(if disabled { ui.DISABLED } else { 0u8 }, tr(t, "Saturation and brightness", "饱和度与明度"))
 
-        // Hue spectrum bar: 6 segments (12 tris) + indicator line.
-        v.canvas_static_styled("hue", ui.Size { w: sv_w, h: hue_h },
-            v.style(ui.Style { radius: hue_h * 0.5, border: .Some(color(t.border)), border_w: 1.0,
-                clip_children: true, focus_for: if disabled { ui.Id.none() } else { v.scope_id().child("hue") } })) { mut ctx =>
-            let seg_w = sv_w / 6.0
-            for seg in 0u64..6u64 {
-                let x0 = seg.to_f32() * seg_w
-                let x1 = (seg + 1).to_f32() * seg_w
-                let c0 = color(hsv_to_rgb(HsvColor { h: seg.to_f32() * 60.0, s: 1.0, v: 1.0 }))
-                let c1 = color(hsv_to_rgb(HsvColor { h: ((seg + 1) % 6).to_f32() * 60.0, s: 1.0, v: 1.0 }))
-                let p00 = ui.canvas.Pt.new(x0, 0.0)
-                let p10 = ui.canvas.Pt.new(x1, 0.0)
-                let p01 = ui.canvas.Pt.new(x0, hue_h)
-                let p11 = ui.canvas.Pt.new(x1, hue_h)
-                ctx.tri(p00, p10, p11, c0, c1, c1, 0u32)
-                ctx.tri(p00, p11, p01, c0, c1, c0, 0u32)
+        // Hue spectrum bar: 6 contiguous horizontal GPU gradients (0 seams) + high-contrast ringed pill thumb.
+        let hue_tracks: [ui.GridTrack; 6] = [.Fr { n: 1.0 }; 6]
+        v.stack("hue", ui.Box { w: .Fixed { pt: sv_w }, h: .Fixed { pt: hue_h },
+            style: v.style(ui.Style {
+                radius: hue_h * 0.5, border: .Some(color(t.border)), border_w: 1.0,
+                clip_children: true,
+                focus_for: if disabled { ui.Id.none() } else { v.scope_id().child("hue") },
+                direction: .LeftToRight
+            }) }) { mut v =>
+            v.grid("spectrum", ui.Box { w: .Fill, h: .Fill, gap: 0.0, style: v.style(ui.Style { direction: .LeftToRight }) }, hue_tracks) { mut v =>
+                for seg in 0u64..6u64 {
+                    let c0 = color(hsv_to_rgb(HsvColor { h: seg.to_f32() * 60.0, s: 1.0, v: 1.0 }))
+                    let c1 = color(hsv_to_rgb(HsvColor { h: ((seg + 1) % 6).to_f32() * 60.0, s: 1.0, v: 1.0 }))
+                    v.rect("s-$seg", ui.Box { w: .Fill, h: .Fill,
+                        style: v.style(ui.Style { gradient: .Some(ui.Gradient { from: c0, to: c1, vertical: false }) }) })
+                    v.decorative()
+                }
             }
-            let hx = std.f32.clamp(cur.h / 360.0 * sv_w, 2.0, sv_w - 2.0)
-            ctx.line(ui.canvas.Pt.new(hx, 2.0), ui.canvas.Pt.new(hx, hue_h - 2.0),
-                ui.canvas.StrokeStyle { width: 2.5, ink: color(0xffffff), caps: ui.CAP_ROUND })
+            v.decorative()
+            v.canvas_static("thumb", ui.Size { w: sv_w, h: hue_h }) { mut ctx =>
+                let hx = std.f32.clamp(cur.h / 360.0 * sv_w, 5.0, sv_w - 5.0)
+                ctx.line(ui.canvas.Pt.new(hx, 4.0), ui.canvas.Pt.new(hx, hue_h - 4.0),
+                    ui.canvas.StrokeStyle { width: 6.5, ink: ui.Color.from_rgb(0x0b0f14u32, 0.78), caps: ui.CAP_ROUND })
+                ctx.line(ui.canvas.Pt.new(hx, 4.0), ui.canvas.Pt.new(hx, hue_h - 4.0),
+                    ui.canvas.StrokeStyle { width: 3.2, ink: color(0xffffffu32), caps: ui.CAP_ROUND })
+            }
+            v.decorative()
         }
         if !disabled {
             v.on_drag { ev =>
@@ -1793,7 +1847,7 @@ pub fn form_color_picker<Msg>(mut v: ui.View<Msg>, key: str, label: str, hsv: Hs
                 style: v.style(ui.Style { bg: .Some(color(rgb)), border: .Some(color(t.border)), border_w: 1.0, corners: cp_corners, radius: cp_ctrl_r }) })
             v.decorative()
             let hex_invalid = !hex_draft.is_empty() && hex_to_rgb(hex_draft).is_none()
-            let base_st = field_style(mut v, t, hex_invalid)
+            let base_st = field_style_sized(mut v, t, FieldStyleSpec { invalid: hex_invalid, empty: hex_shown.is_empty(), size: .Sm })
             let hex_st = v.style(ui.Style { font: ui.Font { size_pt: META_SIZE, face: ui.FACE_MONO }, ..v.lookup_style(base_st) })
             v.field("hex", tr(t, "Hex color", "十六进制颜色"), hex_shown,
                 ui.FieldSpec { w: .Fill, h: .Fixed { pt: hex_h }, style: hex_st }, on_hex)
