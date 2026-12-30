@@ -504,7 +504,7 @@ pub fn toast_stack<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [Toa
     let card_w = std.f32.min(380.0, std.f32.max(240.0, v.vp().w - 2.0 * SPACE_LG))
     let dir = theme_direction(t)
     v.col(key, ui.Box { w: .Fill, h: .Fill, align, justify, pad: ui.Insets.all(SPACE_LG),
-        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) }) { mut v =>
+        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: .LeftToRight }) }) { mut v =>
         overlay_floating(mut v, "floating", t) { mut v =>
             v.col("list", ui.Box { w: .Fixed { pt: card_w }, gap: SPACE_SM,
                 style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) }) { mut v =>

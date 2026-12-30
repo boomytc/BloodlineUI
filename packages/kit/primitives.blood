@@ -946,7 +946,13 @@ pub fn range_slider<Msg>(mut v: ui.View<Msg>, key: str, low: f32, high: f32, min
     let key_step = if step.is_finite() && step > 0.0 { step } else { (hi - lo) * 0.05 }
     let dir = theme_direction(t)
     let rtl = t.is_rtl()
-    let f0_edge = std.f32.min(0.95, f0 + 0.02)
+    let mid = (f0 + f1) * 0.5
+    let lo_inc = std.f32.min(slider_snap(cur_lo + key_step, lo, hi, step), cur_hi)
+    let lo_dec = slider_snap(cur_lo - key_step, lo, hi, step)
+    let hi_inc = slider_snap(cur_hi + key_step, lo, hi, step)
+    let hi_dec = std.f32.max(slider_snap(cur_hi - key_step, lo, hi, step), cur_lo)
+    let low_label = if label.is_empty() { tr(t, "Minimum", "最小值") } else { "$label min" }
+    let high_label = if label.is_empty() { tr(t, "Maximum", "最大值") } else { "$label max" }
     let track_st = v.style(ui.Style { bg: .Some(color(t.border)), radius: 3.0, clip_children: true, direction: dir })
     let fill_st = v.style(ui.Style { bg: .Some(color(if disabled { t.muted } else { t.accent })), radius: 3.0 })
     v.stack(key, ui.Box { w: .Fill, h: .Fixed { pt: 28.0 }, style: v.style(ui.Style { direction: dir }) }) { mut v =>
@@ -981,8 +987,6 @@ pub fn range_slider<Msg>(mut v: ui.View<Msg>, key: str, low: f32, high: f32, min
                 v.rect("low", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, style: low_st })
                 if !disabled {
                     v.on_click(on_change(cur_lo, cur_hi))
-                    let lo_inc = std.f32.min(slider_snap(cur_lo + key_step, lo, hi, step), cur_hi)
-                    let lo_dec = slider_snap(cur_lo - key_step, lo, hi, step)
                     v.on_key(.Right, ui.Mods {}, on_change(if rtl { lo_dec } else { lo_inc }, cur_hi))
                     v.on_key(.Left, ui.Mods {}, on_change(if rtl { lo_inc } else { lo_dec }, cur_hi))
                     v.on_key(.Up, ui.Mods {}, on_change(lo_inc, cur_hi))
@@ -990,7 +994,7 @@ pub fn range_slider<Msg>(mut v: ui.View<Msg>, key: str, low: f32, high: f32, min
                     v.on_key(.Home, ui.Mods {}, on_change(lo, cur_hi))
                     v.on_key(.End, ui.Mods {}, on_change(cur_hi, cur_hi))
                 }
-                v.describe(if disabled { ui.DISABLED } else { 0u8 }, if label.is_empty() { tr(t, "Minimum", "最小值") } else { "$label min" })
+                v.describe(if disabled { ui.DISABLED } else { 0u8 }, low_label)
                 v.describe_range(cur_lo, lo, cur_hi, !disabled, true)
 
                 v.spacer("mid", .Fill, .Fill)
@@ -1004,8 +1008,6 @@ pub fn range_slider<Msg>(mut v: ui.View<Msg>, key: str, low: f32, high: f32, min
                 v.rect("high", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, style: high_st })
                 if !disabled {
                     v.on_click(on_change(cur_lo, cur_hi))
-                    let hi_inc = slider_snap(cur_hi + key_step, lo, hi, step)
-                    let hi_dec = std.f32.max(slider_snap(cur_hi - key_step, lo, hi, step), cur_lo)
                     v.on_key(.Right, ui.Mods {}, on_change(cur_lo, if rtl { hi_dec } else { hi_inc }))
                     v.on_key(.Left, ui.Mods {}, on_change(cur_lo, if rtl { hi_inc } else { hi_dec }))
                     v.on_key(.Up, ui.Mods {}, on_change(cur_lo, hi_inc))
@@ -1013,40 +1015,63 @@ pub fn range_slider<Msg>(mut v: ui.View<Msg>, key: str, low: f32, high: f32, min
                     v.on_key(.Home, ui.Mods {}, on_change(cur_lo, cur_lo))
                     v.on_key(.End, ui.Mods {}, on_change(cur_lo, hi))
                 }
-                v.describe(if disabled { ui.DISABLED } else { 0u8 }, if label.is_empty() { tr(t, "Maximum", "最大值") } else { "$label max" })
+                v.describe(if disabled { ui.DISABLED } else { 0u8 }, high_label)
                 v.describe_range(cur_hi, cur_lo, hi, !disabled, true)
 
                 v.spacer("tail", .Fill, .Fill)
             }
         }
         if !disabled {
-            // Layer 1: full-width low drag surface (constant 1.0 * track_w, zero scale drift).
-            v.rect("drag-low", ui.Box { w: .Fill, h: .Fill })
-            v.on_drag { ev =>
-                if ev.kind == .Cancel || ev.rect.w <= 0.0 { return .None }
-                let raw_f = std.f32.clamp((ev.x - ev.rect.x) / ev.rect.w, 0.0, 1.0)
-                let frac = if rtl { 1.0 - raw_f } else { raw_f }
-                let target = slider_snap(lo + frac * (hi - lo), lo, hi, step)
-                .Some(on_change(std.f32.min(target, cur_hi), cur_hi))
-            }
-            // Layer 2: high drag surface starting at f0_edge (depends only on f0, which stays
-            // invariant throughout any high-handle drag, so track_w recovery never drifts).
-            let hi_span = 1.0 - f0_edge
-            let zones: [ui.GridTrack; 2] = [.Fr { n: f0_edge }, .Fr { n: hi_span }]
-            v.grid("drag-high-wrap", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { direction: dir }) }, zones) { mut v =>
-                v.spacer("pass-low", .Fill, .Fill)
-                v.rect("drag-high", ui.Box { w: .Fill, h: .Fill })
-                v.on_drag { ev =>
-                    if ev.kind == .Cancel || ev.rect.w <= 0.0 { return .None }
-                    let track_w = ev.rect.w / hi_span
-                    let frac = if rtl {
-                        std.f32.clamp(1.0 - (ev.x - ev.rect.x) / track_w, 0.0, 1.0)
-                    } else {
-                        let track_x = ev.rect.x - f0_edge * track_w
-                        std.f32.clamp((ev.x - track_x) / track_w, 0.0, 1.0)
+            // 20 constant-geometry high-handle drag slices layered around full-width drag-low
+            // based on mid = (f0 + f1) / 2. Every slice keeps a stable ui.Id and constant width
+            // (track_w / 20) across frames so Blood's DragGrip never drifts, never drops, and
+            // never flips handles mid-drag, while routing clicks/drags to the nearest handle
+            // even when f0 > 0.95.
+            let slices: u64 = 20u64
+            let slice_f: f32 = 20.0
+            v.stack("drag-zones", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                for pass in 0u64..2u64 {
+                    if pass == 1u64 {
+                        v.rect("drag-low", ui.Box { w: .Fill, h: .Fill })
+                        v.on_drag { ev =>
+                            if ev.kind == .Cancel || ev.rect.w <= 0.0 { return .None }
+                            let raw_f = std.f32.clamp((ev.x - ev.rect.x) / ev.rect.w, 0.0, 1.0)
+                            let frac = if rtl { 1.0 - raw_f } else { raw_f }
+                            let target = slider_snap(lo + frac * (hi - lo), lo, hi, step)
+                            .Some(on_change(std.f32.min(target, cur_hi), cur_hi))
+                        }
                     }
-                    let target = slider_snap(lo + frac * (hi - lo), lo, hi, step)
-                    .Some(on_change(cur_lo, std.f32.max(target, cur_lo)))
+                    for k in 0u64..slices {
+                        let center = (k.to_f32() + 0.5) / slice_f
+                        let in_front = mid < 0.9999 && center >= mid
+                        if (pass == 0u64 && !in_front) || (pass == 1u64 && in_front) {
+                            let kf = k.to_f32()
+                            let after_n = (slices - 1u64 - k).to_f32()
+                            let tracks: [ui.GridTrack; 3] = [
+                                .Fr { n: std.f32.max(0.0001, kf) },
+                                .Fr { n: 1.0 },
+                                .Fr { n: std.f32.max(0.0001, after_n) }
+                            ]
+                            v.grid("drag-hi-$k", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { direction: dir }) }, tracks) { mut v =>
+                                v.spacer("pre", .Fill, .Fill)
+                                v.rect("hit", ui.Box { w: .Fill, h: .Fill })
+                                v.on_drag { ev =>
+                                    if ev.kind == .Cancel || ev.rect.w <= 0.0 { return .None }
+                                    let track_w = ev.rect.w * slice_f
+                                    let track_x = if rtl {
+                                        ev.rect.x - after_n * ev.rect.w
+                                    } else {
+                                        ev.rect.x - kf * ev.rect.w
+                                    }
+                                    let raw_f = std.f32.clamp((ev.x - track_x) / track_w, 0.0, 1.0)
+                                    let frac = if rtl { 1.0 - raw_f } else { raw_f }
+                                    let target = slider_snap(lo + frac * (hi - lo), lo, hi, step)
+                                    .Some(on_change(cur_lo, std.f32.max(target, cur_lo)))
+                                }
+                                v.spacer("post", .Fill, .Fill)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1200,18 +1225,13 @@ pub fn tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t: T
     let (bg, ink) = badge_colors(tone, t)
     let edge = if selected { color(if tone == .Neutral { t.accent } else { ink }) } else { color(t.border) }
     let has_rem = on_remove.is_some()
-    let rtl = t.is_rtl()
     let use_glass = t.is_glass()
     let corners = preset_corners(t)
     let outer_r: f32 = if t.effective_style() == .Editorial { 3.0 } else if use_glass || t.effective_style() == .Elevated { 8.0 } else { 6.0 }
     let inner_r = preset_inset_radius(t, outer_r, 2.0)
     let lead_pad = SPACE_SM
     let trail_pad = if has_rem { 2.0 } else { SPACE_SM }
-    let pad = if rtl {
-        ui.Insets { left: trail_pad, top: 2.0, right: lead_pad, bottom: 2.0, specified: true }
-    } else {
-        ui.Insets { left: lead_pad, top: 2.0, right: trail_pad, bottom: 2.0, specified: true }
-    }
+    let pad = ui.Insets { left: lead_pad, top: 2.0, right: trail_pad, bottom: 2.0, specified: true }
     v.row(key, ui.Box { w: .Hug, min_h: 24.0, align: .Center, gap: SPACE_XS, pad,
         style: v.style(ui.Style {
             bg: .Some(if use_glass { color(bg).with_alpha(if t.dark { 0.78 } else { 0.86 }) } else { color(bg) }),

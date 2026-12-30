@@ -475,3 +475,19 @@ test "terminal_console renders history and exit status, runs commands, clears ou
     let _ = nscene.step_outline(narrow, mut shell, ui.OutlineText {})
     assert_clean_workflow_frame(nscene, 380.0, 520.0)
 }
+
+test "diff_side_by_side_rows preserves pre-hunk lines with has_hunk false when hunk 0 is collapsed" {
+    let patch = "diff --git a/a.blood b/a.blood\n--- a/a.blood\n+++ b/a.blood\n@@ -1,2 +1,2 @@\n-old\n+new"
+    let rows = diff_side_by_side_rows(patch)
+    assert rows.len() >= 3
+    // Pre-hunk header lines before first @@ must have has_hunk == false.
+    assert !rows[0].has_hunk
+    let found_hunk = false
+    for r in rows {
+        if r.kind == .Hunk {
+            assert r.has_hunk && r.hunk_index == 0
+            found_hunk = true
+        }
+    }
+    assert found_hunk
+}

@@ -1100,3 +1100,73 @@ test "alert_banner, tag, link, card, empty_state, floating overlays and ui.lint_
     let findings = ui.lint_layout(scene, cfg)
     assert findings.is_empty()
 }
+
+@derive(Copy)
+priv struct RangeEdgeProbe {
+    lo: f32 = 20.0
+    hi: f32 = 80.0
+    rtl: bool = false
+}
+
+impl ui.App<SliderMsg> for RangeEdgeProbe {
+    fn draw(s: RangeEdgeProbe, mut v: ui.View<SliderMsg>) {
+        let t = theme(false).with_rtl(s.rtl)
+        v.col("wrap", ui.Box { w: .Fixed { pt: 200.0 }, gap: SPACE_MD }) { mut v =>
+            range_slider(mut v, "r", s.lo, s.hi, 0.0, 100.0, t, { a, b => .SetRange(a, b) }, 1.0, false, "Range")
+            tag(mut v, "tg", "Tag", .Accent, t, false, .None, .Some(.Set(1.0)))
+        }
+    }
+    fn on(mut s: RangeEdgeProbe, msg: SliderMsg, mut _cmds: ui.Cmds<SliderMsg>) {
+        match msg {
+            .Set(_) => ()
+            .SetRange(a, b) => { s.lo = a; s.hi = b }
+        }
+    }
+}
+
+test "range_slider avoids hit-zone teleportation, f0 > 0.95 inversion, supports RTL drag and tag avoids RTL inset double-mirror" {
+    let m = RangeEdgeProbe { lo: 20.0, hi: 80.0, rtl: false }
+    let scene = ui.Scene.open<SliderMsg>(512, 320.0, 200.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let r = ui.key("wrap").child("r")
+    let .Some(rr) = scene.rect_of(r) else { assert false; return }
+    let ry = rr.y + rr.h * 0.5
+
+    // Clicking/dragging at 30% (closer to lo=20 than hi=80) must drag low, never teleport high.
+    scene.input(mut m, .Down { x: rr.x + rr.w * 0.30, y: ry })
+    scene.input(mut m, .Move { x: rr.x + rr.w * 0.35, y: ry })
+    scene.input(mut m, .Up { x: rr.x + rr.w * 0.35, y: ry })
+    assert m.lo == 35.0 && m.hi == 80.0
+
+    // f0 > 0.95 edge case: with lo=98, hi=100, dragging at 97% must move low down, never invert to high.
+    m.lo = 98.0
+    m.hi = 100.0
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Down { x: rr.x + rr.w * 0.97, y: ry })
+    scene.input(mut m, .Move { x: rr.x + rr.w * 0.70, y: ry })
+    scene.input(mut m, .Up { x: rr.x + rr.w * 0.70, y: ry })
+    assert m.lo == 70.0 && m.hi == 100.0
+
+    // RTL drag + tag padding parity (close button on physical left with small 2pt inset, label on right with 8pt inset).
+    m.lo = 20.0
+    m.hi = 80.0
+    m.rtl = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    // In RTL, 30% from right (x = 0.70 * w) is closer to lo=20; dragging to 0.60 * w sets lo=40.
+    scene.input(mut m, .Down { x: rr.x + rr.w * 0.70, y: ry })
+    scene.input(mut m, .Move { x: rr.x + rr.w * 0.60, y: ry })
+    scene.input(mut m, .Up { x: rr.x + rr.w * 0.60, y: ry })
+    assert m.lo == 40.0 && m.hi == 80.0
+
+    let tg = ui.key("wrap").child("tg")
+    let .Some(tg_r) = scene.rect_of(tg) else { assert false; return }
+    let .Some(rem_r) = scene.rect_of(tg.child("remove")) else { assert false; return }
+    let .Some(lbl_r) = scene.rect_of(tg.child("label")) else { assert false; return }
+    assert rem_r.x < lbl_r.x
+    // Trail inset (next to remove button on physical left) must be ~2pt, NOT double-mirrored to 8pt.
+    assert (rem_r.x - tg_r.x) <= 4.0
+}

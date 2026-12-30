@@ -322,7 +322,7 @@ priv fn pattern_feedback(s: Model, mut v: ui.View<Msg>, scene: str) {
                         }
                     },
                     { mut v =>
-                        bloodlineui.action(mut v, "toggle-empty", if s.pattern_flags[8] { bloodlineui.tr(t, "Hide empty state", "隐藏空态示例") } else { bloodlineui.tr(t, "Preview empty state", "预览空态组件") }, t,
+                        bloodlineui.action(mut v, "toggle-empty", if !s.pattern_flags[8] { bloodlineui.tr(t, "Hide empty state", "隐藏空态示例") } else { bloodlineui.tr(t, "Preview empty state", "预览空态组件") }, t,
                             bloodlineui.Action { kind: .Outline, size: .Sm }, .PatternToggle { index: 8 })
                     })
                 if !s.pattern_flags[8] {

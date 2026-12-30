@@ -405,3 +405,27 @@ test "mid-interaction language switching updates receipts and preserves untouche
     let _ = mscene.step_outline(menu, mut shell, ui.OutlineText {})
     assert nav_menu_receipt(menu.pattern_last, menu.theme) == "已选择：重命名文档…"
 }
+
+test "studio data-table-pro actually sorts rows by active sort_col and sort_order" {
+    let m = studio_model(false, "pattern:data-table-pro", .En)
+    let scene = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let tbl = studio_root().child("body").child("content").child("live").child("table-pro").child("table")
+    // Click P95 latency header (col 2): Asc -> row 10 (14 ms) above row 50 (54 ms).
+    let sort_lat = tbl.child("header").child("col-latency").child("sort")
+    scene.input(mut m, .Activate { id: sort_lat })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.table_pro.sort_col == .Some(2u64) && m.table_pro.sort_order == .Asc
+    let .Some(r10_asc) = scene.rect_of(tbl.index(10)) else { assert false; return }
+    let .Some(r50_asc) = scene.rect_of(tbl.index(50)) else { assert false; return }
+    assert r10_asc.y < r50_asc.y
+    // Click again: Desc -> row 50 (54 ms) above row 10 (14 ms).
+    scene.input(mut m, .Activate { id: sort_lat })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.table_pro.sort_col == .Some(2u64) && m.table_pro.sort_order == .Desc
+    let .Some(r10_desc) = scene.rect_of(tbl.index(10)) else { assert false; return }
+    let .Some(r50_desc) = scene.rect_of(tbl.index(50)) else { assert false; return }
+    assert r50_desc.y < r10_desc.y
+}

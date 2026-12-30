@@ -594,7 +594,8 @@ pub fn history<Msg>(mut v: ui.View<Msg>, key: str, points: [Observation], chosen
             let show_axis = width >= 220.0
             let mid_val = low + spread * 0.5
             if show_axis {
-                v.row("y-axis", ui.Box { w: .Fill, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), justify: .SpaceBetween }) { mut v =>
+                v.row("y-axis", ui.Box { w: .Fill, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), justify: .SpaceBetween,
+                    style: v.style(ui.Style { direction: .LeftToRight }) }) { mut v =>
                     text(mut v, "y-lo", chart_format_num(low), t, Text { size: 11.0, mono: true, muted: true })
                     text(mut v, "y-mid", chart_format_num(mid_val), t, Text { size: 11.0, mono: true, muted: true })
                     text(mut v, "y-hi", chart_format_num(high), t, Text { size: 11.0, mono: true, muted: true })
@@ -686,7 +687,8 @@ pub fn history<Msg>(mut v: ui.View<Msg>, key: str, points: [Observation], chosen
                 }
             }
             if show_axis && points.len() >= 2 {
-                v.row("x-axis", ui.Box { w: .Fill, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), justify: .SpaceBetween }) { mut v =>
+                v.row("x-axis", ui.Box { w: .Fill, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), justify: .SpaceBetween,
+                    style: v.style(ui.Style { direction: .LeftToRight }) }) { mut v =>
                     text(mut v, "x-first", points[0].label, t, Text { size: 11.0, muted: true })
                     text(mut v, "x-last", points[points.len() - 1].label, t, Text { size: 11.0, muted: true })
                 }
@@ -1037,11 +1039,7 @@ pub fn accordion<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [Accor
     let collapse_key: ui.KeyIn = if rtl { .Right } else { .Left }
     let expand_key: ui.KeyIn = if rtl { .Left } else { .Right }
     let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
-    let body_pad = if rtl {
-        ui.Insets { left: CONTROL_INSET, right: CONTROL_INSET + 22.0, bottom: SPACE_MD, top: SPACE_XS }
-    } else {
-        ui.Insets { left: CONTROL_INSET + 22.0, right: CONTROL_INSET, bottom: SPACE_MD, top: SPACE_XS }
-    }
+    let body_pad = ui.Insets { left: CONTROL_INSET + 22.0, right: CONTROL_INSET, bottom: SPACE_MD, top: SPACE_XS }
     surface(mut v, key, t, ui.Box { pad: ui.Insets.all(SPACE_XS) }, true) { mut v =>
         if items.is_empty() {
             v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
@@ -1127,11 +1125,7 @@ pub fn accordion_list<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [
     let collapse_key: ui.KeyIn = if rtl { .Right } else { .Left }
     let expand_key: ui.KeyIn = if rtl { .Left } else { .Right }
     let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
-    let body_pad = if rtl {
-        ui.Insets { left: CONTROL_INSET, right: CONTROL_INSET + 22.0, bottom: SPACE_MD, top: SPACE_XS }
-    } else {
-        ui.Insets { left: CONTROL_INSET + 22.0, right: CONTROL_INSET, bottom: SPACE_MD, top: SPACE_XS }
-    }
+    let body_pad = ui.Insets { left: CONTROL_INSET + 22.0, right: CONTROL_INSET, bottom: SPACE_MD, top: SPACE_XS }
     surface(mut v, key, t, ui.Box { pad: ui.Insets.all(SPACE_XS) }, true) { mut v =>
         if items.is_empty() {
             v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
@@ -1589,7 +1583,8 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                     bg: .Some(row_bg),
                     corners: preset_corners(t),
                     radii: if is_last && !is_expanded { .Some(ui.CornerRadii.new(0.0, 0.0, bottom_r, bottom_r)) } else { .None },
-                    hover_bg: if row.disabled || is_selected { .None } else { .Some(color(t.raised)) }
+                    hover_bg: if row.disabled || is_selected { .None } else { .Some(color(t.raised)) },
+                    direction: dir
                 })
                 v.col_ix(row.id, ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
                     if compact {
@@ -1648,7 +1643,8 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                                 let col_w = table_resolved_width(col, state.col_widths.view_of(), c, min_w, max_w)
                                 let sizing: ui.Sizing = if col_w > 0.0 { .Fixed { pt: col_w } } else { .Fill }
                                 if col.numeric {
-                                    v.row("c-$c", ui.Box { w: sizing, align: .Center, justify: .End, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
+                                    let num_pad = ui.Insets { left: SPACE_XS, right: SPACE_XS + (if config.resizable { 16.0 } else { 0.0 }) }
+                                    v.row("c-$c", ui.Box { w: sizing, align: .Center, justify: .End, pad: num_pad }) { mut v =>
                                         number(mut v, "v", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Fill)
                                     }
                                 } else {
@@ -1757,9 +1753,14 @@ pub fn memo_col<Msg: std.Clone + std.Storable>(
     v.col_rev(key, rev, layout) { mut v => body(mut v) }
 }
 
-priv fn theme_rev_mix(rev: u64, item_id: u64, t: Theme) -> u64 {
+priv fn theme_rev_mix(rev: u64, item_id: u64, t: Theme, extra: u64 = 0u64) -> u64 {
     let mask: u64 = if t.dark { 0x9e37_79b9_7f4a_7c15u64 } else { 0x517c_c1b7_2722_0a95u64 }
-    rev ^ mask ^ t.text.to_u64() ^ (t.muted.to_u64() << 24) ^ item_id.wrapping_mul(0xbf58_476d_1ce4_e5b9u64)
+    let dens: u64 = match t.density { .Compact => 1u64, .Default => 2u64, .Comfortable => 3u64 }
+    let loc: u64 = match t.locale { .En => 1u64, .Zh => 2u64 }
+    let state_bits = t.flags.to_u64() | (dens << 8) | (loc << 12) | (extra << 16)
+    rev ^ mask ^ t.text.to_u64() ^ (t.muted.to_u64() << 24) ^ (t.accent.to_u64() << 40)
+        ^ state_bits.wrapping_mul(0x94d0_49bb_1331_11ebu64)
+        ^ item_id.wrapping_mul(0xbf58_476d_1ce4_e5b9u64)
 }
 
 priv fn vrow_selectable(item: VirtualRow) -> bool { !item.is_header && !item.disabled }
@@ -1845,7 +1846,8 @@ pub fn virtual_list<Msg: std.Clone + std.Storable>(
                     v.col_ix(r, ui.Box { w: .Fill, h: .Fixed { pt: rh }, style: row_st }) { mut v =>
                         v.row("row", ui.Box { w: .Fill, h: .Fill, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, 0.0) }) { mut v =>
                             if spec.rev != 0u64 {
-                                memo_col(mut v, "copy", theme_rev_mix(spec.rev, item.id, t), ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                                let row_bits = if item.disabled { 1u64 } else { 0u64 }
+                                memo_col(mut v, "copy", theme_rev_mix(spec.rev, item.id, t, row_bits), ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
                                     text(mut v, "title", item.title, t, Text { strong: true, fill: true, muted: item.disabled })
                                     if !item.subtitle.is_empty() {
                                         text(mut v, "sub", item.subtitle, t, Text { size: META_SIZE, muted: true, fill: true })
@@ -2061,7 +2063,8 @@ pub fn virtual_table<Msg: std.Clone + std.Storable>(
                                     number(mut v, "v", val, BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Fill)
                                 }
                             } else if spec.rev != 0u64 {
-                                memo_col(mut v, "c-$c", theme_rev_mix(spec.rev, row.id ^ (c << 32), t), ui.Box { w, justify: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
+                                let cell_bits = (if row.disabled { 1u64 } else { 0u64 }) | (if c == 0 { 2u64 } else { 0u64 })
+                                memo_col(mut v, "c-$c", theme_rev_mix(spec.rev, row.id ^ (c << 32), t, cell_bits), ui.Box { w, justify: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
                                     text(mut v, "v", val, t, Text { fill: true, strong: c == 0, muted: row.disabled || c > 0 })
                                 }
                             } else {
@@ -2187,7 +2190,8 @@ pub fn virtual_tree<Msg: std.Clone + std.Storable>(
                         icon(mut v, "kind", if row.has_children { .Folder } else { .File }, 15.0, if chosen { t.accent } else { t.muted })
                         let label_ink: Option<u32> = if chosen { .Some(t.accent) } else { .None }
                         if spec.rev != 0u64 {
-                            memo_col(mut v, "copy", theme_rev_mix(spec.rev, row.id ^ (if chosen { 1u64 } else { 0u64 }), t), ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
+                            let node_bits = (if chosen { 1u64 } else { 0u64 }) | (if row.disabled { 2u64 } else { 0u64 }) | (if row.has_children { 4u64 } else { 0u64 })
+                            memo_col(mut v, "copy", theme_rev_mix(spec.rev, row.id, t, node_bits), ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
                                 text(mut v, "label", row.label, t, Text { strong: row.has_children || chosen, fill: true, muted: row.disabled, ink: label_ink })
                             }
                         } else {
@@ -2494,7 +2498,7 @@ pub fn chart_view<Msg: std.Storable + std.Clone>(
             return
         }
 
-        v.row("body", ui.Box { w: .Fill, gap: SPACE_SM, align: .Start }) { mut v =>
+        v.row("body", ui.Box { w: .Fill, gap: SPACE_SM, align: .Start, style: v.style(ui.Style { direction: .LeftToRight }) }) { mut v =>
             v.col("y-axis", ui.Box { w: .Fixed { pt: axis_w }, h: .Fixed { pt: plot_h }, justify: .SpaceBetween, align: .End }) { mut v =>
                 for r in 0..ticks {
                     let frac = 1.0 - r.to_f32() / (ticks - 1).to_f32()
@@ -2528,16 +2532,18 @@ pub fn chart_view<Msg: std.Storable + std.Clone>(
                 if hovered is .Some(hi_raw) {
                     let hi_idx = std.num.min(hi_raw, max_n - 1)
                     let dock_left = max_n > 1 && hi_idx * 2 >= max_n
+                    let tip_base = overlay_surface_style(mut v, t, false)
+                    let tip_st = v.style(ui.Style { direction: theme_direction(t), ..v.lookup_style(tip_base) })
                     v.row("tooltip-anchor", ui.Box {
                         w: .Fill, h: .Fill, align: .Start,
                         justify: if dock_left { .Start } else { .End },
                         pad: ui.Insets.all(SPACE_SM),
-                        style: v.style(ui.Style { overlay: true, blocks_input: false })
+                        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: .LeftToRight })
                     }) { mut v =>
                         v.col("tooltip", ui.Box {
                             w: .Hug, min_w: 120.0, max_w: 220.0, gap: 4.0,
                             pad: ui.Insets.all(SPACE_SM),
-                            style: overlay_surface_style(mut v, t, false)
+                            style: tip_st
                         }) { mut v =>
                             let x_caption = if hi_idx < x_labels.len() && !x_labels[hi_idx].is_empty() {
                                 x_labels[hi_idx].clone()
@@ -2569,7 +2575,8 @@ pub fn chart_view<Msg: std.Storable + std.Clone>(
         if !x_labels.is_empty() {
             let x_count = std.num.min(x_labels.len(), max_n)
             let show_n = std.num.min(x_count, 5u64)
-            v.row("x-axis", ui.Box { w: .Fill, pad: ui.Insets { left: axis_w + SPACE_SM }, justify: .SpaceBetween }) { mut v =>
+            v.row("x-axis", ui.Box { w: .Fill, pad: ui.Insets { left: axis_w + SPACE_SM }, justify: .SpaceBetween,
+                style: v.style(ui.Style { direction: .LeftToRight }) }) { mut v =>
                 if show_n == 1 {
                     text(mut v, "x-0", x_labels[0], t, Text { size: 11.0, muted: true })
                 } else {

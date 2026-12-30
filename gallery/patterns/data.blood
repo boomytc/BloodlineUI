@@ -218,13 +218,50 @@ priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
         let healthy_only = s.table_pro.filters.len() > 0 && s.table_pro.filters[0].active
         let low_lat = s.table_pro.filters.len() > 1 && s.table_pro.filters[1].active
         let term = data_fold(s.table_pro.search_query.trim())
-        let filtered: Vec<bloodlineui.TableRow> = []
+        let filtered_ix: Vec<u64> = []
         for i in 0..all_rows.len() {
             let r = all_rows[i]
             if healthy_only && r.status_tone != .Success { continue }
             if low_lat && latencies[i] >= 30u64 { continue }
             if !term.is_empty() && !data_fold(r.cells[0]).contains(term) && !data_fold(r.cells[1]).contains(term) && !data_fold(r.cells[3]).contains(term) { continue }
-            filtered.push(r.clone())
+            filtered_ix.push(i)
+        }
+        if s.table_pro.sort_col is .Some(scol) && s.table_pro.sort_order != .None && scol < columns.len() {
+            let desc = s.table_pro.sort_order == .Desc
+            for i in 1..filtered_ix.len() {
+                let key_ix = filtered_ix[i]
+                let j = i
+                while j > 0 {
+                    let prev_ix = filtered_ix[j - 1]
+                    let cmp = if scol == 2u64 {
+                        if latencies[prev_ix] < latencies[key_ix] { -1i32 }
+                        else if latencies[prev_ix] > latencies[key_ix] { 1i32 }
+                        else { 0i32 }
+                    } else {
+                        let a = data_fold(all_rows[prev_ix].cells[scol])
+                        let b = data_fold(all_rows[key_ix].cells[scol])
+                        let n = std.num.min(a.len(), b.len())
+                        let diff = 0i32
+                        for k in 0..n {
+                            if a.byte(k) < b.byte(k) { diff = -1i32; break }
+                            if a.byte(k) > b.byte(k) { diff = 1i32; break }
+                        }
+                        if diff != 0i32 { diff }
+                        else if a.len() < b.len() { -1i32 }
+                        else if a.len() > b.len() { 1i32 }
+                        else { 0i32 }
+                    }
+                    let swap = if desc { cmp < 0i32 } else { cmp > 0i32 }
+                    if !swap { break }
+                    filtered_ix[j] = prev_ix
+                    j -= 1
+                }
+                filtered_ix[j] = key_ix
+            }
+        }
+        let filtered: Vec<bloodlineui.TableRow> = []
+        for idx in filtered_ix {
+            filtered.push(all_rows[idx].clone())
         }
         let loc_filters: Vec<bloodlineui.TableFilterChip> = [
             bloodlineui.TableFilterChip { id: "healthy", label: bloodlineui.tr(t, "Healthy only", "仅看健康"), active: healthy_only },

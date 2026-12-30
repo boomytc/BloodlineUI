@@ -976,8 +976,10 @@ pub fn context_menu<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str
                 v.describe(0u8, tr(t, "Dismiss context menu", "关闭右键菜单"))
                 v.col("anchor", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: pos.x, top: pos.y },
                     style: v.style(ui.Style { overlay: true, blocks_input: false, direction: .LeftToRight }) }) { mut v =>
+                    let pop_base = overlay_surface_style(mut v, t, true)
+                    let pop_st = v.style(ui.Style { direction: theme_direction(t), ..v.lookup_style(pop_base) })
                     v.col("popup", ui.Box { w: .Fixed { pt: menu_w }, gap: 2.0, pad: ui.Insets.all(SPACE_XS),
-                        style: overlay_surface_style(mut v, t, true) }) { mut v =>
+                        style: pop_st }) { mut v =>
                         v.key(.Escape, ui.Mods {}, close.clone())
                         if active_opt is .Some(cur) {
                             if roving_prev(cur, disabled.view_of(), true) is .Some(pi) { v.key(.Up, ui.Mods {}, on_highlight(pi)) }
@@ -1053,7 +1055,16 @@ pub fn submenu_hover_safe(state: SubmenuState, cur: Point, submenu_rect: Rect, p
 /// Pure stateless reducer applying one `SubmenuEvent` to `SubmenuState`.
 pub fn submenu_reduce(state: SubmenuState, ev: SubmenuEvent) -> SubmenuState {
     match ev {
-        .HighlightParent(i) => SubmenuState { parent_index: i, ..state }
+        .HighlightParent(i) => {
+            let keep_open = state.open_parent == .Some(i)
+            SubmenuState {
+                parent_index: i,
+                open_parent: if keep_open { state.open_parent } else { .None },
+                child_index: if keep_open { state.child_index } else { 0 },
+                has_hover: if keep_open { state.has_hover } else { false },
+                ..state
+            }
+        }
         .OpenSubmenu { index, x, y, from_pointer } => SubmenuState {
             parent_index: index, open_parent: .Some(index), child_index: 0,
             hover_x: if from_pointer { x } else { state.hover_x },
@@ -1102,6 +1113,7 @@ pub fn cascading_submenu<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key
     }
     let surf = if overlay { overlay_surface_style(mut v, t, true) } else { popup_surface_style(mut v, t) }
     v.row(key, ui.Box { w: .Hug, align: .Start, gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        if overlay { v.key(.Escape, ui.Mods {}, on_event(.Dismiss)) }
         v.col("parent", ui.Box { w: .Fixed { pt: parent_w }, gap: 2.0, pad: ui.Insets.all(SPACE_XS), style: surf }) { mut v =>
             for i in 0..entries.len() {
                 let entry = entries[i]
@@ -1467,7 +1479,8 @@ pub fn drawer_sheet<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, t
     v.stack(key, ui.Box { min_h: stack_min_h }) { mut v =>
         v.col("main", ui.Box { gap: SPACE_MD }) { mut v => main(mut v) }
         if open {
-            let layer_style = overlay_scrim_style(mut v, t, true)
+            let scrim_base = overlay_scrim_style(mut v, t, true)
+            let layer_style = v.style(ui.Style { direction: .LeftToRight, ..v.lookup_style(scrim_base) })
             let layer = if horizontal {
                 v.open_row("layer", ui.Box { w: .Fill, h: .Fill, justify: if edge == .Right { .End } else { .Start }, style: layer_style })
             } else {
@@ -1480,8 +1493,10 @@ pub fn drawer_sheet<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, t
             }
             let sw: ui.Sizing = if horizontal { if full_sheet { .Fill } else { .Fixed { pt: sheet_w } } } else { .Fill }
             let sh: ui.Sizing = if horizontal { .Fill } else if full_sheet { .Fill } else { .Fixed { pt: sheet_h } }
+            let sheet_base = overlay_surface_style(mut v, t, true)
+            let sheet_st = v.style(ui.Style { direction: theme_direction(t), ..v.lookup_style(sheet_base) })
             v.col("sheet", ui.Box { w: sw, h: sh, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG),
-                style: overlay_surface_style(mut v, t, true) }) { mut v =>
+                style: sheet_st }) { mut v =>
                 v.key(.Escape, ui.Mods {}, close.clone())
                 v.row("header", ui.Box { align: .Center, gap: SPACE_SM, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
                     heading(mut v, "title", title, t, SECTION_SIZE)
@@ -1756,7 +1771,7 @@ pub fn dock_area<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, p
         }
         return
     }
-    let stack_vertical = axis == .Vertical || stage_w < panes.len().to_f32() * 240.0
+    let stack_vertical = axis == .Vertical || stage_w < panes.len().to_f32() * 340.0
     if stack_vertical {
         let pane_h = stage_h / panes.len().to_f32()
         v.col(key, ui.Box { w: .Fill, h: .Fill, gap: SPACE_SM }) { mut v =>

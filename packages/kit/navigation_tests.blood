@@ -1032,4 +1032,59 @@ test "compound split rows enforce unified pill geometry, concentric heights and 
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     scene.input(mut m, .Key { key: .Right })
     assert !m.expanded
+
+    // 8. RTL sidebar_group items indent from physical right (no double-mirroring).
+    m.expanded = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let items = stage.child("sidebar").child("forms").child("items")
+    let .Some(items_r) = scene.rect_of(items) else { assert false; return }
+    let .Some(item_r) = scene.rect_of(items.child("child")) else { assert false; return }
+    let left_pad = item_r.x - items_r.x
+    let right_pad = (items_r.x + items_r.w) - (item_r.x + item_r.w)
+    assert right_pad >= SPACE_XL - 1.0 && left_pad <= 1.0
+}
+
+test "cascading_submenu clears stale open_parent on HighlightParent and dock_area stacks cleanly at 640pt" {
+    // 1. Moving parent highlight away from an open submenu clears stale open_parent.
+    let st = SubmenuState { parent_index: 0, open_parent: .Some(0u64), child_index: 1, has_hover: true }
+    let moved = submenu_reduce(st, .HighlightParent(1u64))
+    assert moved.parent_index == 1u64 && moved.open_parent.is_none() && !moved.has_hover
+    let kept = submenu_reduce(st, .HighlightParent(0u64))
+    assert kept.open_parent == .Some(0u64)
+
+    // 2. dock_area with 2 panes stays horizontal at 800pt stage width.
+    let m = NavDockProbe { panes: nav_sample_dock_panes(), zoomed: .None }
+    let scene = ui.Scene.open<NavDockMsg>(512, 820.0, 600.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(p0) = scene.rect_of(ui.key("dock").child("left")) else { assert false; return }
+    let .Some(p1) = scene.rect_of(ui.key("dock").child("right")) else { assert false; return }
+    assert p0.x < p1.x
+}
+
+priv struct NarrowDockProbe {
+    panes: Vec<DockPane> = []
+}
+
+impl ui.App<NavDockMsg> for NarrowDockProbe {
+    fn draw(s: NarrowDockProbe, mut v: ui.View<NavDockMsg>) {
+        let t = theme(false)
+        dock_area(mut v, "dock", s.panes.view_of(), .None, t, { a => .Act(a) },
+            { mut v, pi, _ti, tab_id => text(mut v, "doc", "Pane $pi: $tab_id", t, Text { fill: true }) },
+            580.0, .Horizontal)
+    }
+    fn on(mut _s: NarrowDockProbe, _msg: NavDockMsg, mut _cmds: ui.Cmds<NavDockMsg>) {}
+}
+
+test "dock_area stacks 2 panes vertically at 580pt narrow stage width" {
+    let m = NarrowDockProbe { panes: nav_sample_dock_panes() }
+    let scene = ui.Scene.open<NavDockMsg>(512, 600.0, 640.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(p0) = scene.rect_of(ui.key("dock").child("left")) else { assert false; return }
+    let .Some(p1) = scene.rect_of(ui.key("dock").child("right")) else { assert false; return }
+    assert p0.y + p0.h <= p1.y + 0.5 && std.f32.abs(p0.x - p1.x) < 1.0
 }

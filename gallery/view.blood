@@ -195,6 +195,7 @@ priv fn navbar(s: Model, mut v: ui.View<Msg>, available: f32) {
 
 priv fn studio_palette(s: Model, mut v: ui.View<Msg>) {
     let t = s.theme
+    let dir = bloodlineui.theme_direction(t)
     let commands: Vec<bloodlineui.PaletteCommand> = []
     for i in 0..SLUGS.len() {
         commands.push(bloodlineui.PaletteCommand {
@@ -203,8 +204,9 @@ priv fn studio_palette(s: Model, mut v: ui.View<Msg>) {
             group: group_label(t, group_for(i))
         })
     }
+    let scrim_base = bloodlineui.overlay_scrim_style(mut v, t, true)
     v.stack("palette-layer", ui.Box { w: .Fill, h: .Fill,
-        style: bloodlineui.overlay_scrim_style(mut v, t, true) }) { mut v =>
+        style: v.style(ui.Style { direction: dir, ..v.lookup_style(scrim_base) }) }) { mut v =>
         v.key(.Escape, ui.Mods {}, .ClosePalette)
         v.key(.Char { ch: 'k' }, ui.Mods { cmd: true }, .TogglePalette)
         v.col("scrim", ui.Box { w: .Fill, h: .Fill }) { mut _v => () }
@@ -227,8 +229,9 @@ priv fn studio_palette(s: Model, mut v: ui.View<Msg>) {
 priv fn studio_a11y_panel(s: Model, mut v: ui.View<Msg>) {
     let t = s.theme
     let dir = bloodlineui.theme_direction(t)
+    let scrim_base = bloodlineui.overlay_scrim_style(mut v, t, true)
     v.stack("a11y-layer", ui.Box { w: .Fill, h: .Fill,
-        style: bloodlineui.overlay_scrim_style(mut v, t, true) }) { mut v =>
+        style: v.style(ui.Style { direction: dir, ..v.lookup_style(scrim_base) }) }) { mut v =>
         v.key(.Escape, ui.Mods {}, .CloseA11y)
         v.col("scrim", ui.Box { w: .Fill, h: .Fill }) { mut _v => () }
         v.on_click(.CloseA11y)
@@ -275,7 +278,7 @@ priv fn draw(s: Model, mut v: ui.View<Msg>) {
     let available = studio_body_width(width)
     let wide = width >= SIDEBAR_MIN
     let box = ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.page)), direction: dir }) }
-    v.stack("studio", ui.Box { h: .Fill }) { mut v =>
+    v.stack("studio", ui.Box { h: .Fill, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         let root = if wide { v.open_row("root", box) } else { v.open_col("root", box) }
         if wide {
             sidebar(s, mut v)

@@ -80,8 +80,7 @@ pub fn sidebar_group<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, 
             v.on_key(if expanded { collapse_key } else { expand_key }, ui.Mods {}, move toggle)
         }
         if expanded {
-            let items_pad = if rtl { ui.Insets { right: SPACE_XL } } else { ui.Insets { left: SPACE_XL } }
-            v.col("items", ui.Box { pad: items_pad, style: v.style(ui.Style { direction: dir }) }) { mut v => children(mut v) }
+            v.col("items", ui.Box { pad: ui.Insets { left: SPACE_XL }, style: v.style(ui.Style { direction: dir }) }) { mut v => children(mut v) }
         }
     }
 }

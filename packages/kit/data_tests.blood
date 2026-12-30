@@ -843,3 +843,84 @@ test "data widgets pass ui.lint_layout with check_viewport_read enabled" {
     let findings = ui.lint_layout(scene, cfg)
     assert findings.is_empty()
 }
+
+test "RTL accordion inset, chart LTR pinning, data_table_pro numeric column alignment and theme_rev_mix invalidation" {
+    // 1. theme_rev_mix must distinguish style preset, RTL, density, locale, accent and extra state bits.
+    let base = theme(false)
+    let r_base = theme_rev_mix(1u64, 42u64, base, 0u64)
+    assert r_base != theme_rev_mix(1u64, 42u64, base.with_style(.LiquidGlass), 0u64)
+    assert r_base != theme_rev_mix(1u64, 42u64, base.with_density(.Compact), 0u64)
+    assert r_base != theme_rev_mix(1u64, 42u64, base.with_rtl(true), 0u64)
+    assert r_base != theme_rev_mix(1u64, 42u64, base.with_locale(.Zh), 0u64)
+    assert r_base != theme_rev_mix(1u64, 42u64, base.with_accent(0x112233u32, 0xffffffu32, 0xddeeffu32), 0u64)
+    assert r_base != theme_rev_mix(1u64, 42u64, base, 1u64)
+
+    // 2. Numeric column header sort text and numeric body cell align on their trailing edge when resizable.
+    let m = DataLintProbe {}
+    let scene = ui.Scene.open<DataLintMsg>(2048, 920.0, 2200.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let pro = ui.key("stage").child("pro").child("table")
+    let .Some(hdr_sort) = scene.rect_of(pro.child("header").child("col-size").child("sort")) else { assert false; return }
+    let .Some(cell_v) = scene.rect_of(pro.index(1).child("main").child("c-2").child("v")) else { assert false; return }
+    // Header sort box has SPACE_XS (4pt) right padding; cell_v's right edge aligns with hdr_sort's inner right edge.
+    let hdr_right = hdr_sort.x + hdr_sort.w - SPACE_XS
+    let cell_right = cell_v.x + cell_v.w
+    assert std.f32.abs(hdr_right - cell_right) <= 1.5
+}
+
+@derive(Copy)
+priv struct DataRtlProbe {}
+@derive(Copy)
+priv enum DataRtlMsg { Noop }
+
+impl ui.App<DataRtlMsg> for DataRtlProbe {
+    fn draw(_s: DataRtlProbe, mut v: ui.View<DataRtlMsg>) {
+        let t = theme(false).with_rtl(true)
+        let acc_items = [AccordionItem { id: 1, title: "Title", body: "Body copy" }]
+        let series = [ChartSeries { id: "a", name: "Latency", values: [10.0, 20.0, 30.0] }]
+        let pts = [
+            Observation { id: 1, label: "Q1", value: 10.0, readout: "10" },
+            Observation { id: 2, label: "Q2", value: 24.0, readout: "24" }
+        ]
+        v.col("stage", ui.Box { w: .Fill, gap: SPACE_MD, pad: ui.Insets.all(SPACE_MD), style: v.style(ui.Style { direction: .RightToLeft }) }) { mut v =>
+            accordion_list(mut v, "acc", acc_items, [1u64], t, { _ => .Noop }, .Multiple)
+            chart_view(mut v, "chart", "Metrics", series, ["Jan", "Feb", "Mar"], .Some(0u64), .None, t,
+                { _ => .Noop }, ChartSpec { height: 140.0 }, 600.0)
+            history(mut v, "hist", pts, 1u64, .Trend, t, { _ => .Noop }, 600.0)
+        }
+    }
+    fn on(mut _s: DataRtlProbe, _msg: DataRtlMsg, mut _cmds: ui.Cmds<DataRtlMsg>) {}
+}
+
+test "RTL accordion indents from right edge and charts pin axes to LTR" {
+    let scene = ui.Scene.open<DataRtlMsg>(1024, 680.0, 900.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(DataRtlProbe {}, mut shell, ui.OutlineText {})
+    let stage = ui.key("stage")
+
+    // Accordion body indents on physical right (matching chevron on right), not left.
+    let acc_row = stage.child("acc").index(1)
+    let .Some(body_r) = scene.rect_of(acc_row.child("body")) else { assert false; return }
+    let .Some(copy_r) = scene.rect_of(acc_row.child("body").child("copy")) else { assert false; return }
+    let left_gap = copy_r.x - body_r.x
+    let right_gap = (body_r.x + body_r.w) - (copy_r.x + copy_r.w)
+    assert right_gap > left_gap + 16.0
+
+    // Chart y-axis stays on physical left of plot, and x-axis labels stay left-to-right.
+    let chart = stage.child("chart")
+    let .Some(yaxis_r) = scene.rect_of(chart.child("body").child("y-axis")) else { assert false; return }
+    let .Some(plot_r) = scene.rect_of(chart.child("body").child("plot-wrap")) else { assert false; return }
+    assert yaxis_r.x < plot_r.x
+    let .Some(x0) = scene.rect_of(chart.child("x-axis").child("x-0")) else { assert false; return }
+    let .Some(x2) = scene.rect_of(chart.child("x-axis").child("x-2")) else { assert false; return }
+    assert x0.x < x2.x
+
+    // History trend x-axis stays left-to-right.
+    let hist = stage.child("hist")
+    let .Some(hx0) = scene.rect_of(hist.child("x-axis").child("x-first")) else { assert false; return }
+    let .Some(hx1) = scene.rect_of(hist.child("x-axis").child("x-last")) else { assert false; return }
+    assert hx0.x < hx1.x
+}

@@ -379,3 +379,48 @@ test "pure helpers for textarea, number formatting, date_range, time and HSV<->R
     let db = std.f32.abs((round & 0xffu32).to_f32() - 0x9eu32.to_f32())
     assert dr <= 1.0 && dg <= 1.0 && db <= 1.0
 }
+
+@derive(Copy)
+priv struct FormsRtlProbe {}
+@derive(Copy)
+priv enum FormsRtlMsg { Noop }
+
+impl ui.App<FormsRtlMsg> for FormsRtlProbe {
+    fn draw(_s: FormsRtlProbe, mut v: ui.View<FormsRtlMsg>) {
+        let t = theme(false).with_rtl(true)
+        v.col("wrap", ui.Box { gap: SPACE_MD, pad: ui.Insets.all(SPACE_MD), style: v.style(ui.Style { direction: .RightToLeft }) }) { mut v =>
+            form_otp(mut v, "otp", "Code", "1234", 4, true, "", t, { move _ => .Noop })
+            form_time_picker(mut v, "clock", "Time", TimeValue { hour: 9, minute: 30 }, t, { _ => .Noop })
+        }
+    }
+    fn on(mut _s: FormsRtlProbe, _msg: FormsRtlMsg, mut _cmds: ui.Cmds<FormsRtlMsg>) {}
+}
+
+test "form_multi_combobox arrow keys do not mutate selection and OTP/time picker stay LTR under RTL" {
+    // 1. Arrow/Home/End keys on form_multi_combobox options must NOT destructively toggle tags.
+    let m = StructuredFormsProbe { tag_open: true }
+    let scene = ui.Scene.open<StructuredMsg>(1024, 680.0, 1600.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let before_len = m.tags.len()
+    let opt0 = ui.key("wrap").child("mcb").child("popup").child("options").child("metal")
+    scene.input(mut m, .Focus { id: opt0 })
+    scene.input(mut m, .Key { key: .Down })
+    scene.input(mut m, .Key { key: .Up })
+    scene.input(mut m, .Key { key: .Home })
+    scene.input(mut m, .Key { key: .End })
+    assert m.tags.len() == before_len
+
+    // 2. OTP cells and HH:MM columns stay left-to-right even under RTL theme.
+    let rscene = ui.Scene.open<FormsRtlMsg>(512, 480.0, 480.0)
+    rscene.prefer(.Instant)
+    let _ = rscene.step_outline(FormsRtlProbe {}, mut shell, ui.OutlineText {})
+    let wrap = ui.key("wrap")
+    let .Some(c0) = rscene.rect_of(wrap.child("otp").child("input").child("cell-0")) else { assert false; return }
+    let .Some(c3) = rscene.rect_of(wrap.child("otp").child("input").child("cell-3")) else { assert false; return }
+    assert c0.x < c3.x
+    let .Some(hr) = rscene.rect_of(wrap.child("clock").child("columns").child("hour")) else { assert false; return }
+    let .Some(mn) = rscene.rect_of(wrap.child("clock").child("columns").child("minute")) else { assert false; return }
+    assert hr.x < mn.x
+}

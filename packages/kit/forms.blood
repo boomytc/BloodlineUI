@@ -758,7 +758,6 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
                 matched_disabled.push(options[i].disabled)
             }
             let first_m = roving_first(matched_disabled.view_of())
-            let last_m = roving_last(matched_disabled.view_of())
             let pop_st = match mode {
                 .Overlay => overlay_surface_style(mut v, t, true)
                 .Inline => popup_surface_style(mut v, t)
@@ -772,9 +771,7 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
                     v.on_key(.Escape, ui.Mods {}, close.clone())
                     if first_m is .Some(fm) {
                         v.on_key(.Enter, ui.Mods {}, toggle_item(matched[fm]))
-                        v.on_key(.Home, ui.Mods {}, toggle_item(matched[fm]))
                     }
-                    if last_m is .Some(lm) { v.on_key(.End, ui.Mods {}, toggle_item(matched[lm])) }
                     if !query.is_empty() {
                         icon_button(mut v, "clear", .Close, tr(t, "Clear filter", "清除筛选"), t, Action { kind: .Ghost, size: .Sm }, edit_query(""))
                     }
@@ -804,14 +801,6 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
                             v.on_key(.Enter, ui.Mods {}, toggle_item(i))
                             v.on_key(.Space, ui.Mods {}, toggle_item(i))
                             v.on_key(.Escape, ui.Mods {}, close.clone())
-                            if roving_next(m_ix, matched_disabled.view_of(), true) is .Some(np) {
-                                v.on_key(.Down, ui.Mods {}, toggle_item(matched[np]))
-                            }
-                            if roving_prev(m_ix, matched_disabled.view_of(), true) is .Some(pp) {
-                                v.on_key(.Up, ui.Mods {}, toggle_item(matched[pp]))
-                            }
-                            if first_m is .Some(fm) { v.on_key(.Home, ui.Mods {}, toggle_item(matched[fm])) }
-                            if last_m is .Some(lm) { v.on_key(.End, ui.Mods {}, toggle_item(matched[lm])) }
                         }
                         v.describe(ui.SELECTABLE | (if active { ui.SELECTED | ui.CHECKED } else { 0u8 }) | (if item.disabled { ui.DISABLED } else { 0u8 }), item.title)
                     }
@@ -1078,7 +1067,7 @@ pub fn form_otp<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str, leng
         text(mut v, "progress", "${clean.len()} / $count", t, Text { size: META_SIZE, mono: true, muted: true })
     }
     let tracks: [ui.GridTrack; 8] = [.Fr { n: 1.0 }; 8]
-    v.grid("input", ui.Box { gap: SPACE_SM, style: v.style(ui.Style { focus_for: v.scope_id().child("input"), radius: CONTROL_RADIUS }) }, tracks[0..count]) { mut v =>
+    v.grid("input", ui.Box { gap: SPACE_SM, style: v.style(ui.Style { focus_for: v.scope_id().child("input"), radius: CONTROL_RADIUS, direction: .LeftToRight }) }, tracks[0..count]) { mut v =>
         for i in 0..count {
             let filled = i < clean.len()
             let active = i == clean.len() || (clean.len() == count && i + 1 == count)
@@ -1562,7 +1551,8 @@ pub fn form_time_picker<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: T
     let dir = theme_direction(t)
     let cell_st = v.style(ui.Style {
         bg: .Some(color(if disabled { t.raised } else { t.panel })),
-        border: .Some(color(t.border)), border_w: 1.0, radius: CONTROL_RADIUS
+        border: .Some(color(t.border)), border_w: 1.0, radius: CONTROL_RADIUS,
+        direction: .LeftToRight
     })
     v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>

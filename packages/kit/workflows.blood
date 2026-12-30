@@ -160,7 +160,10 @@ priv fn flow_edit<Msg>(mut v: ui.View<Msg>, state: FlowView, spec: FlowSpec, sub
 
 priv fn flow_options<Msg>(mut v: ui.View<Msg>, spec: FlowSpec, state: FlowView, t: Theme, emit: (move FlowEvent) -> Msg from {}, reserved: f32 = 0.0) -> () from {} {
     if spec.choices.is_empty() { return }
-    let box = ui.Box { gap: SPACE_SM }
+    let rtl = t.is_rtl()
+    let prev_key: ui.KeyIn = if rtl { .Right } else { .Left }
+    let next_key: ui.KeyIn = if rtl { .Left } else { .Right }
+    let box = ui.Box { gap: SPACE_SM, style: v.style(ui.Style { direction: theme_direction(t) }) }
     let widest = 0.0
     for label in spec.choices { widest = std.f32.max(widest, action_width(mut v, label)) }
     let fits = (widest + SPACE_SM) * spec.choices.len().to_f32() - SPACE_SM <= flow_width(v, spec) - reserved
@@ -171,8 +174,8 @@ priv fn flow_options<Msg>(mut v: ui.View<Msg>, spec: FlowSpec, state: FlowView, 
         action(mut v, "option-$i", spec.choices[i], t, Action { selected: active, full: true, disabled: spec.choices_locked }, emit(.Option { index: i }))
         v.describe_radio(active)
         let current = if state.option < spec.choices.len() { state.option } else { i }
-        if !spec.choices_locked && current > 0 { v.on_key(.Left, ui.Mods {}, emit(.Option { index: current - 1 })) }
-        if !spec.choices_locked && current + 1 < spec.choices.len() { v.on_key(.Right, ui.Mods {}, emit(.Option { index: current + 1 })) }
+        if !spec.choices_locked && current > 0 { v.on_key(prev_key, ui.Mods {}, emit(.Option { index: current - 1 })) }
+        if !spec.choices_locked && current + 1 < spec.choices.len() { v.on_key(next_key, ui.Mods {}, emit(.Option { index: current + 1 })) }
     }
 }
 
@@ -254,7 +257,7 @@ priv fn flow_transport<Msg>(mut v: ui.View<Msg>, spec: FlowSpec, state: FlowView
 priv fn flow_meter<Msg>(mut v: ui.View<Msg>, key: str, fraction: f32, t: Theme) {
     let f = flow_fraction(fraction)
     let cols: [ui.GridTrack; 2] = [.Fr { n: std.f32.max(0.0001, f) }, .Fr { n: std.f32.max(0.0001, 1.0 - f) }]
-    v.grid(key, ui.Box { h: .Fixed { pt: 6.0 }, style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: 3.0 }) }, cols) { mut v =>
+    v.grid(key, ui.Box { h: .Fixed { pt: 6.0 }, style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: 3.0, direction: theme_direction(t) }) }, cols) { mut v =>
         v.rect("done", ui.Box { h: .Fixed { pt: 6.0 }, style: v.style(ui.Style { bg: .Some(color(t.accent)), radius: 3.0 }) })
     }
     v.describe_range(f, 0.0, 1.0)
@@ -267,6 +270,7 @@ priv fn flow_position<Msg>(mut v: ui.View<Msg>, spec: FlowSpec, state: FlowView,
     let label = if spec.duration_seconds > 0 { "$elapsed s / ${spec.duration_seconds} s" } else { "$percent%" }
     let units = if spec.frame_count > 0 { spec.frame_count } else { spec.duration_seconds }
     let step = if units > 0 { 1.0 / units.to_f32() } else { 0.02 }
+    let rtl = t.is_rtl()
     v.col("seek", ui.Box { gap: 5.0 }) { mut v =>
         v.stack("scrub", ui.Box { h: .Fixed { pt: 28.0 } }) { mut v =>
             let owner = v.scope_id().child("control")
@@ -276,10 +280,13 @@ priv fn flow_position<Msg>(mut v: ui.View<Msg>, spec: FlowSpec, state: FlowView,
             v.describe_range(f, 0.0, 1.0, true, true)
             v.on_drag { ev =>
                 if ev.kind == .Cancel || ev.rect.w <= 0.0 { .None }
-                else { .Some(emit(.Position { value: flow_fraction((ev.x - ev.rect.x) / ev.rect.w) })) }
+                else {
+                    let raw = flow_fraction((ev.x - ev.rect.x) / ev.rect.w)
+                    .Some(emit(.Position { value: if rtl { 1.0 - raw } else { raw } }))
+                }
             }
-            v.on_key(.Left, ui.Mods {}, emit(.Position { value: flow_fraction(f - step) }))
-            v.on_key(.Right, ui.Mods {}, emit(.Position { value: flow_fraction(f + step) }))
+            v.on_key(.Left, ui.Mods {}, emit(.Position { value: flow_fraction(if rtl { f + step } else { f - step }) }))
+            v.on_key(.Right, ui.Mods {}, emit(.Position { value: flow_fraction(if rtl { f - step } else { f + step }) }))
             v.on_key(.Home, ui.Mods {}, emit(.Position { value: 0.0 }))
             v.on_key(.End, ui.Mods {}, emit(.Position { value: 1.0 }))
             v.row("visual", ui.Box { h: .Fill, align: .Center, style: v.style(ui.Style { blocks_input: false }) }) { mut v =>
@@ -288,7 +295,7 @@ priv fn flow_position<Msg>(mut v: ui.View<Msg>, spec: FlowSpec, state: FlowView,
                 v.decorative()
             }
         }
-        v.row("position-controls", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        v.row("position-controls", ui.Box { gap: 8.0, align: .Center, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
             action(mut v, "previous", "−10%", t, Action { disabled: f <= 0.0 }, emit(.Position { value: flow_fraction(f - 0.1) }))
             number(mut v, "time", label, BODY_SIZE, t.text, .Fill)
             action(mut v, "next", "+10%", t, Action { disabled: f >= 1.0 }, emit(.Position { value: flow_fraction(f + 0.1) }))
@@ -314,7 +321,7 @@ priv fn flow_media<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpec,
         v.grid("sequence", ui.Box { gap: 3.0 }, cols.view_of()) { mut v =>
             for item in spec.items {
                 v.rect("segment-${item.id}", ui.Box { h: .Fixed { pt: 12.0 },
-                    style: v.style(ui.Style { radius: 2.0, bg: .Some(color(if item.id == state.selected { t.accent } else { t.border })), animate: true }) })
+                    style: v.style(ui.Style { radius: 2.0, bg: .Some(color(if item.id == state.selected { t.accent } else { t.border })), animate: !t.is_reduced_motion() }) })
                 v.decorative()
             }
         }
@@ -499,7 +506,9 @@ priv fn wf_bordered_surface<Msg>(mut v: ui.View<Msg>, t: Theme) -> ui.StyleId {
 priv fn flow_diff_block<Msg>(mut v: ui.View<Msg>, key: str, content: str, t: Theme) {
     if content.is_empty() { return }
     let lines = content.split("\n")
-    let g = v.open_col(key, ui.Box { pad: ui.Insets.xy(0.0, 2.0), style: wf_bordered_surface(mut v, t) })
+    let surf_base = wf_bordered_surface(mut v, t)
+    let g = v.open_col(key, ui.Box { pad: ui.Insets.xy(0.0, 2.0),
+        style: v.style(ui.Style { direction: .LeftToRight, ..v.lookup_style(surf_base) }) })
     defer v.end(move g)
     let old_n = 1u64
     let new_n = 1u64
@@ -651,7 +660,11 @@ pub fn workflow<Msg>(mut v: ui.View<Msg>, key: str, design: FlowDesign, spec: Fl
                 }
                 if state.running {
                     v.row("streaming", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
-                        spinner(mut v, "spin", 14.0, t.accent)
+                        if t.is_reduced_motion() {
+                            icon(mut v, "spin", .Refresh, 14.0, t.accent)
+                        } else {
+                            spinner(mut v, "spin", 14.0, t.accent)
+                        }
                         text(mut v, "label", tr(t, "Generating reply…", "正在生成回复…"), t, Text { size: META_SIZE, muted: true })
                         v.describe_live_polite()
                     }
@@ -686,6 +699,7 @@ pub struct DiffSplitRow {
     pub right_text: str = ""
     pub right_kind: DiffLineKind = .Context
     pub hunk_index: u64 = 0u64
+    pub has_hunk: bool = true
 }
 
 /// Structured hunk metadata extracted from a unified diff for jump and collapse controls.
@@ -729,7 +743,7 @@ pub fn diff_hunks(content: str) -> Vec<DiffHunk> {
     move out
 }
 
-priv fn flush_diff_pairs(mut out: Vec<DiffSplitRow>, rems: [DiffHalfLine], adds: [DiffHalfLine], hunk_index: u64) {
+priv fn flush_diff_pairs(mut out: Vec<DiffSplitRow>, rems: [DiffHalfLine], adds: [DiffHalfLine], hunk_index: u64, has_hunk: bool) {
     let count = std.num.max(rems.len(), adds.len())
     for k in 0..count {
         let has_l = k < rems.len()
@@ -745,7 +759,8 @@ priv fn flush_diff_pairs(mut out: Vec<DiffSplitRow>, rems: [DiffHalfLine], adds:
             right_line: if has_r { .Some(adds[k].line_no) } else { .None },
             right_text: if has_r { adds[k].text.clone() } else { "" },
             right_kind: if has_r { .Added } else { .Context },
-            hunk_index
+            hunk_index,
+            has_hunk
         })
     }
 }
@@ -767,7 +782,7 @@ pub fn diff_side_by_side_rows(content: str) -> Vec<DiffSplitRow> {
         match kind {
             .Hunk => {
                 if !rems.is_empty() || !adds.is_empty() {
-                    flush_diff_pairs(mut out, rems.view_of(), adds.view_of(), hunk_idx)
+                    flush_diff_pairs(mut out, rems.view_of(), adds.view_of(), hunk_idx, seen_hunk)
                     rems = []
                     adds = []
                 }
@@ -780,7 +795,8 @@ pub fn diff_side_by_side_rows(content: str) -> Vec<DiffSplitRow> {
                     left_kind: .Hunk,
                     right_text: line.clone(),
                     right_kind: .Hunk,
-                    hunk_index: hunk_idx
+                    hunk_index: hunk_idx,
+                    has_hunk: true
                 })
             }
             .Removed => {
@@ -793,7 +809,7 @@ pub fn diff_side_by_side_rows(content: str) -> Vec<DiffSplitRow> {
             }
             .Context => {
                 if !rems.is_empty() || !adds.is_empty() {
-                    flush_diff_pairs(mut out, rems.view_of(), adds.view_of(), hunk_idx)
+                    flush_diff_pairs(mut out, rems.view_of(), adds.view_of(), hunk_idx, seen_hunk)
                     rems = []
                     adds = []
                 }
@@ -805,7 +821,8 @@ pub fn diff_side_by_side_rows(content: str) -> Vec<DiffSplitRow> {
                     right_line: .Some(new_n),
                     right_text: line.clone(),
                     right_kind: .Context,
-                    hunk_index: hunk_idx
+                    hunk_index: hunk_idx,
+                    has_hunk: seen_hunk
                 })
                 old_n += 1u64
                 new_n += 1u64
@@ -813,7 +830,7 @@ pub fn diff_side_by_side_rows(content: str) -> Vec<DiffSplitRow> {
         }
     }
     if !rems.is_empty() || !adds.is_empty() {
-        flush_diff_pairs(mut out, rems.view_of(), adds.view_of(), hunk_idx)
+        flush_diff_pairs(mut out, rems.view_of(), adds.view_of(), hunk_idx, seen_hunk)
     }
     move out
 }
@@ -888,10 +905,13 @@ pub fn diff_viewer<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str,
     v.end(move ctrl_g)
     v.end(move bar)
 
-    let body_g = v.open_col("body", ui.Box { pad: ui.Insets.xy(0.0, 2.0), style: wf_bordered_surface(mut v, t) })
+    let body_base = wf_bordered_surface(mut v, t)
+    let body_g = v.open_col("body", ui.Box { pad: ui.Insets.xy(0.0, 2.0),
+        style: v.style(ui.Style { direction: .LeftToRight, ..v.lookup_style(body_base) }) })
     defer v.end(move body_g)
     if content.is_empty() {
-        let emp_g = v.open_row("empty", ui.Box { pad: ui.Insets.all(SPACE_MD) })
+        let emp_g = v.open_row("empty", ui.Box { pad: ui.Insets.all(SPACE_MD),
+            style: v.style(ui.Style { direction: theme_direction(t) }) })
         text(mut v, "msg", tr(t, "No diff lines", "暂无差异内容"), t, Text { muted: true })
         v.end(move emp_g)
         return
@@ -899,11 +919,11 @@ pub fn diff_viewer<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str,
     if effective_mode == .SideBySide {
         let rows = diff_side_by_side_rows(content)
         let cols: [ui.GridTrack; 2] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
-        let split_g = v.open_col("split-rows", ui.Box {})
+        let split_g = v.open_col("split-rows", ui.Box { style: v.style(ui.Style { direction: .LeftToRight }) })
         defer v.end(move split_g)
         for i in 0..rows.len() {
             let row = rows[i]
-            let collapsed = id_set_contains(collapsed_hunks, row.hunk_index)
+            let collapsed = row.has_hunk && id_set_contains(collapsed_hunks, row.hunk_index)
             if row.kind == .Hunk {
                 diff_hunk_header(mut v, row.hunk_index, row.left_text, collapsed_hunks, active_hunk, t, emit)
                 if collapsed {
@@ -940,7 +960,7 @@ pub fn diff_viewer<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str,
         let new_n = 1u64
         let hunk_idx = 0u64
         let seen_hunk = false
-        let uni_g = v.open_col("unified-rows", ui.Box {})
+        let uni_g = v.open_col("unified-rows", ui.Box { style: v.style(ui.Style { direction: .LeftToRight }) })
         defer v.end(move uni_g)
         for i in 0..lines.len() {
             let line = lines[i]
@@ -1258,7 +1278,7 @@ priv fn rich_notes_blocks<Msg>(mut v: ui.View<Msg>, content: str, t: Theme) {
             }
             .CodeBlock { lang, code } => {
                 let code_g = v.open_col("code-$b_idx", ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM),
-                    style: v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, radius: CONTROL_RADIUS }) })
+                    style: v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, radius: CONTROL_RADIUS, direction: .LeftToRight }) })
                 if !lang.is_empty() {
                     text(mut v, "lang", lang, t, Text { size: 12.0, mono: true, muted: true })
                 }
@@ -1268,10 +1288,12 @@ priv fn rich_notes_blocks<Msg>(mut v: ui.View<Msg>, content: str, t: Theme) {
             .BulletList { items } => {
                 let ul_g = v.open_col("ul-$b_idx", ui.Box { gap: SPACE_XS, pad: ui.Insets { left: SPACE_SM } })
                 for j in 0..items.len() {
-                    let li_g = v.open_row("li-$j", ui.Box { gap: SPACE_SM, align: .Center })
-                    v.rect("dot", ui.Box { w: .Fixed { pt: 5.0 }, h: .Fixed { pt: 5.0 },
-                        style: v.style(ui.Style { bg: .Some(color(t.accent)), radius: 2.5 }) })
-                    v.decorative()
+                    let li_g = v.open_row("li-$j", ui.Box { gap: SPACE_SM, align: .Start })
+                    v.col("dot-wrap", ui.Box { w: .Hug, pad: ui.Insets { top: 7.0 } }) { mut v =>
+                        v.rect("dot", ui.Box { w: .Fixed { pt: 5.0 }, h: .Fixed { pt: 5.0 },
+                            style: v.style(ui.Style { bg: .Some(color(t.accent)), radius: 2.5 }) })
+                        v.decorative()
+                    }
                     text(mut v, "item", items[j], t, Text { fill: true })
                     v.end(move li_g)
                 }
@@ -1280,7 +1302,7 @@ priv fn rich_notes_blocks<Msg>(mut v: ui.View<Msg>, content: str, t: Theme) {
             .OrderedList { items } => {
                 let ol_g = v.open_col("ol-$b_idx", ui.Box { gap: SPACE_XS, pad: ui.Insets { left: SPACE_SM } })
                 for j in 0..items.len() {
-                    let li_g = v.open_row("li-$j", ui.Box { gap: SPACE_SM, align: .Center })
+                    let li_g = v.open_row("li-$j", ui.Box { gap: SPACE_SM, align: .Start })
                     text(mut v, "num", "${j + 1}.", t, Text { mono: true, size: META_SIZE, muted: true })
                     text(mut v, "item", items[j], t, Text { fill: true })
                     v.end(move li_g)
@@ -1692,7 +1714,9 @@ pub fn terminal_console<Msg>(mut v: ui.View<Msg>, key: str, title: str, lines: [
     }
     action(mut v, "clear", tr(t, "Clear", "清空"), t, Action { kind: .Ghost, size: .Sm, disabled: lines.is_empty() }, emit(.Clear))
     v.end(move hdr_g)
-    let out_g = v.open_col("output", ui.Box { gap: SPACE_XS, pad: ui.Insets.all(SPACE_MD), min_h: 96.0, style: wf_bordered_surface(mut v, t) })
+    let out_base = wf_bordered_surface(mut v, t)
+    let out_g = v.open_col("output", ui.Box { gap: SPACE_XS, pad: ui.Insets.all(SPACE_MD), min_h: 96.0,
+        style: v.style(ui.Style { direction: .LeftToRight, ..v.lookup_style(out_base) }) })
     if lines.is_empty() {
         text(mut v, "empty", tr(t, "Ready for command", "等待输入命令"), t, Text { mono: true, size: META_SIZE, muted: true })
     } else {
@@ -1709,7 +1733,8 @@ pub fn terminal_console<Msg>(mut v: ui.View<Msg>, key: str, title: str, lines: [
     v.end(move out_g)
     let bar_box = ui.Box { gap: SPACE_SM, align: if narrow { .Start } else { .Center } }
     let bar = if narrow { v.open_col("input-bar", bar_box) } else { v.open_row("input-bar", bar_box) }
-    let cmd_g = v.open_row("cmd-wrap", ui.Box { w: .Fill, gap: SPACE_SM, align: .Center })
+    let cmd_g = v.open_row("cmd-wrap", ui.Box { w: .Fill, gap: SPACE_SM, align: .Center,
+        style: v.style(ui.Style { direction: .LeftToRight }) })
     text(mut v, "prompt", prompt, t, Text { mono: true, strong: true, ink: .Some(t.accent) })
     v.field("command", tr(t, "Run command…", "输入命令…"), state.command, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: CONTROL_HEIGHT } }) { move value =>
         emit(.EditCommand { value: move value })
