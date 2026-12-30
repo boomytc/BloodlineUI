@@ -6,17 +6,18 @@ priv fn sidebar_style<Msg>(mut v: ui.View<Msg>, key: str, selected: bool, t: The
     let is_glass = preset == .LiquidGlass
     let is_edit = preset == .Editorial
     let is_elev = preset == .Elevated
+    let is_hc = t.is_high_contrast()
     let use_glass = selected && is_glass
+    let outline = selected && (is_edit || is_hc)
     let corners: ui.CornerShape = if is_glass { .Capsule } else { preset_corners(t) }
     let r: f32 = if is_glass { 0.0 } else { preset_control_radius(t, m) }
     let bg = if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.78 } else { 0.84 }) }
         else if selected { color(t.accent_soft) }
         else { ui.Color.clear() }
     let edge = if use_glass { color(t.accent).with_alpha(0.32) }
-        else if selected && is_edit { color(t.accent) }
-        else if selected && is_elev { color(t.accent).with_alpha(0.22) }
+        else if outline { color(t.accent) }
         else { ui.Color.clear() }
-    let border_w: f32 = if use_glass || (selected && (is_edit || is_elev)) { 1.0 } else { 0.0 }
+    let border_w: f32 = if use_glass || outline { 1.0 } else { 0.0 }
     let hov = if is_glass {
         if selected { color(t.accent_soft).with_alpha(if t.dark { 0.88 } else { 0.92 }) }
         else { color(t.raised).with_alpha(if t.dark { 0.86 } else { 0.90 }) }
@@ -88,4 +89,72 @@ pub fn sidebar_item<Msg>(mut v: ui.View<Msg>, key: str, label: str, selected: bo
     }
     v.on_click(move open)
     v.describe(ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }), label)
+}
+
+/// Optional status dot, unread count pill and flush-right relative timestamp metadata for a sidebar row.
+pub struct SidebarItemMeta {
+    pub status: Option<BadgeTone> = .None
+    pub badge: str = ""
+    pub meta: str = ""
+}
+
+priv fn sidebar_status_rgb(tone: BadgeTone, t: Theme) -> u32 {
+    match tone {
+        .Neutral => t.muted
+        .Accent => t.accent
+        .Success => t.success
+        .Warning => t.warning
+        .Danger => t.danger
+    }
+}
+
+/// Sidebar row with optional leading status dot, compact count badge, and flush-right muted timestamp.
+pub fn sidebar_item_rich<Msg>(mut v: ui.View<Msg>, key: str, label: str, selected: bool,
+    meta: SidebarItemMeta, t: Theme, move open: Msg) {
+    let st = sidebar_style(mut v, key, selected, t)
+    v.row(key, ui.Box { min_h: field_height(t), align: .Center, gap: SPACE_SM,
+        pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st }) { mut v =>
+        if meta.status is .Some(tone) {
+            v.rect("status", ui.Box { w: .Fixed { pt: 6.0 }, h: .Fixed { pt: 6.0 },
+                style: v.style(ui.Style { bg: .Some(color(sidebar_status_rgb(tone, t))), radius: 3.0 }) })
+            v.decorative()
+        }
+        text(mut v, "label", label, t, Text { fill: true, ink: .Some(if selected { t.accent } else { t.text }) })
+        if !meta.badge.is_empty() {
+            let (bg_rgb, ink_rgb) = if selected { (t.panel, t.accent) } else { (t.raised, t.muted) }
+            v.row("badge", ui.Box { w: .Hug, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center,
+                pad: ui.Insets.xy(6.0, 0.0),
+                style: v.style(ui.Style { bg: .Some(color(bg_rgb)), corners: .Capsule }) }) { mut v =>
+                text(mut v, "count", meta.badge, t, Text { size: 11.0, strong: true, mono: true, ink: .Some(ink_rgb) })
+            }
+        }
+        if !meta.meta.is_empty() {
+            text(mut v, "meta", meta.meta, t, Text { size: 11.0, mono: true, muted: true })
+        }
+    }
+    v.on_click(move open)
+    v.describe(ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }), label)
+}
+
+/// Optional right-aligned ghost icon action for a quiet sidebar section header.
+pub struct SidebarSectionAction<Msg> {
+    pub glyph: IconGlyph
+    pub label: str
+    pub msg: Msg
+}
+
+/// Quiet 11.5pt muted sidebar section header with optional right-aligned ghost icon trigger.
+pub fn sidebar_section_label<Msg>(mut v: ui.View<Msg>, key: str, title: str, t: Theme,
+    move action_btn: Option<SidebarSectionAction<Msg>> = .None) {
+    let dir = theme_direction(t)
+    v.row(key, ui.Box { w: .Fill, min_h: 26.0, align: .Center, gap: SPACE_XS,
+        pad: ui.Insets { left: CONTROL_INSET, right: SPACE_XS, top: SPACE_SM, bottom: 2.0, specified: true },
+        style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        text(mut v, "title", title, t, Text { size: 11.5, strong: true, muted: true, fill: true })
+        if action_btn is .Some(act) {
+            let m = control_metrics_for(.Sm, t.density)
+            let btn_r = preset_control_radius(t, m)
+            inset_icon_target(mut v, "action", act.glyph, act.label, 22.0, 13.0, btn_r, t.muted, false, false, t, move act.msg)
+        }
+    }
 }

@@ -1245,3 +1245,417 @@ test "navigation craft: submenu vertical offset, conditional check-lane, uniform
     }
     assert has_menu_sh && has_par_sh && has_sub_sh
 }
+
+// 11. Live .Move drag resize (zero drift across multi-frame redraws) + 1px hairline inside 8pt split handles.
+@derive(Copy)
+priv struct NavLiveHorizSplitProbe { ratio: f32 = 0.4 }
+
+impl ui.App<NavVerticalSplitMsg> for NavLiveHorizSplitProbe {
+    fn draw(s: NavLiveHorizSplitProbe, mut v: ui.View<NavVerticalSplitMsg>) {
+        let t = theme(false)
+        resizable_split(mut v, "hsplit", s.ratio, 0.2, 0.8, t, { r => .Resize(r) },
+            { mut v => text(mut v, "l", "Left", t, Text {}) },
+            { mut v => text(mut v, "r", "Right", t, Text {}) },
+            808.0, .Horizontal)
+    }
+    fn on(mut s: NavLiveHorizSplitProbe, msg: NavVerticalSplitMsg, mut _cmds: ui.Cmds<NavVerticalSplitMsg>) {
+        match msg { .Resize(r) => s.ratio = r }
+    }
+}
+
+test "resizable_split and resizable_multi_split emit live .Move updates with zero drift and 1px hairline handles" {
+    let shell = ui.FakeShell {}
+
+    // 1. Horizontal resizable_split: 8pt hit zone enclosing full-height 1px hairline; live multi-frame drag with redraws.
+    let hm = NavLiveHorizSplitProbe { ratio: 0.4 }
+    let hscene = ui.Scene.open<NavVerticalSplitMsg>(256, 808.0, 320.0)
+    hscene.prefer(.Instant)
+    let _ = hscene.step_outline(hm, mut shell, ui.OutlineText {})
+    let h_handle = ui.key("hsplit").child("handle")
+    let h_grip = h_handle.child("grip")
+    let .Some(hr) = hscene.rect_of(h_handle) else { assert false; return }
+    let .Some(gr) = hscene.rect_of(h_grip) else { assert false; return }
+    assert std.f32.abs(hr.w - 8.0) < 0.05 && std.f32.abs(gr.w - 1.0) < 0.05 && std.f32.abs(gr.h - hr.h) < 1.0
+
+    let hx = hr.x + hr.w * 0.5
+    let hy = hr.y + hr.h * 0.5
+    hscene.input(mut hm, .Down { x: hx, y: hy })
+    // Move +80pt on 800pt usable width -> live update to 0.50 BEFORE .Up.
+    hscene.input(mut hm, .Move { x: hx + 80.0, y: hy })
+    assert std.f32.abs(hm.ratio - 0.50) < 0.005
+    let _ = hscene.step_outline(hm, mut shell, ui.OutlineText {})
+    // Continue dragging +160pt total after redraw -> exact 0.60 (zero double-count drift!).
+    hscene.input(mut hm, .Move { x: hx + 160.0, y: hy })
+    assert std.f32.abs(hm.ratio - 0.60) < 0.005
+    let _ = hscene.step_outline(hm, mut shell, ui.OutlineText {})
+    // Reverse back to -80pt from start -> exact 0.30, then release -> remains 0.30.
+    hscene.input(mut hm, .Move { x: hx - 80.0, y: hy })
+    assert std.f32.abs(hm.ratio - 0.30) < 0.005
+    let _ = hscene.step_outline(hm, mut shell, ui.OutlineText {})
+    hscene.input(mut hm, .Up { x: hx - 80.0, y: hy })
+    assert std.f32.abs(hm.ratio - 0.30) < 0.005
+
+    // 2. Vertical resizable_split: full-width 1px hairline + live .Move update across redraws.
+    let vm = NavVerticalSplitProbe { ratio: 0.4 }
+    let vscene = ui.Scene.open<NavVerticalSplitMsg>(256, 600.0, 500.0)
+    vscene.prefer(.Instant)
+    let _ = vscene.step_outline(vm, mut shell, ui.OutlineText {})
+    let v_handle = ui.key("vsplit").child("handle")
+    let .Some(vr) = vscene.rect_of(v_handle) else { assert false; return }
+    let .Some(vgr) = vscene.rect_of(v_handle.child("grip")) else { assert false; return }
+    assert std.f32.abs(vr.h - 8.0) < 0.05 && std.f32.abs(vgr.h - 1.0) < 0.05 && std.f32.abs(vgr.w - vr.w) < 1.0
+    let vx = vr.x + vr.w * 0.5
+    let vy = vr.y + vr.h * 0.5
+    vscene.input(mut vm, .Down { x: vx, y: vy })
+    vscene.input(mut vm, .Move { x: vx, y: vy + 40.4 })
+    assert std.f32.abs(vm.ratio - 0.50) < 0.005
+    let _ = vscene.step_outline(vm, mut shell, ui.OutlineText {})
+    vscene.input(mut vm, .Move { x: vx, y: vy + 80.8 })
+    assert std.f32.abs(vm.ratio - 0.60) < 0.005
+    vscene.input(mut vm, .Up { x: vx, y: vy + 80.8 })
+    assert std.f32.abs(vm.ratio - 0.60) < 0.005
+
+    // 3. resizable_multi_split: live .Move update across redraws + clamp + release with zero drift.
+    let mm = NavMultiSplitProbe { fractions: [0.3, 0.4, 0.3], axis: .Horizontal }
+    let mscene = ui.Scene.open<NavMultiSplitMsg>(256, 960.0, 480.0)
+    mscene.prefer(.Instant)
+    let _ = mscene.step_outline(mm, mut shell, ui.OutlineText {})
+    let mh0 = ui.key("msplit").child("handle-0")
+    let .Some(mhr) = mscene.rect_of(mh0) else { assert false; return }
+    let mx = mhr.x + mhr.w * 0.5
+    let my = mhr.y + mhr.h * 0.5
+    mscene.input(mut mm, .Down { x: mx, y: my })
+    mscene.input(mut mm, .Move { x: mx + 90.8, y: my })
+    assert std.f32.abs(mm.fractions[0] - 0.40) < 0.005 && std.f32.abs(mm.fractions[1] - 0.30) < 0.005
+    let _ = mscene.step_outline(mm, mut shell, ui.OutlineText {})
+    mscene.input(mut mm, .Move { x: mx + 181.6, y: my })
+    assert std.f32.abs(mm.fractions[0] - 0.50) < 0.005 && std.f32.abs(mm.fractions[1] - 0.20) < 0.005
+    let _ = mscene.step_outline(mm, mut shell, ui.OutlineText {})
+    mscene.input(mut mm, .Up { x: mx + 181.6, y: my })
+    assert std.f32.abs(mm.fractions[0] - 0.50) < 0.005 && std.f32.abs(mm.fractions[2] - 0.30) < 0.005
+}
+
+// 12. Command palette borderless search, quiet ghost keycaps, and 28pt bottom status footer.
+test "command_palette renders borderless search input, quiet ghost shortcuts, and 28pt status footer" {
+    let m = NavOverlayPaletteProbe { open: true, query: "" }
+    let scene = ui.Scene.open<NavOverlayPaletteMsg>(256, 720.0, 520.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let panel = ui.key("stage").child("pal").child("center").child("content").child("panel")
+    let query_id = panel.child("search").child("query")
+    let esc_id = panel.child("search").child("esc")
+    let footer_id = panel.child("footer")
+    let .Some(fr) = scene.rect_of(footer_id) else { assert false; return }
+    assert std.f32.abs(fr.h - 28.0) < 0.5
+    assert scene.rect_of(footer_id.child("count")).is_some()
+    assert scene.rect_of(footer_id.child("hints")).is_some()
+
+    let query_borderless = false
+    let esc_ghost = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == query_id {
+            query_borderless = st.border_w == 0.0 && st.border.is_none() && st.bg == .Some(ui.Color.clear()) && st.hover_bg == .Some(ui.Color.clear()) && st.pressed_bg == .Some(ui.Color.clear())
+        }
+        if nid == esc_id {
+            esc_ghost = st.border_w == 0.0 && st.border.is_none() && st.bg.is_some()
+        }
+    }
+    assert query_borderless && esc_ghost
+}
+
+// 13. drawer_sheet docked edge CornerRadii vs LiquidGlass 8pt floating inset with matching shadow radii.
+@derive(Copy)
+priv struct NavDrawerRadiiProbe {
+    edge: DrawerEdge = .Right
+    preset: StylePreset = .Standard
+}
+
+impl ui.App<NavDrawerMsg> for NavDrawerRadiiProbe {
+    fn draw(s: NavDrawerRadiiProbe, mut v: ui.View<NavDrawerMsg>) {
+        let t = theme_styled(false, s.preset)
+        drawer_sheet(mut v, "drawer", true, "Inspector", 240.0, t, .Close,
+            { mut v => text(mut v, "m", "Host", t, Text {}) },
+            { mut v => text(mut v, "s", "Body", t, Text {}) },
+            720.0, s.edge)
+    }
+    fn on(mut _s: NavDrawerRadiiProbe, _msg: NavDrawerMsg, mut _cmds: ui.Cmds<NavDrawerMsg>) {}
+}
+
+priv fn find_style_radii<Msg>(scene: ui.Scene<Msg>, target: ui.Id) -> Option<ui.CornerRadii> {
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == target {
+            return scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()].radii
+        }
+    }
+    .None
+}
+
+test "drawer_sheet flattens docked-edge CornerRadii in Standard and insets 8pt with all-4 rounded radii in LiquidGlass" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<NavDrawerMsg>(256, 720.0, 480.0)
+    scene.prefer(.Instant)
+    let sheet_id = ui.key("drawer").child("layer").child("sheet")
+    let shadow_id = ui.key("drawer").child("sheet-shadow-layer").child("sheet-shadow")
+    let std_r = preset_popup_radius(theme(false))
+
+    // Right: top-left & bottom-left rounded only.
+    let m = NavDrawerRadiiProbe { edge: .Right, preset: .Standard }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert find_style_radii(scene, sheet_id) == .Some(ui.CornerRadii.new(std_r, 0.0, 0.0, std_r))
+
+    // Left: top-right & bottom-right rounded only.
+    m.edge = .Left
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert find_style_radii(scene, sheet_id) == .Some(ui.CornerRadii.new(0.0, std_r, std_r, 0.0))
+
+    // Top: bottom-left & bottom-right rounded only.
+    m.edge = .Top
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert find_style_radii(scene, sheet_id) == .Some(ui.CornerRadii.new(0.0, 0.0, std_r, std_r))
+
+    // Bottom: top-left & top-right rounded only.
+    m.edge = .Bottom
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert find_style_radii(scene, sheet_id) == .Some(ui.CornerRadii.new(std_r, std_r, 0.0, 0.0))
+
+    // LiquidGlass: inset 8pt on all sides, all-4 corners rounded on both sheet and outer shadow wrapper.
+    m.edge = .Right
+    m.preset = .LiquidGlass
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let glass_r = preset_popup_radius(theme_styled(false, .LiquidGlass))
+    let expected_glass: Option<ui.CornerRadii> = .Some(ui.CornerRadii.new(glass_r, glass_r, glass_r, glass_r))
+    assert find_style_radii(scene, sheet_id) == expected_glass
+    assert find_style_radii(scene, shadow_id) == expected_glass
+    let .Some(sr) = scene.rect_of(sheet_id) else { assert false; return }
+    let .Some(shr) = scene.rect_of(shadow_id) else { assert false; return }
+    assert sr.y >= 7.5 && (720.0 - (sr.x + sr.w)) >= 7.5
+    assert std.f32.abs(sr.x - shr.x) < 1.0 && std.f32.abs(sr.y - shr.y) < 1.0 && std.f32.abs(sr.h - shr.h) < 1.0
+}
+
+// 14. Sectioned context_menu height clamping prevents bottom viewport clipping.
+@derive(Copy)
+priv struct NavSectionedCtxProbe {
+    menu: ContextMenuState = ContextMenuState { open: true, x: 120.0, y: 310.0, highlighted: 0 }
+}
+
+impl ui.App<NavContextMenuMsg> for NavSectionedCtxProbe {
+    fn draw(s: NavSectionedCtxProbe, mut v: ui.View<NavContextMenuMsg>) {
+        let t = theme(false)
+        let items = [
+            MenuAction { id: "a", title: "Cut", section: "Clipboard" },
+            MenuAction { id: "b", title: "Copy", section: "Clipboard" },
+            MenuAction { id: "c", title: "Rename", section: "File" },
+            MenuAction { id: "d", title: "Duplicate", section: "File" },
+            MenuAction { id: "e", title: "Archive", section: "Danger Zone" },
+            MenuAction { id: "f", title: "Delete", danger: true }
+        ]
+        context_menu(mut v, "ctx", s.menu, items, t,
+            { x, y => .Open(x, y) }, { i => .Highlight(i) }, { i => .Pick(i) }, .Close) { mut v =>
+            v.rect("bg", ui.Box { w: .Fill, h: .Fill })
+        }
+    }
+    fn on(mut _s: NavSectionedCtxProbe, _msg: NavContextMenuMsg, mut _cmds: ui.Cmds<NavContextMenuMsg>) {}
+}
+
+test "sectioned context_menu estimates section headers and dividers so popup clamps inside viewport" {
+    let items = [
+        MenuAction { id: "a", title: "Cut", section: "Clipboard" },
+        MenuAction { id: "b", title: "Copy", section: "Clipboard" },
+        MenuAction { id: "c", title: "Rename", section: "File" },
+        MenuAction { id: "d", title: "Duplicate", section: "File" },
+        MenuAction { id: "e", title: "Archive", section: "Danger Zone" },
+        MenuAction { id: "f", title: "Delete", danger: true }
+    ]
+    let est = context_menu_height(items)
+    assert est > items.len().to_f32() * 38.0 + 16.0
+
+    let m = NavSectionedCtxProbe {}
+    let scene = ui.Scene.open<NavContextMenuMsg>(256, 600.0, 360.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(pr) = scene.rect_of(ui.key("ctx").child("overlay").child("anchor").child("popup")) else { assert false; return }
+    assert pr.y >= 0.0 && pr.y + pr.h <= 360.5
+}
+
+// 15. De-outlined active tabs/rows, unified hairline dock container, zero glass-on-glass, and quiet tab close.
+@derive(Copy)
+priv struct NavQuietChromeProbe {
+    preset: StylePreset = .Standard
+    high_contrast: bool = false
+}
+
+impl ui.App<NavLintMsg> for NavQuietChromeProbe {
+    fn draw(s: NavQuietChromeProbe, mut v: ui.View<NavLintMsg>) {
+        let t = if s.high_contrast { theme_high_contrast(false) } else { theme_styled(false, s.preset) }
+        let routes = [
+            Destination { id: "r0", title: "Overview" },
+            Destination { id: "r1", title: "Settings" }
+        ]
+        let files = [
+            OpenFile { id: "f0", title: "nav.blood" },
+            OpenFile { id: "f1", title: "sidebar.blood" }
+        ]
+        let panes = nav_sample_dock_panes()
+        v.col("wrap", ui.Box { w: .Fill, gap: SPACE_SM, pad: ui.Insets.all(SPACE_SM) }) { mut v =>
+            mode_header(mut v, "modes", routes, "r0", t) { _ => .Noop }
+            document_strip(mut v, "strip", files, "f0", t, { _ => .Noop }, { _ => .Noop })
+            dock_area(mut v, "dock", panes.view_of(), .None, t, { _ => .Noop },
+                { mut v, _p, _t, id => text(mut v, "c", id, t, Text {}) }, 760.0, .Horizontal)
+        }
+    }
+    fn on(mut _s: NavQuietChromeProbe, _msg: NavLintMsg, mut _cmds: ui.Cmds<NavLintMsg>) {}
+}
+
+test "active tabs/rows are borderless in Standard/Elevated, outlined in Editorial/AAA, and dock_area uses unified hairline frame without glass-on-glass" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<NavLintMsg>(512, 820.0, 640.0)
+    scene.prefer(.Instant)
+    let wrap = ui.key("wrap")
+    let mode_active = wrap.child("modes").child("r0")
+    let file_active = wrap.child("strip").child("f0")
+    let dock_id = wrap.child("dock")
+    let dock_active_tab = dock_id.child("left").child("tabbar").child("tabs").child("t0")
+    let dock_inactive_tab = dock_id.child("left").child("tabbar").child("tabs").child("t1")
+    let dock_close = dock_inactive_tab.child("close")
+
+    // Standard: borderless active mode/file/dock tabs, borderless inactive dock tab, quiet close opacity, 1px hairline between panes.
+    let m = NavQuietChromeProbe { preset: .Standard, high_contrast: false }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(lp) = scene.rect_of(dock_id.child("left")) else { assert false; return }
+    let .Some(rp) = scene.rect_of(dock_id.child("right")) else { assert false; return }
+    assert std.f32.abs((rp.x - (lp.x + lp.w)) - 1.0) < 0.5
+    let std_mode_ok = false
+    let std_file_ok = false
+    let std_tab_act_ok = false
+    let std_tab_inact_ok = false
+    let std_close_quiet = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == mode_active { std_mode_ok = st.border_w == 0.0 && st.border.is_none() }
+        if nid == file_active { std_file_ok = st.border_w == 0.0 && st.border.is_none() }
+        if nid == dock_active_tab { std_tab_act_ok = st.border_w == 0.0 && st.border.is_none() }
+        if nid == dock_inactive_tab { std_tab_inact_ok = st.border_w == 0.0 && st.border.is_none() }
+        if nid == dock_close { std_close_quiet = st.opacity < 0.7 && st.hover_opacity == .Some(1.0) }
+    }
+    assert std_mode_ok && std_file_ok && std_tab_act_ok && std_tab_inact_ok && std_close_quiet
+
+    // LiquidGlass: outer dock frame uses glass .Surface, inner active tab stays .Flat (no glass-on-glass).
+    m.preset = .LiquidGlass
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let dock_glass = false
+    let tab_flat = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == dock_id { dock_glass = st.glass == .Surface }
+        if nid == dock_active_tab { tab_flat = st.glass == .Flat && st.border_w == 0.0 }
+    }
+    assert dock_glass && tab_flat
+
+    // Editorial & High-Contrast AAA preserve 1.0 accent outline on active tabs/rows.
+    m.preset = .Editorial
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let ed_t = theme_styled(false, .Editorial)
+    let ed_ok = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == dock_active_tab {
+            let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+            ed_ok = st.border_w == 1.0 && st.border == .Some(color(ed_t.accent))
+        }
+    }
+    assert ed_ok
+
+    m.high_contrast = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let hc_t = theme_high_contrast(false)
+    let hc_ok = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == mode_active {
+            let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+            hc_ok = st.border_w == 1.0 && st.border == .Some(color(hc_t.accent))
+        }
+    }
+    assert hc_ok
+}
+
+// 16. sidebar_item_rich & sidebar_section_label rendering, click dispatch, and preset border discipline.
+@derive(Copy)
+priv struct NavRichSidebarProbe {
+    selected: u64 = 0
+    added: u64 = 0
+    preset: StylePreset = .Elevated
+}
+
+@derive(Copy)
+priv enum NavRichSidebarMsg { Select(u64), AddThread }
+
+impl ui.App<NavRichSidebarMsg> for NavRichSidebarProbe {
+    fn draw(s: NavRichSidebarProbe, mut v: ui.View<NavRichSidebarMsg>) {
+        let t = theme_styled(false, s.preset)
+        v.col("rail", ui.Box { w: .Fixed { pt: 248.0 }, gap: SPACE_XS, pad: ui.Insets.all(SPACE_SM) }) { mut v =>
+            sidebar_section_label(mut v, "sec-threads", "Threads", t,
+                .Some(SidebarSectionAction { glyph: .Plus, label: "New thread", msg: .AddThread }))
+            sidebar_item_rich(mut v, "t0", "Refactor split handles", s.selected == 0,
+                SidebarItemMeta { status: .Some(.Success), badge: "3", meta: "1d" }, t, .Select(0))
+            sidebar_item_rich(mut v, "t1", "Audit dock hairlines", s.selected == 1,
+                SidebarItemMeta { status: .Some(.Warning), meta: "26d" }, t, .Select(1))
+        }
+    }
+    fn on(mut s: NavRichSidebarProbe, msg: NavRichSidebarMsg, mut _cmds: ui.Cmds<NavRichSidebarMsg>) {
+        match msg {
+            .Select(i) => s.selected = i
+            .AddThread => s.added += 1
+        }
+    }
+}
+
+test "sidebar_item_rich and sidebar_section_label render status/badge/meta, handle clicks, and stay borderless in Elevated" {
+    let m = NavRichSidebarProbe {}
+    let scene = ui.Scene.open<NavRichSidebarMsg>(256, 320.0, 400.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let rail = ui.key("rail")
+    let t0 = rail.child("t0")
+    let t1 = rail.child("t1")
+    let sec_act = rail.child("sec-threads").child("action")
+
+    let .Some(dot_r) = scene.rect_of(t0.child("status")) else { assert false; return }
+    let .Some(lbl_r) = scene.rect_of(t0.child("label")) else { assert false; return }
+    let .Some(bdg_r) = scene.rect_of(t0.child("badge")) else { assert false; return }
+    let .Some(meta_r) = scene.rect_of(t0.child("meta")) else { assert false; return }
+    assert dot_r.x < lbl_r.x && lbl_r.x < bdg_r.x && bdg_r.x < meta_r.x
+    assert scene.rect_of(t1.child("badge")).is_none() && scene.rect_of(t1.child("meta")).is_some()
+
+    // Elevated active row is borderless soft fill with subtle shadow (no accent border stroke).
+    let elev_borderless = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == t0 {
+            let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+            elev_borderless = st.border_w == 0.0 && st.shadow_blur > 0.0
+        }
+    }
+    assert elev_borderless
+
+    // Clicking second rich item selects it; clicking section header ghost action increments added.
+    let .Some(t1_r) = scene.rect_of(t1) else { assert false; return }
+    scene.input(mut m, .Down { x: t1_r.x + 12.0, y: t1_r.y + t1_r.h * 0.5 })
+    scene.input(mut m, .Up { x: t1_r.x + 12.0, y: t1_r.y + t1_r.h * 0.5 })
+    assert m.selected == 1
+    scene.input(mut m, .Activate { id: sec_act })
+    assert m.added == 1
+}
