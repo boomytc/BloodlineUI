@@ -14,7 +14,7 @@ for group in groups:
             if not all(isinstance(row.get(key), str) and row[key].strip() for key in ("family", "family_zh", "slug", "title", "title_zh", "use", "use_zh", "api", "example")):
                 raise ValueError(f"invalid row in {path}")
             api_name = row["api"].split(" · ",1)[0].split(".")[-1]
-            source = (root / "packages" / "kit" / (group + ".blood")).read_text()
+            source = (root / "packages" / "kit" / (group + ".blood")).read_text() + "\n" + (root / "packages" / "kit" / "primitives.blood").read_text()
             if f"pub fn {api_name}(" not in source and f"pub fn {api_name}<" not in source:
                 raise ValueError(f"public API missing for {row['slug']}: {api_name}")
             if not (root / row["example"]).is_file():

@@ -324,6 +324,109 @@ priv fn pattern_forms(s: Model, mut v: ui.View<Msg>, scene: str) {
                     bloodlineui.text(mut v, "status", shown, t, bloodlineui.Text { muted: true })
                 }
             }
+            "pattern:form-textarea" => {
+                let code_mode = s.pattern_flags[0]
+                v.row("mode-bar", ui.Box { align: .Center, gap: bloodlineui.SPACE_SM }) { mut v =>
+                    bloodlineui.switch(mut v, "code-mode", bloodlineui.tr(t, "Monospace & line numbers", "等宽字体与行号"), code_mode, t, .PatternToggle { index: 0 })
+                }
+                let err = if s.pattern_text.trim().is_empty() { bloodlineui.tr(t, "Enter at least one line of release notes.", "请至少输入一行发布说明。") } else { "" }
+                bloodlineui.form_textarea(mut v, "editor", bloodlineui.tr(t, "Release notes", "发布说明"), s.pattern_text, t,
+                    { move value => .PatternText { value: move value } },
+                    bloodlineui.TextareaSpec {
+                        placeholder: bloodlineui.tr(t, "Summarize notable changes…", "填写本次版本的主要变更…"),
+                        error: move err,
+                        min_h: 112.0,
+                        max_h: 220.0,
+                        max_len: 280u64,
+                        mono: code_mode,
+                        show_line_numbers: code_mode
+                    })
+            }
+            "pattern:form-number-input" => {
+                let fine = !s.pattern_flags[0]
+                let spec = bloodlineui.NumberInputSpec {
+                    min_v: 0.0, max_v: 100.0,
+                    step: if fine { 0.5 } else { 5.0 },
+                    decimals: if fine { 1u8 } else { 0u8 }
+                }
+                let err = if !s.pattern_text.is_empty() && bloodlineui.number_parse(s.pattern_text).is_none() {
+                    bloodlineui.tr(t, "Enter a valid number between 0 and 100.", "请输入 0 到 100 之间的有效数字。")
+                } else { "" }
+                bloodlineui.switch(mut v, "fine-step", bloodlineui.tr(t, "Coarse integer step (5 pt)", "整数步进（5 pt）"), s.pattern_flags[0], t, .PatternToggle { index: 0 })
+                bloodlineui.form_number_input(mut v, "spacing", bloodlineui.tr(t, "Panel padding", "面板内边距"),
+                    s.pattern_number, s.pattern_text, "pt", err, t,
+                    { move draft => .PatternText { value: move draft } },
+                    { val => .PatternNumber { value: val } }, spec)
+                bloodlineui.text(mut v, "readout", bloodlineui.tr(t, "Committed value: ${bloodlineui.number_format(s.pattern_number, spec.decimals)} pt", "当前提交值：${bloodlineui.number_format(s.pattern_number, spec.decimals)} pt"),
+                    t, bloodlineui.Text { size: bloodlineui.META_SIZE, muted: true })
+            }
+            "pattern:form-multi-combobox" => {
+                let options = [
+                    bloodlineui.FormOption { key: "metal", title: bloodlineui.tr(t, "Metal GPU", "Metal 渲染") },
+                    bloodlineui.FormOption { key: "a11y", title: bloodlineui.tr(t, "Accessibility", "无障碍语义") },
+                    bloodlineui.FormOption { key: "rtl", title: bloodlineui.tr(t, "RTL layout", "RTL 镜像布局") },
+                    bloodlineui.FormOption { key: "vlist", title: bloodlineui.tr(t, "Virtualization", "列表虚拟化") },
+                    bloodlineui.FormOption { key: "aaa", title: bloodlineui.tr(t, "High contrast", "高对比度") },
+                    bloodlineui.FormOption { key: "kbd", title: bloodlineui.tr(t, "Keyboard nav", "键盘漫游") }
+                ]
+                let picked: Vec<u64> = []
+                for i in 0..options.len() {
+                    if s.pattern_flags[i + 1] { picked.push(i) }
+                }
+                bloodlineui.form_multi_combobox(mut v, "tags", bloodlineui.tr(t, "Release tags", "版本特性标签"),
+                    bloodlineui.tr(t, "Select one or more tags", "请选择一个或多个标签"),
+                    options, picked.view_of(), s.pattern_text, s.pattern_flags[0], t,
+                    .PatternToggle { index: 0 },
+                    { move q => .PatternText { value: move q } },
+                    { idx => .PatternToggle { index: idx + 1 } },
+                    .PatternToggle { index: 0 })
+                bloodlineui.text(mut v, "summary", bloodlineui.tr(t, "${picked.len()} tags selected", "已选 ${picked.len()} 个标签"),
+                    t, bloodlineui.Text { size: bloodlineui.META_SIZE, muted: true })
+            }
+            "pattern:form-date-time" => {
+                let ym = if s.pattern_choice >= 100 { s.pattern_choice } else { 202612u64 }
+                let view_y = ym / 100
+                let view_m = ym % 100
+                let today = bloodlineui.CalendarDate { year: 2026, month: 12, day: 29 }
+                let (py, pm) = bloodlineui.calendar_step_month(view_y, view_m, -1)
+                let (ny, nm) = bloodlineui.calendar_step_month(view_y, view_m, 1)
+                let pick_items = [
+                    bloodlineui.SegmentItem { key: "start", label: bloodlineui.tr(t, "Pick start date", "选择开始日期") },
+                    bloodlineui.SegmentItem { key: "end", label: bloodlineui.tr(t, "Pick end date", "选择结束日期") }
+                ]
+                let picking_end = s.pattern_flags[0]
+                let stage_w = studio_stage_width(v.vp().w)
+                bloodlineui.segmented_control(mut v, "pick-mode", pick_items, if picking_end { 1 } else { 0 }, t,
+                    { i => if (i == 1) != picking_end { .PatternToggle { index: 0 } } else { .PatternChoose { value: ym } } },
+                    .Sm, false, stage_w)
+                let side = stage_w >= 560.0
+                let holder = if side { v.open_row("date-time-row", ui.Box { gap: bloodlineui.SPACE_LG, align: .Start }) }
+                    else { v.open_col("date-time-row", ui.Box { gap: bloodlineui.SPACE_MD, align: .Start }) }
+                bloodlineui.form_date_range(mut v, "range", view_y, view_m, s.date_range, today, t,
+                    .PatternChoose { value: py * 100 + pm },
+                    .PatternChoose { value: ny * 100 + nm },
+                    { r => .PatternDateRange { range: r } }, picking_end)
+                bloodlineui.form_time_picker(mut v, "clock", bloodlineui.tr(t, "Cutoff time (24h)", "截止时间（24 小时）"), s.time_val, t,
+                    { tv => .PatternTime { value: tv } }, 5u64)
+                v.end(move holder)
+                let span = "${bloodlineui.calendar_format_iso(s.date_range.start)} – ${bloodlineui.calendar_format_iso(s.date_range.end)} · ${bloodlineui.time_format_24h(s.time_val)}"
+                bloodlineui.badge(mut v, "summary", span, .Accent, t)
+            }
+            "pattern:form-color-picker" => {
+                v.row("presets", ui.Box { gap: bloodlineui.SPACE_XS, align: .Center }) { mut v =>
+                    bloodlineui.text(mut v, "lbl", bloodlineui.tr(t, "Presets", "预设色"), t, bloodlineui.Text { size: bloodlineui.META_SIZE, muted: true })
+                    bloodlineui.action(mut v, "p-blue", bloodlineui.tr(t, "Cobalt", "钴蓝"), t, bloodlineui.Action { kind: .Outline, size: .Sm }, .PatternColor { hsv: bloodlineui.rgb_to_hsv(0x2c5d9eu32) })
+                    bloodlineui.action(mut v, "p-green", bloodlineui.tr(t, "Emerald", "翠绿"), t, bloodlineui.Action { kind: .Outline, size: .Sm }, .PatternColor { hsv: bloodlineui.rgb_to_hsv(0x237543u32) })
+                    bloodlineui.action(mut v, "p-amber", bloodlineui.tr(t, "Amber", "琥珀"), t, bloodlineui.Action { kind: .Outline, size: .Sm }, .PatternColor { hsv: bloodlineui.rgb_to_hsv(0xc26d18u32) })
+                    bloodlineui.action(mut v, "p-crimson", bloodlineui.tr(t, "Crimson", "绯红"), t, bloodlineui.Action { kind: .Outline, size: .Sm }, .PatternColor { hsv: bloodlineui.rgb_to_hsv(0xb33b3bu32) })
+                }
+                bloodlineui.form_color_picker(mut v, "picker", bloodlineui.tr(t, "Accent color", "主题强调色"),
+                    s.color_hsv, s.pattern_text, t,
+                    { hsv => .PatternColor { hsv } },
+                    { move hex => .PatternText { value: move hex } })
+                let hex = bloodlineui.rgb_to_hex(bloodlineui.hsv_to_rgb(s.color_hsv))
+                bloodlineui.text(mut v, "hex-readout", bloodlineui.tr(t, "Active color: $hex", "当前色值：$hex"), t, bloodlineui.Text { mono: true, muted: true })
+            }
             _ => ()
         }
     }

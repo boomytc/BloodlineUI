@@ -180,13 +180,190 @@ priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
         }
         bloodlineui.pagination(mut v, "pager", page, 12, bloodlineui.tr(t, "Showing $start–$end of 238", "显示 $start–$end / 共 238 条"), t, { p => .PatternChoose { value: p } }, width)
     } else if scene == "pattern:data-accordion" {
-        let sections = [
-            bloodlineui.AccordionEntry { id: "tokens", title: bloodlineui.tr(t, "Semantic color tokens", "语义色彩令牌"), meta: bloodlineui.tr(t, "16 roles", "16 项角色"), body: bloodlineui.tr(t, "Colors resolve from Theme roles (page, panel, raised, accent, success, warning, danger) rather than raw hex literals at call sites.", "所有颜色均从 Theme 语义角色解析（page、panel、raised、accent、success、warning、danger），避免在调用处散落硬编码色值。") },
-            bloodlineui.AccordionEntry { id: "geometry", title: bloodlineui.tr(t, "Concentric corner radii", "同心圆角几何"), meta: "4 / 7 / 10 pt", body: bloodlineui.tr(t, "Outer surfaces use 10 pt, controls use 7 pt, and inset chips or badges use 4 pt so nested boundaries share one optical center.", "外层表面采用 10 pt，常规控件采用 7 pt，内嵌徽标与键帽采用 4 pt，确保嵌套边界共享统一视觉圆心。") },
-            bloodlineui.AccordionEntry { id: "keyboard", title: bloodlineui.tr(t, "Keyboard and screen-reader roles", "键盘与无障碍语义"), meta: bloodlineui.tr(t, "Required", "必选规范"), body: bloodlineui.tr(t, "Every control participates in native focus traversal, supports Space or Enter activation, and announces expanded or selected states.", "每个交互控件均接入原生焦点导航，支持空格或回车触发，并向读屏器广播展开与选中状态。") }
+        let mode_items = [
+            bloodlineui.SegmentItem { key: "multi", label: bloodlineui.tr(t, "Multiple open", "允许同时展开") },
+            bloodlineui.SegmentItem { key: "single", label: bloodlineui.tr(t, "Single open", "手风琴单展") }
         ]
-        let mask = (if s.pattern_flags[0] { 1u64 } else { 0u64 }) | (if s.pattern_flags[1] { 2u64 } else { 0u64 }) | (if s.pattern_flags[2] { 4u64 } else { 0u64 })
-        bloodlineui.accordion(mut v, "accordion", sections, mask, t) { i => .PatternToggle { index: i } }
+        let single_mode = s.pattern_flags[10]
+        bloodlineui.segmented_control(mut v, "mode", mode_items, if single_mode { 1 } else { 0 }, t,
+            { i => if (i == 1) != single_mode { .PatternToggle { index: 10 } } else { .PatternChoose { value: s.pattern_choice } } },
+            .Sm, false, width)
+        let sections = [
+            bloodlineui.AccordionItem { id: 0, title: bloodlineui.tr(t, "Semantic color tokens", "语义色彩令牌"), meta: bloodlineui.tr(t, "16 roles", "16 项角色"), body: bloodlineui.tr(t, "Colors resolve from Theme roles (page, panel, raised, accent, success, warning, danger) rather than raw hex literals at call sites.", "所有颜色均从 Theme 语义角色解析（page、panel、raised、accent、success、warning、danger），避免在调用处散落硬编码色值。") },
+            bloodlineui.AccordionItem { id: 1, title: bloodlineui.tr(t, "Concentric corner radii", "同心圆角几何"), meta: "4 / 7 / 10 pt", body: bloodlineui.tr(t, "Outer surfaces use 10 pt, controls use 7 pt, and inset chips or badges use 4 pt so nested boundaries share one optical center.", "外层表面采用 10 pt，常规控件采用 7 pt，内嵌徽标与键帽采用 4 pt，确保嵌套边界共享统一视觉圆心。") },
+            bloodlineui.AccordionItem { id: 2, title: bloodlineui.tr(t, "Keyboard and screen-reader roles", "键盘与无障碍语义"), meta: bloodlineui.tr(t, "Required", "必选规范"), body: bloodlineui.tr(t, "Every control participates in native focus traversal, supports Space or Enter activation, and announces expanded or selected states.", "每个交互控件均接入原生焦点导航，支持空格或回车触发，并向读屏器广播展开与选中状态。") },
+            bloodlineui.AccordionItem { id: 3, title: bloodlineui.tr(t, "Unbounded disclosure identity", "无上限折叠标识"), meta: bloodlineui.tr(t, "Vec<u64>", "Vec<u64>"), body: bloodlineui.tr(t, "accordion_list accepts arbitrary u64 IDs without any 64-item bitmask ceiling and respects single or multi expansion policy.", "accordion_list 支持任意 u64 稳定标识，无 64 项位掩码上限，并支持单展与多展策略。") }
+        ]
+        let open_ids: Vec<u64> = []
+        for i in 0u64..4u64 {
+            if s.pattern_flags[i] { open_ids.push(i) }
+        }
+        let acc_mode: bloodlineui.AccordionMode = if single_mode { .Single } else { .Multiple }
+        bloodlineui.accordion_list(mut v, "accordion", sections, open_ids.view_of(), t, { id => .PatternToggle { index: id } }, acc_mode)
+    } else if scene == "pattern:data-table-pro" {
+        let columns = [
+            bloodlineui.TableColumn { id: "service", title: bloodlineui.tr(t, "Service", "服务名称"), sortable: true, width: 170.0 },
+            bloodlineui.TableColumn { id: "region", title: bloodlineui.tr(t, "Region", "区域"), sortable: true, width: 112.0 },
+            bloodlineui.TableColumn { id: "latency", title: bloodlineui.tr(t, "P95", "P95 延迟"), numeric: true, sortable: true, width: 96.0 },
+            bloodlineui.TableColumn { id: "owner", title: bloodlineui.tr(t, "Owner", "负责人"), sortable: true, width: 108.0 }
+        ]
+        let all_rows = [
+            bloodlineui.TableRow { id: 10, cells: ["metal-compositor", "us-west-2", "14 ms", bloodlineui.tr(t, "Mina", "米娜")], status: bloodlineui.tr(t, "Healthy", "健康"), status_tone: .Success },
+            bloodlineui.TableRow { id: 20, cells: ["layout-solver", "eu-central-1", "19 ms", bloodlineui.tr(t, "Noah", "诺亚")], status: bloodlineui.tr(t, "Healthy", "健康"), status_tone: .Success },
+            bloodlineui.TableRow { id: 30, cells: ["font-shaper", "ap-northeast-1", "38 ms", bloodlineui.tr(t, "Lena", "莱娜")], status: bloodlineui.tr(t, "Degraded", "降级"), status_tone: .Warning },
+            bloodlineui.TableRow { id: 40, cells: ["a11y-bridge", "us-east-1", "22 ms", bloodlineui.tr(t, "Kai", "凯")], status: bloodlineui.tr(t, "Healthy", "健康"), status_tone: .Success },
+            bloodlineui.TableRow { id: 50, cells: ["snapshot-worker", "ap-east-1", "54 ms", bloodlineui.tr(t, "Aria", "艾莉")], status: bloodlineui.tr(t, "Paused", "已暂停"), status_tone: .Neutral }
+        ]
+        let latencies: [u64; 5] = [14, 19, 38, 22, 54]
+        let healthy_only = s.table_pro.filters.len() > 0 && s.table_pro.filters[0].active
+        let low_lat = s.table_pro.filters.len() > 1 && s.table_pro.filters[1].active
+        let term = data_fold(s.table_pro.search_query.trim())
+        let filtered: Vec<bloodlineui.TableRow> = []
+        for i in 0..all_rows.len() {
+            let r = all_rows[i]
+            if healthy_only && r.status_tone != .Success { continue }
+            if low_lat && latencies[i] >= 30u64 { continue }
+            if !term.is_empty() && !data_fold(r.cells[0]).contains(term) && !data_fold(r.cells[1]).contains(term) && !data_fold(r.cells[3]).contains(term) { continue }
+            filtered.push(r.clone())
+        }
+        let loc_filters: Vec<bloodlineui.TableFilterChip> = [
+            bloodlineui.TableFilterChip { id: "healthy", label: bloodlineui.tr(t, "Healthy only", "仅看健康"), active: healthy_only },
+            bloodlineui.TableFilterChip { id: "low-latency", label: bloodlineui.tr(t, "P95 < 30 ms", "P95 < 30 ms"), active: low_lat }
+        ]
+        let loc_bulk: Vec<bloodlineui.TableBulkAction> = [
+            bloodlineui.TableBulkAction { id: "restart", label: bloodlineui.tr(t, "Restart", "重启"), kind: .Outline },
+            bloodlineui.TableBulkAction { id: "export", label: bloodlineui.tr(t, "Export CSV", "导出 CSV"), kind: .Primary }
+        ]
+        let state = bloodlineui.TableProState {
+            sort_col: s.table_pro.sort_col,
+            sort_order: s.table_pro.sort_order,
+            search_query: s.table_pro.search_query.clone(),
+            col_widths: s.table_pro.col_widths.clone(),
+            hidden_cols: s.table_pro.hidden_cols.clone(),
+            expanded_ids: s.table_pro.expanded_ids.clone(),
+            selected_ids: s.table_pro.selected_ids.clone(),
+            filters: move loc_filters,
+            bulk_actions: move loc_bulk
+        }
+        let cfg = bloodlineui.TableConfig { min_col_width: 72.0, max_col_width: 320.0, primary_col: 0u64, row_actions: true }
+        bloodlineui.data_table_pro(mut v, "table-pro", columns, filtered.view_of(), state, t,
+            { move ev => .PatternTablePro { event: move ev } },
+            { mut v, id =>
+                bloodlineui.text(mut v, "sha", bloodlineui.tr(t, "Service #$id · Build 0.0.26-arm64 · Zero dropped frames in last 24h", "服务 #$id · 构建 0.0.26-arm64 · 过去 24 小时零丢帧"), t, bloodlineui.Text { size: bloodlineui.META_SIZE, muted: true, fill: true })
+            }, cfg, width)
+        if !s.pattern_last.is_empty() {
+            bloodlineui.text(mut v, "receipt", s.pattern_last, t, bloodlineui.Text { size: bloodlineui.META_SIZE, ink: .Some(t.success), fill: true })
+            v.describe_live_polite()
+        }
+    } else if scene == "pattern:data-virtual-list" {
+        let mode_items = [
+            bloodlineui.SegmentItem { key: "list", label: bloodlineui.tr(t, "Virtual list (500 rows)", "虚拟列表（500 行）") },
+            bloodlineui.SegmentItem { key: "tree", label: bloodlineui.tr(t, "Virtual tree (240 nodes)", "虚拟树（240 节点）") }
+        ]
+        let is_tree = s.pattern_flags[0]
+        v.row("vbar", ui.Box { align: .Center, gap: bloodlineui.SPACE_SM }) { mut v =>
+            bloodlineui.segmented_control(mut v, "vmode", mode_items, if is_tree { 1 } else { 0 }, t,
+                { i => if (i == 1) != is_tree { .PatternToggle { index: 0 } } else { .PatternChoose { value: s.pattern_choice } } },
+                .Sm, false, width)
+            bloodlineui.action(mut v, "scroll-down", bloodlineui.tr(t, "Scroll +400 pt", "向下滚动 400 pt"), t,
+                bloodlineui.Action { kind: .Outline, size: .Sm }, .PatternVScroll { dy: 400.0 })
+            if s.vlist_scroll > 0.0 {
+                bloodlineui.action(mut v, "scroll-top", bloodlineui.tr(t, "Top", "回到顶部"), t,
+                    bloodlineui.Action { kind: .Ghost, size: .Sm }, .PatternVScroll { dy: -s.vlist_scroll })
+            }
+        }
+        if !is_tree {
+            let vitems: Vec<bloodlineui.VirtualRow> = []
+            for i in 0u64..500u64 {
+                let is_head = i % 25u64 == 0u64
+                let grp = i / 25u64 + 1u64
+                vitems.push(bloodlineui.VirtualRow {
+                    id: i,
+                    title: if is_head { bloodlineui.tr(t, "Batch #$grp", "分组 #$grp") } else { bloodlineui.tr(t, "Asset record #$i", "素材记录 #$i") },
+                    subtitle: if is_head { "" } else { bloodlineui.tr(t, "Collection $grp · Verified", "集合 $grp · 已验证") },
+                    value: if is_head { "" } else { "${12 + (i * 7) % 88} KB" },
+                    is_header: is_head
+                })
+            }
+            let vl = bloodlineui.vlist_from_rows(vitems.view_of(), 44.0, 280.0, 80.0)
+            let _ = vl.scroll_to(ui.engine.units(s.vlist_scroll))
+            bloodlineui.virtual_list(mut v, "vlist", vitems.view_of(), vl, s.pattern_choice, t,
+                { id => .PatternChoose { value: id } },
+                { dy => .PatternVScroll { dy } },
+                bloodlineui.VirtualSpec { height: 280.0, row_height: 44.0, rev: 1u64 })
+        } else {
+            let trows: Vec<bloodlineui.VirtualTreeRow> = []
+            for f in 0u64..30u64 {
+                let fid = f * 10u64
+                let expanded = !bloodlineui.id_set_contains(s.vtree_collapsed.view_of(), fid)
+                trows.push(bloodlineui.VirtualTreeRow {
+                    id: fid, label: bloodlineui.tr(t, "Module $f", "模块目录 $f"),
+                    meta: bloodlineui.tr(t, "7 files", "7 个文件"),
+                    depth: 0u64, has_children: true, expanded
+                })
+                if expanded {
+                    for c in 1u64..8u64 {
+                        let cid = fid + c
+                        trows.push(bloodlineui.VirtualTreeRow {
+                            id: cid, label: "unit_${f}_${c}.blood",
+                            meta: "${4 + c * 3} KB", depth: 1u64, has_children: false
+                        })
+                    }
+                }
+            }
+            let tl = bloodlineui.vlist_from_count(trows.len(), 38.0, 280.0, 80.0)
+            let _ = tl.scroll_to(ui.engine.units(s.vlist_scroll))
+            bloodlineui.virtual_tree(mut v, "vtree", trows.view_of(), tl, s.pattern_choice, t,
+                { id => .PatternChoose { value: id } },
+                { id => .PatternVTreeToggle { id } },
+                { dy => .PatternVScroll { dy } },
+                bloodlineui.VirtualSpec { height: 280.0, row_height: 38.0, rev: 2u64 })
+        }
+        bloodlineui.text(mut v, "status", bloodlineui.tr(t, "Selected ID: #${s.pattern_choice} · Scroll offset: ${s.vlist_scroll.round().to_u64()} pt", "当前选中：#${s.pattern_choice} · 滚动偏移：${s.vlist_scroll.round().to_u64()} pt"),
+            t, bloodlineui.Text { size: bloodlineui.META_SIZE, muted: true })
+    } else if scene == "pattern:data-sortable-list" {
+        let base_items = [
+            bloodlineui.SortableItem { id: 0, title: bloodlineui.tr(t, "Fetch workspace packages", "拉取工作区依赖"), subtitle: bloodlineui.tr(t, "Verify lockfile checksums", "校验 lockfile 摘要"), badge: "1", badge_tone: .Neutral },
+            bloodlineui.SortableItem { id: 1, title: bloodlineui.tr(t, "Run static lint checks", "执行静态 Lint 检查"), subtitle: bloodlineui.tr(t, "Zero diagnostics required", "要求 0 项诊断告警"), badge: "2", badge_tone: .Accent },
+            bloodlineui.SortableItem { id: 2, title: bloodlineui.tr(t, "Execute unit test suites", "运行单元测试套件"), subtitle: bloodlineui.tr(t, "Kit and studio tests", "组件库与工作室测试"), badge: "3", badge_tone: .Success },
+            bloodlineui.SortableItem { id: 3, title: bloodlineui.tr(t, "Capture Metal PNG snapshots", "截取原生 Metal 快照"), subtitle: bloodlineui.tr(t, "Headless 1200×800 & 640×800", "无头渲染 1200×800 与 640×800"), badge: "4", badge_tone: .Warning },
+            bloodlineui.SortableItem { id: 4, title: bloodlineui.tr(t, "Sign release archive", "签名发布归档"), subtitle: bloodlineui.tr(t, "Ed25519 manifest signature", "生成 Ed25519 清单签名"), badge: "5", badge_tone: .Neutral }
+        ]
+        let fallback_order = [0u64, 1u64, 2u64, 3u64, 4u64]
+        let order = if s.sort_order.len() == 5 { s.sort_order.view_of() } else { fallback_order[0..5] }
+        let ordered: Vec<bloodlineui.SortableItem> = []
+        for idx in order {
+            if idx < base_items.len() { ordered.push(base_items[idx].clone()) }
+        }
+        bloodlineui.sortable_list(mut v, "sortable", ordered.view_of(), s.sort_drag, t,
+            { ev => .PatternSortable { event: ev } })
+        if !s.pattern_last.is_empty() {
+            bloodlineui.text(mut v, "receipt", bloodlineui.tr(t, "Last reorder: ${s.pattern_last} (first item #${order[0]})", "最近排序：${s.pattern_last}（首项 #${order[0]}）"),
+                t, bloodlineui.Text { size: bloodlineui.META_SIZE, ink: .Some(t.success), fill: true })
+            v.describe_live_polite()
+        }
+    } else if scene == "pattern:data-chart-view" {
+        let x_labels = if t.locale == .Zh { ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] } else { ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] }
+        let render_vals: Vec<f32> = [4.2, 5.1, 4.6, 6.4, 5.8, 4.9, 4.3]
+        let layout_vals: Vec<f32> = [1.8, 2.1, 1.9, 2.8, 2.4, 2.0, 1.7]
+        let series = [
+            bloodlineui.ChartSeries { id: "render", name: bloodlineui.tr(t, "Render time", "渲染耗时"), values: move render_vals, unit: "ms", area: s.pattern_flags[0] },
+            bloodlineui.ChartSeries { id: "layout", name: bloodlineui.tr(t, "Layout pass", "布局耗时"), values: move layout_vals, unit: "ms", area: false }
+        ]
+        v.row("chart-controls", ui.Box { align: .Center, gap: bloodlineui.SPACE_MD }) { mut v =>
+            bloodlineui.switch(mut v, "area", bloodlineui.tr(t, "Area fill", "面积填充"), s.pattern_flags[0], t, .PatternToggle { index: 0 })
+            bloodlineui.switch(mut v, "grid", bloodlineui.tr(t, "Grid lines", "网格参考线"), s.pattern_flags[1], t, .PatternToggle { index: 1 })
+        }
+        let sel_idx = std.num.min(6u64, s.pattern_choice)
+        bloodlineui.chart_view(mut v, "chart", bloodlineui.tr(t, "Frame budget telemetry", "帧耗时监控"),
+            series, x_labels, s.chart_hovered, .Some(sel_idx), t,
+            { ev => .PatternChart { event: ev } },
+            bloodlineui.ChartSpec { height: 210.0, y_ticks: 4u64, show_grid: s.pattern_flags[1], show_legend: true, show_area: false }, width)
+        let active_idx = s.chart_hovered ?? sel_idx
+        let r_vals = [4.2f32, 5.1, 4.6, 6.4, 5.8, 4.9, 4.3]
+        let l_vals = [1.8f32, 2.1, 1.9, 2.8, 2.4, 2.0, 1.7]
+        bloodlineui.text(mut v, "readout", bloodlineui.tr(t, "${x_labels[active_idx]} — Render ${r_vals[active_idx]} ms · Layout ${l_vals[active_idx]} ms", "${x_labels[active_idx]} — 渲染 ${r_vals[active_idx]} ms · 布局 ${l_vals[active_idx]} ms"),
+            t, bloodlineui.Text { size: bloodlineui.META_SIZE, mono: true, muted: true })
     } else if scene == "pattern:data-avatars" {
         let members = [
             bloodlineui.Member { id: 0, name: bloodlineui.tr(t, "Mina Park", "朴米娜"), role: bloodlineui.tr(t, "Design systems", "设计系统"), status: bloodlineui.tr(t, "Active", "在线"), status_tone: .Success },

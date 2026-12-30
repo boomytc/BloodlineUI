@@ -10,7 +10,7 @@ test "scene catalog has named, unique and inspectable alternatives" {
         assert !TITLES[i].is_empty() && !FAMILIES[i].is_empty() && !USES[i].is_empty()
         assert !TITLES_ZH[i].is_empty() && !FAMILY_NAMES_ZH[i].is_empty() && !USES_ZH[i].is_empty()
     }
-    assert SLUGS.len() >= 103
+    assert SLUGS.len() >= 120
 }
 
 test "opening a design resets local work but keeps the appearance" {
@@ -141,14 +141,18 @@ test "studio quick-jump command palette supports Cmd+K, Escape, filtering and na
 test "new desktop patterns fit within 380pt narrow viewport without horizontal overflow" {
     let patterns = [
         "pattern:nav-command-palette", "pattern:nav-action-menu", "pattern:nav-resizable-split", "pattern:nav-drawer-sheet",
+        "pattern:nav-context-menu", "pattern:nav-cascading-submenu", "pattern:nav-multi-split", "pattern:nav-dock-area",
         "pattern:form-combobox", "pattern:form-calendar", "pattern:form-otp", "pattern:form-shortcut",
+        "pattern:form-textarea", "pattern:form-number-input", "pattern:form-multi-combobox", "pattern:form-date-time", "pattern:form-color-picker",
         "pattern:data-table", "pattern:data-pagination", "pattern:data-accordion", "pattern:data-avatars",
+        "pattern:data-table-pro", "pattern:data-virtual-list", "pattern:data-sortable-list", "pattern:data-chart-view",
         "pattern:feedback-toast-stack", "pattern:feedback-skeleton", "pattern:feedback-popover-dialog",
+        "pattern:feedback-choice-primitives", "pattern:feedback-range-primitives", "pattern:feedback-surface-primitives", "pattern:feedback-overlay-primitives",
         "pattern:flow-diff-viewer", "pattern:flow-rich-notes", "pattern:flow-workspace-bar"
     ]
     for slug in patterns {
         let m = studio_model(false, slug)
-        let scene = ui.Scene.open<Msg>(1400, 380.0, 800.0)
+        let scene = ui.Scene.open<Msg>(1800, 380.0, 800.0)
         let shell = ui.FakeShell {}
         scene.prefer(.Instant)
         let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
@@ -156,6 +160,100 @@ test "new desktop patterns fit within 380pt narrow viewport without horizontal o
         let .Some(r) = scene.rect_of(live) else { assert false; return }
         assert r.x >= 0.0 && r.x + r.w <= 381.0 && r.h > 0.0
     }
+}
+
+test "studio theme and accessibility toggles update palette, density, RTL and motion across wide and narrow layouts" {
+    let shell = ui.FakeShell {}
+    let m = studio_model(false, "pattern:feedback-choice-primitives")
+    let wide = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
+    wide.prefer(.Instant)
+    let _ = wide.step_outline(m, mut shell, ui.OutlineText {})
+
+    let a11y = studio_root().child("sidebar").child("a11y")
+    assert wide.rect_of(a11y.child("density").child("compact")).is_some()
+    assert wide.rect_of(a11y.child("toggles").child("hc")).is_some()
+    assert wide.rect_of(a11y.child("toggles").child("rtl")).is_some()
+    assert wide.rect_of(a11y.child("toggles").child("motion")).is_some()
+
+    // Toggle High Contrast, Compact Density, RTL, Reduced Motion, then flip Dark mode and verify all flags persist.
+    wide.input(mut m, .Activate { id: a11y.child("toggles").child("hc") })
+    wide.input(mut m, .Activate { id: a11y.child("density").child("compact") })
+    wide.input(mut m, .Activate { id: a11y.child("toggles").child("rtl") })
+    wide.input(mut m, .Activate { id: a11y.child("toggles").child("motion") })
+    let _ = wide.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.theme.is_high_contrast() && m.theme.density == .Compact && m.theme.is_rtl() && m.theme.is_reduced_motion()
+    assert bloodlineui.theme_direction(m.theme) == .RightToLeft
+    assert bloodlineui.motion_pref(m.theme) == .Reduced
+
+    wide.input(mut m, .Activate { id: studio_root().child("sidebar").child("footer").child("appearance") })
+    let _ = wide.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.theme.dark && m.theme.is_high_contrast() && m.theme.density == .Compact && m.theme.is_rtl() && m.theme.is_reduced_motion()
+
+    // Narrow viewport opens the accessibility popover, toggles Comfortable density and RTL off, and closes on Escape.
+    let narrow = ui.Scene.open<Msg>(2048, 640.0, 800.0)
+    narrow.prefer(.Instant)
+    let _ = narrow.step_outline(m, mut shell, ui.OutlineText {})
+    let trigger = studio_root().child("header").child("top").child("a11y")
+    assert narrow.rect_of(trigger).is_some()
+    narrow.input(mut m, .Activate { id: trigger })
+    let _ = narrow.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.a11y_open
+    let panel = ui.key("studio").child("a11y-layer").child("anchor").child("panel")
+    assert narrow.rect_of(panel.child("hc")).is_some()
+    narrow.input(mut m, .Activate { id: panel.child("density-box").child("density").child("comfortable") })
+    narrow.input(mut m, .Activate { id: panel.child("rtl") })
+    let _ = narrow.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.theme.density == .Comfortable && !m.theme.is_rtl()
+    narrow.input(mut m, .Key { key: .Escape })
+    let _ = narrow.step_outline(m, mut shell, ui.OutlineText {})
+    assert !m.a11y_open
+}
+
+test "new interactive scenes respond to native events across navigation, forms, data, feedback and workflows" {
+    let shell = ui.FakeShell {}
+    let live = studio_root().child("body").child("content").child("live")
+
+    // 1. Drawer 4-edge switching + dock area tab selection and zoom.
+    let dm = studio_model(false, "pattern:nav-drawer-sheet")
+    let dscene = ui.Scene.open<Msg>(1800, 1200.0, 800.0)
+    dscene.prefer(.Instant)
+    let _ = dscene.step_outline(dm, mut shell, ui.OutlineText {})
+    dscene.input(mut dm, .Activate { id: live.child("edge-bar").child("edge-picker").child("bottom") })
+    let _ = dscene.step_outline(dm, mut shell, ui.OutlineText {})
+    assert dm.pattern_secondary == 3 && dscene.rect_of(live.child("drawer").child("layer").child("sheet")).is_some()
+
+    let dockm = studio_model(false, "pattern:nav-dock-area")
+    let dockscene = ui.Scene.open<Msg>(1800, 1200.0, 800.0)
+    dockscene.prefer(.Instant)
+    let _ = dockscene.step_outline(dockm, mut shell, ui.OutlineText {})
+    dockscene.input(mut dockm, .Activate { id: live.child("dock").child("editor").child("tabbar").child("tabs").child("plan").child("select") })
+    dockscene.input(mut dockm, .Activate { id: live.child("dock").child("editor").child("tabbar").child("zoom") })
+    let _ = dockscene.step_outline(dockm, mut shell, ui.OutlineText {})
+    assert dockm.pattern_choice == 1 && dockm.dock_zoomed == .Some(0u64)
+
+    // 2. Accordion single-open mode enforces exclusive expansion.
+    let am = studio_model(false, "pattern:data-accordion")
+    let ascene = ui.Scene.open<Msg>(1800, 1200.0, 800.0)
+    ascene.prefer(.Instant)
+    let _ = ascene.step_outline(am, mut shell, ui.OutlineText {})
+    ascene.input(mut am, .Activate { id: live.child("mode").child("single") })
+    let _ = ascene.step_outline(am, mut shell, ui.OutlineText {})
+    ascene.input(mut am, .Activate { id: live.child("accordion").index(2).child("trigger") })
+    let _ = ascene.step_outline(am, mut shell, ui.OutlineText {})
+    assert !am.pattern_flags[0] && am.pattern_flags[2]
+
+    // 3. Standalone diff_viewer switches to SideBySide mode and collapses hunk 0.
+    let fm = studio_model(false, "pattern:flow-diff-viewer")
+    let fscene = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
+    fscene.prefer(.Instant)
+    let _ = fscene.step_outline(fm, mut shell, ui.OutlineText {})
+    let viewer = live.child("workflow-stage").child("professional-flow").child("viewer")
+    fscene.input(mut fm, .Activate { id: viewer.child("toolbar").child("controls").child("mode").child("split") })
+    let _ = fscene.step_outline(fm, mut shell, ui.OutlineText {})
+    assert fm.pattern_secondary == 1 && fscene.rect_of(viewer.child("body").child("split-rows")).is_some()
+    fscene.input(mut fm, .Activate { id: viewer.child("body").child("split-rows").child("hunk-0") })
+    let _ = fscene.step_outline(fm, mut shell, ui.OutlineText {})
+    assert fm.pattern_flags[0]
 }
 
 test "switching between English and Chinese preserves draft, supports Chinese quick-jump and fits narrow viewports" {

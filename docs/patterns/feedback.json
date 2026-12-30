@@ -251,5 +251,49 @@
     "use_zh": "轻量调节使用锚定气泡面板，重大决策使用单层模态弹窗。",
     "api": "bloodlineui.popover_panel",
     "example": "gallery/patterns/feedback.blood"
+  },
+  {
+    "family": "Feedback / Base primitives",
+    "family_zh": "反馈与打断 / 基础原语与浮层",
+    "slug": "pattern:feedback-choice-primitives",
+    "title": "Selection controls",
+    "title_zh": "选择原语",
+    "use": "Combine tri-state checkboxes, toggle switches and roving radio groups.",
+    "use_zh": "统一呈现支持主题密度与 RTL 的三态复选框、拨动开关与单选组。",
+    "api": "bloodlineui.checkbox · switch · radio_group",
+    "example": "gallery/patterns/feedback.blood"
+  },
+  {
+    "family": "Feedback / Base primitives",
+    "family_zh": "反馈与打断 / 基础原语与浮层",
+    "slug": "pattern:feedback-range-primitives",
+    "title": "Sliders and segments",
+    "title_zh": "滑块与分段控件",
+    "use": "Adjust continuous values, ordered ranges and single-silhouette segment switches.",
+    "use_zh": "使用单值滑块、双端区间滑块与单轮廓分段控件调节连续与离散参数。",
+    "api": "bloodlineui.slider · range_slider · segmented_control",
+    "example": "gallery/patterns/feedback.blood"
+  },
+  {
+    "family": "Feedback / Base primitives",
+    "family_zh": "反馈与打断 / 基础原语与浮层",
+    "slug": "pattern:feedback-surface-primitives",
+    "title": "Banners, tags and cards",
+    "title_zh": "横幅、标签与卡片",
+    "use": "Compose semantic alert banners, removable tags, links, structured cards and empty states.",
+    "use_zh": "组合语义提示横幅、可移除标签、行内链接、结构化卡片与空态容器。",
+    "api": "bloodlineui.alert_banner · tag · link · card · empty_state",
+    "example": "gallery/patterns/feedback.blood"
+  },
+  {
+    "family": "Feedback / Base primitives",
+    "family_zh": "反馈与打断 / 基础原语与浮层",
+    "slug": "pattern:feedback-overlay-primitives",
+    "title": "Tooltips and anchored toasts",
+    "title_zh": "浮层提示与锚定通知",
+    "use": "Layer non-blocking tooltips, hover cards and corner-anchored toasts with overflow badges.",
+    "use_zh": "展示非阻塞浮层提示框、悬停详情卡片以及带溢出计数的边角锚定通知堆叠。",
+    "api": "bloodlineui.tooltip_box · hover_card · toast_stack",
+    "example": "gallery/patterns/feedback.blood"
   }
 ]

@@ -262,5 +262,60 @@
     "use_zh": "就地录制带修饰键的桌面快捷键组合并支持清除。",
     "api": "bloodlineui.form_shortcut",
     "example": "gallery/patterns/forms.blood"
+  },
+  {
+    "family": "Forms / Rich inputs",
+    "family_zh": "表单与控件 / 富输入控件",
+    "slug": "pattern:form-textarea",
+    "title": "Multiline editor",
+    "title_zh": "多行文本编辑",
+    "use": "Write multiline prose or code with line numbers, grapheme counts and validation.",
+    "use_zh": "编辑多行正文或代码，支持行号显示、字符计数与边界校验。",
+    "api": "bloodlineui.form_textarea",
+    "example": "gallery/patterns/forms.blood"
+  },
+  {
+    "family": "Forms / Rich inputs",
+    "family_zh": "表单与控件 / 富输入控件",
+    "slug": "pattern:form-number-input",
+    "title": "Numeric input",
+    "title_zh": "数值输入框",
+    "use": "Type or step bounded decimal values with tabular numerals and unit suffix.",
+    "use_zh": "支持直接输入或步进调整带精度、上下限与单位后缀的数值。",
+    "api": "bloodlineui.form_number_input",
+    "example": "gallery/patterns/forms.blood"
+  },
+  {
+    "family": "Forms / Rich inputs",
+    "family_zh": "表单与控件 / 富输入控件",
+    "slug": "pattern:form-multi-combobox",
+    "title": "Multi-select tags",
+    "title_zh": "多选标签下拉",
+    "use": "Filter and pick multiple labels rendered as removable chips inside the field.",
+    "use_zh": "通过筛选下拉框多选标签，并在输入栏中以可移除芯片展示已选项。",
+    "api": "bloodlineui.form_multi_combobox",
+    "example": "gallery/patterns/forms.blood"
+  },
+  {
+    "family": "Forms / Rich inputs",
+    "family_zh": "表单与控件 / 富输入控件",
+    "slug": "pattern:form-date-time",
+    "title": "Date range and time",
+    "title_zh": "日期区间与时间",
+    "use": "Choose an ordered civil date span alongside a 24-hour clock picker.",
+    "use_zh": "在有序公历区间选择器旁搭配 24 小时制时间步进器设定窗口。",
+    "api": "bloodlineui.form_date_range · form_time_picker",
+    "example": "gallery/patterns/forms.blood"
+  },
+  {
+    "family": "Forms / Rich inputs",
+    "family_zh": "表单与控件 / 富输入控件",
+    "slug": "pattern:form-color-picker",
+    "title": "Color picker",
+    "title_zh": "拾色器",
+    "use": "Adjust saturation, brightness, hue and hex code with live swatch preview.",
+    "use_zh": "通过二维饱和明度画布、色相条与十六进制输入实时选取颜色。",
+    "api": "bloodlineui.form_color_picker",
+    "example": "gallery/patterns/forms.blood"
   }
 ]

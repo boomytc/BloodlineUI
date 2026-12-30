@@ -169,10 +169,10 @@
     "family_zh": "专业工作流 / 工作区框架",
     "slug": "pattern:flow-diff-viewer",
     "title": "Diff viewer",
-    "title_zh": "统一差异查看器",
-    "use": "Inspect unified code hunks with line numbers and change counts.",
-    "use_zh": "带双行号与增删计数徽标审阅统一格式代码差异。",
-    "api": "bloodlineui.workflow · FlowDesign.DiffViewer",
+    "title_zh": "差异查看器",
+    "use": "Inspect unified or side-by-side code hunks with jump navigation and collapse controls.",
+    "use_zh": "在统一与双栏对比视图间切换审阅代码差异，支持变更块跳转与折叠。",
+    "api": "bloodlineui.diff_viewer",
     "example": "gallery/patterns/workflows.blood"
   },
   {
@@ -181,9 +181,9 @@
     "slug": "pattern:flow-rich-notes",
     "title": "Structured notes",
     "title_zh": "结构化笔记阅读",
-    "use": "Read formatted headings, callouts, lists, and code blocks beside an outline.",
-    "use_zh": "在章节大纲旁阅读含标题、提示块、列表与代码的文档。",
-    "api": "bloodlineui.workflow · FlowDesign.RichNotes",
+    "use": "Read Markdown headings, callouts, lists, fenced code blocks and pipe tables beside an outline.",
+    "use_zh": "在章节大纲旁阅读含标题、语义提示块、列表、围栏代码与表格的 Markdown 文档。",
+    "api": "bloodlineui.rich_notes",
     "example": "gallery/patterns/workflows.blood"
   },
   {

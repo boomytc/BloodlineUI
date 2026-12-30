@@ -16,6 +16,22 @@ priv fn studio_stage_width(viewport: f32) -> f32 {
     std.f32.max(1.0, studio_body_width(viewport) - 2.0 * bloodlineui.CONTROL_INSET)
 }
 
+priv fn density_index(d: bloodlineui.Density) -> u64 {
+    match d {
+        .Compact => 0
+        .Default => 1
+        .Comfortable => 2
+    }
+}
+
+priv fn density_from_index(i: u64) -> bloodlineui.Density {
+    match i {
+        0 => .Compact
+        2 => .Comfortable
+        _ => .Default
+    }
+}
+
 // Original 16-point line icons share a stroke and bounding box.
 priv fn group_icon(mut v: ui.View<Msg>, group: u64, ink: u32) {
     v.canvas("symbol", ui.Size { w: 16.0, h: 16.0 }) { mut ctx, _ =>
@@ -51,9 +67,11 @@ priv fn group_icon(mut v: ui.View<Msg>, group: u64, ink: u32) {
 
 priv fn sidebar(s: Model, mut v: ui.View<Msg>) {
     let t = s.theme
+    let dir = bloodlineui.theme_direction(t)
     v.col("sidebar", ui.Box { w: .Fixed { pt: SIDEBAR_WIDTH }, h: .Fill, pad: ui.Insets.all(INSET),
-        style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.panel)) }) }) { mut v =>
-        v.row("brand", ui.Box { pad: ui.Insets.xy(INSET, 0.0), h: .Fixed { pt: 48.0 }, align: .Center, gap: bloodlineui.SPACE_SM }) { mut v =>
+        style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.panel)), direction: dir }) }) { mut v =>
+        v.row("brand", ui.Box { pad: ui.Insets.xy(INSET, 0.0), h: .Fixed { pt: 48.0 }, align: .Center, gap: bloodlineui.SPACE_SM,
+            style: v.style(ui.Style { direction: dir }) }) { mut v =>
             bloodlineui.text(mut v, "name", "BloodlineUI", t, bloodlineui.Text { size: 19.0, strong: true, fill: true })
             bloodlineui.badge(mut v, "count", "${SLUGS.len()}", .Neutral, t)
         }
@@ -61,7 +79,8 @@ priv fn sidebar(s: Model, mut v: ui.View<Msg>) {
             style: v.style(ui.Style {
                 bg: .Some(bloodlineui.color(t.raised)), border: .Some(bloodlineui.color(t.border)), border_w: 1.0,
                 radius: bloodlineui.CONTROL_RADIUS, hover_bg: .Some(bloodlineui.color(t.accent_soft)),
-                pressed_bg: .Some(bloodlineui.color(t.accent_soft)), focus_for: v.scope_id().child("jump")
+                pressed_bg: .Some(bloodlineui.color(t.accent_soft)), focus_for: v.scope_id().child("jump"),
+                direction: dir
             }) }) { mut v =>
             bloodlineui.icon(mut v, "icon", .Search, 14.0, t.muted)
             bloodlineui.text(mut v, "label", bloodlineui.tr(t, "Jump to pattern", "快速跳转设计"), t, bloodlineui.Text { size: bloodlineui.META_SIZE, muted: true, fill: true })
@@ -91,7 +110,29 @@ priv fn sidebar(s: Model, mut v: ui.View<Msg>) {
             }
         }
         bloodlineui.divider(mut v, "edge", t, false)
-        v.row("footer", ui.Box { pad: ui.Insets { top: bloodlineui.SPACE_SM }, gap: bloodlineui.SPACE_XS, align: .Center }) { mut v =>
+        v.col("a11y", ui.Box { pad: ui.Insets { top: bloodlineui.SPACE_SM, bottom: bloodlineui.SPACE_XS }, gap: bloodlineui.SPACE_XS }) { mut v =>
+            let dens_items = [
+                bloodlineui.SegmentItem { key: "compact", label: bloodlineui.tr(t, "Compact", "紧凑") },
+                bloodlineui.SegmentItem { key: "default", label: bloodlineui.tr(t, "Default", "标准") },
+                bloodlineui.SegmentItem { key: "comfortable", label: bloodlineui.tr(t, "Roomy", "舒展") }
+            ]
+            bloodlineui.segmented_control(mut v, "density", dens_items, density_index(t.density), t,
+                { i => .SetDensity { value: density_from_index(i) } }, .Sm, true, SIDEBAR_WIDTH - 2.0 * INSET)
+            let cols: [ui.GridTrack; 3] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }, .Fr { n: 1.0 }]
+            v.grid("toggles", ui.Box { w: .Fill, gap: bloodlineui.SPACE_XS, style: v.style(ui.Style { direction: dir }) }, cols) { mut v =>
+                bloodlineui.action(mut v, "hc", bloodlineui.tr(t, "AAA", "高对比"), t,
+                    bloodlineui.Action { kind: if t.is_high_contrast() { .Primary } else { .Outline }, size: .Sm, full: true, selected: t.is_high_contrast() },
+                    .ToggleHighContrast)
+                bloodlineui.action(mut v, "rtl", "RTL", t,
+                    bloodlineui.Action { kind: if t.is_rtl() { .Primary } else { .Outline }, size: .Sm, full: true, selected: t.is_rtl() },
+                    .ToggleRtl)
+                bloodlineui.action(mut v, "motion", bloodlineui.tr(t, "Calm", "减动效"), t,
+                    bloodlineui.Action { kind: if t.is_reduced_motion() { .Primary } else { .Outline }, size: .Sm, full: true, selected: t.is_reduced_motion() },
+                    .ToggleReducedMotion)
+            }
+        }
+        v.row("footer", ui.Box { pad: ui.Insets { top: bloodlineui.SPACE_XS }, gap: bloodlineui.SPACE_XS, align: .Center,
+            style: v.style(ui.Style { direction: dir }) }) { mut v =>
             let modes = [bloodlineui.tr(t, "Dark mode", "深色模式"), bloodlineui.tr(t, "Light mode", "浅色模式")]
             bloodlineui.action_pair(mut v, "appearance", modes, t.dark, t,
                 bloodlineui.Action { kind: .Ghost, full: true }, .Appearance)

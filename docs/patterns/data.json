@@ -192,9 +192,9 @@
     "slug": "pattern:data-accordion",
     "title": "Disclosure sections",
     "title_zh": "手风琴折叠区",
-    "use": "Expand one or several reference sections in place.",
-    "use_zh": "在原位按需展开一个或多个说明分组。",
-    "api": "bloodlineui.accordion",
+    "use": "Expand one or several unbounded reference sections in single or multi mode.",
+    "use_zh": "以单展或多展模式在原位展开任意数量的说明分组。",
+    "api": "bloodlineui.accordion_list",
     "example": "gallery/patterns/data.blood"
   },
   {
@@ -206,6 +206,50 @@
     "use": "Scan contributors with initials avatars, roles, and status.",
     "use_zh": "结合首字母头像、角色分工与状态徽标浏览协作成员。",
     "api": "bloodlineui.member_list",
+    "example": "gallery/patterns/data.blood"
+  },
+  {
+    "family": "Data / Large collections",
+    "family_zh": "数据与内容 / 大规模数据与图表",
+    "slug": "pattern:data-table-pro",
+    "title": "Full-depth table",
+    "title_zh": "七层全功能表格",
+    "use": "Search, filter chips, toggle or resize columns, expand rows and run bulk actions.",
+    "use_zh": "集搜索、筛选芯片、列显隐与列宽拖拽、行展开详情及批量操作栏于一体。",
+    "api": "bloodlineui.data_table_pro",
+    "example": "gallery/patterns/data.blood"
+  },
+  {
+    "family": "Data / Large collections",
+    "family_zh": "数据与内容 / 大规模数据与图表",
+    "slug": "pattern:data-virtual-list",
+    "title": "Virtualized list & tree",
+    "title_zh": "虚拟列表与虚拟树",
+    "use": "Window hundreds of rows or tree nodes with sticky section headers and roving keys.",
+    "use_zh": "基于原生虚拟化窗口流畅承载海量列表与层级树，支持吸顶分组头与键盘漫游。",
+    "api": "bloodlineui.virtual_list · virtual_tree",
+    "example": "gallery/patterns/data.blood"
+  },
+  {
+    "family": "Data / Large collections",
+    "family_zh": "数据与内容 / 大规模数据与图表",
+    "slug": "pattern:data-sortable-list",
+    "title": "Sortable list",
+    "title_zh": "拖拽排序列表",
+    "use": "Reorder prioritized steps via drag handles, drop indicators or keyboard fallbacks.",
+    "use_zh": "通过拖拽手柄、零位移插入指示线或上下移按钮重新排列任务顺序。",
+    "api": "bloodlineui.sortable_list",
+    "example": "gallery/patterns/data.blood"
+  },
+  {
+    "family": "Data / Large collections",
+    "family_zh": "数据与内容 / 大规模数据与图表",
+    "slug": "pattern:data-chart-view",
+    "title": "Interactive chart",
+    "title_zh": "交互式多序列图表",
+    "use": "Compare multi-series trends with budgeted area fills, crosshair and hover tooltip.",
+    "use_zh": "在预算受控的多序列折线/面积图中通过悬停准星与浮层提示对比趋势。",
+    "api": "bloodlineui.chart_view",
     "example": "gallery/patterns/data.blood"
   }
 ]

@@ -3,6 +3,12 @@ namespace studio
 priv enum Msg {
     Appearance
     Language
+    ToggleHighContrast
+    SetDensity { value: bloodlineui.Density }
+    ToggleRtl
+    ToggleReducedMotion
+    ToggleA11y
+    CloseA11y
     Open { id: str }
     Group { index: u64 }
     ToggleGroup { index: u64 }
@@ -20,6 +26,21 @@ priv enum Msg {
     PatternRestoreFlags
     PatternProgress { value: f32 }
     PatternAction { label: str }
+    PatternContextOpen { x: f32, y: f32 }
+    PatternSubmenu { event: bloodlineui.SubmenuEvent }
+    PatternSplits { ratios: Vec<f32> }
+    PatternDock { action: bloodlineui.DockAction }
+    PatternNumber { value: f64 }
+    PatternDateRange { range: bloodlineui.DateRange }
+    PatternTime { value: bloodlineui.TimeValue }
+    PatternColor { hsv: bloodlineui.HsvColor }
+    PatternRange { low: f32, high: f32 }
+    PatternTablePro { event: bloodlineui.TableEvent }
+    PatternVScroll { dy: f32 }
+    PatternVTreeToggle { id: u64 }
+    PatternSortable { event: bloodlineui.SortableEvent }
+    PatternChart { event: bloodlineui.ChartEvent }
+    PatternDiff { event: bloodlineui.DiffViewerEvent }
 }
 
 priv struct Model {
@@ -30,6 +51,7 @@ priv struct Model {
     palette_open: bool = false
     palette_query: str = ""
     palette_index: u64 = 0
+    a11y_open: bool = false
     pattern_choice: u64 = 0
     pattern_secondary: u64 = 0
     pattern_flags: [bool; 32] = [false; 32]
@@ -38,6 +60,28 @@ priv struct Model {
     pattern_aux_text: str = ""
     pattern_progress: f32 = 0.0
     pattern_last: str = ""
+    pattern_x: f32 = 32.0
+    pattern_y: f32 = 48.0
+    submenu_state: bloodlineui.SubmenuState = bloodlineui.SubmenuState {}
+    split_ratios: Vec<f32> = []
+    dock_panes: Vec<bloodlineui.DockPane> = []
+    dock_zoomed: Option<u64> = .None
+    pattern_number: f64 = 0.0
+    date_range: bloodlineui.DateRange = bloodlineui.DateRange {
+        start: bloodlineui.CalendarDate { year: 2026, month: 12, day: 10 },
+        end: bloodlineui.CalendarDate { year: 2026, month: 12, day: 18 }
+    }
+    time_val: bloodlineui.TimeValue = bloodlineui.TimeValue { hour: 9, minute: 30 }
+    color_hsv: bloodlineui.HsvColor = bloodlineui.HsvColor { h: 214.0, s: 0.72, v: 0.62 }
+    range_low: f32 = 20.0
+    range_high: f32 = 75.0
+    table_pro: bloodlineui.TableProState = bloodlineui.TableProState {}
+    vlist_scroll: f32 = 0.0
+    vtree_collapsed: Vec<u64> = []
+    sort_order: Vec<u64> = []
+    sort_drag: bloodlineui.SortableDrag = bloodlineui.SortableDrag {}
+    chart_hovered: Option<u64> = .None
+    diff_hunk: u64 = 0
 }
 
 priv fn index_of(id: str) -> Option<u64> {
@@ -52,6 +96,62 @@ priv fn group_for(i: u64) -> u64 {
     0
 }
 
+priv fn toggle_appearance_theme(t: bloodlineui.Theme) -> bloodlineui.Theme {
+    let base = if t.is_high_contrast() {
+        bloodlineui.theme_high_contrast(!t.dark, t.locale)
+    } else {
+        bloodlineui.theme(!t.dark, t.locale)
+    }
+    base.with_density(t.density).with_rtl(t.is_rtl()).with_reduced_motion(t.is_reduced_motion())
+}
+
+priv fn toggle_contrast_theme(t: bloodlineui.Theme) -> bloodlineui.Theme {
+    let base = if t.is_high_contrast() {
+        bloodlineui.theme(t.dark, t.locale)
+    } else {
+        bloodlineui.theme_high_contrast(t.dark, t.locale)
+    }
+    base.with_density(t.density).with_rtl(t.is_rtl()).with_reduced_motion(t.is_reduced_motion())
+}
+
+priv fn default_dock_panes() -> Vec<bloodlineui.DockPane> {
+    [
+        bloodlineui.DockPane {
+            id: "editor",
+            title: "Editor",
+            tabs: [
+                bloodlineui.DockTab { id: "notes", title: "Notes.md", closable: false },
+                bloodlineui.DockTab { id: "plan", title: "Plan.md", closable: true },
+                bloodlineui.DockTab { id: "brief", title: "Brief.md", closable: true }
+            ],
+            active_tab: 0
+        },
+        bloodlineui.DockPane {
+            id: "tools",
+            title: "Tools",
+            tabs: [
+                bloodlineui.DockTab { id: "inspector", title: "Inspector", closable: false },
+                bloodlineui.DockTab { id: "console", title: "Console", closable: true }
+            ],
+            active_tab: 0
+        }
+    ]
+}
+
+priv fn default_table_pro_state() -> bloodlineui.TableProState {
+    bloodlineui.TableProState {
+        col_widths: [170.0, 112.0, 96.0, 108.0],
+        filters: [
+            bloodlineui.TableFilterChip { id: "healthy", label: "Healthy", active: false },
+            bloodlineui.TableFilterChip { id: "low-latency", label: "< 30 ms", active: false }
+        ],
+        bulk_actions: [
+            bloodlineui.TableBulkAction { id: "restart", label: "Restart", kind: .Outline },
+            bloodlineui.TableBulkAction { id: "export", label: "Export CSV", kind: .Primary }
+        ]
+    }
+}
+
 priv fn fresh(mut s: Model) {
     s.pattern_choice = 0
     s.pattern_secondary = 0
@@ -61,17 +161,66 @@ priv fn fresh(mut s: Model) {
     s.pattern_aux_text = ""
     s.pattern_progress = 0.0
     s.pattern_last = ""
+    s.pattern_x = 32.0
+    s.pattern_y = 48.0
+    s.submenu_state = bloodlineui.SubmenuState {}
+    s.split_ratios = [0.26, 0.44, 0.30]
+    s.dock_panes = default_dock_panes()
+    s.dock_zoomed = .None
+    s.pattern_number = 12.5
+    s.date_range = bloodlineui.DateRange {
+        start: bloodlineui.CalendarDate { year: 2026, month: 12, day: 10 },
+        end: bloodlineui.CalendarDate { year: 2026, month: 12, day: 18 }
+    }
+    s.time_val = bloodlineui.TimeValue { hour: 9, minute: 30 }
+    s.color_hsv = bloodlineui.rgb_to_hsv(0x2c5d9eu32)
+    s.range_low = 20.0
+    s.range_high = 75.0
+    s.table_pro = default_table_pro_state()
+    s.vlist_scroll = 0.0
+    s.vtree_collapsed = []
+    s.sort_order = [0, 1, 2, 3, 4]
+    s.sort_drag = bloodlineui.SortableDrag {}
+    s.chart_hovered = .None
+    s.diff_hunk = 0
+
     if s.scene == "pattern:nav-resizable-split" { s.pattern_progress = 38.0 }
-    if s.scene == "pattern:nav-action-menu" || s.scene == "pattern:nav-drawer-sheet" { s.pattern_flags[0] = true }
+    if s.scene == "pattern:nav-action-menu" { s.pattern_flags[0] = true }
+    if s.scene == "pattern:nav-drawer-sheet" { s.pattern_flags[0] = true; s.pattern_secondary = 1 }
+    if s.scene == "pattern:nav-context-menu" { s.pattern_flags[0] = true; s.pattern_x = 28.0; s.pattern_y = 52.0 }
+    if s.scene == "pattern:nav-cascading-submenu" {
+        s.submenu_state = bloodlineui.SubmenuState { parent_index: 1, open_parent: .Some(1), child_index: 0 }
+    }
     if s.scene == "pattern:form-interval" { s.pattern_progress = 20.0; s.pattern_secondary = 80 }
     if s.scene == "pattern:form-form-review" || s.scene == "pattern:form-combobox" { s.pattern_flags[0] = true }
     if s.scene == "pattern:form-schedule" { s.pattern_text = "2026-12-28"; s.pattern_aux_text = "09:30" }
     if s.scene == "pattern:form-calendar" { s.pattern_choice = 202612; s.pattern_secondary = 20261231 }
     if s.scene == "pattern:form-otp" { s.pattern_text = "482" }
     if s.scene == "pattern:form-shortcut" { s.pattern_text = "Cmd+K" }
+    if s.scene == "pattern:form-textarea" {
+        s.pattern_text = "# Release notes\n- Added 4-edge drawer\n- Added virtualized list"
+        s.pattern_flags[0] = true
+    }
+    if s.scene == "pattern:form-number-input" { s.pattern_number = 12.5; s.pattern_progress = 12.5 }
+    if s.scene == "pattern:form-multi-combobox" {
+        s.pattern_flags[0] = true
+        s.pattern_flags[1] = true
+        s.pattern_flags[3] = true
+        s.pattern_choice = 2
+    }
+    if s.scene == "pattern:form-date-time" {
+        s.pattern_choice = 202612
+        s.pattern_secondary = 930
+    }
     if s.scene == "pattern:data-table" || s.scene == "pattern:data-accordion" { s.pattern_flags[0] = true }
     if s.scene == "pattern:data-pagination" { s.pattern_choice = 5 }
+    if s.scene == "pattern:data-virtual-list" { s.pattern_choice = 1 }
+    if s.scene == "pattern:data-chart-view" { s.pattern_choice = 3; s.pattern_flags[0] = true; s.pattern_flags[1] = true }
     if s.scene == "pattern:feedback-skeleton" || s.scene == "pattern:feedback-popover-dialog" { s.pattern_flags[0] = true }
+    if s.scene == "pattern:feedback-choice-primitives" { s.pattern_flags[0] = true; s.pattern_flags[2] = true }
+    if s.scene == "pattern:feedback-range-primitives" { s.pattern_progress = 65.0; s.range_low = 20.0; s.range_high = 75.0; s.pattern_choice = 1 }
+    if s.scene == "pattern:feedback-surface-primitives" { s.pattern_flags[5] = true }
+    if s.scene == "pattern:feedback-overlay-primitives" { s.pattern_flags[0] = true; s.pattern_flags[1] = true; s.pattern_choice = 2 }
 }
 
 // Command-line scenes and tests use the same navigation path as the directory.
@@ -82,12 +231,98 @@ priv fn studio_model(dark: bool, id: str, locale: bloodlineui.Locale = .En) -> M
     move s
 }
 
+priv fn table_pro_row_ids() -> [u64; 5] { [10, 20, 30, 40, 50] }
+
+priv fn on_table_pro(mut s: Model, move event: bloodlineui.TableEvent) {
+    match move event {
+        .Sort { col } => {
+            if s.table_pro.sort_col == .Some(col) && s.table_pro.sort_order == .Asc {
+                s.table_pro.sort_order = .Desc
+            } else if s.table_pro.sort_col == .Some(col) && s.table_pro.sort_order == .Desc {
+                s.table_pro.sort_col = .None
+                s.table_pro.sort_order = .None
+            } else {
+                s.table_pro.sort_col = .Some(col)
+                s.table_pro.sort_order = .Asc
+            }
+            s.pattern_last = "Sorted col $col"
+        }
+        .ResizeColumn { col, width } => {
+            let need = col + 1
+            if s.table_pro.col_widths.len() < need {
+                s.table_pro.col_widths.reserve(need - s.table_pro.col_widths.len())
+                while s.table_pro.col_widths.len() < need { s.table_pro.col_widths.push(120.0) }
+            }
+            s.table_pro.col_widths[col] = width
+            s.pattern_progress = width
+        }
+        .ToggleColumn { col } => {
+            s.table_pro.hidden_cols = bloodlineui.table_toggle_column_visible(s.table_pro.hidden_cols.view_of(), col, 0u64)
+            s.pattern_last = "Hidden cols=${s.table_pro.hidden_cols.len()}"
+        }
+        .Search { query } => {
+            s.table_pro.search_query = query.clone()
+            s.pattern_text = move query
+        }
+        .ToggleFilter { id } => {
+            for i in 0..s.table_pro.filters.len() {
+                if s.table_pro.filters[i].id == id {
+                    let next = !s.table_pro.filters[i].active
+                    s.table_pro.filters[i].active = next
+                    if i < 32 { s.pattern_flags[i] = next }
+                }
+            }
+        }
+        .ClearFilters => {
+            s.table_pro.filters = bloodlineui.table_clear_filters(s.table_pro.filters.view_of())
+            s.pattern_flags[0] = false
+            s.pattern_flags[1] = false
+            s.pattern_last = "Filters cleared"
+        }
+        .ToggleRow { id } => {
+            s.table_pro.selected_ids = bloodlineui.id_set_toggle(s.table_pro.selected_ids.view_of(), id)
+            s.pattern_choice = s.table_pro.selected_ids.len()
+        }
+        .ToggleAll => {
+            let ids = table_pro_row_ids()
+            if s.table_pro.selected_ids.len() == ids.len() {
+                s.table_pro.selected_ids = []
+            } else {
+                let all: Vec<u64> = []
+                for id in ids { all.push(id) }
+                s.table_pro.selected_ids = move all
+            }
+            s.pattern_choice = s.table_pro.selected_ids.len()
+        }
+        .ClearSelection => {
+            s.table_pro.selected_ids = []
+            s.pattern_choice = 0
+        }
+        .ToggleExpand { id } => {
+            s.table_pro.expanded_ids = bloodlineui.id_set_toggle(s.table_pro.expanded_ids.view_of(), id)
+            s.pattern_secondary = s.table_pro.expanded_ids.len()
+        }
+        .RowAction { id } => { s.pattern_last = "Inspect service #$id" }
+        .BulkAction { id } => {
+            let count = s.table_pro.selected_ids.len()
+            s.pattern_last = "Bulk $id ($count)"
+        }
+    }
+}
+
 priv fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
-        .Appearance => s.theme = bloodlineui.theme(!s.theme.dark, s.theme.locale)
+        .Appearance => s.theme = toggle_appearance_theme(s.theme)
         .Language => s.theme = s.theme.with_locale(if s.theme.locale == .Zh { .En } else { .Zh })
+        .ToggleHighContrast => s.theme = toggle_contrast_theme(s.theme)
+        .SetDensity(value) => s.theme = s.theme.with_density(value)
+        .ToggleRtl => s.theme = s.theme.with_rtl(!s.theme.is_rtl())
+        .ToggleReducedMotion => s.theme = s.theme.with_reduced_motion(!s.theme.is_reduced_motion())
+        .ToggleA11y => { s.a11y_open = !s.a11y_open; if s.a11y_open { s.palette_open = false } }
+        .CloseA11y => s.a11y_open = false
         .TogglePalette => {
             s.palette_open = !s.palette_open
+            if s.palette_open { s.a11y_open = false }
             s.palette_query = ""
             s.palette_index = 0
             if s.palette_open {
@@ -103,6 +338,7 @@ priv fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .PaletteHighlight(index) => s.palette_index = index
         .Open(id) => {
             s.palette_open = false
+            s.a11y_open = false
             s.palette_query = ""
             s.palette_index = 0
             if id == s.scene { return }
@@ -134,16 +370,127 @@ priv fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 s.pattern_text = ""
             }
         }
-        .PatternToggle(index) => if index < 32 { s.pattern_flags[index] = !s.pattern_flags[index] }
+        .PatternToggle(index) => {
+            if index >= 32 { return }
+            if s.scene == "pattern:data-accordion" && s.pattern_flags[10] && index < 4 {
+                let was_open = s.pattern_flags[index]
+                for i in 0..4 { s.pattern_flags[i] = false }
+                s.pattern_flags[index] = !was_open
+                return
+            }
+            s.pattern_flags[index] = !s.pattern_flags[index]
+            if s.scene == "pattern:form-multi-combobox" && index >= 1 && index <= 6 {
+                let cnt = 0u64
+                for i in 1..7 { if s.pattern_flags[i] { cnt += 1 } }
+                s.pattern_choice = cnt
+            }
+        }
         .PatternText(value) => {
             s.pattern_text = value.clone()
             if s.scene == "pattern:nav-command-palette" { s.pattern_choice = 0 }
             if s.scene == "pattern:form-shortcut" { s.pattern_flags[0] = false; s.pattern_last = "Recorded ${value}" }
+            if s.scene == "pattern:form-color-picker" {
+                if bloodlineui.hex_to_rgb(value) is .Some(rgb) {
+                    s.color_hsv = bloodlineui.rgb_to_hsv(rgb)
+                    s.pattern_last = bloodlineui.rgb_to_hex(rgb)
+                }
+            }
         }
         .PatternAuxText(value) => s.pattern_aux_text = value.clone()
         .PatternSaveFlags => { s.pattern_saved_flags = s.pattern_flags; s.pattern_last = "Saved"; if s.scene == "pattern:form-advanced-search" { s.pattern_aux_text = s.pattern_text.clone() } }
         .PatternRestoreFlags => { s.pattern_flags = s.pattern_saved_flags; s.pattern_last = "Restored" }
         .PatternProgress(value) => s.pattern_progress = if value.is_finite() { std.f32.max(0.0, std.f32.min(100.0, value)) } else { 0.0 }
+        .PatternContextOpen { x, y } => {
+            s.pattern_x = x
+            s.pattern_y = y
+            s.pattern_flags[0] = true
+        }
+        .PatternSubmenu { event } => {
+            s.submenu_state = bloodlineui.submenu_reduce(s.submenu_state, event)
+            match event {
+                .SelectParent(p) => { s.pattern_choice = p; s.pattern_last = "Parent #$p" }
+                .SelectChild { parent, child } => { s.pattern_choice = parent; s.pattern_secondary = child + 1; s.pattern_last = "Sub $parent:$child" }
+                .OpenSubmenu { index, .. } => { s.pattern_choice = index }
+                _ => ()
+            }
+        }
+        .PatternSplits { ratios } => {
+            s.split_ratios = move ratios
+            if !s.split_ratios.is_empty() { s.pattern_progress = (s.split_ratios[0] * 100.0).round() }
+        }
+        .PatternDock { action } => {
+            let (next_panes, next_zoom) = bloodlineui.dock_apply(s.dock_panes.view_of(), s.dock_zoomed, action)
+            s.dock_panes = move next_panes
+            s.dock_zoomed = next_zoom
+            match action {
+                .SelectTab { pane, tab } => { s.pattern_choice = pane * 10 + tab; s.pattern_last = "Tab $pane:$tab" }
+                .CloseTab { pane, tab } => { s.pattern_last = "Closed $pane:$tab" }
+                .ReorderTab { pane, from, to } => { s.pattern_last = "Reordered $pane:$from->$to" }
+                .MoveTab { from_pane, to_pane, .. } => { s.pattern_last = "Moved $from_pane->$to_pane" }
+                .ToggleZoom { pane } => { s.pattern_flags[0] = s.dock_zoomed.is_some(); s.pattern_last = if s.dock_zoomed.is_some() { "Zoomed $pane" } else { "Restored" } }
+            }
+        }
+        .PatternNumber { value } => {
+            s.pattern_number = value
+            s.pattern_text = ""
+            s.pattern_progress = value.to_f32()
+        }
+        .PatternDateRange { range } => {
+            s.date_range = range
+            s.pattern_last = "${bloodlineui.calendar_format_iso(range.start)}..${bloodlineui.calendar_format_iso(range.end)}"
+        }
+        .PatternTime { value } => {
+            s.time_val = value
+            s.pattern_secondary = value.hour * 100 + value.minute
+            s.pattern_last = bloodlineui.time_format_24h(value)
+        }
+        .PatternColor { hsv } => {
+            s.color_hsv = hsv
+            s.pattern_text = ""
+            s.pattern_last = bloodlineui.rgb_to_hex(bloodlineui.hsv_to_rgb(hsv))
+        }
+        .PatternRange { low, high } => {
+            s.range_low = low
+            s.range_high = high
+            s.pattern_secondary = high.round().to_u64()
+            s.pattern_last = "${low.round().to_u64()}..${high.round().to_u64()}"
+        }
+        .PatternTablePro { event } => on_table_pro(mut s, move event)
+        .PatternVScroll { dy } => {
+            let next = s.vlist_scroll + dy
+            s.vlist_scroll = if next.is_finite() { std.f32.max(0.0, next) } else { 0.0 }
+            s.pattern_progress = s.vlist_scroll
+        }
+        .PatternVTreeToggle { id } => {
+            s.vtree_collapsed = bloodlineui.id_set_toggle(s.vtree_collapsed.view_of(), id)
+            s.pattern_secondary = s.vtree_collapsed.len()
+        }
+        .PatternSortable { event } => {
+            match event {
+                .DragStart { from } => { s.sort_drag = bloodlineui.SortableDrag { dragging: .Some(from), target: .Some(from) } }
+                .DragOver { from, to } => { s.sort_drag = bloodlineui.SortableDrag { dragging: .Some(from), target: .Some(to) } }
+                .Commit { from, to } => {
+                    bloodlineui.reorder_vec(mut s.sort_order, from, to)
+                    s.sort_drag = bloodlineui.SortableDrag {}
+                    if !s.sort_order.is_empty() { s.pattern_choice = s.sort_order[0] }
+                    s.pattern_last = "Moved $from->$to"
+                }
+                .Cancel => { s.sort_drag = bloodlineui.SortableDrag {} }
+            }
+        }
+        .PatternChart { event } => {
+            match event {
+                .Hover { index } => s.chart_hovered = index
+                .Select { index } => { s.pattern_choice = index; s.pattern_last = "Point #$index" }
+            }
+        }
+        .PatternDiff { event } => {
+            match event {
+                .SetMode { mode } => { s.pattern_secondary = if mode == .SideBySide { 1 } else { 0 } }
+                .ToggleHunk { index } => { if index < 8 { s.pattern_flags[index] = !s.pattern_flags[index] } }
+                .JumpHunk { index } => { s.diff_hunk = index; s.pattern_last = "Hunk #$index" }
+            }
+        }
         .PatternAction(label) => {
             if s.scene == "pattern:form-guarded-setting" && label == "Reset local settings" { s.pattern_flags = [false; 32] }
             if s.scene == "pattern:nav-selection-bar" {
@@ -164,13 +511,23 @@ priv fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 if label == "confirm-dialog" { s.pattern_flags[1] = false; s.pattern_last = "Archive completed"; return }
                 if label == "toggle-popover" { s.pattern_flags[1] = false; s.pattern_flags[0] = !s.pattern_flags[0]; return }
             }
+            if s.scene == "pattern:feedback-choice-primitives" && label == "toggle-all" {
+                let both = s.pattern_flags[0] && s.pattern_flags[1]
+                s.pattern_flags[0] = !both
+                s.pattern_flags[1] = !both
+                return
+            }
+            if s.scene == "pattern:feedback-surface-primitives" && label == "reset-tags" {
+                for i in 1..4 { s.pattern_flags[i] = false }
+                return
+            }
             if s.scene == "pattern:form-shortcut" && label == "clear-shortcut" {
                 s.pattern_text = ""
                 s.pattern_flags[0] = false
                 s.pattern_last = "Shortcut cleared"
                 return
             }
-            if s.scene == "pattern:nav-action-menu" { s.pattern_flags[0] = false }
+            if s.scene == "pattern:nav-action-menu" || s.scene == "pattern:nav-context-menu" { s.pattern_flags[0] = false }
             s.pattern_last = label.clone()
         }
     }

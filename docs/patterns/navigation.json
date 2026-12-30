@@ -202,10 +202,54 @@
     "family_zh": "导航与布局 / 工作区与浮层",
     "slug": "pattern:nav-drawer-sheet",
     "title": "Side sheet",
-    "title_zh": "侧边抽屉",
-    "use": "Open supplementary settings beside the canvas without leaving it.",
-    "use_zh": "在不离开主画布的前提下于侧边展开补充设置。",
+    "title_zh": "四向抽屉",
+    "use": "Open supplementary settings from any edge without leaving the canvas.",
+    "use_zh": "在不离开主画布的前提下从左/右/上/下任意边缘展开补充设置。",
     "api": "bloodlineui.drawer_sheet",
+    "example": "gallery/patterns/navigation.blood"
+  },
+  {
+    "family": "Navigation / Workspace surfaces",
+    "family_zh": "导航与布局 / 工作区表面",
+    "slug": "pattern:nav-context-menu",
+    "title": "Context menu",
+    "title_zh": "右键菜单",
+    "use": "Open pointer-anchored actions in a blocking overlay with roving keyboard keys.",
+    "use_zh": "在指针位置弹出遮罩层右键菜单，支持键盘漫游与边界自适应。",
+    "api": "bloodlineui.context_menu",
+    "example": "gallery/patterns/navigation.blood"
+  },
+  {
+    "family": "Navigation / Workspace surfaces",
+    "family_zh": "导航与布局 / 工作区表面",
+    "slug": "pattern:nav-cascading-submenu",
+    "title": "Cascading submenu",
+    "title_zh": "级联子菜单",
+    "use": "Branch grouped commands into a second-level panel with diagonal hover safety.",
+    "use_zh": "将分组命令延展至二级子菜单面板，提供对角悬停安全通道与方向键导航。",
+    "api": "bloodlineui.cascading_submenu",
+    "example": "gallery/patterns/navigation.blood"
+  },
+  {
+    "family": "Navigation / Workspace surfaces",
+    "family_zh": "导航与布局 / 工作区表面",
+    "slug": "pattern:nav-multi-split",
+    "title": "Multi-pane split",
+    "title_zh": "多栏可调分栏",
+    "use": "Balance three or more panes horizontally or vertically with drag and arrow keys.",
+    "use_zh": "沿水平或垂直轴拖动或按键调整三栏及以上窗格比例，自动约束最小尺寸。",
+    "api": "bloodlineui.resizable_multi_split",
+    "example": "gallery/patterns/navigation.blood"
+  },
+  {
+    "family": "Navigation / Workspace surfaces",
+    "family_zh": "导航与布局 / 工作区表面",
+    "slug": "pattern:nav-dock-area",
+    "title": "Dock workspace",
+    "title_zh": "停靠工作区",
+    "use": "Organize tiled panes with switchable, closable, reorderable tabs and pane zoom.",
+    "use_zh": "在平铺工作区中管理可切换、可关闭、可重排的标签组与单面板最大化。",
+    "api": "bloodlineui.dock_area",
     "example": "gallery/patterns/navigation.blood"
   }
 ]

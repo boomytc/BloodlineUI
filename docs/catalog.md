@@ -1,6 +1,6 @@
 # BloodlineUI 场景索引
 
-共 30 类场景、103 种设计。每一种设计可在原生 Studio 运行，或查看相应 API。
+共 34 类场景、120 种设计。每一种设计可在原生 Studio 运行，或查看相应 API。
 
 ## Navigation
 
@@ -24,7 +24,11 @@
 | Workspace and overlays | Command palette | `bloodlineui.command_palette` | Search and run commands or jump to a section from the keyboard. |
 | Workspace and overlays | Action menu | `bloodlineui.action_menu` | Keep secondary commands and toggles in an anchored menu. |
 | Workspace and overlays | Resizable split | `bloodlineui.resizable_split` | Drag or nudge the divider to balance two working panes. |
-| Workspace and overlays | Side sheet | `bloodlineui.drawer_sheet` | Open supplementary settings beside the canvas without leaving it. |
+| Workspace and overlays | Side sheet | `bloodlineui.drawer_sheet` | Open supplementary settings from any edge without leaving the canvas. |
+| Workspace surfaces | Context menu | `bloodlineui.context_menu` | Open pointer-anchored actions in a blocking overlay with roving keyboard keys. |
+| Workspace surfaces | Cascading submenu | `bloodlineui.cascading_submenu` | Branch grouped commands into a second-level panel with diagonal hover safety. |
+| Workspace surfaces | Multi-pane split | `bloodlineui.resizable_multi_split` | Balance three or more panes horizontally or vertically with drag and arrow keys. |
+| Workspace surfaces | Dock workspace | `bloodlineui.dock_area` | Organize tiled panes with switchable, closable, reorderable tabs and pane zoom. |
 
 ## Forms
 
@@ -54,6 +58,11 @@
 | Structured inputs | Calendar picker | `bloodlineui.form_calendar` | Choose a civil date directly from a monthly grid. |
 | Structured inputs | Verification code | `bloodlineui.form_otp` | Enter or paste a fixed-length one-time security code. |
 | Structured inputs | Shortcut recorder | `bloodlineui.form_shortcut` | Capture a keyboard shortcut with modifiers in place. |
+| Rich inputs | Multiline editor | `bloodlineui.form_textarea` | Write multiline prose or code with line numbers, grapheme counts and validation. |
+| Rich inputs | Numeric input | `bloodlineui.form_number_input` | Type or step bounded decimal values with tabular numerals and unit suffix. |
+| Rich inputs | Multi-select tags | `bloodlineui.form_multi_combobox` | Filter and pick multiple labels rendered as removable chips inside the field. |
+| Rich inputs | Date range and time | `bloodlineui.form_date_range · form_time_picker` | Choose an ordered civil date span alongside a 24-hour clock picker. |
+| Rich inputs | Color picker | `bloodlineui.form_color_picker` | Adjust saturation, brightness, hue and hex code with live swatch preview. |
 
 ## Data
 
@@ -76,8 +85,12 @@
 | History and charts | Event history | `bloodlineui.history · HistoryLayout.Events` | Trace the people and events behind each change. |
 | Tables and disclosure | Sortable data table | `bloodlineui.data_table` | Sort columns, select rows in bulk, and scan status badges. |
 | Tables and disclosure | Paged collection | `bloodlineui.pagination` | Step across a large collection with stable page windows. |
-| Tables and disclosure | Disclosure sections | `bloodlineui.accordion` | Expand one or several reference sections in place. |
+| Tables and disclosure | Disclosure sections | `bloodlineui.accordion_list` | Expand one or several unbounded reference sections in single or multi mode. |
 | Tables and disclosure | People and presence | `bloodlineui.member_list` | Scan contributors with initials avatars, roles, and status. |
+| Large collections | Full-depth table | `bloodlineui.data_table_pro` | Search, filter chips, toggle or resize columns, expand rows and run bulk actions. |
+| Large collections | Virtualized list & tree | `bloodlineui.virtual_list · virtual_tree` | Window hundreds of rows or tree nodes with sticky section headers and roving keys. |
+| Large collections | Sortable list | `bloodlineui.sortable_list` | Reorder prioritized steps via drag handles, drop indicators or keyboard fallbacks. |
+| Large collections | Interactive chart | `bloodlineui.chart_view` | Compare multi-series trends with budgeted area fills, crosshair and hover tooltip. |
 
 ## Feedback
 
@@ -106,6 +119,10 @@
 | Layered notices | Toast stack | `bloodlineui.toast_stack` | Stack non-blocking notices with inline recovery actions. |
 | Layered notices | Loading skeleton | `bloodlineui.loading_skeleton` | Hold the real layout shape while content loads. |
 | Layered notices | Popover and dialog | `bloodlineui.popover_panel` | Choose an anchored popover for quick edits or a single dialog for a decision. |
+| Base primitives | Selection controls | `bloodlineui.checkbox · switch · radio_group` | Combine tri-state checkboxes, toggle switches and roving radio groups. |
+| Base primitives | Sliders and segments | `bloodlineui.slider · range_slider · segmented_control` | Adjust continuous values, ordered ranges and single-silhouette segment switches. |
+| Base primitives | Banners, tags and cards | `bloodlineui.alert_banner · tag · link · card · empty_state` | Compose semantic alert banners, removable tags, links, structured cards and empty states. |
+| Base primitives | Tooltips and anchored toasts | `bloodlineui.tooltip_box · hover_card · toast_stack` | Layer non-blocking tooltips, hover cards and corner-anchored toasts with overflow badges. |
 
 ## Workflows
 
@@ -126,6 +143,6 @@
 | Documents and files | Import verification | `bloodlineui.workflow · FlowDesign.ImportList` | Import supported files into a temporary library and undo a selection. |
 | Documents and files | Export form | `bloodlineui.workflow · FlowDesign.ExportForm` | Choose a format and handle name conflicts before adding an export. |
 | Documents and files | Outline editor | `bloodlineui.workflow · FlowDesign.OutlineEditor` | Edit several sections independently and save one at a time. |
-| Workspace chrome | Diff viewer | `bloodlineui.workflow · FlowDesign.DiffViewer` | Inspect unified code hunks with line numbers and change counts. |
-| Workspace chrome | Structured notes | `bloodlineui.workflow · FlowDesign.RichNotes` | Read formatted headings, callouts, lists, and code blocks beside an outline. |
+| Workspace chrome | Diff viewer | `bloodlineui.diff_viewer` | Inspect unified or side-by-side code hunks with jump navigation and collapse controls. |
+| Workspace chrome | Structured notes | `bloodlineui.rich_notes` | Read Markdown headings, callouts, lists, fenced code blocks and pipe tables beside an outline. |
 | Workspace chrome | Workspace chrome | `bloodlineui.workflow · FlowDesign.WorkspaceBar` | Switch view modes with a toggle group and monitor live status below. |
