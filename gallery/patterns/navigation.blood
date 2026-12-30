@@ -412,7 +412,7 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
             bloodlineui.drawer_sheet(mut v, "drawer", s.pattern_flags[0], bloodlineui.tr(t, "Document settings", "文档设置"), 280.0, t,
                 .PatternToggle { index: 0 },
                 { mut v =>
-                    bloodlineui.surface(mut v, "canvas", t, ui.Box { gap: bloodlineui.SPACE_MD, pad: ui.Insets.all(bloodlineui.SPACE_LG) }) { mut v =>
+                    bloodlineui.surface(mut v, "canvas", t, ui.Box { w: .Fill, h: .Fill, min_h: 260.0, gap: bloodlineui.SPACE_MD, pad: ui.Insets.all(bloodlineui.SPACE_LG) }) { mut v =>
                         nav_doc(mut v, t, ix)
                         bloodlineui.action(mut v, "open-sheet", bloodlineui.tr(t, "Open document settings", "打开文档设置"), t, bloodlineui.Action { kind: .Outline }, .PatternToggle { index: 0 })
                     }
@@ -433,7 +433,9 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
                 bloodlineui.MenuAction { id: "pin", title: bloodlineui.tr(t, "Pin to top", "置顶显示"), section: bloodlineui.tr(t, "Workspace", "工作区"), checked: s.pattern_flags[1] },
                 bloodlineui.MenuAction { id: "delete", title: bloodlineui.tr(t, "Move to Trash", "移到废纸篓"), danger: true }
             ]
-            let ctx_state = bloodlineui.ContextMenuState { open: s.pattern_flags[0], x: s.pattern_x, y: s.pattern_y, highlighted: s.pattern_choice }
+            let stage_w = studio_stage_width(v.vp().w)
+            let safe_x = if stage_w < 460.0 { std.f32.min(s.pattern_x, 24.0) } else { s.pattern_x }
+            let ctx_state = bloodlineui.ContextMenuState { open: s.pattern_flags[0], x: safe_x, y: s.pattern_y, highlighted: s.pattern_choice }
             v.col("stage", ui.Box { w: .Fill, min_h: 280.0 }) { mut v =>
                 bloodlineui.context_menu(mut v, "ctx", ctx_state, items, t,
                     { x, y => .PatternContextOpen { x, y } },
@@ -443,7 +445,8 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
                     bloodlineui.surface(mut v, "surface", t, ui.Box { w: .Fill, min_h: 260.0, gap: bloodlineui.SPACE_MD, pad: ui.Insets.all(bloodlineui.SPACE_LG) }, true) { mut v =>
                         bloodlineui.heading(mut v, "title", bloodlineui.tr(t, "Right-click anywhere on this canvas", "在此画布任意位置右键打开菜单"), t, bloodlineui.SECTION_SIZE)
                         bloodlineui.text(mut v, "hint", bloodlineui.tr(t, "Pointer coordinates clamp automatically inside the stage; use Up/Down/Enter or Escape.", "菜单坐标会自动约束在视口边界内；支持方向键、回车与 Esc 关闭。"), t, bloodlineui.Text { muted: true, fill: true })
-                        bloodlineui.action(mut v, "open-ctx", bloodlineui.tr(t, "Open context menu", "打开右键菜单"), t, bloodlineui.Action { kind: .Outline }, .PatternContextOpen { x: 28.0, y: 52.0 })
+                        bloodlineui.action(mut v, "open-ctx", bloodlineui.tr(t, "Open context menu", "打开右键菜单"), t, bloodlineui.Action { kind: .Outline },
+                            .PatternContextOpen { x: if stage_w < 460.0 { 24.0 } else { 180.0 }, y: 112.0 })
                         if !s.pattern_last.is_empty() {
                             bloodlineui.badge(mut v, "receipt", s.pattern_last, .Success, t)
                         }
@@ -503,7 +506,7 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
                 { move next => .PatternSplits { ratios: move next } },
                 { mut v, pane =>
                     let pct = (ratios[pane] * 100.0).round().to_u64()
-                    bloodlineui.surface(mut v, "card", t, ui.Box { w: .Fill, gap: bloodlineui.SPACE_XS, pad: ui.Insets.all(bloodlineui.SPACE_MD) }, true) { mut v =>
+                    bloodlineui.surface(mut v, "card", t, ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.SPACE_XS, pad: ui.Insets.all(bloodlineui.SPACE_MD) }, true) { mut v =>
                         let heading_lbl = match pane {
                             0 => bloodlineui.tr(t, "Explorer ($pct%)", "文件树 ($pct%)")
                             1 => bloodlineui.tr(t, "Editor ($pct%)", "编辑器 ($pct%)")
@@ -536,10 +539,6 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
                     tabs.push(bloodlineui.DockTab { id: tab.id.clone(), title: move loc_title, closable: tab.closable })
                 }
                 panes.push(bloodlineui.DockPane { id: p.id.clone(), title: p.title.clone(), tabs: move tabs, active_tab: p.active_tab })
-            }
-            v.row("dock-bar", ui.Box { align: .Center, gap: bloodlineui.SPACE_SM }) { mut v =>
-                bloodlineui.text(mut v, "hint", bloodlineui.tr(t, "Switch, close, drag-reorder or zoom any tiled pane.", "支持切换、关闭、拖拽重排标签及单面板最大化。"), t, bloodlineui.Text { size: bloodlineui.META_SIZE, muted: true, fill: true })
-                bloodlineui.action(mut v, "reset-dock", bloodlineui.tr(t, "Reset panes", "重置面板"), t, bloodlineui.Action { kind: .Ghost, size: .Sm }, .Reset)
             }
             bloodlineui.dock_area(mut v, "dock", panes.view_of(), s.dock_zoomed, t,
                 { act => .PatternDock { action: act } },

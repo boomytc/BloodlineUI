@@ -364,9 +364,9 @@ priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
     } else if scene == "pattern:data-sortable-list" {
         let base_items = [
             bloodlineui.SortableItem { id: 0, title: bloodlineui.tr(t, "Fetch workspace packages", "拉取工作区依赖"), subtitle: bloodlineui.tr(t, "Verify lockfile checksums", "校验 lockfile 摘要"), badge: "1", badge_tone: .Neutral },
-            bloodlineui.SortableItem { id: 1, title: bloodlineui.tr(t, "Run static lint checks", "执行静态 Lint 检查"), subtitle: bloodlineui.tr(t, "Zero diagnostics required", "要求 0 项诊断告警"), badge: "2", badge_tone: .Accent },
-            bloodlineui.SortableItem { id: 2, title: bloodlineui.tr(t, "Execute unit test suites", "运行单元测试套件"), subtitle: bloodlineui.tr(t, "Kit and studio tests", "组件库与工作室测试"), badge: "3", badge_tone: .Success },
-            bloodlineui.SortableItem { id: 3, title: bloodlineui.tr(t, "Capture Metal PNG snapshots", "截取原生 Metal 快照"), subtitle: bloodlineui.tr(t, "Headless 1200×800 & 640×800", "无头渲染 1200×800 与 640×800"), badge: "4", badge_tone: .Warning },
+            bloodlineui.SortableItem { id: 1, title: bloodlineui.tr(t, "Run static lint checks", "执行静态 Lint 检查"), subtitle: bloodlineui.tr(t, "Zero diagnostics required", "要求 0 项诊断告警"), badge: "2", badge_tone: .Neutral },
+            bloodlineui.SortableItem { id: 2, title: bloodlineui.tr(t, "Execute unit test suites", "运行单元测试套件"), subtitle: bloodlineui.tr(t, "Kit and studio tests", "组件库与工作室测试"), badge: "3", badge_tone: .Neutral },
+            bloodlineui.SortableItem { id: 3, title: bloodlineui.tr(t, "Capture Metal PNG snapshots", "截取原生 Metal 快照"), subtitle: bloodlineui.tr(t, "Headless 1200×800 & 640×800", "无头渲染 1200×800 与 640×800"), badge: "4", badge_tone: .Neutral },
             bloodlineui.SortableItem { id: 4, title: bloodlineui.tr(t, "Sign release archive", "签名发布归档"), subtitle: bloodlineui.tr(t, "Ed25519 manifest signature", "生成 Ed25519 清单签名"), badge: "5", badge_tone: .Neutral }
         ]
         let fallback_order = [0u64, 1u64, 2u64, 3u64, 4u64]

@@ -210,7 +210,14 @@ priv fn flow_history_demo(s: Model, chat: bool, mut state: bloodlineui.FlowView)
     if chat {
         let assistant = bloodlineui.tr(t, "Assistant", "助手")
         let user = bloodlineui.tr(t, "You", "你")
-        items.push(bloodlineui.FlowItem { id: 0, label: assistant.clone(), content: bloodlineui.tr(t, "Which detail do you need from the workshop notes? Try duration, audio or credits.", "你想查询工作坊笔记中的哪项细节？可以询问“时长”、“音频”或“片尾”。") })
+        if count == 0 {
+            items.push(bloodlineui.FlowItem { id: 0, label: user.clone(), content: bloodlineui.tr(t, "How long is the workshop cut and when do credits start?", "工作坊剪辑总时长是多少？片尾字幕从第几秒开始？") })
+            items.push(bloodlineui.FlowItem { id: 1, label: assistant.clone(), content: bloodlineui.tr(t, "The cut lasts 30 seconds (750 frames at 25 fps). Opening runs 0–6 s, the screen recording runs 6–24 s, and closing credits begin at 24 s.", "这段剪辑总时长 30 秒（25 fps 共 750 帧）：0–6 秒为舞台开场，6–24 秒为屏幕演示，片尾字幕从第 24 秒开始。") })
+            items.push(bloodlineui.FlowItem { id: 2, label: user.clone(), content: bloodlineui.tr(t, "What format is the narration audio track?", "旁白音轨是什么格式？") })
+            items.push(bloodlineui.FlowItem { id: 3, label: assistant.clone(), content: bloodlineui.tr(t, "Narration.wav is a 25-second stereo PCM recording at 48 kHz. Ask about duration, audio, or credits for more details.", "Narration.wav 为 25 秒、48 kHz 立体声 PCM 录音。你可以继续询问“时长”、“音频”或“片尾”。") })
+        } else {
+            items.push(bloodlineui.FlowItem { id: 0, label: assistant.clone(), content: bloodlineui.tr(t, "Narration.wav is a 25-second stereo PCM recording at 48 kHz. Ask about duration, audio, or credits for more details.", "Narration.wav 为 25 秒、48 kHz 立体声 PCM 录音。你可以继续询问“时长”、“音频”或“片尾”。") })
+        }
         for i in 0..count {
             if i + 2 < count { continue }
             let question = flow_fold(lines[i])
@@ -218,8 +225,8 @@ priv fn flow_history_demo(s: Model, chat: bool, mut state: bloodlineui.FlowView)
                 else if question.contains("audio") || question.contains("音频") { bloodlineui.tr(t, "Narration.wav is a 25-second stereo recording.", "Narration.wav 是一段 25 秒的立体声旁白录音。") }
                 else if question.contains("credits") || question.contains("片尾") || question.contains("字幕") { bloodlineui.tr(t, "Credits start at 24 seconds.", "片尾字幕从第 24 秒开始出现。") }
                 else { bloodlineui.tr(t, "I found no match. Ask about duration, audio or credits.", "未找到对应记录，可尝试询问时长、音频或片尾。") }
-            items.push(bloodlineui.FlowItem { id: i * 2 + 1, label: user.clone(), content: lines[i].clone() })
-            items.push(bloodlineui.FlowItem { id: i * 2 + 2, label: assistant.clone(), content: reply })
+            items.push(bloodlineui.FlowItem { id: 10 + i * 2, label: user.clone(), content: lines[i].clone() })
+            items.push(bloodlineui.FlowItem { id: 11 + i * 2, label: assistant.clone(), content: reply })
         }
         return (.Dialogue, bloodlineui.FlowSpec { title: bloodlineui.tr(t, "Workshop notes", "工作坊笔记问答"), primary: bloodlineui.tr(t, "Send", "发送"), input_label: bloodlineui.tr(t, "Question", "提问内容"), items: move items })
     }
@@ -574,7 +581,7 @@ priv fn flow_standalone_notes(s: Model, mut v: ui.View<Msg>) {
                 bloodlineui.route_index(mut v, "outline", sections, sections[sec_ix].id, t) { i => .PatternChoose { value: i } }
             }
             v.col("doc-wrap", ui.Box { w: .Fill }) { mut v =>
-                bloodlineui.rich_notes(mut v, "notes", sections[sec_ix].title, if sec_ix == 0 { doc_0 } else { doc_1 }, t)
+                bloodlineui.rich_notes(mut v, "notes", "", if sec_ix == 0 { doc_0 } else { doc_1 }, t)
             }
             v.end(move split)
         }

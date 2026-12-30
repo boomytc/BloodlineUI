@@ -188,7 +188,7 @@ priv fn fresh(mut s: Model) {
     if s.scene == "pattern:nav-resizable-split" { s.pattern_progress = 38.0 }
     if s.scene == "pattern:nav-action-menu" { s.pattern_flags[0] = true }
     if s.scene == "pattern:nav-drawer-sheet" { s.pattern_flags[0] = true; s.pattern_secondary = 1 }
-    if s.scene == "pattern:nav-context-menu" { s.pattern_flags[0] = true; s.pattern_x = 28.0; s.pattern_y = 52.0 }
+    if s.scene == "pattern:nav-context-menu" { s.pattern_flags[0] = true; s.pattern_x = 180.0; s.pattern_y = 112.0 }
     if s.scene == "pattern:nav-cascading-submenu" {
         s.submenu_state = bloodlineui.SubmenuState { parent_index: 1, open_parent: .Some(1), child_index: 0 }
     }

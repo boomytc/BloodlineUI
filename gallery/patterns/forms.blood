@@ -102,6 +102,51 @@ priv fn form_submitted_text(scene: str, t: bloodlineui.Theme) -> str {
     }
 }
 
+priv fn form_color_preset(mut v: ui.View<Msg>, key: str, label: str, rgb: u32, selected: bool, t: bloodlineui.Theme) {
+    let m = bloodlineui.control_metrics_for(.Sm, t.density)
+    let is_glass = t.is_glass()
+    let corners = if is_glass { ui.CornerShape.Capsule } else { bloodlineui.preset_corners(t) }
+    let r = if is_glass { 0.0 } else { bloodlineui.preset_control_radius(t, m) }
+    let bg = if selected {
+        if is_glass { bloodlineui.color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.88 }) }
+        else { bloodlineui.color(t.accent_soft) }
+    } else if is_glass {
+        bloodlineui.color(t.panel).with_alpha(if t.dark { 0.68 } else { 0.78 })
+    } else {
+        ui.Color.clear()
+    }
+    let edge = if selected { bloodlineui.color(t.accent) }
+        else if is_glass { if t.dark { ui.Color.from_rgb(0xffffffu32, 0.24) } else { bloodlineui.color(t.text).with_alpha(0.18) } }
+        else { bloodlineui.color(t.border) }
+    let st = v.style(ui.Style {
+        bg: .Some(bg), border: .Some(edge), border_w: 1.0, corners, radius: r,
+        glass: if is_glass { .Pill } else { .Flat },
+        glass_rim: if is_glass { .Some(bloodlineui.glass_rim_for(t, true)) } else { .None },
+        hover_bg: .Some(bloodlineui.color(t.raised)),
+        pressed_bg: .Some(bloodlineui.color(t.accent_soft)),
+        focus_for: v.scope_id().child(key),
+        direction: bloodlineui.theme_direction(t)
+    })
+    let msg = Msg.PatternColor { hsv: bloodlineui.rgb_to_hsv(rgb) }
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: m.height }, gap: 6.0, align: .Center,
+        pad: ui.Insets.xy(m.inset_x, 0.0), style: st }) { mut v =>
+        v.rect("swatch", ui.Box { w: .Fixed { pt: 8.0 }, h: .Fixed { pt: 8.0 },
+            style: v.style(ui.Style {
+                bg: .Some(bloodlineui.color(rgb)), corners: .Circle,
+                border: .Some(bloodlineui.color(t.text).with_alpha(0.18)), border_w: 1.0
+            }) })
+        v.decorative()
+        bloodlineui.text(mut v, "label", label, t, bloodlineui.Text {
+            size: m.font_pt, strong: selected,
+            ink: if selected { .Some(t.accent) } else { .None }
+        })
+    }
+    v.on_click(msg.clone())
+    v.on_key(.Enter, ui.Mods {}, msg.clone())
+    v.on_key(.Space, ui.Mods {}, move msg)
+    v.describe(ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }), label)
+}
+
 priv fn pattern_forms(s: Model, mut v: ui.View<Msg>, scene: str) {
     let t = s.theme
     v.col("forms", ui.Box { max_w: 680.0, gap: 18.0 }) { mut v =>
@@ -413,12 +458,14 @@ priv fn pattern_forms(s: Model, mut v: ui.View<Msg>, scene: str) {
                 bloodlineui.badge(mut v, "summary", span, .Accent, t)
             }
             "pattern:form-color-picker" => {
-                v.row("presets", ui.Box { gap: bloodlineui.SPACE_XS, align: .Center }) { mut v =>
+                let active_rgb = bloodlineui.hsv_to_rgb(s.color_hsv)
+                v.row("presets", ui.Box { gap: bloodlineui.SPACE_XS, align: .Center,
+                    style: v.style(ui.Style { direction: bloodlineui.theme_direction(t) }) }) { mut v =>
                     bloodlineui.text(mut v, "lbl", bloodlineui.tr(t, "Presets", "预设色"), t, bloodlineui.Text { size: bloodlineui.META_SIZE, muted: true })
-                    bloodlineui.action(mut v, "p-blue", bloodlineui.tr(t, "Cobalt", "钴蓝"), t, bloodlineui.Action { kind: .Outline, size: .Sm }, .PatternColor { hsv: bloodlineui.rgb_to_hsv(0x2c5d9eu32) })
-                    bloodlineui.action(mut v, "p-green", bloodlineui.tr(t, "Emerald", "翠绿"), t, bloodlineui.Action { kind: .Outline, size: .Sm }, .PatternColor { hsv: bloodlineui.rgb_to_hsv(0x237543u32) })
-                    bloodlineui.action(mut v, "p-amber", bloodlineui.tr(t, "Amber", "琥珀"), t, bloodlineui.Action { kind: .Outline, size: .Sm }, .PatternColor { hsv: bloodlineui.rgb_to_hsv(0xc26d18u32) })
-                    bloodlineui.action(mut v, "p-crimson", bloodlineui.tr(t, "Crimson", "绯红"), t, bloodlineui.Action { kind: .Outline, size: .Sm }, .PatternColor { hsv: bloodlineui.rgb_to_hsv(0xb33b3bu32) })
+                    form_color_preset(mut v, "p-blue", bloodlineui.tr(t, "Cobalt", "钴蓝"), 0x2c5d9eu32, active_rgb == 0x2c5d9eu32, t)
+                    form_color_preset(mut v, "p-green", bloodlineui.tr(t, "Emerald", "翠绿"), 0x237543u32, active_rgb == 0x237543u32, t)
+                    form_color_preset(mut v, "p-amber", bloodlineui.tr(t, "Amber", "琥珀"), 0xc26d18u32, active_rgb == 0xc26d18u32, t)
+                    form_color_preset(mut v, "p-crimson", bloodlineui.tr(t, "Crimson", "绯红"), 0xb33b3bu32, active_rgb == 0xb33b3bu32, t)
                 }
                 bloodlineui.form_color_picker(mut v, "picker", bloodlineui.tr(t, "Accent color", "主题强调色"),
                     s.color_hsv, s.pattern_text, t,
