@@ -1,0 +1,1444 @@
+namespace bloodlineui.web
+
+// Category A — Authenticated Web Apps / SaaS & Collaboration (7 families, 26 designs).
+// Stateless in `draw`: all interactive state is passed in by callers and updated via pure reducers.
+
+priv fn str_contains_ci(hay: str, needle: str) -> bool {
+    let q = needle.trim()
+    if q.is_empty() { return true }
+    let hb = std.text.Builder.with_capacity(hay.len())
+    for ch in hay.chars() { hb.push_scalar(std.text.fold_char(ch)) }
+    let nb = std.text.Builder.with_capacity(q.len())
+    for ch in q.chars() { nb.push_scalar(std.text.fold_char(ch)) }
+    hb.finish().contains(nb.finish())
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 1: App / Responsive app shell (4 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 1. web:app-shell-sidebar (Tier 1)
+pub struct AppShellSidebarProps {
+    pub workspace_name: str = "Northstar Cloud"
+    pub active_index: u64 = 0u64
+}
+
+pub fn app_shell_sidebar<M: std.Storable>(t: bloodlineui.core.Theme, props: AppShellSidebarProps, mut v: web_runtime.View<M>) {
+    let nav_items: [str; 4] = [
+        bloodlineui.core.tr(t, "Overview", "概览"),
+        bloodlineui.core.tr(t, "Deployments", "部署记录"),
+        bloodlineui.core.tr(t, "Team", "团队成员"),
+        bloodlineui.core.tr(t, "Settings", "系统设置"),
+    ]
+    let nav_lbl = bloodlineui.core.tr(t, "Primary navigation", "主导航")
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        v.header(web_runtime.Attrs { class: "bl-topbar bl-surface-bar bl-glass" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                button_tap(t, mut v, "sidebar-toggle", bloodlineui.core.tr(t, "Menu", "菜单"), .Toggle { target: "bl-shell-sidebar-nav" }, ButtonSpec { tone: .Outline, size: .Sm, icon_glyph: .Some(.Menu) }, .Some(true), "bl-shell-sidebar-nav")
+                v.el("strong") { v => v.text(props.workspace_name) }
+            }
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                badge(t, mut v, bloodlineui.core.tr(t, "Production", "生产环境"), .Success)
+                avatar(t, mut v, "Lin Mei", AvatarSpec { online: true })
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-app-shell" }) { v =>
+            v.nav(web_runtime.Attrs { id: "bl-shell-sidebar-nav", class: "bl-sidebar", label: nav_lbl }) { v =>
+                for i in 0..nav_items.len() {
+                    let active = i == props.active_index
+                    let href = "#nav-${i}"
+                    let item_txt = nav_items[i]
+                    let g: WebIcon = if i == 0u64 { .Home } else if i == 1u64 { .Layers } else if i == 2u64 { .Users } else { .Settings }
+                    v.link(href, web_runtime.Attrs { class: "bl-nav-item" }) { v =>
+                        if active { v.aria(.Current("page")) }
+                        icon(mut v, g, 15u32)
+                        v.span() { v => v.text(item_txt) }
+                    }
+                }
+            }
+            v.main(web_runtime.Attrs { class: "bl-card" }) { v =>
+                v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Workspace overview", "工作区概览")) }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Toggle the sidebar cleanly on desktop or collapse into an accessible drawer below 768px.", "支持桌面端折叠侧栏，并在 768px 以下自动收起为抽屉导航。")) }
+                v.div(web_runtime.Attrs { class: "bl-grid-3" }) { v =>
+                    card(t, mut v, bloodlineui.core.tr(t, "Uptime", "可用性"), .Raised) { v => v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("99.98%") } }
+                    card(t, mut v, bloodlineui.core.tr(t, "Active deploys", "运行中部署"), .Raised) { v => v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("14") } }
+                    card(t, mut v, bloodlineui.core.tr(t, "Latency p95", "P95 延迟"), .Raised) { v => v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("42ms") } }
+                }
+            }
+        }
+    }
+}
+
+// 2. web:app-shell-topnav (Tier 1)
+pub struct AppShellTopnavProps {
+    pub workspace_name: str = "Acme Core"
+    pub active_index: u64 = 0u64
+}
+
+pub fn app_shell_topnav<M: std.Storable>(t: bloodlineui.core.Theme, props: AppShellTopnavProps, mut v: web_runtime.View<M>) {
+    let links: [str; 4] = [
+        bloodlineui.core.tr(t, "Projects", "项目"),
+        bloodlineui.core.tr(t, "Metrics", "监控指标"),
+        bloodlineui.core.tr(t, "Logs", "日志流"),
+        bloodlineui.core.tr(t, "Billing", "计费"),
+    ]
+    let ws_lbl = bloodlineui.core.tr(t, "Workspace sections", "工作区栏目")
+    let mob_lbl = bloodlineui.core.tr(t, "Mobile navigation", "移动端导航")
+    v.div(web_runtime.Attrs { class: "bl-surface-panel" }) { v =>
+        v.header(web_runtime.Attrs { class: "bl-topbar bl-surface-bar bl-glass" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                button_tap(t, mut v, "ws-switch-btn", props.workspace_name, .Toggle { target: "bl-topnav-ws-menu" }, ButtonSpec { tone: .Secondary, size: .Sm, icon_glyph: .Some(.ChevronDown) }, .Some(false), "bl-topnav-ws-menu")
+                v.nav(web_runtime.Attrs { class: "bl-row", label: ws_lbl }) { v =>
+                    for i in 0..links.len() {
+                        link(t, mut v, "#sec-${i}", links[i], LinkSpec { active: i == props.active_index })
+                    }
+                }
+            }
+            button_tap(t, mut v, "topnav-mobile-btn", bloodlineui.core.tr(t, "Menu", "菜单"), .Toggle { target: "bl-topnav-mobile-drawer" }, ButtonSpec { tone: .Outline, size: .Sm, icon_glyph: .Some(.Menu) }, .Some(false), "bl-topnav-mobile-drawer")
+        }
+        v.div(web_runtime.Attrs { id: "bl-topnav-ws-menu", class: "bl-popover bl-surface-floating bl-glass", role: "menu", hidden: true }) { v =>
+            v.el("button", web_runtime.Attrs { class: "bl-menu-item", role: "menuitem" }) { v => v.attr("type", "button"); v.text("Acme Core (Prod)") }
+            v.el("button", web_runtime.Attrs { class: "bl-menu-item", role: "menuitem" }) { v => v.attr("type", "button"); v.text("Acme Staging") }
+            v.el("button", web_runtime.Attrs { class: "bl-menu-item", role: "menuitem" }) { v => v.attr("type", "button"); v.text("Acme Sandbox") }
+        }
+        v.nav(web_runtime.Attrs { id: "bl-topnav-mobile-drawer", class: "bl-card", label: mob_lbl, hidden: true }) { v =>
+            for i in 0..links.len() {
+                let item_txt = links[i]
+                v.link("#m-${i}", web_runtime.Attrs { class: "bl-nav-item" }) { v => v.text(item_txt) }
+            }
+        }
+        v.main(web_runtime.Attrs { class: "bl-card" }) { v =>
+            v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Horizontal workspace", "顶部导航工作区")) }
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Full-width canvas for dashboards and analytics without permanent horizontal sidebar cost.", "为仪表盘与数据分析提供全宽画布，无常驻侧栏宽度占用。")) }
+        }
+    }
+}
+
+// 3. web:app-shell-workspace (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct AppShellWorkspaceState {
+    pub rail_index: u64 = 0u64
+    pub item_index: u64 = 0u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum AppShellWorkspaceMsg {
+    SelectRail(u64)
+    SelectItem(u64)
+}
+
+pub fn app_shell_workspace_update(mut s: AppShellWorkspaceState, move msg: AppShellWorkspaceMsg) {
+    match msg {
+        .SelectRail(r) => { s.rail_index = r; s.item_index = 0u64 },
+        .SelectItem(i) => s.item_index = i,
+    }
+}
+
+pub fn app_shell_workspace(t: bloodlineui.core.Theme, state: AppShellWorkspaceState, mut v: web_runtime.View<AppShellWorkspaceMsg>) {
+    let rail_icons: [WebIcon; 3] = [.Layers, .Database, .Settings]
+    let rail_names: [str; 3] = [
+        bloodlineui.core.tr(t, "Services", "服务"),
+        bloodlineui.core.tr(t, "Storage", "存储"),
+        bloodlineui.core.tr(t, "Governance", "治理"),
+    ]
+    let sub_items: [str; 3] = match state.rail_index {
+        1u64 => [bloodlineui.core.tr(t, "Postgres Primary", "主数据库"), bloodlineui.core.tr(t, "Object Buckets", "对象存储桶"), bloodlineui.core.tr(t, "KV Cache", "键值缓存")],
+        2u64 => [bloodlineui.core.tr(t, "Audit Trail", "审计日志"), bloodlineui.core.tr(t, "SSO Policies", "单点登录策略"), bloodlineui.core.tr(t, "Quotas", "配额限制")],
+        _ => [bloodlineui.core.tr(t, "Edge Gateway", "边缘网关"), bloodlineui.core.tr(t, "Worker Pool", "计算节点池"), bloodlineui.core.tr(t, "Cron Scheduler", "定时调度器")],
+    }
+    let cur_rail = std.num.min(state.rail_index, 2u64)
+    let cur_item = std.num.min(state.item_index, 2u64)
+    let rail_lbl = bloodlineui.core.tr(t, "Module rail", "模块图标轨")
+    let cur_rail_name = rail_names[cur_rail]
+    let cur_item_name = sub_items[cur_item]
+    v.div(web_runtime.Attrs { class: "bl-app-shell bl-app-shell-dual" }) { v =>
+        v.nav(web_runtime.Attrs { class: "bl-rail", label: rail_lbl }) { v =>
+            for i in 0..rail_icons.len() {
+                icon_button_msg(t, mut v, "rail-${i}", rail_names[i], rail_icons[i], if i == cur_rail { .Primary } else { .Ghost }, .Sm, false, .Some(i == cur_rail)) { => .SelectRail(i) }
+            }
+        }
+        v.aside(web_runtime.Attrs { class: "bl-sidebar", label: cur_rail_name }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(cur_rail_name) }
+            for i in 0..sub_items.len() {
+                let skey = "sub-${cur_rail}-${i}"
+                let item_txt = sub_items[i]
+                v.el("button", web_runtime.Attrs { key: skey, class: "bl-nav-item" }) { v =>
+                    v.attr("type", "button")
+                    v.aria(.Selected(i == cur_item))
+                    v.on_click(.SelectItem(i))
+                    v.text(item_txt)
+                }
+            }
+        }
+        v.main(web_runtime.Attrs { class: "bl-card" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(cur_item_name) }
+                badge(t, mut v, cur_rail_name, .Accent)
+            }
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Contextual secondary sidebar stays focused on the active module rail.", "二级上下文侧栏随主图标轨即时切换，保持视图清晰。")) }
+        }
+    }
+}
+
+// 4. web:app-shell-command (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct AppShellCommandState {
+    pub palette_open: bool = false
+    pub query: str = ""
+    pub last_command: str = ""
+}
+
+@derive(Eq, Show)
+pub enum AppShellCommandMsg {
+    OpenPalette
+    ClosePalette
+    SetQuery(str)
+    RunCommand(str)
+}
+
+pub fn app_shell_command_update(mut s: AppShellCommandState, move msg: AppShellCommandMsg) {
+    match move msg {
+        .OpenPalette => s.palette_open = true,
+        .ClosePalette => { s.palette_open = false; s.query = "" },
+        .SetQuery(q) => s.query = move q,
+        .RunCommand(cmd) => { s.last_command = move cmd; s.palette_open = false; s.query = "" },
+    }
+}
+
+pub fn app_shell_command(t: bloodlineui.core.Theme, state: AppShellCommandState, mut v: web_runtime.View<AppShellCommandMsg>) {
+    let cmds: [str; 4] = [
+        bloodlineui.core.tr(t, "Deploy production release", "发布生产版本"),
+        bloodlineui.core.tr(t, "Create API access token", "创建 API 访问令牌"),
+        bloodlineui.core.tr(t, "Switch to audit logs", "跳转到审计日志"),
+        bloodlineui.core.tr(t, "Invite workspace member", "邀请工作区成员"),
+    ]
+    let list_lbl = bloodlineui.core.tr(t, "Commands", "命令列表")
+    v.div(web_runtime.Attrs { class: "bl-surface-panel bl-stack" }) { v =>
+        v.header(web_runtime.Attrs { class: "bl-topbar bl-surface-bar bl-glass" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                icon(mut v, .Command, 16u32)
+                v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Command Workspace", "命令优先工作区")) }
+            }
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                button(t, mut v, "cmd-open", bloodlineui.core.tr(t, "Command palette", "打开命令面板"), ButtonSpec { tone: .Secondary, size: .Sm, icon_glyph: .Some(.Search) }, .Some({ => .OpenPalette }))
+                kbd(t, mut v, "⌘K")
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-card" }) { v =>
+            if !state.last_command.is_empty() {
+                alert_banner(t, mut v, "cmd-status", bloodlineui.core.tr(t, "Executed command", "已执行命令"), state.last_command, .Success)
+            } else {
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Press ⌘K / Ctrl+K or click Command palette to filter actions without leaving the keyboard.", "按 ⌘K / Ctrl+K 或点击命令面板，全程键盘快速筛选并跳转操作。")) }
+            }
+        }
+        modal_dialog(t, mut v, "bl-cmd-modal", bloodlineui.core.tr(t, "Command palette", "命令面板"), state.palette_open, .Some({ => .ClosePalette })) { v =>
+            field_text(t, mut v, "cmd-q", bloodlineui.core.tr(t, "Filter commands", "筛选命令"), state.query, TextFieldSpec { kind: .Search, placeholder: bloodlineui.core.tr(t, "Type a command…", "输入命令关键词…") }, .Some({ move q => .SetQuery(move q) }))
+            v.div(web_runtime.Attrs { class: "bl-stack-sm", role: "listbox", label: list_lbl }) { v =>
+                let matches = 0u64
+                for i in 0..cmds.len() {
+                    if str_contains_ci(cmds[i], state.query) {
+                        matches += 1u64
+                        let label = cmds[i]
+                        let rkey = "cmd-row-${i}"
+                        v.el("button", web_runtime.Attrs { key: rkey, class: "bl-menu-item", role: "option" }) { v =>
+                            v.attr("type", "button")
+                            v.on_click(.RunCommand(label.clone()))
+                            v.span() { v => v.text(label) }
+                            kbd(t, mut v, "↵")
+                        }
+                    }
+                }
+                if matches == 0u64 {
+                    v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "No matching commands.", "没有匹配的命令。")) }
+                }
+            }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 2: App / Account & authentication (4 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 5. web:app-auth-signin (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct AuthSignInState {
+    pub email: str = ""
+    pub password: str = ""
+    pub show_password: bool = false
+    pub submitted: bool = false
+    pub error: str = ""
+    pub return_url: str = "/dashboard"
+}
+
+@derive(Eq, Show)
+pub enum AuthSignInMsg {
+    SetEmail(str)
+    SetPassword(str)
+    TogglePassword
+    Submit
+    OAuthSignIn(str)
+}
+
+pub fn auth_signin_update(mut s: AuthSignInState, move msg: AuthSignInMsg) {
+    match move msg {
+        .SetEmail(e) => { s.email = move e; s.error = "" },
+        .SetPassword(p) => { s.password = move p; s.error = "" },
+        .TogglePassword => s.show_password = !s.show_password,
+        .Submit => {
+            if !s.email.contains("@") || s.password.len() < 8u64 {
+                s.error = "invalid"
+                s.submitted = false
+            } else {
+                s.error = ""
+                s.submitted = true
+            }
+        },
+        .OAuthSignIn(_provider) => { s.error = ""; s.submitted = true },
+    }
+}
+
+pub fn auth_signin(t: bloodlineui.core.Theme, state: AuthSignInState, mut v: web_runtime.View<AuthSignInMsg>) {
+    let err_msg = if state.error.is_empty() { "" } else { bloodlineui.core.tr(t, "Enter a valid email and an 8+ character password.", "请输入有效邮箱及至少 8 位密码。") }
+    let ret_note = "${bloodlineui.core.tr(t, "After signing in you will return to", "登录后将返回")} ${state.return_url}"
+    card(t, mut v, bloodlineui.core.tr(t, "Sign in to workspace", "登录工作区"), .Panel) { v =>
+        v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(ret_note) }
+        if state.submitted {
+            alert_banner(t, mut v, "signin-ok", bloodlineui.core.tr(t, "Signed in", "登录成功"), bloodlineui.core.tr(t, "Session verified and ready to redirect.", "会话已校验，正在返回原页面。"), .Success)
+        }
+        field_text(t, mut v, "auth-email", bloodlineui.core.tr(t, "Work email", "工作邮箱"), state.email, TextFieldSpec { kind: .Email, placeholder: "alex@company.com", autocomplete: "email", required: true, error: if !err_msg.is_empty() && !state.email.contains("@") { err_msg.clone() } else { "" } }, .Some({ move s => .SetEmail(move s) }))
+        field_text(t, mut v, "auth-pass", bloodlineui.core.tr(t, "Password", "密码"), state.password, TextFieldSpec { kind: if state.show_password { .Text } else { .Password }, autocomplete: "current-password", required: true, error: if !err_msg.is_empty() && state.password.len() < 8u64 { err_msg.clone() } else { "" } }, .Some({ move s => .SetPassword(move s) }))
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            button(t, mut v, "toggle-pw", if state.show_password { bloodlineui.core.tr(t, "Hide password", "隐藏密码") } else { bloodlineui.core.tr(t, "Show password", "显示密码") }, ButtonSpec { tone: .Ghost, size: .Sm, icon_glyph: .Some(.Eye) }, .Some({ => .TogglePassword }))
+            button(t, mut v, "signin-submit", bloodlineui.core.tr(t, "Sign in", "登录"), ButtonSpec { tone: .Primary, icon_glyph: .Some(.Lock) }, .Some({ => .Submit }))
+        }
+        divider(t, mut v)
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            button(t, mut v, "sso-github", bloodlineui.core.tr(t, "Continue with GitHub", "使用 GitHub 继续"), ButtonSpec { tone: .Outline }, .Some({ => .OAuthSignIn("github") }))
+            button(t, mut v, "sso-google", bloodlineui.core.tr(t, "Continue with Google", "使用 Google 继续"), ButtonSpec { tone: .Outline }, .Some({ => .OAuthSignIn("google") }))
+        }
+    }
+}
+
+// 6. web:app-auth-mfa (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct AuthMfaState {
+    pub code: str = ""
+    pub use_backup: bool = false
+    pub backup_code: str = ""
+    pub resend_count: u64 = 0u64
+    pub verified: bool = false
+}
+
+@derive(Eq, Show)
+pub enum AuthMfaMsg {
+    SetCode(str)
+    SetBackup(str)
+    ToggleBackup
+    Resend
+    Verify
+}
+
+pub fn auth_mfa_update(mut s: AuthMfaState, move msg: AuthMfaMsg) {
+    match move msg {
+        .SetCode(raw) => { s.code = bloodlineui.core.otp_normalize(raw, 6u64, true); s.verified = false },
+        .SetBackup(b) => { s.backup_code = move b; s.verified = false },
+        .ToggleBackup => s.use_backup = !s.use_backup,
+        .Resend => s.resend_count += 1u64,
+        .Verify => {
+            s.verified = if s.use_backup { s.backup_code.trim().len() >= 8u64 } else { s.code.len() == 6u64 }
+        },
+    }
+}
+
+pub fn auth_mfa(t: bloodlineui.core.Theme, state: AuthMfaState, mut v: web_runtime.View<AuthMfaMsg>) {
+    let resend_lbl = if state.resend_count == 0u64 { bloodlineui.core.tr(t, "Resend code", "重新发送") } else { "${bloodlineui.core.tr(t, "Resent", "已重发")} (${state.resend_count})" }
+    card(t, mut v, bloodlineui.core.tr(t, "Two-factor verification", "两步身份验证"), .Panel) { v =>
+        if state.verified {
+            alert_banner(t, mut v, "mfa-ok", bloodlineui.core.tr(t, "Device verified", "设备已验证"), bloodlineui.core.tr(t, "Two-factor challenge completed.", "两步验证已通过。"), .Success)
+        }
+        if state.use_backup {
+            field_text(t, mut v, "mfa-backup", bloodlineui.core.tr(t, "Recovery backup code", "备用恢复码"), state.backup_code, TextFieldSpec { placeholder: "ABCD-1234" }, .Some({ move s => .SetBackup(move s) }))
+        } else {
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Enter or paste the 6-digit code from your authenticator app.", "输入或粘贴身份验证器生成的 6 位数字验证码。")) }
+            otp_input(t, mut v, "mfa-otp", state.code, 6u64, .Some({ move s => .SetCode(move s) }))
+        }
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                button(t, mut v, "mfa-resend", resend_lbl, ButtonSpec { tone: .Ghost, size: .Sm }, .Some({ => .Resend }))
+                button(t, mut v, "mfa-backup-toggle", if state.use_backup { bloodlineui.core.tr(t, "Use 6-digit OTP", "改用 6 位验证码") } else { bloodlineui.core.tr(t, "Use backup code", "使用恢复码") }, ButtonSpec { tone: .Ghost, size: .Sm }, .Some({ => .ToggleBackup }))
+            }
+            button(t, mut v, "mfa-verify", bloodlineui.core.tr(t, "Verify", "验证"), ButtonSpec { tone: .Primary, icon_glyph: .Some(.Shield) }, .Some({ => .Verify }))
+        }
+    }
+}
+
+// 7. web:app-auth-magic-link (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct AuthMagicLinkState {
+    pub email: str = ""
+    pub sent: bool = false
+    pub resend_count: u64 = 0u64
+    pub invalid: bool = false
+}
+
+@derive(Eq, Show)
+pub enum AuthMagicLinkMsg {
+    SetEmail(str)
+    SendLink
+    EditEmail
+    ResendLink
+}
+
+pub fn auth_magic_link_update(mut s: AuthMagicLinkState, move msg: AuthMagicLinkMsg) {
+    match move msg {
+        .SetEmail(e) => { s.email = move e; s.invalid = false },
+        .SendLink => {
+            if s.email.contains("@") { s.sent = true; s.invalid = false } else { s.invalid = true }
+        },
+        .EditEmail => s.sent = false,
+        .ResendLink => s.resend_count += 1u64,
+    }
+}
+
+pub fn auth_magic_link(t: bloodlineui.core.Theme, state: AuthMagicLinkState, mut v: web_runtime.View<AuthMagicLinkMsg>) {
+    let sent_body = "${bloodlineui.core.tr(t, "We sent a single-use link to", "我们已发送一次性登录链接至")} ${state.email}."
+    let resend_lbl = if state.resend_count == 0u64 { bloodlineui.core.tr(t, "Resend link", "重新发送") } else { "${bloodlineui.core.tr(t, "Resent", "已重发")} (${state.resend_count})" }
+    card(t, mut v, bloodlineui.core.tr(t, "Sign in with magic link", "无密码魔法链接登录"), .Panel) { v =>
+        if state.sent {
+            alert_banner(t, mut v, "ml-sent", bloodlineui.core.tr(t, "Check your inbox", "请查收邮件"), sent_body, .Accent)
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                button(t, mut v, "ml-resend", resend_lbl, ButtonSpec { tone: .Secondary }, .Some({ => .ResendLink }))
+                button(t, mut v, "ml-edit", bloodlineui.core.tr(t, "Use another email", "更换邮箱"), ButtonSpec { tone: .Ghost }, .Some({ => .EditEmail }))
+            }
+        } else {
+            field_text(t, mut v, "ml-email", bloodlineui.core.tr(t, "Email address", "邮箱地址"), state.email, TextFieldSpec { kind: .Email, placeholder: "you@studio.dev", error: if state.invalid { bloodlineui.core.tr(t, "Please enter a valid email address.", "请输入有效的邮箱地址。") } else { "" } }, .Some({ move e => .SetEmail(move e) }))
+            button(t, mut v, "ml-send", bloodlineui.core.tr(t, "Send sign-in link", "发送登录链接"), ButtonSpec { tone: .Primary, icon_glyph: .Some(.Mail) }, .Some({ => .SendLink }))
+        }
+    }
+}
+
+// 8. web:app-auth-sessions (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct AuthSessionsState {
+    pub revoked_ids: Vec<u64> = []
+}
+
+@derive(Copy, Eq, Show)
+pub enum AuthSessionsMsg {
+    Revoke(u64)
+    RevokeAllOthers
+}
+
+pub fn auth_sessions_update(mut s: AuthSessionsState, move msg: AuthSessionsMsg) {
+    match msg {
+        .Revoke(id) => {
+            if id != 1u64 && !bloodlineui.core.id_set_contains(s.revoked_ids.view_of(), id) {
+                s.revoked_ids.push(id)
+            }
+        },
+        .RevokeAllOthers => {
+            s.revoked_ids = [2u64, 3u64]
+        },
+    }
+}
+
+pub fn auth_sessions(t: bloodlineui.core.Theme, state: AuthSessionsState, mut v: web_runtime.View<AuthSessionsMsg>) {
+    let devices: [(u64, str, str, str); 3] = [
+        (1u64, "macOS · Safari 18", "192.0.2.14", bloodlineui.core.tr(t, "Active now", "当前在线")),
+        (2u64, "iOS · Mobile App", "198.51.100.22", bloodlineui.core.tr(t, "2 hours ago", "2 小时前")),
+        (3u64, "Linux · Firefox", "203.0.113.8", bloodlineui.core.tr(t, "Yesterday", "昨天")),
+    ]
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.h3(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Active sessions", "活跃会话")) }
+            button(t, mut v, "sess-revoke-all", bloodlineui.core.tr(t, "Revoke other sessions", "注销其他会话"), ButtonSpec { tone: .Danger, size: .Sm }, .Some({ => .RevokeAllOthers }))
+        }
+        v.div(web_runtime.Attrs { class: "bl-table-wrap" }) { v =>
+            v.el("table", web_runtime.Attrs { class: "bl-table" }) { v =>
+                v.el("thead") { v =>
+                    v.el("tr") { v =>
+                        v.el("th") { v => v.text(bloodlineui.core.tr(t, "Device", "设备")) }
+                        v.el("th") { v => v.text("IP") }
+                        v.el("th") { v => v.text(bloodlineui.core.tr(t, "Last seen", "最近活跃")) }
+                        v.el("th") { v => v.text(bloodlineui.core.tr(t, "Action", "操作")) }
+                    }
+                }
+                v.el("tbody") { v =>
+                    for i in 0..devices.len() {
+                        let (id, name, ip, seen) = devices[i]
+                        if bloodlineui.core.id_set_contains(state.revoked_ids.view_of(), id) { continue }
+                        let rkey = "rev-${id}"
+                        v.el("tr") { v =>
+                            v.el("td") { v =>
+                                v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                                    v.span() { v => v.text(name) }
+                                    if id == 1u64 { badge(t, mut v, bloodlineui.core.tr(t, "Current", "当前设备"), .Success) }
+                                }
+                            }
+                            v.el("td", web_runtime.Attrs { class: "bl-tabular" }) { v => v.text(ip) }
+                            v.el("td") { v => v.text(seen) }
+                            v.el("td") { v =>
+                                if id == 1u64 {
+                                    v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text("—") }
+                                } else {
+                                    button_msg(t, mut v, rkey, bloodlineui.core.tr(t, "Revoke", "注销"), ButtonSpec { tone: .Outline, size: .Sm }) { => .Revoke(id) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 3: App / Data tables & URL views (4 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 9. web:app-table-paginated (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct TablePaginatedState {
+    pub query: str = ""
+    pub sort_col: str = "name"
+    pub sort_desc: bool = false
+    pub page: u64 = 1u64
+    pub page_size: u64 = 3u64
+}
+
+@derive(Eq, Show)
+pub enum TablePaginatedMsg {
+    SetQuery(str)
+    ToggleSort(str)
+    SetPage(u64)
+    SetPageSize(u64)
+}
+
+pub fn table_paginated_update(mut s: TablePaginatedState, move msg: TablePaginatedMsg) {
+    match move msg {
+        .SetQuery(q) => { s.query = move q; s.page = 1u64 },
+        .ToggleSort(col) => {
+            if s.sort_col == col { s.sort_desc = !s.sort_desc } else { s.sort_col = move col; s.sort_desc = false }
+        },
+        .SetPage(p) => s.page = std.num.max(1u64, p),
+        .SetPageSize(sz) => { s.page_size = std.num.clamp(sz, 2u64, 10u64); s.page = 1u64 },
+    }
+}
+
+pub fn table_paginated(t: bloodlineui.core.Theme, state: TablePaginatedState, mut v: web_runtime.View<TablePaginatedMsg>) {
+    let rows: [(str, str, u64); 6] = [
+        ("edge-router", "us-east", 42u64),
+        ("billing-api", "eu-west", 18u64),
+        ("search-index", "ap-east", 76u64),
+        ("auth-gateway", "us-west", 24u64),
+        ("media-worker", "eu-central", 61u64),
+        ("webhook-sink", "us-east", 31u64),
+    ]
+    let filtered: Vec<(str, str, u64)> = []
+    for i in 0..rows.len() {
+        let (name, zone, lat) = rows[i]
+        if str_contains_ci(name, state.query) || str_contains_ci(zone, state.query) {
+            filtered.push((name.clone(), zone.clone(), lat))
+        }
+    }
+    let ps = std.num.max(1u64, state.page_size)
+    let total_pages = if filtered.is_empty() { 1u64 } else { (filtered.len() + ps - 1u64) / ps }
+    let cur_page = std.num.clamp(state.page, 1u64, total_pages)
+    let start = (cur_page - 1u64) * ps
+    let end = std.num.min(start + ps, filtered.len())
+    let dir_s = if state.sort_desc { "desc" } else { "asc" }
+    let url_preview = "?q=${state.query}&sort=${state.sort_col}&dir=${dir_s}&page=${cur_page}&size=${ps}"
+
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            field_text(t, mut v, "tbl-q", bloodlineui.core.tr(t, "Search services", "搜索服务"), state.query, TextFieldSpec { kind: .Search, placeholder: "edge, us-east…" }, .Some({ move q => .SetQuery(move q) }))
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                badge(t, mut v, url_preview, .Neutral)
+                segmented_control(t, mut v, "pg-sz", bloodlineui.core.tr(t, "Rows per page", "每页条数"), if ps == 2u64 { 0u64 } else { 1u64 }, ["2", "3"], .Some({ idx => .SetPageSize(if idx == 0u64 { 2u64 } else { 3u64 }) }))
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-table-wrap" }) { v =>
+            v.el("table", web_runtime.Attrs { class: "bl-table" }) { v =>
+                v.el("thead") { v =>
+                    v.el("tr") { v =>
+                        v.el("th") { v =>
+                            button(t, mut v, "sort-name", bloodlineui.core.tr(t, "Service", "服务名"), ButtonSpec { tone: .Ghost, size: .Sm, icon_glyph: .Some(.Sort) }, .Some({ => .ToggleSort("name") }))
+                        }
+                        v.el("th") { v =>
+                            button(t, mut v, "sort-region", bloodlineui.core.tr(t, "Region", "区域"), ButtonSpec { tone: .Ghost, size: .Sm, icon_glyph: .Some(.Sort) }, .Some({ => .ToggleSort("region") }))
+                        }
+                        v.el("th") { v =>
+                            button(t, mut v, "sort-lat", bloodlineui.core.tr(t, "p95 (ms)", "P95 延迟"), ButtonSpec { tone: .Ghost, size: .Sm, icon_glyph: .Some(.Sort) }, .Some({ => .ToggleSort("latency") }))
+                        }
+                    }
+                }
+                v.el("tbody") { v =>
+                    for i in start..end {
+                        let idx = if state.sort_desc { end - 1u64 - (i - start) } else { i }
+                        let (name, zone, lat) = filtered[idx]
+                        let lat_s = "${lat}ms"
+                        v.el("tr") { v =>
+                            v.el("td") { v => v.text(name) }
+                            v.el("td") { v => v.text(zone) }
+                            v.el("td", web_runtime.Attrs { class: "bl-tabular" }) { v => v.text(lat_s) }
+                        }
+                    }
+                }
+            }
+        }
+        pagination_bar(t, mut v, cur_page, total_pages, .Some({ p => .SetPage(p) }))
+    }
+}
+
+// 10. web:app-table-filtered (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct TableFilteredState {
+    pub active_view: u64 = 0u64
+    pub only_flagged: bool = false
+    pub selected_ids: Vec<u64> = []
+    pub archived_ids: Vec<u64> = []
+}
+
+@derive(Copy, Eq, Show)
+pub enum TableFilteredMsg {
+    SetView(u64)
+    ToggleFlagged
+    ToggleRow(u64)
+    ToggleAll
+    BulkArchive
+}
+
+pub fn table_filtered_update(mut s: TableFilteredState, move msg: TableFilteredMsg) {
+    match msg {
+        .SetView(v) => s.active_view = v,
+        .ToggleFlagged => s.only_flagged = !s.only_flagged,
+        .ToggleRow(id) => s.selected_ids = bloodlineui.core.id_set_toggle(s.selected_ids.view_of(), id),
+        .ToggleAll => {
+            if s.selected_ids.len() == 3u64 { s.selected_ids = [] } else { s.selected_ids = [1u64, 2u64, 3u64] }
+        },
+        .BulkArchive => {
+            for i in 0..s.selected_ids.len() {
+                if !bloodlineui.core.id_set_contains(s.archived_ids.view_of(), s.selected_ids[i]) {
+                    s.archived_ids.push(s.selected_ids[i])
+                }
+            }
+            s.selected_ids = []
+        },
+    }
+}
+
+pub fn table_filtered(t: bloodlineui.core.Theme, state: TableFilteredState, mut v: web_runtime.View<TableFilteredMsg>) {
+    let items: [(u64, str, str, bool); 3] = [
+        (1u64, "INV-2041", bloodlineui.core.tr(t, "Open", "待处理"), true),
+        (2u64, "INV-2042", bloodlineui.core.tr(t, "Paid", "已支付"), false),
+        (3u64, "INV-2043", bloodlineui.core.tr(t, "Overdue", "已逾期"), true),
+    ]
+    let all_sel = state.selected_ids.len() == 3u64
+    let mixed = !state.selected_ids.is_empty() && !all_sel
+    let bulk_lbl = bloodlineui.core.tr(t, "Bulk actions", "批量操作")
+    let sel_summary = "${state.selected_ids.len()} ${bloodlineui.core.tr(t, "selected", "项已选")}"
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            segmented_control(t, mut v, "tbl-views", bloodlineui.core.tr(t, "Saved views", "已保存视图"), state.active_view, [bloodlineui.core.tr(t, "All", "全部"), bloodlineui.core.tr(t, "Needs review", "待审核")], .Some({ idx => .SetView(idx) }))
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                if state.only_flagged {
+                    tag(t, mut v, "chip-flag", bloodlineui.core.tr(t, "Flagged", "已标记"), .Some({ => .ToggleFlagged }))
+                } else {
+                    button(t, mut v, "add-flag-filter", bloodlineui.core.tr(t, "Filter flagged", "仅看已标记"), ButtonSpec { tone: .Outline, size: .Sm, icon_glyph: .Some(.Filter) }, .Some({ => .ToggleFlagged }))
+                }
+            }
+        }
+        if !state.selected_ids.is_empty() {
+            v.div(web_runtime.Attrs { class: "bl-alert bl-tone-accent", role: "region", label: bulk_lbl }) { v =>
+                v.span() { v => v.text(sel_summary) }
+                button(t, mut v, "bulk-arch", bloodlineui.core.tr(t, "Archive selected", "批量归档"), ButtonSpec { tone: .Primary, size: .Sm }, .Some({ => .BulkArchive }))
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-table-wrap" }) { v =>
+            v.el("table", web_runtime.Attrs { class: "bl-table" }) { v =>
+                v.el("thead") { v =>
+                    v.el("tr") { v =>
+                        v.el("th") { v => checkbox(t, mut v, "sel-all", bloodlineui.core.tr(t, "Select all", "全选"), CheckboxSpec { checked: all_sel, mixed }, .Some({ _ => .ToggleAll })) }
+                        v.el("th") { v => v.text(bloodlineui.core.tr(t, "Invoice", "账单号")) }
+                        v.el("th") { v => v.text(bloodlineui.core.tr(t, "Status", "状态")) }
+                    }
+                }
+                v.el("tbody") { v =>
+                    for i in 0..items.len() {
+                        let (id, code, st, flagged) = items[i]
+                        if bloodlineui.core.id_set_contains(state.archived_ids.view_of(), id) { continue }
+                        if (state.only_flagged || state.active_view == 1u64) && !flagged { continue }
+                        let sel = bloodlineui.core.id_set_contains(state.selected_ids.view_of(), id)
+                        let ckey = "sel-${id}"
+                        v.el("tr") { v =>
+                            v.el("td") { v => checkbox_msg(t, mut v, ckey, code, CheckboxSpec { checked: sel }) { _ => .ToggleRow(id) } }
+                            v.el("td", web_runtime.Attrs { class: "bl-tabular" }) { v => v.text(code) }
+                            v.el("td") { v => badge(t, mut v, st, if flagged { .Warning } else { .Success }) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 11. web:app-table-expandable (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct TableExpandableState {
+    pub expanded_ids: Vec<u64> = [1u64]
+}
+
+@derive(Copy, Eq, Show)
+pub enum TableExpandableMsg { ToggleExpand(u64) }
+
+pub fn table_expandable_update(mut s: TableExpandableState, move msg: TableExpandableMsg) {
+    match msg {
+        .ToggleExpand(id) => s.expanded_ids = bloodlineui.core.id_set_toggle(s.expanded_ids.view_of(), id),
+    }
+}
+
+pub fn table_expandable(t: bloodlineui.core.Theme, state: TableExpandableState, mut v: web_runtime.View<TableExpandableMsg>) {
+    let builds: [(u64, str, str, str); 3] = [
+        (1u64, "rel-412", bloodlineui.core.tr(t, "Passed", "通过"), bloodlineui.core.tr(t, "Commit 4bb7f3b · 38s · 0 warnings across 4 targets.", "提交 4bb7f3b · 耗时 38 秒 · 4 个目标零告警。")),
+        (2u64, "rel-411", bloodlineui.core.tr(t, "Passed", "通过"), bloodlineui.core.tr(t, "Commit 91a2d08 · 41s · All native & wasm32 checks green.", "提交 91a2d08 · 耗时 41 秒 · 原生与 wasm32 检查全部通过。")),
+        (3u64, "rel-410", bloodlineui.core.tr(t, "Warning", "告警"), bloodlineui.core.tr(t, "Commit 7f04c19 · Asset budget exceeded 18KB threshold.", "提交 7f04c19 · 资源体积超过 18KB 预算阈值。")),
+    ]
+    v.div(web_runtime.Attrs { class: "bl-table-wrap" }) { v =>
+        v.el("table", web_runtime.Attrs { class: "bl-table" }) { v =>
+            v.el("thead") { v =>
+                v.el("tr") { v =>
+                    v.el("th") { v => v.text(bloodlineui.core.tr(t, "Details", "详情")) }
+                    v.el("th") { v => v.text(bloodlineui.core.tr(t, "Build", "构建号")) }
+                    v.el("th") { v => v.text(bloodlineui.core.tr(t, "Status", "状态")) }
+                }
+            }
+            v.el("tbody") { v =>
+                for i in 0..builds.len() {
+                    let (id, code, status, detail) = builds[i]
+                    let open = bloodlineui.core.id_set_contains(state.expanded_ids.view_of(), id)
+                    let ekey = "exp-${id}"
+                    let elbl = "${bloodlineui.core.tr(t, "Toggle details", "展开详情")} ${code}"
+                    v.el("tr") { v =>
+                        v.el("td") { v =>
+                            v.el("button", web_runtime.Attrs { key: ekey, class: "bl-btn bl-btn-ghost bl-btn-sm", label: elbl }) { v =>
+                                v.attr("type", "button")
+                                v.aria(.Expanded(open))
+                                v.on_click(.ToggleExpand(id))
+                                icon(mut v, if open { .ChevronDown } else { .ChevronRight }, 14u32, !open)
+                            }
+                        }
+                        v.el("td", web_runtime.Attrs { class: "bl-tabular" }) { v => v.text(code) }
+                        v.el("td") { v => badge(t, mut v, status, if id == 3u64 { .Warning } else { .Success }) }
+                    }
+                    if open {
+                        v.el("tr") { v =>
+                            v.el("td") { v =>
+                                v.attr("colspan", "3")
+                                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(detail) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 12. web:app-table-responsive (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct TableResponsiveState {
+    pub only_active: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub enum TableResponsiveMsg { ToggleActive }
+
+pub fn table_responsive_update(mut s: TableResponsiveState, move msg: TableResponsiveMsg) {
+    match msg { .ToggleActive => s.only_active = !s.only_active }
+}
+
+pub fn table_responsive(t: bloodlineui.core.Theme, state: TableResponsiveState, mut v: web_runtime.View<TableResponsiveMsg>) {
+    let nodes: [(str, str, str, bool); 3] = [
+        ("iad-01", "24%", bloodlineui.core.tr(t, "Healthy", "健康"), true),
+        ("fra-02", "68%", bloodlineui.core.tr(t, "Healthy", "健康"), true),
+        ("hnd-03", "0%", bloodlineui.core.tr(t, "Drained", "已排空"), false),
+    ]
+    let h_node = bloodlineui.core.tr(t, "Node", "节点")
+    let h_load = bloodlineui.core.tr(t, "CPU Load", "CPU 负载")
+    let h_state = bloodlineui.core.tr(t, "State", "状态")
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        switch_control(t, mut v, "resp-only-active", bloodlineui.core.tr(t, "Show healthy nodes only", "仅显示健康节点"), state.only_active, .Some({ => .ToggleActive }))
+        v.div(web_runtime.Attrs { class: "bl-table-wrap" }) { v =>
+            v.el("table", web_runtime.Attrs { class: "bl-table bl-table-responsive" }) { v =>
+                v.el("thead") { v =>
+                    v.el("tr") { v =>
+                        v.el("th") { v => v.text(h_node) }
+                        v.el("th") { v => v.text(h_load) }
+                        v.el("th") { v => v.text(h_state) }
+                    }
+                }
+                v.el("tbody") { v =>
+                    for i in 0..nodes.len() {
+                        let (name, load, st, healthy) = nodes[i]
+                        if state.only_active && !healthy { continue }
+                        v.el("tr") { v =>
+                            v.el("td") { v => v.attr("data-label", h_node); v.text(name) }
+                            v.el("td", web_runtime.Attrs { class: "bl-tabular" }) { v => v.attr("data-label", h_load); v.text(load) }
+                            v.el("td") { v => v.attr("data-label", h_state); badge(t, mut v, st, if healthy { .Success } else { .Neutral }) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 4: App / CRUD forms & settings (4 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 13. web:app-form-create-sheet (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct FormCreateSheetState {
+    pub open: bool = true
+    pub name: str = ""
+    pub zone: str = "us-east"
+    pub dirty: bool = false
+    pub error: str = ""
+    pub created_count: u64 = 0u64
+}
+
+@derive(Eq, Show)
+pub enum FormCreateSheetMsg {
+    Open
+    Close
+    SetName(str)
+    SetRegion(str)
+    Save
+}
+
+pub fn form_create_sheet_update(mut s: FormCreateSheetState, move msg: FormCreateSheetMsg) {
+    match move msg {
+        .Open => { s.open = true; s.error = "" },
+        .Close => { s.open = false; s.dirty = false; s.error = "" },
+        .SetName(n) => { s.name = move n; s.dirty = true; s.error = "" },
+        .SetRegion(r) => { s.zone = move r; s.dirty = true },
+        .Save => {
+            if s.name.trim().is_empty() {
+                s.error = "required"
+            } else {
+                s.created_count += 1u64
+                s.name = ""
+                s.dirty = false
+                s.error = ""
+                s.open = false
+            }
+        },
+    }
+}
+
+pub fn form_create_sheet(t: bloodlineui.core.Theme, state: FormCreateSheetState, mut v: web_runtime.View<FormCreateSheetMsg>) {
+    let created_txt = "${bloodlineui.core.tr(t, "Created records", "已创建记录")}: ${state.created_count}"
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(created_txt) }
+            button(t, mut v, "open-sheet", bloodlineui.core.tr(t, "New environment", "新建环境"), ButtonSpec { tone: .Primary, icon_glyph: .Some(.Plus) }, .Some({ => .Open }))
+        }
+        sheet_drawer(t, mut v, "create-env-sheet", bloodlineui.core.tr(t, "Create environment", "新建环境"), state.open, .Some({ => .Close })) { v =>
+            if !state.error.is_empty() {
+                alert_banner(t, mut v, "sheet-err", bloodlineui.core.tr(t, "Validation failed", "校验未通过"), bloodlineui.core.tr(t, "Environment name is required before saving.", "保存前必须填写环境名称。"), .Danger)
+            }
+            if state.dirty {
+                badge(t, mut v, bloodlineui.core.tr(t, "Unsaved draft", "有未保存草稿"), .Warning)
+            }
+            field_text(t, mut v, "env-name", bloodlineui.core.tr(t, "Environment name", "环境名称"), state.name, TextFieldSpec { placeholder: "staging-eu", required: true }, .Some({ move s => .SetName(move s) }))
+            field_select(t, mut v, "env-region", bloodlineui.core.tr(t, "Primary region", "主区域"), state.zone, [SelectOption { value: "us-east", label: "US East" }, SelectOption { value: "eu-west", label: "EU West" }, SelectOption { value: "ap-east", label: "AP East" }], .Some({ move r => .SetRegion(move r) }))
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                button(t, mut v, "sheet-save", bloodlineui.core.tr(t, "Create", "创建"), ButtonSpec { tone: .Primary }, .Some({ => .Save }))
+                button(t, mut v, "sheet-cancel", bloodlineui.core.tr(t, "Cancel", "取消"), ButtonSpec { tone: .Ghost }, .Some({ => .Close }))
+            }
+        }
+    }
+}
+
+// 14. web:app-form-settings (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct FormSettingsState {
+    pub tab: u64 = 0u64
+    pub display_name: str = "Lin Mei"
+    pub email_alerts: bool = true
+    pub danger_draft: str = ""
+    pub saved: bool = false
+    pub deleted: bool = false
+}
+
+@derive(Eq, Show)
+pub enum FormSettingsMsg {
+    SetTab(u64)
+    SetName(str)
+    ToggleAlerts
+    SetDangerDraft(str)
+    SaveProfile
+    ConfirmDelete
+}
+
+pub fn form_settings_update(mut s: FormSettingsState, move msg: FormSettingsMsg) {
+    match move msg {
+        .SetTab(tb) => s.tab = tb,
+        .SetName(n) => { s.display_name = move n; s.saved = false },
+        .ToggleAlerts => s.email_alerts = !s.email_alerts,
+        .SetDangerDraft(d) => s.danger_draft = move d,
+        .SaveProfile => s.saved = true,
+        .ConfirmDelete => {
+            if bloodlineui.core.exact_approval("DELETE", s.danger_draft) { s.deleted = true }
+        },
+    }
+}
+
+pub fn form_settings(t: bloodlineui.core.Theme, state: FormSettingsState, mut v: web_runtime.View<FormSettingsMsg>) {
+    let tabs: [str; 4] = [
+        bloodlineui.core.tr(t, "Profile", "个人资料"),
+        bloodlineui.core.tr(t, "Notifications", "通知"),
+        bloodlineui.core.tr(t, "API Keys", "API 密钥"),
+        bloodlineui.core.tr(t, "Danger Zone", "危险区"),
+    ]
+    card(t, mut v, bloodlineui.core.tr(t, "Account settings", "账号设置"), .Panel) { v =>
+        v.div(web_runtime.Attrs { class: "bl-tabs-bar", role: "tablist" }) { v =>
+            for i in 0..tabs.len() {
+                let tkey = "set-tab-${i}"
+                let ttxt = tabs[i]
+                v.el("button", web_runtime.Attrs { key: tkey, class: "bl-tab", role: "tab" }) { v =>
+                    v.attr("type", "button")
+                    v.aria(.Selected(state.tab == i))
+                    v.on_click(.SetTab(i))
+                    v.text(ttxt)
+                }
+            }
+        }
+        if state.tab == 0u64 {
+            field_text(t, mut v, "set-name", bloodlineui.core.tr(t, "Display name", "显示名称"), state.display_name, TextFieldSpec {}, .Some({ move s => .SetName(move s) }))
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                button(t, mut v, "set-save", bloodlineui.core.tr(t, "Save changes", "保存修改"), ButtonSpec { tone: .Primary }, .Some({ => .SaveProfile }))
+                if state.saved { badge(t, mut v, bloodlineui.core.tr(t, "Saved", "已保存"), .Success) }
+            }
+        } else if state.tab == 1u64 {
+            switch_control(t, mut v, "set-alerts", bloodlineui.core.tr(t, "Security & incident emails", "安全与故障邮件提醒"), state.email_alerts, .Some({ => .ToggleAlerts }))
+        } else if state.tab == 2u64 {
+            v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                v.code() { v => v.text("bl_live_••••••••84f2") }
+                badge(t, mut v, bloodlineui.core.tr(t, "Read/Write", "读写权限"), .Accent)
+            }
+        } else {
+            let can_del = bloodlineui.core.exact_approval("DELETE", state.danger_draft)
+            alert_banner(t, mut v, "danger-note", bloodlineui.core.tr(t, "Delete workspace", "删除工作区"), bloodlineui.core.tr(t, "Type DELETE to unlock permanent removal.", "输入 DELETE 以解锁永久删除操作。"), .Danger)
+            field_text(t, mut v, "danger-in", bloodlineui.core.tr(t, "Confirmation phrase", "确认词"), state.danger_draft, TextFieldSpec { placeholder: "DELETE" }, .Some({ move s => .SetDangerDraft(move s) }))
+            button(t, mut v, "danger-go", if state.deleted { bloodlineui.core.tr(t, "Workspace scheduled for deletion", "已计划删除工作区") } else { bloodlineui.core.tr(t, "Delete workspace", "永久删除") }, ButtonSpec { tone: .Danger, disabled: !can_del || state.deleted }, .Some({ => .ConfirmDelete }))
+        }
+    }
+}
+
+// 15. web:app-form-member-roles (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct FormMemberRolesState {
+    pub invite_email: str = ""
+    pub role_a: str = "admin"
+    pub role_b: str = "viewer"
+    pub pending_changes: u64 = 0u64
+    pub invited_count: u64 = 0u64
+}
+
+@derive(Eq, Show)
+pub enum FormMemberRolesMsg {
+    SetInviteEmail(str)
+    SendInvite
+    SetRoleA(str)
+    SetRoleB(str)
+    SaveRoles
+}
+
+pub fn form_member_roles_update(mut s: FormMemberRolesState, move msg: FormMemberRolesMsg) {
+    match move msg {
+        .SetInviteEmail(e) => s.invite_email = move e,
+        .SendInvite => {
+            if s.invite_email.contains("@") { s.invited_count += 1u64; s.invite_email = "" }
+        },
+        .SetRoleA(r) => { s.role_a = move r; s.pending_changes += 1u64 },
+        .SetRoleB(r) => { s.role_b = move r; s.pending_changes += 1u64 },
+        .SaveRoles => s.pending_changes = 0u64,
+    }
+}
+
+pub fn form_member_roles(t: bloodlineui.core.Theme, state: FormMemberRolesState, mut v: web_runtime.View<FormMemberRolesMsg>) {
+    let roles: [SelectOption; 3] = [
+        SelectOption { value: "admin", label: bloodlineui.core.tr(t, "Admin", "管理员") },
+        SelectOption { value: "editor", label: bloodlineui.core.tr(t, "Editor", "编辑者") },
+        SelectOption { value: "viewer", label: bloodlineui.core.tr(t, "Viewer", "只读成员") },
+    ]
+    let inv_txt = "${bloodlineui.core.tr(t, "Invites sent", "已发送邀请")}: ${state.invited_count}"
+    let pend_txt = "${bloodlineui.core.tr(t, "Pending role edits", "待保存变更")}: ${state.pending_changes}"
+    card(t, mut v, bloodlineui.core.tr(t, "Team & RBAC roles", "团队与角色权限"), .Panel) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            field_text(t, mut v, "invite-em", bloodlineui.core.tr(t, "Invite by email", "通过邮箱邀请"), state.invite_email, TextFieldSpec { kind: .Email, placeholder: "teammate@org.io" }, .Some({ move s => .SetInviteEmail(move s) }))
+            button(t, mut v, "invite-send", bloodlineui.core.tr(t, "Send invite", "发送邀请"), ButtonSpec { tone: .Primary }, .Some({ => .SendInvite }))
+        }
+        if state.invited_count > 0u64 {
+            badge(t, mut v, inv_txt, .Success)
+        }
+        v.div(web_runtime.Attrs { class: "bl-grid-2" }) { v =>
+            field_select(t, mut v, "role-a", "Ada Lovelace", state.role_a, roles, .Some({ move r => .SetRoleA(move r) }))
+            field_select(t, mut v, "role-b", "Kenji Sato", state.role_b, roles, .Some({ move r => .SetRoleB(move r) }))
+        }
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(pend_txt) }
+            button(t, mut v, "roles-save", bloodlineui.core.tr(t, "Save role changes", "保存角色变更"), ButtonSpec { tone: .Primary, disabled: state.pending_changes == 0u64 }, .Some({ => .SaveRoles }))
+        }
+    }
+}
+
+// 16. web:app-form-webhooks (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct FormWebhooksState {
+    pub endpoint_url: str = "https://hooks.example.com/events"
+    pub ev_deploy: bool = true
+    pub ev_invoice: bool = false
+    pub secret_revealed: bool = false
+    pub test_sent: bool = false
+}
+
+@derive(Eq, Show)
+pub enum FormWebhooksMsg {
+    SetUrl(str)
+    ToggleDeploy
+    ToggleInvoice
+    ToggleSecret
+    SendTest
+}
+
+pub fn form_webhooks_update(mut s: FormWebhooksState, move msg: FormWebhooksMsg) {
+    match move msg {
+        .SetUrl(u) => { s.endpoint_url = move u; s.test_sent = false },
+        .ToggleDeploy => s.ev_deploy = !s.ev_deploy,
+        .ToggleInvoice => s.ev_invoice = !s.ev_invoice,
+        .ToggleSecret => s.secret_revealed = !s.secret_revealed,
+        .SendTest => s.test_sent = true,
+    }
+}
+
+pub fn form_webhooks(t: bloodlineui.core.Theme, state: FormWebhooksState, mut v: web_runtime.View<FormWebhooksMsg>) {
+    card(t, mut v, bloodlineui.core.tr(t, "Webhook endpoint", "Webhook 端点配置"), .Panel) { v =>
+        field_text(t, mut v, "wh-url", bloodlineui.core.tr(t, "Endpoint URL", "端点地址"), state.endpoint_url, TextFieldSpec { kind: .Url }, .Some({ move u => .SetUrl(move u) }))
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            checkbox(t, mut v, "wh-ev-dep", "deploy.completed", CheckboxSpec { checked: state.ev_deploy }, .Some({ _ => .ToggleDeploy }))
+            checkbox(t, mut v, "wh-ev-inv", "invoice.paid", CheckboxSpec { checked: state.ev_invoice }, .Some({ _ => .ToggleInvoice }))
+        }
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.code() { v => v.text(if state.secret_revealed { "whsec_9a82f4e10c7b4d21" } else { "whsec_••••••••••••4d21" }) }
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                button(t, mut v, "wh-sec-btn", if state.secret_revealed { bloodlineui.core.tr(t, "Mask secret", "隐藏密钥") } else { bloodlineui.core.tr(t, "Reveal secret", "显示密钥") }, ButtonSpec { tone: .Outline, size: .Sm }, .Some({ => .ToggleSecret }))
+                button(t, mut v, "wh-test-btn", bloodlineui.core.tr(t, "Send test event", "发送测试事件"), ButtonSpec { tone: .Primary, size: .Sm }, .Some({ => .SendTest }))
+            }
+        }
+        if state.test_sent {
+            alert_banner(t, mut v, "wh-test-ok", bloodlineui.core.tr(t, "200 OK delivered", "200 OK 投递成功"), bloodlineui.core.tr(t, "Signed test payload accepted in 84ms.", "签名测试载荷已在 84ms 内被接收。"), .Success)
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 5: App / Notifications & overlays (4 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 17. web:app-notice-inbox (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct NoticeInboxState {
+    pub open: bool = true
+    pub unread_only: bool = false
+    pub read_ids: Vec<u64> = []
+}
+
+@derive(Copy, Eq, Show)
+pub enum NoticeInboxMsg {
+    ToggleOpen
+    SetUnreadOnly(bool)
+    MarkRead(u64)
+    MarkAllRead
+}
+
+pub fn notice_inbox_update(mut s: NoticeInboxState, move msg: NoticeInboxMsg) {
+    match msg {
+        .ToggleOpen => s.open = !s.open,
+        .SetUnreadOnly(u) => s.unread_only = u,
+        .MarkRead(id) => {
+            if !bloodlineui.core.id_set_contains(s.read_ids.view_of(), id) { s.read_ids.push(id) }
+        },
+        .MarkAllRead => s.read_ids = [1u64, 2u64, 3u64],
+    }
+}
+
+pub fn notice_inbox(t: bloodlineui.core.Theme, state: NoticeInboxState, mut v: web_runtime.View<NoticeInboxMsg>) {
+    let notes: [(u64, str, str); 3] = [
+        (1u64, bloodlineui.core.tr(t, "Release v2.4 deployed", "版本 v2.4 已上线"), "2m"),
+        (2u64, bloodlineui.core.tr(t, "New member joined Design", "新成员加入设计组"), "18m"),
+        (3u64, bloodlineui.core.tr(t, "Monthly invoice ready", "月度账单已生成"), "1h"),
+    ]
+    let unread = 3u64 - std.num.min(3u64, state.read_ids.len())
+    let bell_lbl = "${bloodlineui.core.tr(t, "Inbox", "收件箱")} (${unread})"
+    let unread_lbl = "${unread} ${bloodlineui.core.tr(t, "unread", "未读")}"
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            button(t, mut v, "inbox-bell", bell_lbl, ButtonSpec { tone: .Secondary, icon_glyph: .Some(.Bell) }, .Some({ => .ToggleOpen }))
+            if unread > 0u64 { badge(t, mut v, unread_lbl, .Accent) }
+        }
+        popover(t, mut v, "inbox-pop", state.open, bloodlineui.core.tr(t, "Notifications", "通知列表")) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                segmented_control(t, mut v, "inbox-filter", bloodlineui.core.tr(t, "Filter notifications", "筛选通知"), if state.unread_only { 1u64 } else { 0u64 }, [bloodlineui.core.tr(t, "All", "全部"), bloodlineui.core.tr(t, "Unread", "未读")], .Some({ i => .SetUnreadOnly(i == 1u64) }))
+                button(t, mut v, "inbox-mark-all", bloodlineui.core.tr(t, "Mark all read", "全部已读"), ButtonSpec { tone: .Ghost, size: .Sm }, .Some({ => .MarkAllRead }))
+            }
+            for i in 0..notes.len() {
+                let (id, title, ago) = notes[i]
+                let is_read = bloodlineui.core.id_set_contains(state.read_ids.view_of(), id)
+                if state.unread_only && is_read { continue }
+                let row_txt = "${title} · ${ago}"
+                let rkey = "read-${id}"
+                v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                    v.span() { v => v.text(row_txt) }
+                    if is_read {
+                        badge(t, mut v, bloodlineui.core.tr(t, "Read", "已读"), .Neutral)
+                    } else {
+                        button_msg(t, mut v, rkey, bloodlineui.core.tr(t, "Mark read", "标为已读"), ButtonSpec { tone: .Outline, size: .Sm }) { => .MarkRead(id) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 18. web:app-notice-toasts (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct NoticeToastStackState {
+    pub total_toasts: u64 = 5u64
+    pub last_undone: u64 = 0u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum NoticeToastStackMsg {
+    PushToast
+    UndoToast(u64)
+    DismissToast(u64)
+}
+
+pub fn notice_toast_stack_update(mut s: NoticeToastStackState, move msg: NoticeToastStackMsg) {
+    match msg {
+        .PushToast => s.total_toasts += 1u64,
+        .UndoToast(id) => {
+            s.last_undone = id
+            if s.total_toasts > 0u64 { s.total_toasts -= 1u64 }
+        },
+        .DismissToast(_id) => {
+            if s.total_toasts > 0u64 { s.total_toasts -= 1u64 }
+        },
+    }
+}
+
+pub fn notice_toast_stack(t: bloodlineui.core.Theme, state: NoticeToastStackState, mut v: web_runtime.View<NoticeToastStackMsg>) {
+    let items: Vec<ToastItem> = []
+    for i in 0..state.total_toasts {
+        let id = i + 1u64
+        items.push(ToastItem {
+            id,
+            title: "${bloodlineui.core.tr(t, "Archived item", "已归档条目")} #${id}",
+            tone: if i == 0u64 { .Success } else { .Neutral },
+            can_undo: true,
+        })
+    }
+    let undo_txt = "${bloodlineui.core.tr(t, "Undid", "已撤销")} #${state.last_undone}"
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            button(t, mut v, "toast-push", bloodlineui.core.tr(t, "Queue toast", "新增轻提示"), ButtonSpec { tone: .Secondary, size: .Sm, icon_glyph: .Some(.Plus) }, .Some({ => .PushToast }))
+            if state.last_undone > 0u64 {
+                badge(t, mut v, undo_txt, .Accent)
+            }
+        }
+        toast_region(t, mut v, items.view_of(), 4u64, .Some({ id => .UndoToast(id) }), .Some({ id => .DismissToast(id) }))
+    }
+}
+
+// 19. web:app-notice-banner (Tier 1)
+pub struct NoticeSystemBannerProps {
+    pub title_en: str = "Scheduled maintenance window"
+    pub title_zh: str = "计划维护窗口"
+    pub body_en: str = "EU-West read replicas will upgrade Sunday 02:00 UTC with zero expected downtime."
+    pub body_zh: str = "欧洲西部只读副本将于周日 02:00 UTC 升级，预计无服务中断。"
+}
+
+pub fn notice_system_banner<M: std.Storable>(t: bloodlineui.core.Theme, props: NoticeSystemBannerProps, mut v: web_runtime.View<M>) {
+    alert_banner(t, mut v, "bl-sys-banner", bloodlineui.core.tr(t, props.title_en, props.title_zh), bloodlineui.core.tr(t, props.body_en, props.body_zh), .Warning, true)
+}
+
+// 20. web:app-notice-confirm (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct NoticeConfirmModalState {
+    pub open: bool = true
+    pub phrase_draft: str = ""
+    pub confirmed: bool = false
+}
+
+@derive(Eq, Show)
+pub enum NoticeConfirmModalMsg {
+    Open
+    Close
+    SetDraft(str)
+    Confirm
+}
+
+pub fn notice_confirm_modal_update(mut s: NoticeConfirmModalState, move msg: NoticeConfirmModalMsg) {
+    match move msg {
+        .Open => { s.open = true; s.confirmed = false },
+        .Close => s.open = false,
+        .SetDraft(d) => s.phrase_draft = move d,
+        .Confirm => {
+            if bloodlineui.core.exact_approval("prod-cluster", s.phrase_draft) {
+                s.confirmed = true
+                s.open = false
+            }
+        },
+    }
+}
+
+pub fn notice_confirm_modal(t: bloodlineui.core.Theme, state: NoticeConfirmModalState, mut v: web_runtime.View<NoticeConfirmModalMsg>) {
+    let ok = bloodlineui.core.exact_approval("prod-cluster", state.phrase_draft)
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            button(t, mut v, "open-confirm", bloodlineui.core.tr(t, "Delete cluster", "删除集群"), ButtonSpec { tone: .Danger }, .Some({ => .Open }))
+            if state.confirmed { badge(t, mut v, bloodlineui.core.tr(t, "Deletion confirmed", "已确认删除"), .Danger) }
+        }
+        modal_dialog(t, mut v, "bl-confirm-dlg", bloodlineui.core.tr(t, "Confirm permanent deletion", "确认永久删除"), state.open, .Some({ => .Close })) { v =>
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "This permanently removes prod-cluster and 3 attached volumes.", "此操作将永久删除 prod-cluster 及 3 个挂载卷。")) }
+            field_text(t, mut v, "confirm-phrase", bloodlineui.core.tr(t, "Type prod-cluster to confirm", "输入 prod-cluster 以确认"), state.phrase_draft, TextFieldSpec { placeholder: "prod-cluster" }, .Some({ move d => .SetDraft(move d) }))
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                button(t, mut v, "confirm-go", bloodlineui.core.tr(t, "Delete permanently", "永久删除"), ButtonSpec { tone: .Danger, disabled: !ok }, .Some({ => .Confirm }))
+                button(t, mut v, "confirm-cancel", bloodlineui.core.tr(t, "Cancel", "取消"), ButtonSpec { tone: .Ghost }, .Some({ => .Close }))
+            }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 6: App / Empty, error & status (3 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 21. web:app-state-empty (Tier 0)
+pub struct StateEmptyWorkspaceProps {
+    pub cta_href: str = "#create-project"
+    pub import_href: str = "#import-repo"
+}
+
+pub fn state_empty_workspace<M: std.Storable>(t: bloodlineui.core.Theme, props: StateEmptyWorkspaceProps, mut v: web_runtime.View<M>) {
+    v.section(web_runtime.Attrs { class: "bl-surface-panel bl-empty" }) { v =>
+        icon(mut v, .Folder, 30u32)
+        v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "No projects yet", "尚无项目")) }
+        v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Create your first project to configure deployments, environments, and team permissions.", "创建首个项目以配置部署流水线、环境与团队权限。")) }
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            link(t, mut v, props.cta_href, bloodlineui.core.tr(t, "Create project", "创建项目"), LinkSpec { class: "bl-btn bl-btn-primary" })
+            link(t, mut v, props.import_href, bloodlineui.core.tr(t, "Import repository", "导入代码仓库"))
+        }
+    }
+}
+
+// 22. web:app-state-error (Tier 1)
+pub struct StateErrorPageProps {
+    pub status_code: str = "404"
+    pub request_id: str = "req_01J9Z4K8M2N7"
+    pub home_href: str = "/"
+}
+
+pub fn state_error_page<M: std.Storable>(t: bloodlineui.core.Theme, props: StateErrorPageProps, mut v: web_runtime.View<M>) {
+    v.section(web_runtime.Attrs { class: "bl-surface-panel bl-empty" }) { v =>
+        badge(t, mut v, props.status_code, .Danger)
+        v.h2(web_runtime.Attrs { class: "bl-title" }) { v => v.text(bloodlineui.core.tr(t, "Page not found", "页面不存在")) }
+        v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "The resource may have moved or you may not have access to this workspace.", "该资源可能已迁移，或你当前没有此工作区的访问权限。")) }
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            v.code() { v => v.text(props.request_id) }
+            button_tap(t, mut v, "err-copy-id", bloodlineui.core.tr(t, "Copy request ID", "复制请求 ID"), .Copy { text: props.request_id.clone(), done: bloodlineui.core.tr(t, "Copied", "已复制") }, ButtonSpec { tone: .Outline, size: .Sm, icon_glyph: .Some(.Copy) })
+        }
+        link(t, mut v, props.home_href, bloodlineui.core.tr(t, "Return to dashboard", "返回控制台"), LinkSpec { class: "bl-btn bl-btn-primary" })
+    }
+}
+
+// 23. web:app-state-activity (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct StateActivityFeedState {
+    pub filter_kind: u64 = 0u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum StateActivityFeedMsg { SetFilter(u64) }
+
+pub fn state_activity_feed_update(mut s: StateActivityFeedState, move msg: StateActivityFeedMsg) {
+    match msg { .SetFilter(k) => s.filter_kind = k }
+}
+
+pub fn state_activity_feed(t: bloodlineui.core.Theme, state: StateActivityFeedState, mut v: web_runtime.View<StateActivityFeedMsg>) {
+    let events: [(str, str, str, u64); 3] = [
+        ("Ada Lovelace", bloodlineui.core.tr(t, "promoted release v2.4 to production", "将版本 v2.4 推送至生产环境"), "10:14", 1u64),
+        ("Lin Mei", bloodlineui.core.tr(t, "rotated webhook signing secret", "轮换了 Webhook 签名密钥"), "09:42", 2u64),
+        ("Kenji Sato", bloodlineui.core.tr(t, "deployed edge-router in ap-east", "在 ap-east 部署了 edge-router"), "08:55", 1u64),
+    ]
+    card(t, mut v, bloodlineui.core.tr(t, "Activity & audit feed", "活动与审计流"), .Panel) { v =>
+        segmented_control(t, mut v, "act-filter", bloodlineui.core.tr(t, "Filter events", "筛选事件"), state.filter_kind, [bloodlineui.core.tr(t, "All", "全部"), bloodlineui.core.tr(t, "Deploys", "部署"), bloodlineui.core.tr(t, "Security", "安全")], .Some({ k => .SetFilter(k) }))
+        v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+            for i in 0..events.len() {
+                let (actor, summary, ts, kind) = events[i]
+                if state.filter_kind != 0u64 && state.filter_kind != kind { continue }
+                let row_txt = "${actor} ${summary}"
+                v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                    v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                        avatar(t, mut v, actor)
+                        v.span() { v => v.text(row_txt) }
+                    }
+                    v.el("time", web_runtime.Attrs { class: "bl-muted bl-tabular" }) { v => v.text(ts) }
+                }
+            }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 7: App / Onboarding & checklists (3 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 24. web:app-onboard-checklist (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct OnboardChecklistState {
+    pub completed_ids: Vec<u64> = [1u64]
+    pub dismissed: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub enum OnboardChecklistMsg {
+    ToggleStep(u64)
+    Dismiss
+    Restore
+}
+
+pub fn onboard_checklist_update(mut s: OnboardChecklistState, move msg: OnboardChecklistMsg) {
+    match msg {
+        .ToggleStep(id) => s.completed_ids = bloodlineui.core.id_set_toggle(s.completed_ids.view_of(), id),
+        .Dismiss => s.dismissed = true,
+        .Restore => s.dismissed = false,
+    }
+}
+
+pub fn onboard_checklist(t: bloodlineui.core.Theme, state: OnboardChecklistState, mut v: web_runtime.View<OnboardChecklistMsg>) {
+    if state.dismissed {
+        button(t, mut v, "chk-restore", bloodlineui.core.tr(t, "Show setup checklist", "显示初始化清单"), ButtonSpec { tone: .Outline, size: .Sm }, .Some({ => .Restore }))
+        return
+    }
+    let steps: [(u64, str); 3] = [
+        (1u64, bloodlineui.core.tr(t, "Connect Git repository", "关联 Git 仓库")),
+        (2u64, bloodlineui.core.tr(t, "Configure custom domain", "配置自定义域名")),
+        (3u64, bloodlineui.core.tr(t, "Invite first teammate", "邀请首位协作成员")),
+    ]
+    let done = std.num.min(3u64, state.completed_ids.len())
+    let prog_lbl = "${done}/3 ${bloodlineui.core.tr(t, "steps completed", "步已完成")}"
+    card(t, mut v, bloodlineui.core.tr(t, "Workspace setup", "工作区初始化"), .Panel) { v =>
+        progress(t, mut v, prog_lbl, done, 3u64)
+        for i in 0..steps.len() {
+            let (id, label) = steps[i]
+            let is_done = bloodlineui.core.id_set_contains(state.completed_ids.view_of(), id)
+            let ckey = "onb-step-${id}"
+            checkbox_msg(t, mut v, ckey, label, CheckboxSpec { checked: is_done }) { _ => .ToggleStep(id) }
+        }
+        if done == 3u64 {
+            button(t, mut v, "chk-dismiss", bloodlineui.core.tr(t, "Dismiss checklist", "收起清单"), ButtonSpec { tone: .Secondary, size: .Sm }, .Some({ => .Dismiss }))
+        }
+    }
+}
+
+// 25. web:app-onboard-wizard (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct OnboardWizardState {
+    pub step: u64 = 0u64
+    pub org_name: str = ""
+    pub zone: str = "us-east"
+    pub finished: bool = false
+}
+
+@derive(Eq, Show)
+pub enum OnboardWizardMsg {
+    SetOrgName(str)
+    SetRegion(str)
+    Back
+    Next
+}
+
+pub fn onboard_wizard_update(mut s: OnboardWizardState, move msg: OnboardWizardMsg) {
+    match move msg {
+        .SetOrgName(n) => s.org_name = move n,
+        .SetRegion(r) => s.zone = move r,
+        .Back => { if s.step > 0u64 { s.step -= 1u64; s.finished = false } },
+        .Next => {
+            if s.step < 2u64 { s.step += 1u64 } else { s.finished = true }
+        },
+    }
+}
+
+pub fn onboard_wizard(t: bloodlineui.core.Theme, state: OnboardWizardState, mut v: web_runtime.View<OnboardWizardMsg>) {
+    let title = "${bloodlineui.core.tr(t, "Create workspace", "创建工作区")} · ${state.step + 1u64}/3"
+    let org_disp = if state.org_name.is_empty() { bloodlineui.core.tr(t, "Untitled org", "未命名组织") } else { state.org_name }
+    let summary_txt = "${bloodlineui.core.tr(t, "Ready to provision", "准备创建")}: ${org_disp} (${state.zone})"
+    card(t, mut v, title, .Panel) { v =>
+        progress(t, mut v, bloodlineui.core.tr(t, "Onboarding progress", "向导进度"), state.step + 1u64, 3u64)
+        if state.step == 0u64 {
+            field_text(t, mut v, "wiz-org", bloodlineui.core.tr(t, "Organization name", "组织名称"), state.org_name, TextFieldSpec { placeholder: "Northstar Labs" }, .Some({ move s => .SetOrgName(move s) }))
+        } else if state.step == 1u64 {
+            field_select(t, mut v, "wiz-reg", bloodlineui.core.tr(t, "Data residency region", "数据驻留区域"), state.zone, [SelectOption { value: "us-east", label: "US East" }, SelectOption { value: "eu-west", label: "EU West" }], .Some({ move r => .SetRegion(move r) }))
+        } else {
+            v.p() { v => v.text(summary_txt) }
+            if state.finished {
+                alert_banner(t, mut v, "wiz-done", bloodlineui.core.tr(t, "Workspace created", "工作区已创建"), bloodlineui.core.tr(t, "Draft answers preserved through every step.", "所有步骤草稿均已完整保留并提交。"), .Success)
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            button(t, mut v, "wiz-back", bloodlineui.core.tr(t, "Back", "上一步"), ButtonSpec { tone: .Outline, disabled: state.step == 0u64 }, .Some({ => .Back }))
+            button(t, mut v, "wiz-next", if state.step == 2u64 { bloodlineui.core.tr(t, "Launch workspace", "完成创建") } else { bloodlineui.core.tr(t, "Continue", "下一步") }, ButtonSpec { tone: .Primary }, .Some({ => .Next }))
+        }
+    }
+}
+
+// 26. web:app-onboard-tour (Tier 1)
+pub struct OnboardTourCardProps {
+    pub group_id: str = "bl-tour"
+}
+
+pub fn onboard_tour_card<M: std.Storable>(t: bloodlineui.core.Theme, props: OnboardTourCardProps, mut v: web_runtime.View<M>) {
+    let g = props.group_id
+    let card_id = "${g}-card"
+    v.section(web_runtime.Attrs { id: card_id, class: "bl-surface-floating bl-glass bl-card" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            badge(t, mut v, bloodlineui.core.tr(t, "Guided tour · 3 steps", "功能引导 · 共 3 步"), .Accent)
+            button_tap(t, mut v, "tour-skip", bloodlineui.core.tr(t, "Skip", "跳过"), .Toggle { target: card_id.clone() }, ButtonSpec { tone: .Ghost, size: .Sm }, .Some(true), card_id)
+        }
+        v.div(web_runtime.Attrs { class: "bl-tabs-bar", role: "tablist" }) { v =>
+            button_tap(t, mut v, "tour-s1", "1/3", .Tab { group: g.clone(), panel: "s1", selected: true }, ButtonSpec { tone: .Ghost, size: .Sm })
+            button_tap(t, mut v, "tour-s2", "2/3", .Tab { group: g.clone(), panel: "s2", selected: false }, ButtonSpec { tone: .Ghost, size: .Sm })
+            button_tap(t, mut v, "tour-s3", "3/3", .Tab { group: g.clone(), panel: "s3", selected: false }, ButtonSpec { tone: .Ghost, size: .Sm })
+        }
+        v.div() { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "s1")
+            v.p() { v => v.text(bloodlineui.core.tr(t, "Step 1 of 3: Filter environments from the top bar without leaving the current route.", "第 1/3 步：直接从顶栏切换环境，无需离开当前页面。")) }
+        }
+        v.div(web_runtime.Attrs { hidden: true }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "s2")
+            v.p() { v => v.text(bloodlineui.core.tr(t, "Step 2 of 3: Press ⌘K at any time to jump to deployments, logs, or settings.", "第 2/3 步：随时按 ⌘K 跳转到部署、日志或设置。")) }
+        }
+        v.div(web_runtime.Attrs { hidden: true }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "s3")
+            v.p() { v => v.text(bloodlineui.core.tr(t, "Step 3 of 3: Dismiss this card anytime—it never blocks page interaction.", "第 3/3 步：随时可跳过或关闭，绝不阻塞页面正常操作。")) }
+        }
+    }
+}

@@ -1,0 +1,1206 @@
+namespace bloodlineui.web
+
+// Stateless semantic HTML + ARIA base web primitives.
+// Every function receives immutable caller state + `Theme` and emits semantic `.bl-*` elements.
+
+@derive(Copy, Eq, Show)
+pub enum ButtonTone { Primary, Secondary, Outline, Ghost, Danger, Glass }
+
+@derive(Copy, Eq, Show)
+pub enum Tone { Neutral, Accent, Success, Warning, Danger }
+
+@derive(Copy, Eq, Show)
+pub enum FieldInputKind { Text, Email, Password, Search, Url, Tel, Number, Date }
+
+priv fn usd_u64(n: u64) -> str {
+    let d = "$"
+    "${d}${n}"
+}
+
+priv fn usd_i64(n: i64) -> str {
+    let d = "$"
+    "${d}${n}"
+}
+
+priv fn btn_class(tone: ButtonTone, size: bloodlineui.core.ControlSize, extra: str) -> str {
+    let t = match tone {
+        .Primary => "bl-btn-primary",
+        .Secondary => "bl-btn-secondary",
+        .Outline => "bl-btn-outline",
+        .Ghost => "bl-btn-ghost",
+        .Danger => "bl-btn-danger",
+        .Glass => "bl-btn-glass bl-glass",
+    }
+    let s = match size {
+        .Sm => " bl-btn-sm",
+        .Md => "",
+        .Lg => " bl-btn-lg",
+    }
+    if extra.is_empty() { "bl-btn ${t}${s}" } else { "bl-btn ${t}${s} ${extra}" }
+}
+
+priv fn tone_class(tone: Tone) -> str {
+    match tone {
+        .Neutral => "bl-tone-neutral",
+        .Accent => "bl-tone-accent",
+        .Success => "bl-tone-success",
+        .Warning => "bl-tone-warning",
+        .Danger => "bl-tone-danger",
+    }
+}
+
+priv fn surface_class(t: bloodlineui.core.Theme, role: bloodlineui.core.SurfaceRole, extra: str) -> str {
+    let base = match role {
+        .Panel => "bl-surface-panel",
+        .Raised => "bl-surface-raised",
+        .Bar => if t.is_glass() { "bl-surface-bar bl-glass" } else { "bl-surface-bar" },
+        .Pill => if t.is_glass() { "bl-surface-pill bl-glass" } else { "bl-surface-pill" },
+        .Floating => if t.is_glass() { "bl-surface-floating bl-glass" } else { "bl-surface-floating" },
+        .Modal => if t.is_glass() { "bl-surface-modal bl-glass" } else { "bl-surface-modal" },
+    }
+    if extra.is_empty() { base } else { "${base} ${extra}" }
+}
+
+priv fn clone_tap(a: web_runtime.Tap) -> web_runtime.Tap {
+    match a {
+        .Copy { text, done } => .Copy { text: text.clone(), done: done.clone() },
+        .Tab { group, panel, selected, query } => .Tab { group: group.clone(), panel: panel.clone(), selected, query: query.clone() },
+        .Toggle { target } => .Toggle { target: target.clone() },
+        .DocAttr { name, value, remember } => .DocAttr { name: name.clone(), value: value.clone(), remember },
+    }
+}
+
+pub struct ButtonSpec {
+    pub tone: ButtonTone = .Primary
+    pub size: bloodlineui.core.ControlSize = .Md
+    pub disabled: bool = false
+    pub busy: bool = false
+    pub pressed: Option<bool> = .None
+    pub submit: bool = false
+    pub icon_glyph: Option<WebIcon> = .None
+    pub class: str = ""
+}
+
+/// Stateless semantic `<button>` with optional click message factory (Tier 0 when `.None`, Tier 2 when `.Some`).
+pub fn button<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    key: str,
+    label: str,
+    spec: ButtonSpec = ButtonSpec {},
+    on_click: Option<fn() -> M> = .None,
+) {
+    let cls = btn_class(spec.tone, spec.size, spec.class)
+    v.el("button", web_runtime.Attrs { key, class: cls, disabled: spec.disabled }) { v =>
+        v.attr("type", if spec.submit { "submit" } else { "button" })
+        if spec.busy { v.aria(.Busy(true)) }
+        if spec.pressed is .Some(p) { v.aria(.Pressed(p)) }
+        if on_click is .Some(cb) { v.on_click(cb()) }
+        if spec.icon_glyph is .Some(g) { icon(mut v, g, 15u32) }
+        v.span() { v => v.text(label) }
+    }
+}
+
+/// Stateless semantic `<button>` emitting a concrete click message (convenient when `msg` carries data).
+pub fn button_msg<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    key: str,
+    label: str,
+    spec: ButtonSpec,
+    emit: () -> M,
+) {
+    let cls = btn_class(spec.tone, spec.size, spec.class)
+    v.el("button", web_runtime.Attrs { key, class: cls, disabled: spec.disabled }) { v =>
+        v.attr("type", if spec.submit { "submit" } else { "button" })
+        if spec.busy { v.aria(.Busy(true)) }
+        if spec.pressed is .Some(p) { v.aria(.Pressed(p)) }
+        v.on_click(emit())
+        if spec.icon_glyph is .Some(g) { icon(mut v, g, 15u32) }
+        v.span() { v => v.text(label) }
+    }
+}
+
+/// Tier 1 declarative `blood-tap` button (zero WASM).
+pub fn button_tap<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    key: str,
+    label: str,
+    tap_action: web_runtime.Tap,
+    spec: ButtonSpec = ButtonSpec { tone: .Secondary },
+    expanded: Option<bool> = .None,
+    controls: str = "",
+) {
+    let cls = btn_class(spec.tone, spec.size, spec.class)
+    v.el("button", web_runtime.Attrs { key, class: cls, disabled: spec.disabled }) { v =>
+        v.attr("type", "button")
+        if expanded is .Some(e) { v.aria(.Expanded(e)) }
+        if !controls.is_empty() { v.attr("aria-controls", controls) }
+        v.tap(clone_tap(tap_action))
+        if spec.icon_glyph is .Some(g) { icon(mut v, g, 15u32) }
+        v.span() { v => v.text(label) }
+    }
+}
+
+/// Accessible icon-only `<button>` requiring an explicit `aria-label`.
+pub fn icon_button<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    key: str,
+    aria_label: str,
+    glyph: WebIcon,
+    tone: ButtonTone = .Ghost,
+    size: bloodlineui.core.ControlSize = .Md,
+    disabled: bool = false,
+    pressed: Option<bool> = .None,
+    on_click: Option<fn() -> M> = .None,
+) {
+    let cls = btn_class(tone, size, "bl-btn-icon")
+    v.el("button", web_runtime.Attrs { key, class: cls, label: aria_label, title: aria_label, disabled }) { v =>
+        v.attr("type", "button")
+        if pressed is .Some(p) { v.aria(.Pressed(p)) }
+        if on_click is .Some(cb) { v.on_click(cb()) }
+        icon(mut v, glyph, 16u32)
+    }
+}
+
+/// Accessible icon-only `<button>` emitting a closure-computed click message.
+pub fn icon_button_msg<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    key: str,
+    aria_label: str,
+    glyph: WebIcon,
+    tone: ButtonTone,
+    size: bloodlineui.core.ControlSize,
+    disabled: bool,
+    pressed: Option<bool>,
+    emit: () -> M,
+) {
+    let cls = btn_class(tone, size, "bl-btn-icon")
+    v.el("button", web_runtime.Attrs { key, class: cls, label: aria_label, title: aria_label, disabled }) { v =>
+        v.attr("type", "button")
+        if pressed is .Some(p) { v.aria(.Pressed(p)) }
+        v.on_click(emit())
+        icon(mut v, glyph, 16u32)
+    }
+}
+
+pub struct LinkSpec {
+    pub active: bool = false
+    pub external: bool = false
+    pub class: str = "bl-link"
+}
+
+/// Semantic `<a href>` with external `rel="noopener noreferrer"` and active `aria-current="page"`.
+pub fn link<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    href: str,
+    label: str,
+    spec: LinkSpec = LinkSpec {},
+) {
+    let safe_href = if web_runtime.is_safe_url(href) { href } else { "#" }
+    v.link(safe_href, web_runtime.Attrs { class: spec.class }) { v =>
+        if spec.active { v.aria(.Current("page")) }
+        if spec.external {
+            v.attr("target", "_blank")
+            v.attr("rel", "noopener noreferrer")
+        }
+        v.text(label)
+        if spec.external { icon(mut v, .ExternalLink, 13u32, true) }
+    }
+}
+
+/// Semantic status/label pill badge.
+pub fn badge<M: std.Storable>(_t: bloodlineui.core.Theme, mut v: web_runtime.View<M>, label: str, tone: Tone = .Neutral) {
+    let cls = "bl-badge ${tone_class(tone)}"
+    v.span(web_runtime.Attrs { class: cls }) { v =>
+        v.text(label)
+    }
+}
+
+/// Filter/category tag with optional accessible remove button.
+pub fn tag<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    key: str,
+    label: str,
+    on_remove: Option<fn() -> M> = .None,
+) {
+    let rm_key = "${key}-rm"
+    let rm_label = "${bloodlineui.core.tr(t, "Remove", "移除")} ${label}"
+    v.span(web_runtime.Attrs { key, class: "bl-tag" }) { v =>
+        v.span() { v => v.text(label) }
+        if on_remove is .Some(cb) {
+            v.el("button", web_runtime.Attrs { key: rm_key, class: "bl-tag-remove", label: rm_label }) { v =>
+                v.attr("type", "button")
+                v.on_click(cb())
+                icon(mut v, .Close, 12u32)
+            }
+        }
+    }
+}
+
+/// Keyboard shortcut cap `<kbd>`.
+pub fn kbd<M: std.Storable>(_t: bloodlineui.core.Theme, mut v: web_runtime.View<M>, keys: str) {
+    v.el("kbd", web_runtime.Attrs { class: "bl-kbd" }) { v =>
+        v.text(keys)
+    }
+}
+
+pub struct AvatarSpec {
+    pub src: str = ""
+    pub online: bool = false
+    pub large: bool = false
+}
+
+/// Initials or image avatar with optional online presence indicator.
+pub fn avatar<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    name: str,
+    spec: AvatarSpec = AvatarSpec {},
+) {
+    let cls = if spec.large { "bl-avatar bl-avatar-lg" } else { "bl-avatar" }
+    let initials = bloodlineui.core.avatar_initials(name)
+    v.span(web_runtime.Attrs { class: cls, role: "img", label: name }) { v =>
+        if !spec.src.is_empty() && web_runtime.is_safe_url(spec.src) {
+            v.el("img") { v =>
+                v.attr("src", spec.src)
+                v.attr("alt", name)
+                v.attr("width", if spec.large { "44" } else { "32" })
+                v.attr("height", if spec.large { "44" } else { "32" })
+            }
+        } else {
+            v.text(initials)
+        }
+        if spec.online {
+            v.span(web_runtime.Attrs { class: "bl-avatar-dot", decorative: true }) { _v => () }
+        }
+    }
+}
+
+/// Overlapping group of avatars with optional overflow count badge.
+pub fn avatar_group<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>, names: [str], max_show: u64 = 4u64) {
+    let shown = std.num.min(names.len(), max_show)
+    let grp_label = bloodlineui.core.tr(t, "Members", "成员")
+    v.div(web_runtime.Attrs { class: "bl-avatar-group", role: "group", label: grp_label }) { v =>
+        for i in 0..shown {
+            avatar(t, mut v, names[i])
+        }
+        if names.len() > shown {
+            let extra = names.len() - shown
+            let extra_txt = "+${extra}"
+            v.span(web_runtime.Attrs { class: "bl-avatar" }) { v => v.text(extra_txt) }
+        }
+    }
+}
+
+/// Surface container resolving `SurfaceRole` coherently with the active `StylePreset`.
+pub fn surface<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    role: bloodlineui.core.SurfaceRole,
+    class: str = "",
+    body: (mut web_runtime.View<M>) -> (),
+) {
+    let cls = surface_class(t, role, class)
+    v.div(web_runtime.Attrs { class: cls }, body)
+}
+
+/// Semantic `<section>` card with surface role styling.
+pub fn card<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    title: str = "",
+    role: bloodlineui.core.SurfaceRole = .Panel,
+    class: str = "",
+    body: (mut web_runtime.View<M>) -> (),
+) {
+    let extra = if class.is_empty() { "bl-card" } else { "bl-card ${class}" }
+    let cls = surface_class(t, role, extra)
+    v.section(web_runtime.Attrs { class: cls }) { v =>
+        if !title.is_empty() {
+            v.h3(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(title) }
+        }
+        body(mut v)
+    }
+}
+
+/// Semantic `<hr>` horizontal divider.
+pub fn divider<M: std.Storable>(_t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
+    v.leaf("hr", web_runtime.Attrs { class: "bl-divider" })
+}
+
+pub struct TextFieldSpec {
+    pub kind: FieldInputKind = .Text
+    pub placeholder: str = ""
+    pub hint: str = ""
+    pub error: str = ""
+    pub autocomplete: str = ""
+    pub required: bool = false
+    pub disabled: bool = false
+    pub readonly: bool = false
+}
+
+/// Associated `<label for>` + `<input>` with inline validation (`aria-invalid`, `aria-describedby`, `role="alert"`).
+pub fn field_text<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    id: str,
+    label: str,
+    value: str,
+    spec: TextFieldSpec = TextFieldSpec {},
+    on_input: Option<fn(move str) -> M> = .None,
+) {
+    let err_id = "${id}-err"
+    let hint_id = "${id}-hint"
+    let has_err = !spec.error.is_empty()
+    let has_hint = !spec.hint.is_empty()
+    let ty = match spec.kind {
+        .Text => "text",
+        .Email => "email",
+        .Password => "password",
+        .Search => "search",
+        .Url => "url",
+        .Tel => "tel",
+        .Number => "number",
+        .Date => "date",
+    }
+    v.div(web_runtime.Attrs { class: "bl-field" }) { v =>
+        v.label(web_runtime.Attrs { class: "bl-label" }) { v =>
+            v.attr("for", id)
+            v.text(label)
+        }
+        v.el("input", web_runtime.Attrs { key: id, id, class: "bl-input", disabled: spec.disabled }) { v =>
+            v.attr("type", ty)
+            v.attr("name", id)
+            v.value(value)
+            if !spec.placeholder.is_empty() { v.attr("placeholder", spec.placeholder) }
+            if !spec.autocomplete.is_empty() { v.attr("autocomplete", spec.autocomplete) }
+            if spec.required { v.attr("required", "") }
+            if spec.readonly { v.attr("readonly", "") }
+            if has_err {
+                v.aria(.Invalid(true))
+                v.attr("aria-describedby", err_id)
+            } else if has_hint {
+                v.attr("aria-describedby", hint_id)
+            }
+            if on_input is .Some(cb) {
+                v.on(web_runtime.INPUT) { ev =>
+                    if ev.composing { .None } else { .Some(cb(ev.value.clone())) }
+                }
+            }
+        }
+        if has_err {
+            v.p(web_runtime.Attrs { id: err_id, class: "bl-field-error", role: "alert" }) { v => v.text(spec.error) }
+        } else if has_hint {
+            v.p(web_runtime.Attrs { id: hint_id, class: "bl-field-hint" }) { v => v.text(spec.hint) }
+        }
+    }
+}
+
+pub struct TextareaSpec {
+    pub placeholder: str = ""
+    pub hint: str = ""
+    pub error: str = ""
+    pub rows: u32 = 4u32
+}
+
+/// Associated `<label for>` + `<textarea>` with inline error / hint.
+pub fn field_textarea<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    id: str,
+    label: str,
+    value: str,
+    spec: TextareaSpec = TextareaSpec {},
+    on_input: Option<fn(move str) -> M> = .None,
+) {
+    let err_id = "${id}-err"
+    let hint_id = "${id}-hint"
+    let rows_s = "${spec.rows}"
+    let has_err = !spec.error.is_empty()
+    let has_hint = !spec.hint.is_empty()
+    v.div(web_runtime.Attrs { class: "bl-field" }) { v =>
+        v.label(web_runtime.Attrs { class: "bl-label" }) { v =>
+            v.attr("for", id)
+            v.text(label)
+        }
+        v.el("textarea", web_runtime.Attrs { key: id, id, class: "bl-textarea" }) { v =>
+            v.attr("name", id)
+            v.attr("rows", rows_s)
+            v.value(value)
+            if !spec.placeholder.is_empty() { v.attr("placeholder", spec.placeholder) }
+            if has_err {
+                v.aria(.Invalid(true))
+                v.attr("aria-describedby", err_id)
+            } else if has_hint {
+                v.attr("aria-describedby", hint_id)
+            }
+            if on_input is .Some(cb) {
+                v.on(web_runtime.INPUT) { ev =>
+                    if ev.composing { .None } else { .Some(cb(ev.value.clone())) }
+                }
+            }
+        }
+        if has_err {
+            v.p(web_runtime.Attrs { id: err_id, class: "bl-field-error", role: "alert" }) { v => v.text(spec.error) }
+        } else if has_hint {
+            v.p(web_runtime.Attrs { id: hint_id, class: "bl-field-hint" }) { v => v.text(spec.hint) }
+        }
+    }
+}
+
+pub struct SelectOption {
+    pub value: str
+    pub label: str
+}
+
+/// Associated `<label for>` + native `<select>` with selected value.
+pub fn field_select<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    id: str,
+    label: str,
+    selected: str,
+    options: [SelectOption],
+    on_change: Option<fn(move str) -> M> = .None,
+) {
+    v.div(web_runtime.Attrs { class: "bl-field" }) { v =>
+        v.label(web_runtime.Attrs { class: "bl-label" }) { v =>
+            v.attr("for", id)
+            v.text(label)
+        }
+        v.el("select", web_runtime.Attrs { key: id, id, class: "bl-select" }) { v =>
+            v.attr("name", id)
+            v.value(selected)
+            if on_change is .Some(cb) {
+                v.on(web_runtime.CHANGE) { ev => .Some(cb(ev.value.clone())) }
+            }
+            for i in 0..options.len() {
+                let opt_val = options[i].value
+                let opt_lbl = options[i].label
+                let is_sel = opt_val == selected
+                v.el("option") { v =>
+                    v.attr("value", opt_val)
+                    if is_sel { v.attr("selected", "") }
+                    v.text(opt_lbl)
+                }
+            }
+        }
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub struct CheckboxSpec {
+    pub checked: bool = false
+    pub mixed: bool = false
+    pub disabled: bool = false
+}
+
+/// Tri-state native checkbox (`checked`, `mixed`, `disabled`).
+pub fn checkbox<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    key: str,
+    label: str,
+    spec: CheckboxSpec = CheckboxSpec {},
+    on_toggle: Option<fn(bool) -> M> = .None,
+) {
+    v.label(web_runtime.Attrs { class: "bl-check-label" }) { v =>
+        v.el("input", web_runtime.Attrs { key, disabled: spec.disabled }) { v =>
+            v.attr("type", "checkbox")
+            if spec.checked { v.attr("checked", "") }
+            if spec.mixed { v.attr("aria-checked", "mixed") }
+            if on_toggle is .Some(cb) {
+                v.on(web_runtime.CHANGE) { ev => .Some(cb(ev.checked)) }
+            }
+        }
+        v.span() { v => v.text(label) }
+    }
+}
+
+/// Tri-state native checkbox with a closure-computed toggle message.
+pub fn checkbox_msg<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    key: str,
+    label: str,
+    spec: CheckboxSpec,
+    emit: bool -> M,
+) {
+    v.label(web_runtime.Attrs { class: "bl-check-label" }) { v =>
+        v.el("input", web_runtime.Attrs { key, disabled: spec.disabled }) { v =>
+            v.attr("type", "checkbox")
+            if spec.checked { v.attr("checked", "") }
+            if spec.mixed { v.attr("aria-checked", "mixed") }
+            v.on(web_runtime.CHANGE) { ev => .Some(emit(ev.checked)) }
+        }
+        v.span() { v => v.text(label) }
+    }
+}
+
+/// Semantic `<button role="switch" aria-checked>` toggle control.
+pub fn switch_control<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    key: str,
+    label: str,
+    checked: bool,
+    on_toggle: Option<fn() -> M> = .None,
+) {
+    v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+        v.el("button", web_runtime.Attrs { key, class: "bl-switch", role: "switch", label }) { v =>
+            v.attr("type", "button")
+            v.aria(.Checked(checked))
+            if on_toggle is .Some(cb) { v.on_click(cb()) }
+            v.span(web_runtime.Attrs { class: "bl-switch-thumb", decorative: true }) { _v => () }
+        }
+        v.span() { v => v.text(label) }
+    }
+}
+
+priv fn radio_item<M: std.Storable>(
+    mut v: web_runtime.View<M>,
+    group_name: str,
+    idx: u64,
+    active: bool,
+    opt_txt: str,
+    on_select: Option<fn(u64) -> M>,
+) {
+    let rkey = "${group_name}-${idx}"
+    let rval = "${idx}"
+    v.label(web_runtime.Attrs { class: "bl-check-label" }) { v =>
+        v.el("input", web_runtime.Attrs { key: rkey }) { v =>
+            v.attr("type", "radio")
+            v.attr("name", group_name)
+            v.attr("value", rval)
+            if active { v.attr("checked", "") }
+            if on_select is .Some(cb) {
+                v.on(web_runtime.CHANGE) { _ev => .Some(cb(idx)) }
+            }
+        }
+        v.span() { v => v.text(opt_txt) }
+    }
+}
+
+priv fn radio_bind_keys<M: std.Storable>(
+    mut v: web_runtime.View<M>,
+    selected: u64,
+    dir: bloodlineui.core.LayoutDirection,
+    count: u64,
+    on_select: Option<fn(u64) -> M>,
+) {
+    let dis = Vec.filled<bool>(count, false)
+    if on_select is .Some(cb_key) {
+        v.on(web_runtime.KEY_DOWN) { ev =>
+            if ev.key == "ArrowDown" {
+                match bloodlineui.core.roving_next(selected, dis.view_of(), true) {
+                    .Some(nx) => .Some(cb_key(nx)),
+                    .None => .None,
+                }
+            } else if ev.key == "ArrowUp" {
+                match bloodlineui.core.roving_prev(selected, dis.view_of(), true) {
+                    .Some(pv) => .Some(cb_key(pv)),
+                    .None => .None,
+                }
+            } else if ev.key == "ArrowRight" {
+                match bloodlineui.core.roving_horizontal(selected, .Right, dir, dis.view_of(), true) {
+                    .Some(nx) => .Some(cb_key(nx)),
+                    .None => .None,
+                }
+            } else if ev.key == "ArrowLeft" {
+                match bloodlineui.core.roving_horizontal(selected, .Left, dir, dis.view_of(), true) {
+                    .Some(pv) => .Some(cb_key(pv)),
+                    .None => .None,
+                }
+            } else { .None }
+        }
+    }
+}
+
+/// Semantic `<fieldset role="radiogroup">` with roving keyboard support via `bloodlineui.core.roving_*`.
+pub fn radio_group<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    group_name: str,
+    legend: str,
+    selected: u64,
+    options: [str],
+    on_select: Option<fn(u64) -> M> = .None,
+) {
+    let dir = bloodlineui.core.layout_direction(t)
+    v.el("fieldset", web_runtime.Attrs { class: "bl-fieldset", role: "radiogroup" }) { v =>
+        v.el("legend", web_runtime.Attrs { class: "bl-label" }) { v => v.text(legend) }
+        radio_bind_keys(mut v, selected, dir, options.len(), on_select)
+        for i in 0..options.len() {
+            radio_item(mut v, group_name, i, i == selected, options[i], on_select)
+        }
+    }
+}
+
+/// Native `<input type="range">` slider with numeric readout.
+pub fn slider<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    id: str,
+    label: str,
+    value: i64,
+    min_v: i64,
+    max_v: i64,
+    step: i64 = 1i64,
+    unit: str = "",
+    on_change: Option<fn(i64) -> M> = .None,
+) {
+    let readout = "${value}${unit}"
+    let min_s = "${min_v}"
+    let max_s = "${max_v}"
+    let step_s = "${step}"
+    let val_s = "${value}"
+    v.div(web_runtime.Attrs { class: "bl-field" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.label(web_runtime.Attrs { class: "bl-label" }) { v =>
+                v.attr("for", id)
+                v.text(label)
+            }
+            v.span(web_runtime.Attrs { class: "bl-muted bl-tabular" }) { v => v.text(readout) }
+        }
+        v.el("input", web_runtime.Attrs { key: id, id, class: "bl-slider" }) { v =>
+            v.attr("type", "range")
+            v.attr("min", min_s)
+            v.attr("max", max_s)
+            v.attr("step", step_s)
+            v.value(val_s)
+            if on_change is .Some(cb) {
+                v.on(web_runtime.INPUT) { ev =>
+                    match bloodlineui.core.number_parse(ev.value) {
+                        .Some(num) => .Some(cb(num.round().to_i64())),
+                        .None => .None,
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn range_thumb<M: std.Storable>(
+    mut v: web_runtime.View<M>,
+    id: str,
+    label: str,
+    val_i: i64,
+    min_i: i64,
+    max_i: i64,
+    range: bloodlineui.core.FormRange,
+    lower: bool,
+    min_v: f32,
+    max_v: f32,
+    on_change: Option<fn(move bloodlineui.core.FormRange) -> M>,
+) {
+    let min_s = "${min_i}"
+    let max_s = "${max_i}"
+    let val_s = "${val_i}"
+    v.el("input", web_runtime.Attrs { key: id, id, class: "bl-slider", label }) { v =>
+        v.attr("type", "range")
+        v.attr("min", min_s)
+        v.attr("max", max_s)
+        v.value(val_s)
+        if on_change is .Some(cb) {
+            v.on(web_runtime.INPUT) { ev =>
+                match bloodlineui.core.number_parse(ev.value) {
+                    .Some(num) => {
+                        let next = bloodlineui.core.form_range_edit(range, lower, num.to_f32(), min_v, max_v)
+                        .Some(cb(move next))
+                    },
+                    .None => .None,
+                }
+            }
+        }
+    }
+}
+
+/// Ordered dual-thumb range slider guarded by `bloodlineui.core.form_range_edit`.
+pub fn range_slider<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    id: str,
+    label: str,
+    range: bloodlineui.core.FormRange,
+    min_v: f32,
+    max_v: f32,
+    prefix: str = "$",
+    on_change: Option<fn(move bloodlineui.core.FormRange) -> M> = .None,
+) {
+    let lo_i = range.low.round().to_i64()
+    let hi_i = range.high.round().to_i64()
+    let min_i = min_v.round().to_i64()
+    let max_i = max_v.round().to_i64()
+    let readout = "${prefix}${lo_i} – ${prefix}${hi_i}"
+    let lo_id = "${id}-lo"
+    let hi_id = "${id}-hi"
+    let min_lbl = bloodlineui.core.tr(t, "Minimum", "最小值")
+    let max_lbl = bloodlineui.core.tr(t, "Maximum", "最大值")
+    v.div(web_runtime.Attrs { class: "bl-field" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-label" }) { v => v.text(label) }
+            v.span(web_runtime.Attrs { class: "bl-muted bl-tabular" }) { v => v.text(readout) }
+        }
+        v.div(web_runtime.Attrs { class: "bl-grid-2" }) { v =>
+            range_thumb(mut v, lo_id, min_lbl, lo_i, min_i, max_i, range, true, min_v, max_v, on_change)
+            range_thumb(mut v, hi_id, max_lbl, hi_i, min_i, max_i, range, false, min_v, max_v, on_change)
+        }
+    }
+}
+
+/// Pill segmented control (`role="radiogroup"`).
+pub fn segmented_control<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    key: str,
+    aria_label: str,
+    selected: u64,
+    options: [str],
+    on_select: Option<fn(u64) -> M> = .None,
+) {
+    v.div(web_runtime.Attrs { key, class: "bl-segmented", role: "radiogroup", label: aria_label }) { v =>
+        for i in 0..options.len() {
+            let active = i == selected
+            let skey = "${key}-${i}"
+            let opt_txt = options[i]
+            v.el("button", web_runtime.Attrs { key: skey, class: "bl-seg-btn", role: "radio" }) { v =>
+                v.attr("type", "button")
+                v.aria(.Checked(active))
+                if on_select is .Some(cb) { v.on_click(cb(i)) }
+                v.text(opt_txt)
+            }
+        }
+    }
+}
+
+/// Segmented 1-char numeric OTP input (`inputmode="numeric"`, `autocomplete="one-time-code"`),
+/// distributing pasted codes via `bloodlineui.core.otp_normalize`.
+pub fn otp_input<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    id: str,
+    code: str,
+    length: u64 = 6u64,
+    on_change: Option<fn(move str) -> M> = .None,
+) {
+    let n = std.num.clamp(length, 4u64, 8u64)
+    let clean = bloodlineui.core.otp_normalize(code, n, true)
+    let grp_lbl = bloodlineui.core.tr(t, "Verification code", "验证码")
+    let digit_pfx = bloodlineui.core.tr(t, "Digit", "第")
+    let max_n_s = "${n}"
+    v.div(web_runtime.Attrs { class: "bl-otp-group", role: "group", label: grp_lbl }) { v =>
+        for i in 0..n {
+            let ch_str = if i < clean.len() { clean[i..(i + 1u64)].clone() } else { "" }
+            let cid = "${id}-${i}"
+            let digit_label = "${digit_pfx} ${i + 1u64}"
+            v.el("input", web_runtime.Attrs { key: cid, id: cid, class: "bl-otp-cell", label: digit_label }) { v =>
+                v.attr("type", "text")
+                v.attr("inputmode", "numeric")
+                v.attr("maxlength", if i == 0u64 { max_n_s } else { "1" })
+                if i == 0u64 { v.attr("autocomplete", "one-time-code") }
+                v.value(ch_str)
+                if on_change is .Some(cb) {
+                    v.on(web_runtime.INPUT) { ev =>
+                        let pasted = bloodlineui.core.otp_normalize(ev.value, n, true)
+                        if pasted.len() > 1u64 {
+                            .Some(cb(move pasted))
+                        } else {
+                            let b = std.text.Builder.with_capacity(n)
+                            for k in 0..n {
+                                if k == i {
+                                    if !pasted.is_empty() { b.push_str(pasted) }
+                                } else if k < clean.len() {
+                                    b.push_str(clean[k..(k + 1u64)])
+                                }
+                            }
+                            .Some(cb(b.finish()))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Semantic alert banner (`role="status"` or `role="alert"`) with optional `blood-tap` dismiss.
+pub fn alert_banner<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    id: str,
+    title: str,
+    body: str,
+    tone: Tone = .Accent,
+    dismissible_tap: bool = false,
+) {
+    let role = if tone == .Danger || tone == .Warning { "alert" } else { "status" }
+    let glyph = match tone {
+        .Success => WebIcon.Success,
+        .Warning => WebIcon.Warning,
+        .Danger => WebIcon.Error,
+        _ => WebIcon.Info,
+    }
+    let cls = "bl-alert ${tone_class(tone)}"
+    let dismiss_lbl = bloodlineui.core.tr(t, "Dismiss", "关闭")
+    v.div(web_runtime.Attrs { id, class: cls, role }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            icon(mut v, glyph, 16u32)
+            v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                if !title.is_empty() {
+                    v.el("strong") { v => v.text(title) }
+                }
+                v.p() { v => v.text(body) }
+            }
+        }
+        if dismissible_tap {
+            v.el("button", web_runtime.Attrs { class: "bl-btn bl-btn-ghost bl-btn-sm", label: dismiss_lbl }) { v =>
+                v.attr("type", "button")
+                v.aria(.Expanded(true))
+                v.attr("aria-controls", id)
+                v.tap(.Toggle { target: id.clone() })
+                icon(mut v, .Close, 14u32)
+            }
+        }
+    }
+}
+
+pub struct ToastItem {
+    pub id: u64
+    pub title: str
+    pub tone: Tone = .Neutral
+    pub can_undo: bool = false
+}
+
+priv fn toast_undo_btn<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    tid: u64,
+    undo_lbl: str,
+    on_undo: Option<fn(u64) -> M>,
+) {
+    let ukey = "undo-${tid}"
+    if on_undo is .Some(cb_u) {
+        button_msg(t, mut v, ukey, undo_lbl, ButtonSpec { tone: .Outline, size: .Sm }) { => cb_u(tid) }
+    }
+}
+
+priv fn toast_dismiss_btn<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    tid: u64,
+    dis_lbl: str,
+    on_dismiss: Option<fn(u64) -> M>,
+) {
+    let ckey = "close-${tid}"
+    if on_dismiss is .Some(cb_d) {
+        icon_button_msg(t, mut v, ckey, dis_lbl, .Close, .Ghost, .Sm, false, .None) { => cb_d(tid) }
+    }
+}
+
+priv fn toast_row<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    item: ToastItem,
+    undo_lbl: str,
+    dis_lbl: str,
+    on_undo: Option<fn(u64) -> M>,
+    on_dismiss: Option<fn(u64) -> M>,
+) {
+    let tid = item.id
+    let ttitle = item.title
+    let tcan_undo = item.can_undo
+    let tkey = "toast-${tid}"
+    let tcls = "${surface_class(t, .Floating, "bl-toast")} ${tone_class(item.tone)}"
+    v.div(web_runtime.Attrs { key: tkey, class: tcls, role: "status" }) { v =>
+        v.span() { v => v.text(ttitle) }
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            if tcan_undo { toast_undo_btn(t, mut v, tid, undo_lbl, on_undo) }
+            toast_dismiss_btn(t, mut v, tid, dis_lbl, on_dismiss)
+        }
+    }
+}
+
+/// Non-blocking toast region capped by `bloodlineui.core.toast_visible_count` with overflow badge and Undo CTA.
+pub fn toast_region<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    items: [ToastItem],
+    max_visible: u64 = 4u64,
+    on_undo: Option<fn(u64) -> M> = .None,
+    on_dismiss: Option<fn(u64) -> M> = .None,
+) {
+    let vis = bloodlineui.core.toast_visible_count(items.len(), max_visible)
+    let overflow = bloodlineui.core.toast_overflow_count(items.len(), max_visible)
+    let reg_lbl = bloodlineui.core.tr(t, "Notifications", "通知")
+    let undo_lbl = bloodlineui.core.tr(t, "Undo", "撤销")
+    let dis_lbl = bloodlineui.core.tr(t, "Dismiss", "关闭")
+    let more_lbl = "+${overflow} ${bloodlineui.core.tr(t, "more queued", "条待显示")}"
+    v.section(web_runtime.Attrs { class: "bl-toast-region", label: reg_lbl }) { v =>
+        v.aria(.Live(.Polite))
+        for i in 0..vis {
+            toast_row(t, mut v, items[i], undo_lbl, dis_lbl, on_undo, on_dismiss)
+        }
+        if overflow > 0u64 {
+            badge(t, mut v, more_lbl, .Neutral)
+        }
+    }
+}
+
+/// Single-layer modal dialog (`role="dialog" aria-modal="true"`). Never nested.
+pub fn modal_dialog<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    id: str,
+    title: str,
+    open: bool,
+    on_close: Option<fn() -> M> = .None,
+    body: (mut web_runtime.View<M>) -> (),
+) {
+    if !open { return }
+    let title_id = "${id}-title"
+    let close_key = "${id}-close"
+    let close_lbl = bloodlineui.core.tr(t, "Close dialog", "关闭对话框")
+    let dlg_cls = surface_class(t, .Modal, "bl-dialog")
+    v.div(web_runtime.Attrs { id, class: "bl-dialog-backdrop" }) { v =>
+        v.div(web_runtime.Attrs { class: dlg_cls, role: "dialog" }) { v =>
+            v.attr("aria-modal", "true")
+            v.attr("aria-labelledby", title_id)
+            v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                v.h3(web_runtime.Attrs { id: title_id, class: "bl-section-title" }) { v => v.text(title) }
+                if on_close is .Some(cb) {
+                    icon_button(t, mut v, close_key, close_lbl, .Close, .Ghost, .Sm, false, .None, .Some(cb))
+                }
+            }
+            body(mut v)
+        }
+    }
+}
+
+/// Responsive edge drawer (inline-end on desktop, bottom sheet on `< 640px`).
+pub fn sheet_drawer<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    id: str,
+    title: str,
+    open: bool,
+    on_close: Option<fn() -> M> = .None,
+    body: (mut web_runtime.View<M>) -> (),
+) {
+    if !open { return }
+    let title_id = "${id}-title"
+    let close_key = "${id}-close"
+    let close_lbl = bloodlineui.core.tr(t, "Close drawer", "关闭抽屉")
+    let sheet_cls = surface_class(t, .Modal, "bl-sheet")
+    v.div(web_runtime.Attrs { id, class: "bl-sheet-backdrop" }) { v =>
+        v.div(web_runtime.Attrs { class: sheet_cls, role: "dialog" }) { v =>
+            v.attr("aria-modal", "true")
+            v.attr("aria-labelledby", title_id)
+            v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                v.h3(web_runtime.Attrs { id: title_id, class: "bl-section-title" }) { v => v.text(title) }
+                if on_close is .Some(cb) {
+                    icon_button(t, mut v, close_key, close_lbl, .Close, .Ghost, .Sm, false, .None, .Some(cb))
+                }
+            }
+            body(mut v)
+        }
+    }
+}
+
+/// Anchored floating popover container.
+pub fn popover<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    id: str,
+    open: bool,
+    label: str,
+    body: (mut web_runtime.View<M>) -> (),
+) {
+    let pop_cls = surface_class(t, .Floating, "bl-popover")
+    v.div(web_runtime.Attrs { id, class: pop_cls, role: "region", label, hidden: !open }, body)
+}
+
+/// Semantic `role="menu"` dropdown list with `role="menuitem"` rows.
+pub fn dropdown_menu<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    id: str,
+    open: bool,
+    items: [str],
+    on_select: Option<fn(u64) -> M> = .None,
+) {
+    let pop_cls = surface_class(t, .Floating, "bl-popover")
+    v.div(web_runtime.Attrs { id, class: pop_cls, role: "menu", hidden: !open }) { v =>
+        for i in 0..items.len() {
+            let mkey = "${id}-mi-${i}"
+            let item_txt = items[i]
+            v.el("button", web_runtime.Attrs { key: mkey, class: "bl-menu-item", role: "menuitem" }) { v =>
+                v.attr("type", "button")
+                if on_select is .Some(cb) { v.on_click(cb(i)) }
+                v.text(item_txt)
+            }
+        }
+    }
+}
+
+/// Non-blocking `role="tooltip"` linked via `aria-describedby`.
+pub fn tooltip<M: std.Storable>(
+    _t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    id: str,
+    trigger_label: str,
+    tip_text: str,
+) {
+    v.span(web_runtime.Attrs { class: "bl-tooltip-wrap" }) { v =>
+        v.el("button", web_runtime.Attrs { class: "bl-btn bl-btn-ghost bl-btn-sm" }) { v =>
+            v.attr("type", "button")
+            v.attr("aria-describedby", id)
+            v.aria(.Expanded(false))
+            v.tap(.Toggle { target: id.clone() })
+            v.text(trigger_label)
+        }
+        v.span(web_runtime.Attrs { id, class: "bl-tooltip", role: "tooltip", hidden: true }) { v =>
+            v.text(tip_text)
+        }
+    }
+}
+
+/// Real ratio `<progress>` bar with percentage label.
+pub fn progress<M: std.Storable>(_t: bloodlineui.core.Theme, mut v: web_runtime.View<M>, label: str, value: u64, max_v: u64) {
+    let safe_max = if max_v == 0u64 { 1u64 } else { max_v }
+    let clamped = std.num.min(value, safe_max)
+    let pct = (clamped * 100u64) / safe_max
+    let pct_s = "${pct}%"
+    let val_s = "${clamped}"
+    let max_s = "${safe_max}"
+    v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(label) }
+            v.span(web_runtime.Attrs { class: "bl-muted bl-tabular" }) { v => v.text(pct_s) }
+        }
+        v.el("progress", web_runtime.Attrs { class: "bl-progress", label }) { v =>
+            v.attr("value", val_s)
+            v.attr("max", max_s)
+            v.text(pct_s)
+        }
+    }
+}
+
+/// Indeterminate accessible loading spinner (`role="status"`).
+pub fn spinner<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>, label: str = "") {
+    let text = if label.is_empty() { bloodlineui.core.tr(t, "Loading", "加载中") } else { label }
+    v.span(web_runtime.Attrs { class: "bl-row", role: "status" }) { v =>
+        v.span(web_runtime.Attrs { class: "bl-spinner", decorative: true }) { _v => () }
+        v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(text) }
+    }
+}
+
+/// Honest layout skeleton placeholder (static under reduced motion).
+pub fn skeleton<M: std.Storable>(_t: bloodlineui.core.Theme, mut v: web_runtime.View<M>, width: str = "100%", height: str = "16px") {
+    let st = "inline-size:${width};block-size:${height};"
+    v.div(web_runtime.Attrs { class: "bl-skeleton", decorative: true }) { v =>
+        v.attr("style", st)
+    }
+}
+
+pub struct EmptyStateSpec {
+    pub glyph: WebIcon = .Folder
+    pub title: str
+    pub description: str
+    pub cta_label: str = ""
+    pub cta_href: str = ""
+}
+
+/// Zero-JS empty state container with glyph, title, concise guidance, and optional primary CTA.
+pub fn empty_state<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    spec: EmptyStateSpec,
+) {
+    v.section(web_runtime.Attrs { class: "bl-surface-panel bl-empty" }) { v =>
+        icon(mut v, spec.glyph, 28u32)
+        v.h3(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(spec.title) }
+        v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(spec.description) }
+        if !spec.cta_label.is_empty() {
+            if !spec.cta_href.is_empty() {
+                link(t, mut v, spec.cta_href, spec.cta_label, LinkSpec { class: "bl-btn bl-btn-primary" })
+            } else {
+                button(t, mut v, "empty-cta", spec.cta_label, ButtonSpec { tone: .Primary })
+            }
+        }
+    }
+}
+
+priv fn pagination_step_btn<M: std.Storable>(
+    mut v: web_runtime.View<M>,
+    key: str,
+    label: str,
+    target_page: u64,
+    disabled: bool,
+    is_next: bool,
+    on_page: Option<fn(u64) -> M>,
+) {
+    v.el("button", web_runtime.Attrs { key, class: "bl-btn bl-btn-outline bl-btn-sm", disabled }) { v =>
+        v.attr("type", "button")
+        if !disabled {
+            if on_page is .Some(cb) { v.on_click(cb(target_page)) }
+        }
+        if !is_next { icon(mut v, .ChevronLeft, 14u32, true) }
+        v.span() { v => v.text(label) }
+        if is_next { icon(mut v, .ChevronRight, 14u32, true) }
+    }
+}
+
+priv fn pagination_num_btn<M: std.Storable>(
+    mut v: web_runtime.View<M>,
+    number: u64,
+    active: bool,
+    on_page: Option<fn(u64) -> M>,
+) {
+    let cls = if active { "bl-btn bl-btn-primary bl-btn-sm bl-tabular" } else { "bl-btn bl-btn-ghost bl-btn-sm bl-tabular" }
+    let pkey = "pg-${number}"
+    let ptxt = "${number}"
+    v.el("button", web_runtime.Attrs { key: pkey, class: cls }) { v =>
+        v.attr("type", "button")
+        if active { v.aria(.Current("page")) }
+        if on_page is .Some(cb) { v.on_click(cb(number)) }
+        v.text(ptxt)
+    }
+}
+
+/// Semantic `<nav aria-label="Pagination">` powered by `bloodlineui.core.pagination_slots`.
+pub fn pagination_bar<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    current: u64,
+    total: u64,
+    on_page: Option<fn(u64) -> M> = .None,
+) {
+    let slots = bloodlineui.core.pagination_slots(current, total)
+    let cur = if total == 0u64 { 1u64 } else { std.num.clamp(current, 1u64, total) }
+    let nav_lbl = bloodlineui.core.tr(t, "Pagination", "分页导航")
+    let prev_lbl = bloodlineui.core.tr(t, "Prev", "上一页")
+    let next_lbl = bloodlineui.core.tr(t, "Next", "下一页")
+    let prev_disabled = cur <= 1u64
+    let prev_target = if prev_disabled { 1u64 } else { cur - 1u64 }
+    let next_disabled = cur >= total || total == 0u64
+    let next_target = cur + 1u64
+    v.nav(web_runtime.Attrs { class: "bl-pagination", label: nav_lbl }) { v =>
+        pagination_step_btn(mut v, "pg-prev", prev_lbl, prev_target, prev_disabled, false, on_page)
+        for i in 0..slots.len() {
+            match slots[i] {
+                .Ellipsis => {
+                    v.span(web_runtime.Attrs { class: "bl-muted", decorative: true }) { v => v.text("…") }
+                },
+                .Page { number } => {
+                    pagination_num_btn(mut v, number, number == cur, on_page)
+                },
+            }
+        }
+        pagination_step_btn(mut v, "pg-next", next_lbl, next_target, next_disabled, true, on_page)
+    }
+}

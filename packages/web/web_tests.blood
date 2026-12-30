@@ -1,0 +1,578 @@
+namespace bloodlineui.web
+
+// Comprehensive headless unit tests for `bloodlineui.web`:
+// 1. CSS token generation parity with `bloodlineui.core` (all 10 palettes, 4 presets, AAA fallback, media queries, logical RTL, density).
+// 2. Icons & base primitives semantic HTML + ARIA attributes.
+// 3. SSR HTML rendering of ALL 76 designs (Tier 0 = 0 tap/island, Tier 1 = tap + 0 island, Tier 2 = stateful HTML, EN + ZH + RTL + AAA).
+// 4. Interactive Tier 2 state/message transitions + `web_runtime.TestApp` end-to-end tests.
+
+priv fn assert_palette_in_css(css: str, t: bloodlineui.core.Theme) {
+    assert css.contains(bloodlineui.core.rgb_to_hex(t.page))
+    assert css.contains(bloodlineui.core.rgb_to_hex(t.panel))
+    assert css.contains(bloodlineui.core.rgb_to_hex(t.raised))
+    assert css.contains(bloodlineui.core.rgb_to_hex(t.border))
+    assert css.contains(bloodlineui.core.rgb_to_hex(t.text))
+    assert css.contains(bloodlineui.core.rgb_to_hex(t.muted))
+    assert css.contains(bloodlineui.core.rgb_to_hex(t.accent))
+    assert css.contains(bloodlineui.core.rgb_to_hex(t.on_accent))
+    assert css.contains(bloodlineui.core.rgb_to_hex(t.accent_soft))
+    assert css.contains(bloodlineui.core.rgb_to_hex(t.success))
+    assert css.contains(bloodlineui.core.rgb_to_hex(t.warning))
+    assert css.contains(bloodlineui.core.rgb_to_hex(t.danger))
+}
+
+test "tokens_css emits all 10 core palettes, 4 presets, AAA/reduced-transparency fallback, media queries, density, and logical RTL" {
+    let tok = bloodline_tokens_css()
+    assert_palette_in_css(tok, bloodlineui.core.theme(false))
+    assert_palette_in_css(tok, bloodlineui.core.theme(true))
+    assert_palette_in_css(tok, bloodlineui.core.theme_styled(false, .LiquidGlass))
+    assert_palette_in_css(tok, bloodlineui.core.theme_styled(true, .LiquidGlass))
+    assert_palette_in_css(tok, bloodlineui.core.theme_styled(false, .Editorial))
+    assert_palette_in_css(tok, bloodlineui.core.theme_styled(true, .Editorial))
+    assert_palette_in_css(tok, bloodlineui.core.theme_styled(false, .Elevated))
+    assert_palette_in_css(tok, bloodlineui.core.theme_styled(true, .Elevated))
+    assert_palette_in_css(tok, bloodlineui.core.theme_high_contrast(false))
+    assert_palette_in_css(tok, bloodlineui.core.theme_high_contrast(true))
+
+    // Root attribute matrix & OS media queries
+    assert tok.contains("data-bl-style=\"liquid-glass\"")
+    assert tok.contains("data-bl-style=\"editorial\"")
+    assert tok.contains("data-bl-style=\"elevated\"")
+    assert tok.contains("data-bl-theme=\"dark\"")
+    assert tok.contains("data-bl-contrast=\"high\"")
+    assert tok.contains("data-bl-density=\"compact\"")
+    assert tok.contains("data-bl-density=\"comfortable\"")
+    assert tok.contains("data-bl-motion=\"reduced\"")
+    assert tok.contains("@media (prefers-color-scheme: dark)")
+    assert tok.contains("@media (prefers-contrast: more), (forced-colors: active)")
+    assert tok.contains("@media (prefers-reduced-transparency: reduce)")
+    assert tok.contains("@media (prefers-reduced-motion: reduce)")
+    assert tok.contains("backdrop-filter: none !important")
+    assert tok.contains(".bl-btn-glass")
+    assert tok.contains("--bl-glass-bg: var(--bl-panel) !important;")
+    assert tok.contains("--bl-glass-blur: 0px !important;")
+    assert tok.contains(".bl-glass, .bl-btn-glass { backdrop-filter: none !important;")
+
+    // Control heights from bloodlineui.core.control_metrics_for
+    assert tok.contains("--bl-control-h-md: 30px;")
+    assert tok.contains("--bl-control-h-md: 36px;")
+    assert tok.contains("--bl-control-h-md: 40px;")
+
+    // Base stylesheet uses logical properties and LiquidGlass blur
+    let base = bloodline_base_css()
+    assert base.contains("backdrop-filter: blur(var(--bl-glass-blur)) saturate(var(--bl-glass-sat))")
+    assert base.contains("[dir=\"rtl\"] .bl-icon-flip")
+    assert base.contains("margin-inline")
+    assert base.contains("padding-inline")
+    assert base.contains("border-inline-start")
+    assert !base.contains("margin-left:")
+    assert !base.contains("padding-left:")
+    assert !base.contains("text-align: left")
+
+    // Full combined stylesheet & apply_theme_attrs
+    let full = bloodline_stylesheet()
+    assert full.len() > tok.len() + base.len()
+
+    let glass_zh_rtl = bloodlineui.core.theme_styled(true, .LiquidGlass, .Zh).with_density(.Compact).with_rtl(true).with_reduced_motion(true)
+    let attr_html = web_runtime.render_html { v =>
+        v.div(web_runtime.Attrs { class: "bl-theme-scope" }) { v =>
+            apply_theme_attrs(mut v, glass_zh_rtl)
+            v.text("ok")
+        }
+    }
+    assert attr_html.contains("data-bl-style=\"liquid-glass\"")
+    assert attr_html.contains("data-bl-theme=\"dark\"")
+    assert attr_html.contains("data-bl-density=\"compact\"")
+    assert attr_html.contains("data-bl-motion=\"reduced\"")
+    assert attr_html.contains("dir=\"rtl\"")
+    assert attr_html.contains("lang=\"zh-CN\"")
+}
+
+test "catalog_meta enumerates 3 categories, 21 families, and 76 distinct designs with exact tier split" {
+    let items = web_catalog()
+    assert items.len() == 76u64
+    let n_app = 0u64
+    let n_content = 0u64
+    let n_commerce = 0u64
+    let n_t0 = 0u64
+    let n_t1 = 0u64
+    let n_t2 = 0u64
+    for i in 0..items.len() {
+        match items[i].category {
+            .App => n_app += 1u64,
+            .Content => n_content += 1u64,
+            .Commerce => n_commerce += 1u64,
+        }
+        match items[i].tier {
+            .Tier0Static => n_t0 += 1u64,
+            .Tier1Tap => n_t1 += 1u64,
+            .Tier2Island => n_t2 += 1u64,
+        }
+        assert items[i].slug.starts_with("web:")
+        assert !items[i].title_en.is_empty() && !items[i].title_zh.is_empty()
+        assert !items[i].api_name.is_empty()
+    }
+    assert n_app == 26u64 && n_content == 28u64 && n_commerce == 22u64
+    assert n_t0 == 15u64 && n_t1 == 19u64 && n_t2 == 42u64
+    assert web_catalog_find("web:app-shell-sidebar").is_some()
+    assert web_catalog_find("commerce-cart-drawer").is_some()
+    assert web_catalog_find("nonexistent").is_none()
+}
+
+test "icons and base primitives emit semantic HTML and ARIA attributes" {
+    let t = bloodlineui.core.theme_styled(false, .LiquidGlass, .En)
+    let html = web_runtime.render_html { v =>
+        icon(mut v, .ArrowRight, 16u32, true)
+        button(t, mut v, "b1", "Save", ButtonSpec { tone: .Primary, busy: true, pressed: .Some(true) })
+        icon_button(t, mut v, "ib1", "Search", .Search)
+        link(t, mut v, "https://example.com", "Docs", LinkSpec { active: true, external: true })
+        badge(t, mut v, "Active", .Success)
+        tag(t, mut v, "tg1", "Filter")
+        kbd(t, mut v, "⌘K")
+        avatar(t, mut v, "Ada Lovelace", AvatarSpec { online: true })
+        avatar_group(t, mut v, ["Ada Lovelace", "Lin Mei", "Kenji Sato"], 2u64)
+        surface(t, mut v, .Floating) { v => v.text("glass") }
+        divider(t, mut v)
+        field_text(t, mut v, "f1", "Email", "bad", TextFieldSpec { kind: .Email, error: "Invalid email" })
+        field_textarea(t, mut v, "f2", "Bio", "Hello", TextareaSpec { hint: "Max 200" })
+        field_select(t, mut v, "f3", "Role", "admin", [SelectOption { value: "admin", label: "Admin" }])
+        checkbox(t, mut v, "c1", "Agree", CheckboxSpec { checked: true, mixed: true })
+        switch_control(t, mut v, "sw1", "Dark", true)
+        radio_group(t, mut v, "rg1", "Plan", 0u64, ["Free", "Pro"])
+        slider(t, mut v, "sl1", "Seats", 5i64, 1i64, 50i64)
+        range_slider(t, mut v, "rs1", "Price", bloodlineui.core.FormRange { low: 20.0, high: 80.0 }, 0.0, 100.0)
+        segmented_control(t, mut v, "sg1", "View", 0u64, ["Grid", "List"])
+        otp_input(t, mut v, "otp1", "123456", 6u64)
+        alert_banner(t, mut v, "ab1", "Notice", "Saved", .Success, false)
+        toast_region(t, mut v, [ToastItem { id: 1u64, title: "Done", tone: .Success, can_undo: true }])
+        modal_dialog(t, mut v, "md1", "Confirm", true) { v => v.text("Body") }
+        sheet_drawer(t, mut v, "sh1", "Drawer", true) { v => v.text("Sheet") }
+        popover(t, mut v, "po1", true, "Menu") { v => v.text("Pop") }
+        dropdown_menu(t, mut v, "dm1", true, ["One", "Two"])
+        tooltip(t, mut v, "tt1", "Help", "Helpful hint")
+        progress(t, mut v, "Upload", 3u64, 4u64)
+        spinner(t, mut v)
+        skeleton(t, mut v)
+        empty_state(t, mut v, EmptyStateSpec { glyph: .Folder, title: "Empty", description: "Nothing here", cta_label: "Create", cta_href: "#new" })
+        pagination_bar(t, mut v, 3u64, 12u64)
+    }
+    assert html.contains("<svg") && html.contains("aria-hidden=\"true\"") && html.contains("bl-icon-flip")
+    assert html.contains("aria-busy=\"true\"") && html.contains("aria-pressed=\"true\"")
+    assert html.contains("rel=\"noopener noreferrer\"") && html.contains("aria-current=\"page\"")
+    assert html.contains("aria-invalid=\"true\"") && html.contains("aria-describedby=\"f1-err\"")
+    assert html.contains("aria-checked=\"mixed\"") && html.contains("role=\"switch\"")
+    assert html.contains("role=\"radiogroup\"") && html.contains("autocomplete=\"one-time-code\"")
+    assert html.contains("role=\"dialog\"") && html.contains("aria-modal=\"true\"")
+    assert html.contains("role=\"menu\"") && html.contains("role=\"menuitem\"")
+    assert html.contains("role=\"tooltip\"") && html.contains("<progress")
+    assert html.contains("aria-label=\"Pagination\"")
+}
+
+test "all 15 Tier 0 designs emit valid semantic HTML with ZERO data-bw-tap and ZERO islands" {
+    let t_en = bloodlineui.core.theme(false, .En)
+    let t_zh = bloodlineui.core.theme_high_contrast(true, .Zh).with_rtl(true)
+    let head = web_runtime.Head { title: "T0" }
+
+    let pages: Vec<web_runtime.RenderedPage> = [
+        web_runtime.render_page(head) { v => state_empty_workspace(t_en, StateEmptyWorkspaceProps {}, mut v) },
+        web_runtime.render_page(head) { v => site_header_sticky(t_en, SiteHeaderStickyProps {}, mut v) },
+        web_runtime.render_page(head) { v => hero_centered(t_en, HeroCenteredProps {}, mut v) },
+        web_runtime.render_page(head) { v => cta_band(t_en, CtaBandProps {}, mut v) },
+        web_runtime.render_page(head) { v => features_grid(t_en, mut v) },
+        web_runtime.render_page(head) { v => features_bento(t_en, mut v) },
+        web_runtime.render_page(head) { v => features_alternating(t_en, mut v) },
+        web_runtime.render_page(head) { v => pricing_matrix(t_en, mut v) },
+        web_runtime.render_page(head) { v => pricing_enterprise(t_en, mut v) },
+        web_runtime.render_page(head) { v => testimonials_grid(t_en, mut v) },
+        web_runtime.render_page(head) { v => docs_callouts(t_en, mut v) },
+        web_runtime.render_page(head) { v => article_prose(t_en, mut v) },
+        web_runtime.render_page(head) { v => article_author_footer(t_en, mut v) },
+        web_runtime.render_page(head) { v => footer_columns(t_en, mut v) },
+        web_runtime.render_page(head) { v => footer_minimal(t_en, mut v) },
+    ]
+    assert pages.len() == 15u64
+    for i in 0..pages.len() {
+        assert !pages[i].has_tap
+        assert pages[i].island_count == 0u64
+        assert !pages[i].html.contains("data-bw-tap")
+        assert !pages[i].html.contains("data-bw-island")
+    }
+
+    // Verify ZH localization on Tier 0 as well
+    let zh_hero = web_runtime.render_html { v => hero_centered(t_zh, HeroCenteredProps {}, mut v) }
+    assert zh_hero.contains("阅读文档")
+}
+
+test "all 19 Tier 1 designs emit declarative blood-tap attributes with ZERO islands" {
+    let t = bloodlineui.core.theme_styled(false, .LiquidGlass, .En)
+    let head = web_runtime.Head { title: "T1" }
+
+    let pages: Vec<web_runtime.RenderedPage> = [
+        web_runtime.render_page(head) { v => app_shell_sidebar(t, AppShellSidebarProps {}, mut v) },
+        web_runtime.render_page(head) { v => app_shell_topnav(t, AppShellTopnavProps {}, mut v) },
+        web_runtime.render_page(head) { v => notice_system_banner(t, NoticeSystemBannerProps {}, mut v) },
+        web_runtime.render_page(head) { v => state_error_page(t, StateErrorPageProps {}, mut v) },
+        web_runtime.render_page(head) { v => onboard_tour_card(t, OnboardTourCardProps {}, mut v) },
+        web_runtime.render_page(head) { v => site_header_megamenu(t, SiteHeaderMegamenuProps {}, mut v) },
+        web_runtime.render_page(head) { v => site_header_mobile(t, SiteHeaderMobileProps {}, mut v) },
+        web_runtime.render_page(head) { v => hero_split(t, HeroSplitProps {}, mut v) },
+        web_runtime.render_page(head) { v => hero_release(t, HeroReleaseProps {}, mut v) },
+        web_runtime.render_page(head) { v => pricing_tiers(t, PricingTiersProps {}, mut v) },
+        web_runtime.render_page(head) { v => faq_accordion(t, FaqAccordionProps {}, mut v) },
+        web_runtime.render_page(head) { v => docs_layout(t, mut v) },
+        web_runtime.render_page(head) { v => docs_code_block(t, DocsCodeBlockProps {}, mut v) },
+        web_runtime.render_page(head) { v => docs_pager(t, DocsPagerProps {}, mut v) },
+        web_runtime.render_page(head) { v => article_reading_bar(t, ArticleReadingBarProps {}, mut v) },
+        web_runtime.render_page(head) { v => article_index(t, ArticleIndexProps {}, mut v) },
+        web_runtime.render_page(head) { v => pdp_gallery(t, PdpGalleryProps {}, mut v) },
+        web_runtime.render_page(head) { v => pdp_specs_tabs(t, PdpSpecsTabsProps {}, mut v) },
+        web_runtime.render_page(head) { v => checkout_receipt(t, CheckoutReceiptProps {}, mut v) },
+    ]
+    assert pages.len() == 19u64
+    for i in 0..pages.len() {
+        assert pages[i].has_tap
+        assert pages[i].island_count == 0u64
+        assert pages[i].html.contains("data-bw-tap=")
+    }
+
+    // Verify exact blood-tap.js contract on tab / toggle / copy samples
+    assert pages[9].html.contains("data-bw-tap=\"tab\"") && pages[9].html.contains("data-bw-panel-group=")
+    assert pages[10].html.contains("data-bw-tap=\"toggle\"") && pages[10].html.contains("data-bw-target=")
+    assert pages[18].html.contains("data-bw-tap=\"copy\"") && pages[18].html.contains("data-bw-copy=\"ORD-2026-88419\"")
+}
+
+test "all 42 Tier 2 designs render valid SSR HTML in EN, ZH, RTL, and High Contrast" {
+    let t_en = bloodlineui.core.theme(false, .En)
+    let t_zh = bloodlineui.core.theme_high_contrast(true, .Zh).with_rtl(true)
+
+    let renders: Vec<str> = [
+        // Category A Tier 2 (20)
+        web_runtime.render_view<AppShellWorkspaceMsg> { v => app_shell_workspace(t_en, AppShellWorkspaceState {}, mut v) },
+        web_runtime.render_view<AppShellCommandMsg> { v => app_shell_command(t_en, AppShellCommandState { palette_open: true }, mut v) },
+        web_runtime.render_view<AuthSignInMsg> { v => auth_signin(t_en, AuthSignInState {}, mut v) },
+        web_runtime.render_view<AuthMfaMsg> { v => auth_mfa(t_en, AuthMfaState {}, mut v) },
+        web_runtime.render_view<AuthMagicLinkMsg> { v => auth_magic_link(t_en, AuthMagicLinkState {}, mut v) },
+        web_runtime.render_view<AuthSessionsMsg> { v => auth_sessions(t_en, AuthSessionsState {}, mut v) },
+        web_runtime.render_view<TablePaginatedMsg> { v => table_paginated(t_en, TablePaginatedState {}, mut v) },
+        web_runtime.render_view<TableFilteredMsg> { v => table_filtered(t_en, TableFilteredState {}, mut v) },
+        web_runtime.render_view<TableExpandableMsg> { v => table_expandable(t_en, TableExpandableState {}, mut v) },
+        web_runtime.render_view<TableResponsiveMsg> { v => table_responsive(t_en, TableResponsiveState {}, mut v) },
+        web_runtime.render_view<FormCreateSheetMsg> { v => form_create_sheet(t_en, FormCreateSheetState {}, mut v) },
+        web_runtime.render_view<FormSettingsMsg> { v => form_settings(t_en, FormSettingsState {}, mut v) },
+        web_runtime.render_view<FormMemberRolesMsg> { v => form_member_roles(t_en, FormMemberRolesState {}, mut v) },
+        web_runtime.render_view<FormWebhooksMsg> { v => form_webhooks(t_en, FormWebhooksState {}, mut v) },
+        web_runtime.render_view<NoticeInboxMsg> { v => notice_inbox(t_en, NoticeInboxState {}, mut v) },
+        web_runtime.render_view<NoticeToastStackMsg> { v => notice_toast_stack(t_en, NoticeToastStackState {}, mut v) },
+        web_runtime.render_view<NoticeConfirmModalMsg> { v => notice_confirm_modal(t_en, NoticeConfirmModalState {}, mut v) },
+        web_runtime.render_view<StateActivityFeedMsg> { v => state_activity_feed(t_en, StateActivityFeedState {}, mut v) },
+        web_runtime.render_view<OnboardChecklistMsg> { v => onboard_checklist(t_en, OnboardChecklistState {}, mut v) },
+        web_runtime.render_view<OnboardWizardMsg> { v => onboard_wizard(t_en, OnboardWizardState {}, mut v) },
+        // Category B Tier 2 (3)
+        web_runtime.render_view<PricingCalculatorMsg> { v => pricing_calculator(t_en, PricingCalculatorState {}, mut v) },
+        web_runtime.render_view<FaqSearchableMsg> { v => faq_searchable(t_en, FaqSearchableState {}, mut v) },
+        web_runtime.render_view<FooterNewsletterMsg> { v => footer_newsletter(t_en, FooterNewsletterState {}, mut v) },
+        // Category C Tier 2 (19)
+        web_runtime.render_view<CatalogGridMsg> { v => catalog_grid(t_en, CatalogGridState {}, mut v) },
+        web_runtime.render_view<CatalogFacetsMsg> { v => catalog_facets(t_en, CatalogFacetsState {}, mut v) },
+        web_runtime.render_view<CatalogSortBarMsg> { v => catalog_sort_bar(t_en, CatalogSortBarState {}, mut v) },
+        web_runtime.render_view<CatalogCompareMsg> { v => catalog_compare(t_en, CatalogCompareState {}, mut v) },
+        web_runtime.render_view<PdpVariantsMsg> { v => pdp_variants(t_en, PdpVariantsState {}, mut v) },
+        web_runtime.render_view<PdpBuyboxMsg> { v => pdp_buybox(t_en, PdpBuyboxState {}, mut v) },
+        web_runtime.render_view<CartDrawerMsg> { v => cart_drawer(t_en, CartDrawerState {}, mut v) },
+        web_runtime.render_view<CartPageMsg> { v => cart_page(t_en, CartPageState {}, mut v) },
+        web_runtime.render_view<CartMiniPopoverMsg> { v => cart_mini_popover(t_en, CartMiniPopoverState {}, mut v) },
+        web_runtime.render_view<CheckoutStepperMsg> { v => checkout_stepper(t_en, CheckoutStepperState {}, mut v) },
+        web_runtime.render_view<CheckoutShippingMsg> { v => checkout_shipping(t_en, CheckoutShippingState {}, mut v) },
+        web_runtime.render_view<CheckoutPaymentMsg> { v => checkout_payment(t_en, CheckoutPaymentState {}, mut v) },
+        web_runtime.render_view<BookingDateRangeMsg> { v => booking_date_range(t_en, BookingDateRangeState {}, mut v) },
+        web_runtime.render_view<BookingTimeSlotsMsg> { v => booking_time_slots(t_en, BookingTimeSlotsState {}, mut v) },
+        web_runtime.render_view<ReviewsSummaryMsg> { v => reviews_summary(t_en, ReviewsSummaryState {}, mut v) },
+        web_runtime.render_view<ReviewsListMsg> { v => reviews_list(t_en, ReviewsListState {}, mut v) },
+        web_runtime.render_view<SocialFeedMsg> { v => social_feed(t_en, SocialFeedState {}, mut v) },
+        web_runtime.render_view<SocialThreadMsg> { v => social_thread(t_en, SocialThreadState {}, mut v) },
+        web_runtime.render_view<SocialComposerMsg> { v => social_composer(t_en, SocialComposerState {}, mut v) },
+    ]
+    assert renders.len() == 42u64
+    for i in 0..renders.len() {
+        assert !renders[i].is_empty()
+        assert renders[i].contains("<")
+    }
+
+    // Spot-check ZH + High Contrast rendering
+    let zh_cart = web_runtime.render_view<CartDrawerMsg> { v => cart_drawer(t_zh, CartDrawerState {}, mut v) }
+    assert zh_cart.contains("购物袋") && zh_cart.contains("前往结账")
+    let zh_cal = web_runtime.render_view<BookingDateRangeMsg> { v => booking_date_range(t_zh, BookingDateRangeState {}, mut v) }
+    assert zh_cal.contains("选择入住与离店日期")
+}
+
+priv fn draw_cart_test_app(s: CartDrawerState, mut v: web_runtime.View<CartDrawerMsg>) {
+    cart_drawer(bloodlineui.core.theme(false, .En), s, mut v)
+}
+
+priv fn on_cart_test_app(mut s: CartDrawerState, move m: CartDrawerMsg, mut _c: web_runtime.Cmds<CartDrawerMsg>) {
+    cart_drawer_update(mut s, move m)
+}
+
+priv fn draw_auth_test_app(s: AuthMfaState, mut v: web_runtime.View<AuthMfaMsg>) {
+    auth_mfa(bloodlineui.core.theme(false, .En), s, mut v)
+}
+
+priv fn on_auth_test_app(mut s: AuthMfaState, move m: AuthMfaMsg, mut _c: web_runtime.Cmds<AuthMfaMsg>) {
+    auth_mfa_update(mut s, move m)
+}
+
+test "Tier 2 interactive reducers and TestApp flows update state and SSR HTML deterministically" {
+    // 1. TestApp end-to-end: Cart drawer subtotal, remove, and Undo
+    let cart_app = web_runtime.App.new<CartDrawerState, CartDrawerMsg>("cart-drawer", draw_cart_test_app, on_cart_test_app)
+    let tc = web_runtime.TestApp.new(cart_app, ())?
+    assert tc.render_html().contains("$247")
+    tc.send(.IncKeyboard)
+    assert tc.render_html().contains("$436")
+    tc.send(.RemoveCable)
+    assert tc.render_html().contains("$378") && tc.render_html().contains("Undo")
+    tc.send(.UndoCable)
+    assert tc.render_html().contains("$436")
+
+    // 2. TestApp end-to-end: MFA OTP paste normalization & verify
+    let mfa_app = web_runtime.App.new<AuthMfaState, AuthMfaMsg>("auth-mfa", draw_auth_test_app, on_auth_test_app)
+    let tm = web_runtime.TestApp.new(mfa_app, ())?
+    tm.send(.SetCode("48-29 10"))
+    assert tm.state().code == "482910"
+    tm.send(.Verify)
+    assert tm.state().verified && tm.render_html().contains("Device verified")
+
+    // 3. Category A reducers
+    let sign = AuthSignInState {}
+    auth_signin_update(mut sign, .Submit)
+    assert !sign.error.is_empty() && !sign.submitted
+    auth_signin_update(mut sign, .SetEmail("dev@org.io"))
+    auth_signin_update(mut sign, .SetPassword("supersecret"))
+    auth_signin_update(mut sign, .Submit)
+    assert sign.submitted && sign.error.is_empty()
+
+    let tbl = TablePaginatedState {}
+    table_paginated_update(mut tbl, .SetQuery("us-east"))
+    table_paginated_update(mut tbl, .ToggleSort("latency"))
+    assert tbl.sort_col == "latency" && !tbl.sort_desc
+
+    let filt = TableFilteredState {}
+    table_filtered_update(mut filt, .ToggleRow(1u64))
+    table_filtered_update(mut filt, .BulkArchive)
+    assert filt.archived_ids.len() == 1u64 && filt.selected_ids.is_empty()
+
+    let set = FormSettingsState {}
+    form_settings_update(mut set, .SetDangerDraft("DELETE"))
+    form_settings_update(mut set, .ConfirmDelete)
+    assert set.deleted
+
+    let toasts = NoticeToastStackState {}
+    notice_toast_stack_update(mut toasts, .UndoToast(1u64))
+    assert toasts.total_toasts == 4u64 && toasts.last_undone == 1u64
+
+    let wiz = OnboardWizardState {}
+    onboard_wizard_update(mut wiz, .SetOrgName("Northstar"))
+    onboard_wizard_update(mut wiz, .Next)
+    onboard_wizard_update(mut wiz, .Back)
+    assert wiz.step == 0u64 && wiz.org_name == "Northstar"
+
+    // 4. Category B reducers
+    let calc = PricingCalculatorState {}
+    pricing_calculator_update(mut calc, .SetSeats(10i64))
+    pricing_calculator_update(mut calc, .ToggleAnnual)
+    assert calc.seats == 10i64 && calc.annual
+
+    let nl = FooterNewsletterState {}
+    footer_newsletter_update(mut nl, .Subscribe)
+    assert nl.invalid
+    footer_newsletter_update(mut nl, .SetEmail("a@b.co"))
+    footer_newsletter_update(mut nl, .Subscribe)
+    assert nl.subscribed
+
+    // 5. Category C reducers
+    let cp = CartPageState {}
+    cart_page_update(mut cp, .SetPromo("SAVE15"))
+    cart_page_update(mut cp, .ApplyPromo)
+    cart_page_update(mut cp, .MoveSavedToCart)
+    assert cp.promo_applied && cp.subtotal == 205u64
+
+    let bk = BookingDateRangeState {}
+    booking_date_range_update(mut bk, .PickDay(15u64))
+    assert bk.start_day == 10u64 // blocked day ignored
+    booking_date_range_update(mut bk, .PickDay(12u64))
+    assert bk.start_day == 12u64
+
+    let soc = SocialComposerState {}
+    social_composer_update(mut soc, .SetDraft("Hello\r\nWorld"))
+    assert soc.draft == "Hello\nWorld"
+    social_composer_update(mut soc, .Post)
+    assert soc.posted_count == 1u64 && soc.draft.is_empty()
+}
+
+test "all remaining Tier 2 interactive reducers handle edge cases cleanly" {
+    // App shell workspace & command
+    let ws = AppShellWorkspaceState {}
+    app_shell_workspace_update(mut ws, .SelectRail(2u64))
+    app_shell_workspace_update(mut ws, .SelectItem(1u64))
+    assert ws.rail_index == 2u64 && ws.item_index == 1u64
+
+    let cmd = AppShellCommandState {}
+    app_shell_command_update(mut cmd, .OpenPalette)
+    app_shell_command_update(mut cmd, .SetQuery("audit"))
+    app_shell_command_update(mut cmd, .RunCommand("Switch to audit logs"))
+    assert !cmd.palette_open && cmd.last_command == "Switch to audit logs"
+
+    // Magic link & sessions
+    let ml = AuthMagicLinkState {}
+    auth_magic_link_update(mut ml, .SendLink)
+    assert ml.invalid && !ml.sent
+    auth_magic_link_update(mut ml, .SetEmail("lin@studio.dev"))
+    auth_magic_link_update(mut ml, .SendLink)
+    auth_magic_link_update(mut ml, .ResendLink)
+    assert ml.sent && ml.resend_count == 1u64
+
+    let sess = AuthSessionsState {}
+    auth_sessions_update(mut sess, .Revoke(1u64))
+    assert sess.revoked_ids.is_empty() // cannot revoke current session
+    auth_sessions_update(mut sess, .Revoke(2u64))
+    assert sess.revoked_ids.len() == 1u64
+    auth_sessions_update(mut sess, .RevokeAllOthers)
+    assert sess.revoked_ids.len() == 2u64
+
+    // Expandable & responsive tables
+    let ex = TableExpandableState {}
+    table_expandable_update(mut ex, .ToggleExpand(2u64))
+    assert ex.expanded_ids.len() == 2u64
+    let resp = TableResponsiveState {}
+    table_responsive_update(mut resp, .ToggleActive)
+    assert resp.only_active
+
+    // Create sheet, member roles, webhooks
+    let sh = FormCreateSheetState {}
+    form_create_sheet_update(mut sh, .Save)
+    assert !sh.error.is_empty()
+    form_create_sheet_update(mut sh, .SetName("staging-eu"))
+    assert sh.dirty
+    form_create_sheet_update(mut sh, .Save)
+    assert sh.created_count == 1u64 && !sh.open
+
+    let mr = FormMemberRolesState {}
+    form_member_roles_update(mut mr, .SetInviteEmail("a@b.io"))
+    form_member_roles_update(mut mr, .SendInvite)
+    form_member_roles_update(mut mr, .SetRoleB("editor"))
+    assert mr.invited_count == 1u64 && mr.pending_changes == 1u64
+    form_member_roles_update(mut mr, .SaveRoles)
+    assert mr.pending_changes == 0u64
+
+    let wh = FormWebhooksState {}
+    form_webhooks_update(mut wh, .ToggleSecret)
+    form_webhooks_update(mut wh, .SendTest)
+    assert wh.secret_revealed && wh.test_sent
+
+    // Inbox, confirm modal, activity, checklist
+    let inb = NoticeInboxState {}
+    notice_inbox_update(mut inb, .MarkRead(1u64))
+    notice_inbox_update(mut inb, .SetUnreadOnly(true))
+    assert inb.read_ids.len() == 1u64 && inb.unread_only
+    notice_inbox_update(mut inb, .MarkAllRead)
+    assert inb.read_ids.len() == 3u64
+
+    let cm = NoticeConfirmModalState {}
+    notice_confirm_modal_update(mut cm, .Confirm)
+    assert !cm.confirmed
+    notice_confirm_modal_update(mut cm, .SetDraft("prod-cluster"))
+    notice_confirm_modal_update(mut cm, .Confirm)
+    assert cm.confirmed && !cm.open
+
+    let act = StateActivityFeedState {}
+    state_activity_feed_update(mut act, .SetFilter(2u64))
+    assert act.filter_kind == 2u64
+
+    let chk = OnboardChecklistState {}
+    onboard_checklist_update(mut chk, .ToggleStep(2u64))
+    onboard_checklist_update(mut chk, .ToggleStep(3u64))
+    onboard_checklist_update(mut chk, .Dismiss)
+    assert chk.completed_ids.len() == 3u64 && chk.dismissed
+
+    // FAQ search
+    let fq = FaqSearchableState {}
+    faq_searchable_update(mut fq, .SetQuery("sso"))
+    faq_searchable_update(mut fq, .SetCategory(2u64))
+    faq_searchable_update(mut fq, .Reset)
+    assert fq.query.is_empty() && fq.category == 0u64
+
+    // Commerce catalog, PDP, mini-cart, checkout, booking slots, reviews, social
+    let cg = CatalogGridState {}
+    catalog_grid_update(mut cg, .PickSwatch(1u64))
+    catalog_grid_update(mut cg, .QuickAdd("Studio Mechanical Keyboard"))
+    assert cg.swatch_index == 1u64 && cg.cart_count == 1u64
+
+    let cf = CatalogFacetsState {}
+    catalog_facets_update(mut cf, .SetPrice(80.0, 220.0))
+    assert cf.price_low == 80.0 && cf.price_high == 220.0
+    catalog_facets_update(mut cf, .ClearAll)
+    assert !cf.cat_audio && !cf.in_stock_only
+
+    let cs = CatalogSortBarState {}
+    catalog_sort_bar_update(mut cs, .SetSort("rating"))
+    catalog_sort_bar_update(mut cs, .SetView(1u64))
+    assert cs.sort_by == "rating" && cs.list_view
+
+    let cc = CatalogCompareState {}
+    catalog_compare_update(mut cc, .ToggleDiffsOnly)
+    assert cc.diffs_only
+
+    let pv = PdpVariantsState {}
+    pdp_variants_update(mut pv, .SetFinish(2u64))
+    pdp_variants_update(mut pv, .SetSize(2u64))
+    assert pv.finish == 2u64 && pv.size_idx == 2u64
+
+    let pb = PdpBuyboxState {}
+    pdp_buybox_update(mut pb, .IncQty)
+    pdp_buybox_update(mut pb, .AddToCart)
+    assert pb.qty == 2u64 && pb.added_total == 2u64
+
+    let mp = CartMiniPopoverState {}
+    cart_mini_popover_update(mut mp, .ToggleOpen)
+    assert !mp.open
+
+    let stp = CheckoutStepperState {}
+    checkout_stepper_update(mut stp, .JumpTo(0u64))
+    checkout_stepper_update(mut stp, .ContinueNext)
+    assert stp.current_step == 1u64
+
+    let shp = CheckoutShippingState {}
+    checkout_shipping_update(mut shp, .SetDelivery(2u64))
+    assert shp.delivery_tier == 2u64
+
+    let pay = CheckoutPaymentState {}
+    checkout_payment_update(mut pay, .SubmitPay)
+    assert pay.invalid
+    checkout_payment_update(mut pay, .SetCard("4242"))
+    checkout_payment_update(mut pay, .SubmitPay)
+    assert pay.submitted && !pay.invalid
+
+    let sl = BookingTimeSlotsState {}
+    booking_time_slots_update(mut sl, .IncGuests)
+    booking_time_slots_update(mut sl, .PickSlot(2u64))
+    booking_time_slots_update(mut sl, .ConfirmHold)
+    assert sl.guests == 3u64 && sl.slot_index == 2u64 && sl.confirmed
+
+    let rs = ReviewsSummaryState {}
+    reviews_summary_update(mut rs, .SetStarFilter(5u64))
+    reviews_summary_update(mut rs, .ToggleVerified)
+    assert rs.star_filter == 5u64 && rs.verified_only
+
+    let rl = ReviewsListState {}
+    reviews_list_update(mut rl, .ToggleHelpful)
+    assert rl.helpful_voted && rl.helpful_count == 13u64
+
+    let sf = SocialFeedState {}
+    social_feed_update(mut sf, .ToggleLike)
+    social_feed_update(mut sf, .ToggleBookmark)
+    assert sf.liked && sf.likes == 25u64 && sf.bookmarked
+
+    let st = SocialThreadState {}
+    social_thread_update(mut st, .ToggleCollapse)
+    social_thread_update(mut st, .ToggleReply)
+    assert st.collapsed && st.reply_open
+}

@@ -1,0 +1,878 @@
+namespace bloodlineui.web
+
+// Category B — Content, Marketing & Docs (8 families, 28 designs).
+// Strict Tier discipline:
+// - Tier 0 emits pure semantic HTML + CSS with zero `data-bw-tap` / `data-bw-island`.
+// - Tier 1 emits declarative `blood-tap` actions (`v.tap(...)`) with zero WASM.
+// - Tier 2 uses immutable caller state + typed messages + pure reducers.
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 8: Content / Site header & nav (3 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 1. web:content-nav-sticky (Tier 0)
+pub struct SiteHeaderStickyProps {
+    pub brand: str = "Bloodline"
+    pub cta_href: str = "#get-started"
+}
+
+pub fn site_header_sticky<M: std.Storable>(t: bloodlineui.core.Theme, props: SiteHeaderStickyProps, mut v: web_runtime.View<M>) {
+    let nav_lbl = bloodlineui.core.tr(t, "Site navigation", "站点导航")
+    v.header(web_runtime.Attrs { class: "bl-topbar bl-surface-bar bl-glass" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            icon(mut v, .Sparkle, 16u32)
+            v.el("strong") { v => v.text(props.brand) }
+        }
+        v.nav(web_runtime.Attrs { class: "bl-row", label: nav_lbl }) { v =>
+            link(t, mut v, "#features", bloodlineui.core.tr(t, "Features", "特性"), LinkSpec { active: true })
+            link(t, mut v, "#pricing", bloodlineui.core.tr(t, "Pricing", "定价"))
+            link(t, mut v, "#docs", bloodlineui.core.tr(t, "Docs", "文档"))
+        }
+        link(t, mut v, props.cta_href, bloodlineui.core.tr(t, "Get started", "开始使用"), LinkSpec { class: "bl-btn bl-btn-primary bl-btn-sm" })
+    }
+}
+
+// 2. web:content-nav-megamenu (Tier 1)
+pub struct SiteHeaderMegamenuProps {
+    pub brand: str = "Bloodline"
+    pub panel_id: str = "bl-mega-panel"
+}
+
+pub fn site_header_megamenu<M: std.Storable>(t: bloodlineui.core.Theme, props: SiteHeaderMegamenuProps, mut v: web_runtime.View<M>) {
+    let pid = props.panel_id
+    let lbl = bloodlineui.core.tr(t, "Product menu", "产品导航菜单")
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        v.header(web_runtime.Attrs { class: "bl-topbar bl-surface-bar bl-glass" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                v.el("strong") { v => v.text(props.brand) }
+                button_tap(t, mut v, "mega-trigger", bloodlineui.core.tr(t, "Platform", "平台能力"), .Toggle { target: pid.clone() }, ButtonSpec { tone: .Ghost, size: .Sm, icon_glyph: .Some(.ChevronDown) }, .Some(false), pid)
+                link(t, mut v, "#changelog", bloodlineui.core.tr(t, "Changelog", "更新日志"))
+            }
+            link(t, mut v, "#signin", bloodlineui.core.tr(t, "Sign in", "登录"), LinkSpec { class: "bl-btn bl-btn-outline bl-btn-sm" })
+        }
+        v.div(web_runtime.Attrs { id: pid, class: "bl-surface-floating bl-glass bl-card", role: "region", label: lbl, hidden: true }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-grid-3" }) { v =>
+                v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                    v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Core Runtime", "核心运行时")) }
+                    link(t, mut v, "#ssr", bloodlineui.core.tr(t, "Zero-JS SSR & SSG", "零 JS 服务端与静态渲染"))
+                    link(t, mut v, "#islands", bloodlineui.core.tr(t, "WASM Islands", "WASM 交互孤岛"))
+                }
+                v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                    v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Design System", "设计系统")) }
+                    link(t, mut v, "#tokens", bloodlineui.core.tr(t, "WCAG AAA Tokens", "WCAG AAA 令牌"))
+                    link(t, mut v, "#presets", bloodlineui.core.tr(t, "4 Style Presets", "四大视觉预设"))
+                }
+                v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                    v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Resources", "资源中心")) }
+                    link(t, mut v, "#guides", bloodlineui.core.tr(t, "Architecture Guides", "架构指南"))
+                    link(t, mut v, "#status", bloodlineui.core.tr(t, "System Status", "服务状态"))
+                }
+            }
+        }
+    }
+}
+
+// 3. web:content-nav-mobile (Tier 1)
+pub struct SiteHeaderMobileProps {
+    pub brand: str = "Bloodline"
+    pub drawer_id: str = "bl-mobile-nav-drawer"
+}
+
+pub fn site_header_mobile<M: std.Storable>(t: bloodlineui.core.Theme, props: SiteHeaderMobileProps, mut v: web_runtime.View<M>) {
+    let did = props.drawer_id
+    let mob_lbl = bloodlineui.core.tr(t, "Mobile site navigation", "移动端站点导航")
+    v.div(web_runtime.Attrs { class: "bl-surface-panel" }) { v =>
+        v.header(web_runtime.Attrs { class: "bl-topbar bl-surface-bar bl-glass" }) { v =>
+            v.el("strong") { v => v.text(props.brand) }
+            button_tap(t, mut v, "mob-menu-btn", bloodlineui.core.tr(t, "Menu", "菜单"), .Toggle { target: did.clone() }, ButtonSpec { tone: .Outline, size: .Sm, icon_glyph: .Some(.Menu) }, .Some(false), did)
+        }
+        v.nav(web_runtime.Attrs { id: did, class: "bl-card", label: mob_lbl, hidden: true }) { v =>
+            v.link("#overview", web_runtime.Attrs { class: "bl-nav-item" }) { v => v.text(bloodlineui.core.tr(t, "Overview", "产品概览")) }
+            v.link("#components", web_runtime.Attrs { class: "bl-nav-item" }) { v => v.text(bloodlineui.core.tr(t, "Components", "组件库")) }
+            v.link("#pricing", web_runtime.Attrs { class: "bl-nav-item" }) { v => v.text(bloodlineui.core.tr(t, "Pricing", "定价方案")) }
+            v.link("#docs", web_runtime.Attrs { class: "bl-nav-item" }) { v => v.text(bloodlineui.core.tr(t, "Documentation", "开发文档")) }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 9: Content / Hero & CTA (4 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 4. web:content-hero-centered (Tier 0)
+pub struct HeroCenteredProps {
+    pub primary_href: str = "#docs"
+    pub secondary_href: str = "#catalog"
+}
+
+pub fn hero_centered<M: std.Storable>(t: bloodlineui.core.Theme, props: HeroCenteredProps, mut v: web_runtime.View<M>) {
+    v.section(web_runtime.Attrs { class: "bl-surface-panel bl-hero bl-hero-centered" }) { v =>
+        badge(t, mut v, bloodlineui.core.tr(t, "Blood 0.0.26 · Zero-JS by default", "Blood 0.0.26 · 默认零 JS"), .Accent)
+        v.h1(web_runtime.Attrs { class: "bl-title" }) { v => v.text(bloodlineui.core.tr(t, "Ship accessible web interfaces with zero bloat.", "以零冗余构建高可访问性的现代 Web 界面。")) }
+        v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Deterministic tokens across 4 style presets, semantic HTML, and three-tier islands hydration.", "确定性跨端设计令牌、四大视觉预设、原生语义 HTML 与三级孤岛水合架构。")) }
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            link(t, mut v, props.primary_href, bloodlineui.core.tr(t, "Read the docs", "阅读文档"), LinkSpec { class: "bl-btn bl-btn-primary bl-btn-lg" })
+            link(t, mut v, props.secondary_href, bloodlineui.core.tr(t, "Explore 76 designs", "浏览 76 个设计"), LinkSpec { class: "bl-btn bl-btn-outline bl-btn-lg" })
+        }
+    }
+}
+
+// 5. web:content-hero-split (Tier 1)
+pub struct HeroSplitProps {
+    pub group_id: str = "bl-hero-split"
+}
+
+pub fn hero_split<M: std.Storable>(t: bloodlineui.core.Theme, props: HeroSplitProps, mut v: web_runtime.View<M>) {
+    let g = props.group_id
+    v.section(web_runtime.Attrs { class: "bl-surface-panel bl-card" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-grid-2" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+                badge(t, mut v, bloodlineui.core.tr(t, "Dual-client architecture", "双端共享架构"), .Success)
+                v.h1(web_runtime.Attrs { class: "bl-title" }) { v => v.text(bloodlineui.core.tr(t, "One token system for native desktop and modern web.", "一套设计令牌，贯通原生桌面与现代 Web。")) }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Share verified WCAG AA/AAA palettes and headless logic while emitting native DOM semantics.", "共享经验证的 WCAG AA/AAA 色板与无头逻辑，同时输出地道 Web 语义标签。")) }
+                v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                    button_tap(t, mut v, "hs-t1", bloodlineui.core.tr(t, "SSR Output", "SSR 输出"), .Tab { group: g.clone(), panel: "ssr", selected: true }, ButtonSpec { tone: .Secondary, size: .Sm })
+                    button_tap(t, mut v, "hs-t2", bloodlineui.core.tr(t, "Token CSS", "令牌 CSS"), .Tab { group: g.clone(), panel: "css", selected: false }, ButtonSpec { tone: .Secondary, size: .Sm })
+                }
+            }
+            v.div(web_runtime.Attrs { class: "bl-surface-raised bl-card" }) { v =>
+                v.div() { v =>
+                    v.attr("data-bw-panel-group", g)
+                    v.attr("data-bw-panel-id", "ssr")
+                    v.pre(web_runtime.Attrs { class: "bl-code-pre" }) { v => v.code() { v => v.text("<main class=\"bl-card\">\n  <h1>0B JS Static HTML</h1>\n</main>") } }
+                }
+                v.div(web_runtime.Attrs { hidden: true }) { v =>
+                    v.attr("data-bw-panel-group", g)
+                    v.attr("data-bw-panel-id", "css")
+                    v.pre(web_runtime.Attrs { class: "bl-code-pre" }) { v => v.code() { v => v.text(":root {\n  --bl-accent: #2C5D9E;\n  --bl-radius-surface: 10px;\n}") } }
+                }
+            }
+        }
+    }
+}
+
+// 6. web:content-hero-release (Tier 1)
+pub struct HeroReleaseProps {
+    pub version: str = "v0.1.0"
+    pub install_cmd: str = "blood pkg add bloodlineui.web"
+    pub docs_href: str = "#install"
+}
+
+pub fn hero_release<M: std.Storable>(t: bloodlineui.core.Theme, props: HeroReleaseProps, mut v: web_runtime.View<M>) {
+    let cmd = props.install_cmd
+    v.section(web_runtime.Attrs { class: "bl-surface-panel bl-card" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            badge(t, mut v, props.version, .Accent)
+            badge(t, mut v, bloodlineui.core.tr(t, "Native + wasm32", "原生 + wasm32 双目标"), .Success)
+        }
+        v.h1(web_runtime.Attrs { class: "bl-title" }) { v => v.text(bloodlineui.core.tr(t, "Install BloodlineUI Web in one command", "一条命令引入 BloodlineUI Web")) }
+        v.div(web_runtime.Attrs { class: "bl-surface-raised bl-row-between bl-card" }) { v =>
+            v.code() { v => v.text(cmd) }
+            button_tap(t, mut v, "rel-copy", bloodlineui.core.tr(t, "Copy", "复制"), .Copy { text: cmd.clone(), done: bloodlineui.core.tr(t, "Copied", "已复制") }, ButtonSpec { tone: .Primary, size: .Sm, icon_glyph: .Some(.Copy) })
+        }
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            link(t, mut v, props.docs_href, bloodlineui.core.tr(t, "Quickstart guide", "快速开始指南"), LinkSpec { class: "bl-btn bl-btn-outline" })
+        }
+    }
+}
+
+// 7. web:content-cta-band (Tier 0)
+pub struct CtaBandProps {
+    pub cta_href: str = "#start"
+}
+
+pub fn cta_band<M: std.Storable>(t: bloodlineui.core.Theme, props: CtaBandProps, mut v: web_runtime.View<M>) {
+    v.section(web_runtime.Attrs { class: "bl-surface-raised bl-card" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Ready to build your next web product?", "准备好构建下一个 Web 产品了吗？")) }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Zero external CSS or JS dependencies. Compiles natively and to wasm32.", "零外部 CSS/JS 依赖，原生与 wasm32 开箱即用。")) }
+            }
+            link(t, mut v, props.cta_href, bloodlineui.core.tr(t, "Start building", "立即开始"), LinkSpec { class: "bl-btn bl-btn-primary bl-btn-lg" })
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 10: Content / Features & bento (3 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 8. web:content-feat-grid (Tier 0)
+pub fn features_grid<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
+    let items: [(WebIcon, str, str); 3] = [
+        (.Shield, bloodlineui.core.tr(t, "Verified AAA Contrast", "WCAG AAA 对比度验证"), bloodlineui.core.tr(t, "All 10 palettes generated directly from core with automatic forced-colors fallback.", "10 套色板直接由核心生成，自动适配系统高对比度。")),
+        (.Layers, bloodlineui.core.tr(t, "Three-Tier Hydration", "三级孤岛水合"), bloodlineui.core.tr(t, "Ship 0B JS for static sections, 1.5KB tap for toggles, and WASM only where stateful.", "静态内容零 JS，轻量交互仅 1.5KB，仅按需加载 WASM。")),
+        (.Globe, bloodlineui.core.tr(t, "RTL & Bilingual Built In", "原生 RTL 与双语支持"), bloodlineui.core.tr(t, "100% logical CSS properties ensure clean layout mirroring across locales.", "100% CSS 逻辑属性，确保多语言与镜像布局无偏差。")),
+    ]
+    v.section(web_runtime.Attrs { class: "bl-grid-3" }) { v =>
+        for i in 0..items.len() {
+            let (glyph, title, desc) = items[i]
+            card(t, mut v, "", .Panel) { v =>
+                icon(mut v, glyph, 20u32)
+                v.h3(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(title) }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(desc) }
+            }
+        }
+    }
+}
+
+// 9. web:content-feat-bento (Tier 0)
+pub fn features_bento<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
+    v.section(web_runtime.Attrs { class: "bl-bento" }) { v =>
+        card(t, mut v, bloodlineui.core.tr(t, "Deterministic Token Engine", "确定性令牌引擎"), .Panel, "bl-bento-wide") { v =>
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Single source of truth from bloodlineui.core powering Standard, LiquidGlass, Editorial, and Elevated presets.", "单一真源驱动 Standard、LiquidGlass、Editorial 与 Elevated 四大预设。")) }
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                badge(t, mut v, "320 AA/AAA pairs", .Success)
+                badge(t, mut v, "0 external deps", .Accent)
+            }
+        }
+        card(t, mut v, bloodlineui.core.tr(t, "Catalog coverage", "组件覆盖度"), .Raised) { v =>
+            v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("76") }
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Distinct designs across 21 product families.", "覆盖 21 个真实产品家族的 76 个独立设计。")) }
+        }
+        card(t, mut v, bloodlineui.core.tr(t, "Static Tier 0", "零 JS 静态层"), .Raised) { v =>
+            v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("0 B") }
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Zero script tags on content pages.", "纯内容页面零脚本标签。")) }
+        }
+        card(t, mut v, bloodlineui.core.tr(t, "Logical CSS & Motion Discipline", "逻辑布局与动效节制"), .Panel, "bl-bento-wide") { v =>
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Honors prefers-color-scheme, prefers-contrast, prefers-reduced-transparency, and prefers-reduced-motion automatically.", "自动响应系统深浅色、高对比度、降透明与减弱动态效果设置。")) }
+        }
+    }
+}
+
+// 10. web:content-feat-alternating (Tier 0)
+pub fn features_alternating<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
+    v.section(web_runtime.Attrs { class: "bl-stack-lg" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-surface-panel bl-card bl-grid-2" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                v.h3(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Semantic HTML out of the box", "开箱即用的原生语义结构")) }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Landmarks, labels, and tables work cleanly with screen readers and browser navigation.", "地标元素、表单关联与表格结构完整兼容读屏器与键盘导航。")) }
+                v.ul() { v =>
+                    v.li() { v => v.text(bloodlineui.core.tr(t, "Explicit <label for> and aria-describedby error binding", "显式 <label for> 与 aria-describedby 错误关联")) }
+                    v.li() { v => v.text(bloodlineui.core.tr(t, "No nested modal dialogs anywhere in the library", "全库严格禁止嵌套模态对话框")) }
+                }
+            }
+            v.div(web_runtime.Attrs { class: "bl-stage-media" }) { v =>
+                icon(mut v, .Code, 32u32)
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-surface-panel bl-card bl-grid-2" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-stage-media" }) { v =>
+                icon(mut v, .Shield, 32u32)
+            }
+            v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                v.h3(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Optical discipline for LiquidGlass", "LiquidGlass 光学克制原则")) }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Translucent blur stays on chrome, overlays, and featured pills—never on dense tables or longform prose.", "半透明磨砂仅用于顶栏、浮层与重点胶囊，绝不干扰密集表格与长文阅读。")) }
+            }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 11: Content / Pricing & plans (4 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 11. web:content-pricing-tiers (Tier 1)
+pub struct PricingTiersProps {
+    pub group_id: str = "bl-pricing-cycle"
+}
+
+pub fn pricing_tiers<M: std.Storable>(t: bloodlineui.core.Theme, props: PricingTiersProps, mut v: web_runtime.View<M>) {
+    let g = props.group_id
+    v.section(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Transparent plans", "透明阶梯定价")) }
+            v.div(web_runtime.Attrs { class: "bl-segmented", role: "tablist" }) { v =>
+                button_tap(t, mut v, "bill-mo", bloodlineui.core.tr(t, "Monthly", "按月付"), .Tab { group: g.clone(), panel: "monthly", selected: true }, ButtonSpec { tone: .Ghost, size: .Sm })
+                button_tap(t, mut v, "bill-yr", bloodlineui.core.tr(t, "Annual (-20%)", "按年付（省 20%）"), .Tab { group: g.clone(), panel: "annual", selected: false }, ButtonSpec { tone: .Ghost, size: .Sm })
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-grid-3" }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "monthly")
+            card(t, mut v, bloodlineui.core.tr(t, "Starter", "基础版"), .Panel) { v =>
+                v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("$0") }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Up to 3 projects and community support.", "最多 3 个项目与社区支持。")) }
+                link(t, mut v, "#starter", bloodlineui.core.tr(t, "Start free", "免费开始"), LinkSpec { class: "bl-btn bl-btn-outline" })
+            }
+            card(t, mut v, bloodlineui.core.tr(t, "Team", "团队版"), .Floating) { v =>
+                badge(t, mut v, bloodlineui.core.tr(t, "Recommended", "推荐方案"), .Accent)
+                v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("$29") }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Per seat/month · Unlimited environments and RBAC.", "每席位/月 · 无限环境与 RBAC 权限。")) }
+                link(t, mut v, "#team", bloodlineui.core.tr(t, "Choose Team", "选择团队版"), LinkSpec { class: "bl-btn bl-btn-primary" })
+            }
+            card(t, mut v, bloodlineui.core.tr(t, "Scale", "企业扩展版"), .Panel) { v =>
+                v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("$99") }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Per seat/month · SAML SSO and audit exports.", "每席位/月 · SAML 单点登录与审计导出。")) }
+                link(t, mut v, "#scale", bloodlineui.core.tr(t, "Contact sales", "联系顾问"), LinkSpec { class: "bl-btn bl-btn-secondary" })
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-grid-3", hidden: true }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "annual")
+            card(t, mut v, bloodlineui.core.tr(t, "Starter", "基础版"), .Panel) { v =>
+                v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("$0") }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Free forever for personal prototypes.", "个人原型永久免费。")) }
+                link(t, mut v, "#starter-yr", bloodlineui.core.tr(t, "Start free", "免费开始"), LinkSpec { class: "bl-btn bl-btn-outline" })
+            }
+            card(t, mut v, bloodlineui.core.tr(t, "Team", "团队版"), .Floating) { v =>
+                badge(t, mut v, bloodlineui.core.tr(t, "Save 20%", "省 20%"), .Success)
+                v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("$23") }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Per seat/month billed annually.", "按年计费，折合每席位每月。")) }
+                link(t, mut v, "#team-yr", bloodlineui.core.tr(t, "Choose Team", "选择团队版"), LinkSpec { class: "bl-btn bl-btn-primary" })
+            }
+            card(t, mut v, bloodlineui.core.tr(t, "Scale", "企业扩展版"), .Panel) { v =>
+                v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("$79") }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Per seat/month billed annually with SLA.", "按年计费，含企业级 SLA 保障。")) }
+                link(t, mut v, "#scale-yr", bloodlineui.core.tr(t, "Contact sales", "联系顾问"), LinkSpec { class: "bl-btn bl-btn-secondary" })
+            }
+        }
+    }
+}
+
+// 12. web:content-pricing-matrix (Tier 0)
+pub fn pricing_matrix<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
+    let rows: [(str, str, str, str); 4] = [
+        (bloodlineui.core.tr(t, "Projects", "项目数"), "3", bloodlineui.core.tr(t, "Unlimited", "不限"), bloodlineui.core.tr(t, "Unlimited", "不限")),
+        (bloodlineui.core.tr(t, "Edge bandwidth", "边缘流量"), "100 GB", "1 TB", "10 TB+"),
+        (bloodlineui.core.tr(t, "SAML SSO", "SAML 单点登录"), "—", "—", bloodlineui.core.tr(t, "Included", "包含")),
+        (bloodlineui.core.tr(t, "Audit retention", "审计保留期"), "7d", "90d", "365d"),
+    ]
+    v.div(web_runtime.Attrs { class: "bl-table-wrap" }) { v =>
+        v.el("table", web_runtime.Attrs { class: "bl-table" }) { v =>
+            v.el("thead") { v =>
+                v.el("tr") { v =>
+                    v.el("th") { v => v.text(bloodlineui.core.tr(t, "Capability", "能力项")) }
+                    v.el("th") { v => v.text(bloodlineui.core.tr(t, "Starter", "基础版")) }
+                    v.el("th") { v => v.text(bloodlineui.core.tr(t, "Team", "团队版")) }
+                    v.el("th") { v => v.text(bloodlineui.core.tr(t, "Scale", "扩展版")) }
+                }
+            }
+            v.el("tbody") { v =>
+                for i in 0..rows.len() {
+                    let (cap, a, b, c) = rows[i]
+                    v.el("tr") { v =>
+                        v.el("td") { v => v.text(cap) }
+                        v.el("td", web_runtime.Attrs { class: "bl-tabular" }) { v => v.text(a) }
+                        v.el("td", web_runtime.Attrs { class: "bl-tabular" }) { v => v.text(b) }
+                        v.el("td", web_runtime.Attrs { class: "bl-tabular" }) { v => v.text(c) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 13. web:content-pricing-calc (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct PricingCalculatorState {
+    pub seats: i64 = 5i64
+    pub gb_transfer: i64 = 500i64
+    pub annual: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub enum PricingCalculatorMsg {
+    SetSeats(i64)
+    SetTransfer(i64)
+    ToggleAnnual
+}
+
+pub fn pricing_calculator_update(mut s: PricingCalculatorState, move msg: PricingCalculatorMsg) {
+    match msg {
+        .SetSeats(n) => s.seats = std.num.clamp(n, 1i64, 100i64),
+        .SetTransfer(gb) => s.gb_transfer = std.num.clamp(gb, 100i64, 5000i64),
+        .ToggleAnnual => s.annual = !s.annual,
+    }
+}
+
+pub fn pricing_calculator(t: bloodlineui.core.Theme, state: PricingCalculatorState, mut v: web_runtime.View<PricingCalculatorMsg>) {
+    let seat_rate = if state.annual { 20i64 } else { 25i64 }
+    let seats_cost = state.seats * seat_rate
+    let extra_gb = if state.gb_transfer > 500i64 { state.gb_transfer - 500i64 } else { 0i64 }
+    let usage_cost = (extra_gb / 100i64) * 8i64
+    let monthly_total = seats_cost + usage_cost
+    let total_txt = "${usd_i64(monthly_total)}/${bloodlineui.core.tr(t, "mo", "月")}"
+    let item_txt = "${state.seats} × ${usd_i64(seat_rate)} + ${usd_i64(usage_cost)} ${bloodlineui.core.tr(t, "bandwidth", "流量费")}"
+    card(t, mut v, bloodlineui.core.tr(t, "Usage & seat estimator", "用量与席位估算器"), .Panel) { v =>
+        slider(t, mut v, "calc-seats", bloodlineui.core.tr(t, "Team seats", "团队席位"), state.seats, 1i64, 100i64, 1i64, "", .Some({ n => .SetSeats(n) }))
+        slider(t, mut v, "calc-gb", bloodlineui.core.tr(t, "Monthly transfer", "月边缘流量"), state.gb_transfer, 100i64, 5000i64, 100i64, " GB", .Some({ g => .SetTransfer(g) }))
+        switch_control(t, mut v, "calc-annual", bloodlineui.core.tr(t, "Annual billing (save 20%)", "按年计费（立省 20%）"), state.annual, .Some({ => .ToggleAnnual }))
+        divider(t, mut v)
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(item_txt) }
+            v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text(total_txt) }
+        }
+    }
+}
+
+// 14. web:content-pricing-enterprise (Tier 0)
+pub fn pricing_enterprise<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
+    v.section(web_runtime.Attrs { class: "bl-grid-2" }) { v =>
+        card(t, mut v, bloodlineui.core.tr(t, "Self-serve Team", "自助团队版"), .Panel) { v =>
+            v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("$29") }
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Instant credit-card checkout with unlimited preview deployments.", "即开即用，支持无限预览部署与标准技术支持。")) }
+            link(t, mut v, "#self-serve", bloodlineui.core.tr(t, "Start 14-day trial", "开始 14 天试用"), LinkSpec { class: "bl-btn bl-btn-outline" })
+        }
+        card(t, mut v, bloodlineui.core.tr(t, "Enterprise", "企业定制版"), .Raised) { v =>
+            badge(t, mut v, "SOC 2 · 99.99% SLA", .Accent)
+            v.ul() { v =>
+                v.li() { v => v.text(bloodlineui.core.tr(t, "Dedicated single-tenant cluster & VPC peering", "专属单租户集群与 VPC 对等网络")) }
+                v.li() { v => v.text(bloodlineui.core.tr(t, "Custom data residency & annual invoicing", "自定义数据驻留区域与对公开票")) }
+                v.li() { v => v.text(bloodlineui.core.tr(t, "Named solutions architect & 1-hour response SLA", "专属架构师与 1 小时响应 SLA")) }
+            }
+            link(t, mut v, "#enterprise", bloodlineui.core.tr(t, "Talk to engineering", "联系解决方案团队"), LinkSpec { class: "bl-btn bl-btn-primary" })
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 12: Content / FAQ & proof (3 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 15. web:content-faq-accordion (Tier 1)
+pub struct FaqAccordionProps {
+    pub id_prefix: str = "bl-faq"
+}
+
+pub fn faq_accordion<M: std.Storable>(t: bloodlineui.core.Theme, props: FaqAccordionProps, mut v: web_runtime.View<M>) {
+    let qas: [(str, str); 3] = [
+        (bloodlineui.core.tr(t, "Does Tier 0 really ship zero JavaScript?", "Tier 0 真的零 JavaScript 吗？"), bloodlineui.core.tr(t, "Yes. Static routes emit pure HTML and CSS with zero <script> tags and zero WASM downloads.", "是的。纯静态页面仅输出语义 HTML 与 CSS，不含任何脚本标签或 WASM 下载。")),
+        (bloodlineui.core.tr(t, "How does LiquidGlass handle high-contrast mode?", "LiquidGlass 如何适配高对比度模式？"), bloodlineui.core.tr(t, "In WCAG AAA High Contrast or prefers-reduced-transparency, blur disables and surfaces become solid opaque panels.", "在 WCAG AAA 高对比度或系统降低透明度模式下，毛玻璃自动回退为实底高对比面板。")),
+        (bloodlineui.core.tr(t, "Are RTL languages supported out of the box?", "是否原生支持 RTL 从右到左语言？"), bloodlineui.core.tr(t, "Every spacing, border, and alignment rule uses CSS logical properties and flips directional icons automatically.", "所有间距、边框与对齐均采用 CSS 逻辑属性，并自动镜像方向性图标。")),
+    ]
+    let pfx = props.id_prefix
+    v.section(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+        for i in 0..qas.len() {
+            let (q, a) = qas[i]
+            let pid = "${pfx}-panel-${i}"
+            let open = i == 0u64
+            v.div(web_runtime.Attrs { class: "bl-accordion-item" }) { v =>
+                v.el("button", web_runtime.Attrs { class: "bl-accordion-btn" }) { v =>
+                    v.attr("type", "button")
+                    v.aria(.Expanded(open))
+                    v.attr("aria-controls", pid)
+                    v.tap(.Toggle { target: pid.clone() })
+                    v.span() { v => v.text(q) }
+                    icon(mut v, .ChevronDown, 14u32)
+                }
+                v.div(web_runtime.Attrs { id: pid, class: "bl-accordion-panel", hidden: !open }) { v =>
+                    v.p() { v => v.text(a) }
+                }
+            }
+        }
+    }
+}
+
+// 16. web:content-faq-search (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct FaqSearchableState {
+    pub query: str = ""
+    pub category: u64 = 0u64
+}
+
+@derive(Eq, Show)
+pub enum FaqSearchableMsg {
+    SetQuery(str)
+    SetCategory(u64)
+    Reset
+}
+
+pub fn faq_searchable_update(mut s: FaqSearchableState, move msg: FaqSearchableMsg) {
+    match move msg {
+        .SetQuery(q) => s.query = move q,
+        .SetCategory(c) => s.category = c,
+        .Reset => { s.query = ""; s.category = 0u64 },
+    }
+}
+
+pub fn faq_searchable(t: bloodlineui.core.Theme, state: FaqSearchableState, mut v: web_runtime.View<FaqSearchableMsg>) {
+    let entries: [(str, str, u64); 4] = [
+        (bloodlineui.core.tr(t, "How are CSS tokens generated?", "CSS 设计令牌如何生成？"), bloodlineui.core.tr(t, "Generated deterministically from bloodlineui.core palettes.", "由 bloodlineui.core 色板确定性生成。"), 1u64),
+        (bloodlineui.core.tr(t, "How do WASM islands hydrate?", "WASM 孤岛如何水合？"), bloodlineui.core.tr(t, "Zero-marker adoption matches SSR DOM nodes in place.", "零注释标记原位接管 SSR DOM 节点。"), 1u64),
+        (bloodlineui.core.tr(t, "Can I switch billing cycle mid-month?", "月中可以切换计费周期吗？"), bloodlineui.core.tr(t, "Yes, prorated credit applies automatically on the next invoice.", "可以，差额将按日折算并自动抵扣下期账单。"), 2u64),
+        (bloodlineui.core.tr(t, "Do you support SAML SSO?", "是否支持 SAML 单点登录？"), bloodlineui.core.tr(t, "Available on Scale and Enterprise plans with SCIM sync.", "企业扩展版与定制版支持 SAML SSO 与 SCIM 同步。"), 2u64),
+    ]
+    card(t, mut v, bloodlineui.core.tr(t, "Search help articles", "检索帮助中心"), .Panel) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            field_text(t, mut v, "faq-q", bloodlineui.core.tr(t, "Search FAQ", "搜索常见问题"), state.query, TextFieldSpec { kind: .Search, placeholder: bloodlineui.core.tr(t, "tokens, billing, SSO…", "令牌、计费、SSO…") }, .Some({ move q => .SetQuery(move q) }))
+            segmented_control(t, mut v, "faq-cat", bloodlineui.core.tr(t, "Topic", "主题分类"), state.category, [bloodlineui.core.tr(t, "All", "全部"), bloodlineui.core.tr(t, "Technical", "技术"), bloodlineui.core.tr(t, "Billing", "计费")], .Some({ c => .SetCategory(c) }))
+        }
+        let hits = 0u64
+        for i in 0..entries.len() {
+            let (q, a, cat) = entries[i]
+            if state.category != 0u64 && state.category != cat { continue }
+            if !str_contains_ci(q, state.query) && !str_contains_ci(a, state.query) { continue }
+            hits += 1u64
+            card(t, mut v, q, .Raised) { v => v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(a) } }
+        }
+        if hits == 0u64 {
+            v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "No help entries match your filters.", "没有符合筛选条件的帮助条目。")) }
+                button(t, mut v, "faq-reset", bloodlineui.core.tr(t, "Reset filters", "重置筛选"), ButtonSpec { tone: .Outline, size: .Sm }, .Some({ => .Reset }))
+            }
+        }
+    }
+}
+
+// 17. web:content-testimonials (Tier 0)
+pub fn testimonials_grid<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
+    let quotes: [(str, str, str, str); 3] = [
+        ("Elena Vance", bloodlineui.core.tr(t, "VP Engineering, Helio", "工程副总裁 · Helio"), bloodlineui.core.tr(t, "Cutting our marketing pages to Tier 0 shaved 180KB of client JavaScript overnight.", "将营销页迁移至 Tier 0 后，客户端 JS 体积直接减少了 180KB。"), "-180KB JS"),
+        ("Wei Zhang", bloodlineui.core.tr(t, "Design Systems Lead, Arc", "设计系统负责人 · Arc"), bloodlineui.core.tr(t, "Sharing one verified palette between desktop and web eliminated every contrast regression.", "桌面端与网页端共享同一套经验证色板，彻底消除了对比度回归。"), "320 AAA"),
+        ("Priya Nair", bloodlineui.core.tr(t, "Staff Frontend, Kestrel", "资深前端 · Kestrel"), bloodlineui.core.tr(t, "Built-in logical RTL and keyboard roving cut our localization QA cycle in half.", "内置逻辑 RTL 与键盘漫游将我们的国际化验收周期缩短了一半。"), "2x faster QA"),
+    ]
+    v.section(web_runtime.Attrs { class: "bl-grid-3" }) { v =>
+        for i in 0..quotes.len() {
+            let (author, role, body, metric) = quotes[i]
+            card(t, mut v, "", .Panel) { v =>
+                badge(t, mut v, metric, .Success)
+                v.el("blockquote") { v => v.p() { v => v.text(body) } }
+                v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                    avatar(t, mut v, author)
+                    v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                        v.el("strong") { v => v.text(author) }
+                        v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(role) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 13: Content / Docs layout (4 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 18. web:content-docs-shell (Tier 1)
+pub fn docs_layout<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
+    let nav_lbl = bloodlineui.core.tr(t, "Documentation sidebar", "文档侧栏导航")
+    let toc_lbl = bloodlineui.core.tr(t, "On this page", "本页目录")
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Documentation", "开发文档")) }
+            button_tap(t, mut v, "docs-nav-btn", bloodlineui.core.tr(t, "Sections", "目录"), .Toggle { target: "bl-docs-sidebar" }, ButtonSpec { tone: .Outline, size: .Sm, icon_glyph: .Some(.Menu) }, .Some(true), "bl-docs-sidebar")
+        }
+        v.div(web_runtime.Attrs { class: "bl-docs-shell" }) { v =>
+            v.nav(web_runtime.Attrs { id: "bl-docs-sidebar", class: "bl-surface-panel bl-card", label: nav_lbl }) { v =>
+                link(t, mut v, "#intro", bloodlineui.core.tr(t, "Introduction", "简介"), LinkSpec { active: true })
+                link(t, mut v, "#tokens", bloodlineui.core.tr(t, "Design Tokens", "设计令牌"))
+                link(t, mut v, "#tiers", bloodlineui.core.tr(t, "Hydration Tiers", "水合层级"))
+            }
+            v.el("article", web_runtime.Attrs { class: "bl-prose" }) { v =>
+                v.h1(web_runtime.Attrs { id: "intro", class: "bl-title" }) { v => v.text(bloodlineui.core.tr(t, "Three-Tier Islands Guide", "三级孤岛水合指南")) }
+                v.p() { v => v.text(bloodlineui.core.tr(t, "BloodlineUI Web keeps prose readable at a 68ch measure on opaque panel surfaces, avoiding visual glare even in LiquidGlass mode.", "BloodlineUI Web 将正文行宽控制在舒适的 68ch，并始终采用不透明面板底色，确保在 LiquidGlass 预设下同样清晰易读。")) }
+                v.h2(web_runtime.Attrs { id: "tokens", class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Token Precedence", "令牌优先级")) }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Explicit root attributes override OS media queries deterministically.", "显式根属性按确定规则覆盖系统媒体查询。")) }
+            }
+            v.aside(web_runtime.Attrs { class: "bl-surface-panel bl-card", label: toc_lbl }) { v =>
+                v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(toc_lbl) }
+                link(t, mut v, "#intro", bloodlineui.core.tr(t, "Overview", "概览"), LinkSpec { active: true })
+                link(t, mut v, "#tokens", bloodlineui.core.tr(t, "Token Precedence", "令牌优先级"))
+            }
+        }
+    }
+}
+
+// 19. web:content-docs-callouts (Tier 0)
+pub fn docs_callouts<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
+    v.section(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-callout", role: "note" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v => icon(mut v, .Info, 15u32); v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Note", "说明")) } }
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "All `--bl-*` custom properties mirror bloodlineui.core sRGB hexes.", "全部 `--bl-*` 变量均与 bloodlineui.core 色值一一对应。")) }
+        }
+        v.div(web_runtime.Attrs { class: "bl-callout bl-callout-tip", role: "note" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v => icon(mut v, .Success, 15u32); v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Tip", "技巧")) } }
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Prefer Tier 1 blood-tap for tabs, accordions, and copy buttons to save WASM bytes.", "标签页、折叠面板与复制按钮优先使用 Tier 1 blood-tap，可节省 WASM 体积。")) }
+        }
+        v.div(web_runtime.Attrs { class: "bl-callout bl-callout-warning", role: "status" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v => icon(mut v, .Warning, 15u32); v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Warning", "警告")) } }
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Never nest modal dialogs; transition cleanly or use an inline banner.", "请勿嵌套模态对话框；请改用单层切换或行内提示条。")) }
+        }
+        v.div(web_runtime.Attrs { class: "bl-callout bl-callout-caution", role: "alert" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v => icon(mut v, .Error, 15u32); v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Caution", "高危注意")) } }
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Irreversible workspace deletions require exact phrase approval.", "不可逆的工作区删除操作必须通过精确短语校验。")) }
+        }
+    }
+}
+
+// 20. web:content-docs-code (Tier 1)
+pub struct DocsCodeBlockProps {
+    pub group_id: str = "bl-doc-code"
+}
+
+pub fn docs_code_block<M: std.Storable>(t: bloodlineui.core.Theme, props: DocsCodeBlockProps, mut v: web_runtime.View<M>) {
+    let g = props.group_id
+    let blood_code = "let html = web_runtime.render_html { v =>\n    bloodlineui.web.hero_centered(t, HeroCenteredProps {}, mut v)\n}"
+    let cli_code = "blood test packages/web --engine native"
+    v.section(web_runtime.Attrs { class: "bl-code-block" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between bl-card" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row", role: "tablist" }) { v =>
+                button_tap(t, mut v, "code-tab-blood", "Blood", .Tab { group: g.clone(), panel: "blood", selected: true }, ButtonSpec { tone: .Ghost, size: .Sm })
+                button_tap(t, mut v, "code-tab-cli", "CLI", .Tab { group: g.clone(), panel: "cli", selected: false }, ButtonSpec { tone: .Ghost, size: .Sm })
+            }
+            button_tap(t, mut v, "code-copy-btn", bloodlineui.core.tr(t, "Copy", "复制"), .Copy { text: blood_code.clone(), done: bloodlineui.core.tr(t, "Copied", "已复制") }, ButtonSpec { tone: .Outline, size: .Sm, icon_glyph: .Some(.Copy) })
+        }
+        v.div() { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "blood")
+            v.pre(web_runtime.Attrs { class: "bl-code-pre" }) { v => v.code() { v => v.text(blood_code) } }
+        }
+        v.div(web_runtime.Attrs { hidden: true }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "cli")
+            v.pre(web_runtime.Attrs { class: "bl-code-pre" }) { v => v.code() { v => v.text(cli_code) } }
+        }
+    }
+}
+
+// 21. web:content-docs-pager (Tier 1)
+pub struct DocsPagerProps {
+    pub prev_href: str = "#tokens"
+    pub next_href: str = "#islands"
+    pub group_id: str = "bl-doc-fb"
+}
+
+pub fn docs_pager<M: std.Storable>(t: bloodlineui.core.Theme, props: DocsPagerProps, mut v: web_runtime.View<M>) {
+    let g = props.group_id
+    let nav_lbl = bloodlineui.core.tr(t, "Document pagination", "文档上下篇导航")
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        v.nav(web_runtime.Attrs { class: "bl-grid-2", label: nav_lbl }) { v =>
+            v.link(props.prev_href, web_runtime.Attrs { class: "bl-surface-panel bl-card bl-link" }) { v =>
+                v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Previous", "上一篇")) }
+                v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Design Tokens", "设计令牌体系")) }
+            }
+            v.link(props.next_href, web_runtime.Attrs { class: "bl-surface-panel bl-card bl-link" }) { v =>
+                v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Next", "下一篇")) }
+                v.el("strong") { v => v.text(bloodlineui.core.tr(t, "WASM Islands", "WASM 交互孤岛")) }
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-surface-raised bl-card bl-row-between" }) { v =>
+            v.span() { v => v.text(bloodlineui.core.tr(t, "Was this page helpful?", "本页内容是否有帮助？")) }
+            v.div(web_runtime.Attrs { class: "bl-row", role: "tablist" }) { v =>
+                button_tap(t, mut v, "fb-yes", bloodlineui.core.tr(t, "Yes", "有帮助"), .Tab { group: g.clone(), panel: "yes", selected: false }, ButtonSpec { tone: .Outline, size: .Sm })
+                button_tap(t, mut v, "fb-no", bloodlineui.core.tr(t, "Needs work", "待改进"), .Tab { group: g.clone(), panel: "no", selected: false }, ButtonSpec { tone: .Outline, size: .Sm })
+            }
+        }
+        v.p(web_runtime.Attrs { class: "bl-muted", hidden: true }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "yes")
+            v.text(bloodlineui.core.tr(t, "Thanks for confirming this guide worked for you.", "感谢反馈！很高兴本指南帮到了你。"))
+        }
+        v.p(web_runtime.Attrs { class: "bl-muted", hidden: true }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "no")
+            v.text(bloodlineui.core.tr(t, "Thanks—we log doc gaps directly against each release.", "感谢反馈，我们将持续完善相关章节。"))
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 14: Content / Blog & articles (4 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 22. web:content-article-prose (Tier 0)
+pub fn article_prose<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
+    v.el("article", web_runtime.Attrs { class: "bl-prose" }) { v =>
+        badge(t, mut v, bloodlineui.core.tr(t, "Engineering Essay", "工程专栏"), .Neutral)
+        v.h1(web_runtime.Attrs { class: "bl-title" }) { v => v.text(bloodlineui.core.tr(t, "Why Zero-JS Static Pages Still Win", "为什么默认零 JS 的静态页面依然胜出")) }
+        v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Measure, contrast, and honest HTML structure outperform heavy client bundles on every network.", "合理的行宽、扎实的对比度与诚实的语义结构在任何网络条件下都胜过臃肿脚本。")) }
+        v.el("blockquote", web_runtime.Attrs { class: "bl-callout" }) { v =>
+            v.p() { v => v.text(bloodlineui.core.tr(t, "Ship behavior only where state lives—never pay hydration cost for prose.", "仅在真正存在状态的地方交付脚本，绝不让正文为水合买单。")) }
+        }
+        v.el("figure") { v =>
+            v.div(web_runtime.Attrs { class: "bl-stage-media" }) { v =>
+                v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("0 B -> 1.5 KB -> WASM") }
+            }
+            v.el("figcaption", web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Figure 1: Progressive runtime tiers matched to interaction complexity.", "图 1：按交互复杂度分级匹配的渐进式运行时层级。")) }
+        }
+    }
+}
+
+// 23. web:content-article-progress (Tier 1)
+pub struct ArticleReadingBarProps {
+    pub share_url: str = "https://bloodlineui.dev/articles/three-tier-islands"
+    pub progress_pct: u64 = 45u64
+}
+
+pub fn article_reading_bar<M: std.Storable>(t: bloodlineui.core.Theme, props: ArticleReadingBarProps, mut v: web_runtime.View<M>) {
+    let url = props.share_url
+    v.div(web_runtime.Attrs { class: "bl-reading-bar bl-surface-bar bl-glass bl-stack-sm" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                icon(mut v, .Clock, 14u32)
+                v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "6 min read", "预计阅读 6 分钟")) }
+            }
+            button_tap(t, mut v, "share-copy-btn", bloodlineui.core.tr(t, "Copy link", "复制链接"), .Copy { text: url.clone(), done: bloodlineui.core.tr(t, "Link copied", "已复制链接") }, ButtonSpec { tone: .Outline, size: .Sm, icon_glyph: .Some(.Share) })
+        }
+        progress(t, mut v, bloodlineui.core.tr(t, "Reading progress", "阅读进度"), props.progress_pct, 100u64)
+    }
+}
+
+// 24. web:content-article-index (Tier 1)
+pub struct ArticleIndexProps {
+    pub group_id: str = "bl-blog-topics"
+}
+
+pub fn article_index<M: std.Storable>(t: bloodlineui.core.Theme, props: ArticleIndexProps, mut v: web_runtime.View<M>) {
+    let g = props.group_id
+    v.section(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        card(t, mut v, bloodlineui.core.tr(t, "Featured: Building Dual-Client UI Systems in Blood", "头条：用 Blood 构建桌面与 Web 双端设计系统"), .Raised) { v =>
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "How shared core tokens drive Metal native views and WCAG AAA web pages without drift.", "揭秘共享核心令牌如何同时驱动原生 Metal 与 WCAG AAA 网页而零漂移。")) }
+            link(t, mut v, "#featured-post", bloodlineui.core.tr(t, "Read essay", "阅读全文"))
+        }
+        v.div(web_runtime.Attrs { class: "bl-tabs-bar", role: "tablist" }) { v =>
+            button_tap(t, mut v, "topic-all", bloodlineui.core.tr(t, "All", "全部"), .Tab { group: g.clone(), panel: "all", selected: true }, ButtonSpec { tone: .Ghost, size: .Sm })
+            button_tap(t, mut v, "topic-eng", bloodlineui.core.tr(t, "Engineering", "工程"), .Tab { group: g.clone(), panel: "eng", selected: false }, ButtonSpec { tone: .Ghost, size: .Sm })
+            button_tap(t, mut v, "topic-des", bloodlineui.core.tr(t, "Design", "设计"), .Tab { group: g.clone(), panel: "des", selected: false }, ButtonSpec { tone: .Ghost, size: .Sm })
+        }
+        v.div(web_runtime.Attrs { class: "bl-grid-2" }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "all")
+            card(t, mut v, bloodlineui.core.tr(t, "Zero-marker hydration explained", "零标记 DOM 水合原理解析"), .Panel) { v =>
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Adopting SSR nodes without comment node pollution.", "无需注释节点即可精确接管服务端渲染树。")) }
+            }
+            card(t, mut v, bloodlineui.core.tr(t, "Editorial typography on the web", "网页端编辑式排版实践"), .Panel) { v =>
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Balancing warm paper contrast with crisp 2px geometry.", "平衡温润纸感对比度与利落的 2px 几何线条。")) }
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-grid-2", hidden: true }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "eng")
+            card(t, mut v, bloodlineui.core.tr(t, "Zero-marker hydration explained", "零标记 DOM 水合原理解析"), .Panel) { v =>
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Adopting SSR nodes without comment node pollution.", "无需注释节点即可精确接管服务端渲染树。")) }
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-grid-2", hidden: true }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "des")
+            card(t, mut v, bloodlineui.core.tr(t, "Editorial typography on the web", "网页端编辑式排版实践"), .Panel) { v =>
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Balancing warm paper contrast with crisp 2px geometry.", "平衡温润纸感对比度与利落的 2px 几何线条。")) }
+            }
+        }
+    }
+}
+
+// 25. web:content-article-author (Tier 0)
+pub fn article_author_footer<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
+    v.footer(web_runtime.Attrs { class: "bl-surface-panel bl-card" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                avatar(t, mut v, "Lin Mei", AvatarSpec { large: true })
+                v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                    v.el("strong") { v => v.text("Lin Mei") }
+                    v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Principal UI Architect working on deterministic design tokens.", "首席界面架构师，专注确定性设计令牌与无障碍系统。")) }
+                }
+            }
+            v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                v.el("time", web_runtime.Attrs { class: "bl-muted" }) { v => v.attr("datetime", "2026-12-30"); v.text(bloodlineui.core.tr(t, "Published Dec 30, 2026", "发布于 2026-12-30")) }
+                v.el("time", web_runtime.Attrs { class: "bl-muted" }) { v => v.attr("datetime", "2026-12-30"); v.text(bloodlineui.core.tr(t, "Updated Dec 30, 2026", "更新于 2026-12-30")) }
+            }
+        }
+        divider(t, mut v)
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Related:", "相关阅读：")) }
+            link(t, mut v, "#rel-1", bloodlineui.core.tr(t, "AAA Palette Math", "AAA 对比度算法"))
+            link(t, mut v, "#rel-2", bloodlineui.core.tr(t, "Logical RTL Layouts", "逻辑 RTL 布局"))
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 15: Content / Site footers (3 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 26. web:content-footer-columns (Tier 0)
+pub fn footer_columns<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
+    v.footer(web_runtime.Attrs { class: "bl-footer bl-stack" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-grid-4" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                v.el("strong") { v => v.text("BloodlineUI") }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Independent dual-client UI library for Blood.", "基于 Blood 构建的独立双端组件库。")) }
+            }
+            v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Product", "产品")) }
+                link(t, mut v, "#app", bloodlineui.core.tr(t, "Web Apps", "Web 应用"))
+                link(t, mut v, "#content", bloodlineui.core.tr(t, "Content & Docs", "内容与文档"))
+                link(t, mut v, "#commerce", bloodlineui.core.tr(t, "Commerce", "电商组件"))
+            }
+            v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Developers", "开发者")) }
+                link(t, mut v, "#tokens", bloodlineui.core.tr(t, "Tokens", "设计令牌"))
+                link(t, mut v, "#a11y", bloodlineui.core.tr(t, "Accessibility", "无障碍指南"))
+            }
+            v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Legal", "法律条款")) }
+                link(t, mut v, "#privacy", bloodlineui.core.tr(t, "Privacy", "隐私政策"))
+                link(t, mut v, "#terms", bloodlineui.core.tr(t, "Terms", "服务条款"))
+            }
+        }
+        divider(t, mut v)
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text("© 2026 BloodlineUI") }
+            badge(t, mut v, bloodlineui.core.tr(t, "English / 中文", "中文 / English"), .Neutral)
+        }
+    }
+}
+
+// 27. web:content-footer-newsletter (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct FooterNewsletterState {
+    pub email: str = ""
+    pub subscribed: bool = false
+    pub invalid: bool = false
+}
+
+@derive(Eq, Show)
+pub enum FooterNewsletterMsg {
+    SetEmail(str)
+    Subscribe
+}
+
+pub fn footer_newsletter_update(mut s: FooterNewsletterState, move msg: FooterNewsletterMsg) {
+    match move msg {
+        .SetEmail(e) => { s.email = move e; s.invalid = false },
+        .Subscribe => {
+            if s.email.contains("@") { s.subscribed = true; s.invalid = false } else { s.invalid = true }
+        },
+    }
+}
+
+pub fn footer_newsletter(t: bloodlineui.core.Theme, state: FooterNewsletterState, mut v: web_runtime.View<FooterNewsletterMsg>) {
+    v.footer(web_runtime.Attrs { class: "bl-footer bl-stack" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-grid-2" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                v.h3(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Release notes in your inbox", "订阅版本发布简报")) }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Monthly changelog summaries—zero marketing spam.", "每月一次更新摘要，绝无营销骚扰。")) }
+            }
+            v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                if state.subscribed {
+                    alert_banner(t, mut v, "nl-ok", bloodlineui.core.tr(t, "Subscribed", "订阅成功"), bloodlineui.core.tr(t, "Confirmation sent to your inbox.", "确认邮件已发送至你的邮箱。"), .Success)
+                } else {
+                    field_text(t, mut v, "nl-email", bloodlineui.core.tr(t, "Email address", "邮箱地址"), state.email, TextFieldSpec { kind: .Email, placeholder: "dev@team.io", error: if state.invalid { bloodlineui.core.tr(t, "Enter a valid email address.", "请输入有效邮箱地址。") } else { "" } }, .Some({ move s => .SetEmail(move s) }))
+                    button(t, mut v, "nl-go", bloodlineui.core.tr(t, "Subscribe", "订阅"), ButtonSpec { tone: .Primary }, .Some({ => .Subscribe }))
+                }
+            }
+        }
+        divider(t, mut v)
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text("© 2026 BloodlineUI") }
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                link(t, mut v, "#privacy", bloodlineui.core.tr(t, "Privacy", "隐私"))
+                link(t, mut v, "#rss", "RSS")
+            }
+        }
+    }
+}
+
+// 28. web:content-footer-minimal (Tier 0)
+pub fn footer_minimal<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
+    v.footer(web_runtime.Attrs { class: "bl-footer bl-row-between" }) { v =>
+        v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text("© 2026 BloodlineUI") }
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            link(t, mut v, "#status", bloodlineui.core.tr(t, "All systems operational", "服务全部正常"))
+            link(t, mut v, "#privacy", bloodlineui.core.tr(t, "Privacy", "隐私政策"))
+            link(t, mut v, "#terms", bloodlineui.core.tr(t, "Terms", "服务条款"))
+        }
+    }
+}

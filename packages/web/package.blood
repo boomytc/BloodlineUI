@@ -1,0 +1,11 @@
+Package {
+    name: "bloodlineui.web"
+    version: "0.1.0"
+    src: "."
+    caps: []
+    test_caps: []
+    deps: [
+        Dep { name: "bloodlineui.core" }
+        Dep { name: "web_runtime" }
+    ]
+}

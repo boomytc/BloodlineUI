@@ -1,0 +1,1091 @@
+namespace bloodlineui.web
+
+// Category C — Commerce & Consumer (6 families, 22 designs).
+// Stateless in `draw`, using pure `bloodlineui.core` helpers (FormRange, CalendarDate, DateRange, textarea_normalize).
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 16: Commerce / Catalog & facets (4 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 1. web:commerce-catalog-grid (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct CatalogGridState {
+    pub swatch_index: u64 = 0u64
+    pub cart_count: u64 = 0u64
+    pub last_added: str = ""
+}
+
+@derive(Eq, Show)
+pub enum CatalogGridMsg {
+    PickSwatch(u64)
+    QuickAdd(str)
+}
+
+pub fn catalog_grid_update(mut s: CatalogGridState, move msg: CatalogGridMsg) {
+    match move msg {
+        .PickSwatch(i) => s.swatch_index = i,
+        .QuickAdd(name) => { s.cart_count += 1u64; s.last_added = move name },
+    }
+}
+
+pub fn catalog_grid(t: bloodlineui.core.Theme, state: CatalogGridState, mut v: web_runtime.View<CatalogGridMsg>) {
+    let products: [(str, str, str, bool); 3] = [
+        (bloodlineui.core.tr(t, "Studio Mechanical Keyboard", "工作室机械键盘"), "$189", "4.9", true),
+        (bloodlineui.core.tr(t, "Aluminum Monitor Stand", "铝合金显示器支架"), "$124", "4.8", true),
+        (bloodlineui.core.tr(t, "Precision Desk Lamp", "精工护眼台灯"), "$149", "4.7", false),
+    ]
+    let cart_txt = "${bloodlineui.core.tr(t, "Bag", "购物袋")}: ${state.cart_count}"
+    v.section(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Featured hardware", "精选桌面硬件")) }
+            badge(t, mut v, cart_txt, .Accent)
+        }
+        if !state.last_added.is_empty() {
+            alert_banner(t, mut v, "cat-added", bloodlineui.core.tr(t, "Added to bag", "已加入购物袋"), state.last_added, .Success)
+        }
+        v.div(web_runtime.Attrs { class: "bl-grid-3" }) { v =>
+            for i in 0..products.len() {
+                let (name, price, rating, in_stock) = products[i]
+                let akey = "qa-${i}"
+                card(t, mut v, name, .Panel) { v =>
+                    v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                        v.span(web_runtime.Attrs { class: "bl-section-title bl-tabular" }) { v => v.text(price) }
+                        v.span(web_runtime.Attrs { class: "bl-row bl-muted" }) { v =>
+                            icon(mut v, .Star, 14u32)
+                            v.text(rating)
+                        }
+                    }
+                    v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                        badge(t, mut v, if in_stock { bloodlineui.core.tr(t, "In stock", "现货") } else { bloodlineui.core.tr(t, "Backorder", "预订") }, if in_stock { .Success } else { .Warning })
+                        button_msg(t, mut v, "sw-${i}-0", bloodlineui.core.tr(t, "Slate", "深岩灰"), ButtonSpec { tone: .Ghost, size: .Sm, pressed: .Some(state.swatch_index == 0u64) }) { => .PickSwatch(0u64) }
+                        button_msg(t, mut v, "sw-${i}-1", bloodlineui.core.tr(t, "Silver", "阳极银"), ButtonSpec { tone: .Ghost, size: .Sm, pressed: .Some(state.swatch_index == 1u64) }) { => .PickSwatch(1u64) }
+                    }
+                    button_msg(t, mut v, akey, bloodlineui.core.tr(t, "Quick add", "快捷加购"), ButtonSpec { tone: .Primary, disabled: !in_stock, icon_glyph: .Some(.Cart) }) { => .QuickAdd(name.clone()) }
+                }
+            }
+        }
+    }
+}
+
+// 2. web:commerce-catalog-facets (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct CatalogFacetsState {
+    pub cat_audio: bool = true
+    pub cat_desk: bool = false
+    pub price_low: f32 = 50.0
+    pub price_high: f32 = 300.0
+    pub min_rating: u64 = 4u64
+    pub in_stock_only: bool = true
+}
+
+@derive(Copy, Eq, Show)
+pub enum CatalogFacetsMsg {
+    ToggleAudio
+    ToggleDesk
+    SetPrice(f32, f32)
+    SetRating(u64)
+    ToggleStock
+    ClearAll
+}
+
+pub fn catalog_facets_update(mut s: CatalogFacetsState, move msg: CatalogFacetsMsg) {
+    match msg {
+        .ToggleAudio => s.cat_audio = !s.cat_audio,
+        .ToggleDesk => s.cat_desk = !s.cat_desk,
+        .SetPrice(lo, hi) => { s.price_low = lo; s.price_high = hi },
+        .SetRating(r) => s.min_rating = r,
+        .ToggleStock => s.in_stock_only = !s.in_stock_only,
+        .ClearAll => {
+            s.cat_audio = false
+            s.cat_desk = false
+            s.price_low = 0.0
+            s.price_high = 500.0
+            s.min_rating = 0u64
+            s.in_stock_only = false
+        },
+    }
+}
+
+pub fn catalog_facets(t: bloodlineui.core.Theme, state: CatalogFacetsState, mut v: web_runtime.View<CatalogFacetsMsg>) {
+    let rng = bloodlineui.core.FormRange { low: state.price_low, high: state.price_high }
+    card(t, mut v, bloodlineui.core.tr(t, "Filter catalog", "商品筛选"), .Panel) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            if state.cat_audio { tag(t, mut v, "f-aud", bloodlineui.core.tr(t, "Audio", "音频设备"), .Some({ => .ToggleAudio })) }
+            if state.cat_desk { tag(t, mut v, "f-dsk", bloodlineui.core.tr(t, "Desk", "桌面配件"), .Some({ => .ToggleDesk })) }
+            if state.in_stock_only { tag(t, mut v, "f-stk", bloodlineui.core.tr(t, "In stock", "仅看现货"), .Some({ => .ToggleStock })) }
+            button(t, mut v, "f-clear", bloodlineui.core.tr(t, "Clear all", "清空全部"), ButtonSpec { tone: .Ghost, size: .Sm }, .Some({ => .ClearAll }))
+        }
+        checkbox(t, mut v, "chk-audio", bloodlineui.core.tr(t, "Audio gear", "音频设备"), CheckboxSpec { checked: state.cat_audio }, .Some({ _ => .ToggleAudio }))
+        checkbox(t, mut v, "chk-desk", bloodlineui.core.tr(t, "Desk accessories", "桌面配件"), CheckboxSpec { checked: state.cat_desk }, .Some({ _ => .ToggleDesk }))
+        range_slider(t, mut v, "facet-price", bloodlineui.core.tr(t, "Price range", "价格区间"), rng, 0.0, 500.0, "$", .Some({ move r => .SetPrice(r.low, r.high) }))
+        segmented_control(t, mut v, "facet-rate", bloodlineui.core.tr(t, "Minimum rating", "最低评分"), if state.min_rating >= 4u64 { 1u64 } else { 0u64 }, [bloodlineui.core.tr(t, "Any", "不限"), "4★+"], .Some({ idx => .SetRating(if idx == 1u64 { 4u64 } else { 0u64 }) }))
+        switch_control(t, mut v, "facet-stock", bloodlineui.core.tr(t, "In stock only", "仅显示现货"), state.in_stock_only, .Some({ => .ToggleStock }))
+    }
+}
+
+// 3. web:commerce-catalog-sort (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct CatalogSortBarState {
+    pub sort_by: str = "featured"
+    pub list_view: bool = false
+    pub match_count: u64 = 48u64
+}
+
+@derive(Eq, Show)
+pub enum CatalogSortBarMsg {
+    SetSort(str)
+    SetView(u64)
+}
+
+pub fn catalog_sort_bar_update(mut s: CatalogSortBarState, move msg: CatalogSortBarMsg) {
+    match move msg {
+        .SetSort(v) => s.sort_by = move v,
+        .SetView(idx) => s.list_view = idx == 1u64,
+    }
+}
+
+pub fn catalog_sort_bar(t: bloodlineui.core.Theme, state: CatalogSortBarState, mut v: web_runtime.View<CatalogSortBarMsg>) {
+    let count_txt = "${state.match_count} ${bloodlineui.core.tr(t, "products", "件商品")}"
+    let opts: [SelectOption; 3] = [
+        SelectOption { value: "featured", label: bloodlineui.core.tr(t, "Featured", "综合推荐") },
+        SelectOption { value: "price-asc", label: bloodlineui.core.tr(t, "Price: Low to High", "价格从低到高") },
+        SelectOption { value: "rating", label: bloodlineui.core.tr(t, "Highest Rated", "评分最高") },
+    ]
+    v.div(web_runtime.Attrs { class: "bl-surface-panel bl-card bl-row-between" }) { v =>
+        v.span(web_runtime.Attrs { class: "bl-muted bl-tabular" }) { v => v.text(count_txt) }
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            field_select(t, mut v, "cat-sort", bloodlineui.core.tr(t, "Sort by", "排序方式"), state.sort_by, opts, .Some({ move s => .SetSort(move s) }))
+            segmented_control(t, mut v, "cat-view", bloodlineui.core.tr(t, "Layout mode", "布局视图"), if state.list_view { 1u64 } else { 0u64 }, [bloodlineui.core.tr(t, "Grid", "网格"), bloodlineui.core.tr(t, "List", "列表")], .Some({ i => .SetView(i) }))
+        }
+    }
+}
+
+// 4. web:commerce-catalog-compare (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct CatalogCompareState {
+    pub diffs_only: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub enum CatalogCompareMsg { ToggleDiffsOnly }
+
+pub fn catalog_compare_update(mut s: CatalogCompareState, move msg: CatalogCompareMsg) {
+    match msg { .ToggleDiffsOnly => s.diffs_only = !s.diffs_only }
+}
+
+pub fn catalog_compare(t: bloodlineui.core.Theme, state: CatalogCompareState, mut v: web_runtime.View<CatalogCompareMsg>) {
+    let specs: [(str, str, str, bool); 4] = [
+        (bloodlineui.core.tr(t, "Chassis", "机身材质"), "Aluminum", "Aluminum", false),
+        (bloodlineui.core.tr(t, "Battery", "续航"), "36h", "60h", true),
+        (bloodlineui.core.tr(t, "Weight", "重量"), "680g", "790g", true),
+        (bloodlineui.core.tr(t, "USB-C PD", "USB-C 快充"), "Yes", "Yes", false),
+    ]
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.h3(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Compare specifications", "规格参数对比")) }
+            switch_control(t, mut v, "cmp-diff", bloodlineui.core.tr(t, "Differences only", "仅看差异项"), state.diffs_only, .Some({ => .ToggleDiffsOnly }))
+        }
+        v.div(web_runtime.Attrs { class: "bl-table-wrap" }) { v =>
+            v.el("table", web_runtime.Attrs { class: "bl-table" }) { v =>
+                v.el("thead") { v =>
+                    v.el("tr") { v =>
+                        v.el("th") { v => v.text(bloodlineui.core.tr(t, "Attribute", "参数")) }
+                        v.el("th") { v => v.text("Studio 75") }
+                        v.el("th") { v => v.text("Studio 75 Pro") }
+                    }
+                }
+                v.el("tbody") { v =>
+                    for i in 0..specs.len() {
+                        let (attr, a, b, is_diff) = specs[i]
+                        if state.diffs_only && !is_diff { continue }
+                        v.el("tr") { v =>
+                            v.el("td") { v => v.text(attr) }
+                            v.el("td", web_runtime.Attrs { class: "bl-tabular" }) { v => v.text(a) }
+                            v.el("td", web_runtime.Attrs { class: "bl-tabular" }) { v => v.text(b) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 17: Commerce / Product detail (4 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 5. web:commerce-pdp-gallery (Tier 1)
+pub struct PdpGalleryProps {
+    pub group_id: str = "bl-pdp-gal"
+}
+
+pub fn pdp_gallery<M: std.Storable>(t: bloodlineui.core.Theme, props: PdpGalleryProps, mut v: web_runtime.View<M>) {
+    let g = props.group_id
+    v.section(web_runtime.Attrs { class: "bl-surface-panel bl-card" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-stage-media" }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "front")
+            v.span(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Front view · CNC Aluminum", "正视图 · CNC 铝合金")) }
+        }
+        v.div(web_runtime.Attrs { class: "bl-stage-media", hidden: true }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "profile")
+            v.span(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Side profile · 18mm", "侧视图 · 18mm 机身")) }
+        }
+        v.div(web_runtime.Attrs { class: "bl-stage-media", hidden: true }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "detail")
+            v.span(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Port detail · Dual USB-C", "接口特写 · 双 USB-C")) }
+        }
+        v.div(web_runtime.Attrs { class: "bl-row", role: "tablist" }) { v =>
+            button_tap(t, mut v, "gal-1", bloodlineui.core.tr(t, "Front", "正面"), .Tab { group: g.clone(), panel: "front", selected: true }, ButtonSpec { tone: .Secondary, size: .Sm })
+            button_tap(t, mut v, "gal-2", bloodlineui.core.tr(t, "Profile", "侧面"), .Tab { group: g.clone(), panel: "profile", selected: false }, ButtonSpec { tone: .Secondary, size: .Sm })
+            button_tap(t, mut v, "gal-3", bloodlineui.core.tr(t, "Ports", "接口"), .Tab { group: g.clone(), panel: "detail", selected: false }, ButtonSpec { tone: .Secondary, size: .Sm })
+        }
+    }
+}
+
+// 6. web:commerce-pdp-variants (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct PdpVariantsState {
+    pub finish: u64 = 0u64
+    pub size_idx: u64 = 1u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum PdpVariantsMsg {
+    SetFinish(u64)
+    SetSize(u64)
+}
+
+pub fn pdp_variants_update(mut s: PdpVariantsState, move msg: PdpVariantsMsg) {
+    match msg {
+        .SetFinish(f) => s.finish = f,
+        .SetSize(sz) => s.size_idx = sz,
+    }
+}
+
+pub fn pdp_variants(t: bloodlineui.core.Theme, state: PdpVariantsState, mut v: web_runtime.View<PdpVariantsMsg>) {
+    let finishes: [str; 3] = [
+        bloodlineui.core.tr(t, "Graphite", "石墨灰"),
+        bloodlineui.core.tr(t, "Silver", "星光银"),
+        bloodlineui.core.tr(t, "Terracotta", "陶土红"),
+    ]
+    let sizes: [str; 3] = ["65%", "75%", "TKL"]
+    let f_cur = std.num.min(state.finish, 2u64)
+    let s_cur = std.num.min(state.size_idx, 2u64)
+    let price = 169u64 + s_cur * 20u64 + (if f_cur == 2u64 { 10u64 } else { 0u64 })
+    let low_stock = f_cur == 2u64 && s_cur == 2u64
+    let sku = "SKU-BL-${f_cur + 1u64}-${sizes[s_cur]}"
+    let price_txt = usd_u64(price)
+    card(t, mut v, bloodlineui.core.tr(t, "Configure finish & layout", "选择配色与配列"), .Panel) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text(price_txt) }
+            v.code(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(sku) }
+        }
+        segmented_control(t, mut v, "pdp-fin", bloodlineui.core.tr(t, "Finish", "机身配色"), f_cur, finishes, .Some({ i => .SetFinish(i) }))
+        segmented_control(t, mut v, "pdp-sz", bloodlineui.core.tr(t, "Size", "键盘配列"), s_cur, sizes, .Some({ i => .SetSize(i) }))
+        badge(t, mut v, if low_stock { bloodlineui.core.tr(t, "Only 2 left", "仅余 2 件") } else { bloodlineui.core.tr(t, "Ready to ship", "现货速发") }, if low_stock { .Warning } else { .Success })
+    }
+}
+
+// 7. web:commerce-pdp-buybox (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct PdpBuyboxState {
+    pub qty: u64 = 1u64
+    pub added_total: u64 = 0u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum PdpBuyboxMsg {
+    DecQty
+    IncQty
+    AddToCart
+}
+
+pub fn pdp_buybox_update(mut s: PdpBuyboxState, move msg: PdpBuyboxMsg) {
+    match msg {
+        .DecQty => { if s.qty > 1u64 { s.qty -= 1u64 } },
+        .IncQty => { if s.qty < 10u64 { s.qty += 1u64 } },
+        .AddToCart => s.added_total += s.qty,
+    }
+}
+
+pub fn pdp_buybox(t: bloodlineui.core.Theme, state: PdpBuyboxState, mut v: web_runtime.View<PdpBuyboxMsg>) {
+    let qty = std.num.clamp(state.qty, 1u64, 10u64)
+    let total = qty * 189u64
+    let price_txt = usd_u64(total)
+    let qty_txt = "${qty}"
+    let added_txt = "${bloodlineui.core.tr(t, "In cart", "购物车已有")}: ${state.added_total}"
+    card(t, mut v, bloodlineui.core.tr(t, "Purchase summary", "购买操作盒"), .Raised) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text(price_txt) }
+            badge(t, mut v, bloodlineui.core.tr(t, "Free 2-day shipping", "免邮两日达"), .Success)
+        }
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            icon_button(t, mut v, "bb-dec", bloodlineui.core.tr(t, "Decrease quantity", "减少数量"), .Minus, .Outline, .Sm, qty <= 1u64, .None, .Some({ => .DecQty }))
+            v.span(web_runtime.Attrs { class: "bl-tabular" }) { v => v.text(qty_txt) }
+            icon_button(t, mut v, "bb-inc", bloodlineui.core.tr(t, "Increase quantity", "增加数量"), .Plus, .Outline, .Sm, qty >= 10u64, .None, .Some({ => .IncQty }))
+            button(t, mut v, "bb-add", bloodlineui.core.tr(t, "Add to cart", "加入购物车"), ButtonSpec { tone: .Primary, icon_glyph: .Some(.Cart) }, .Some({ => .AddToCart }))
+        }
+        if state.added_total > 0u64 {
+            badge(t, mut v, added_txt, .Accent)
+        }
+        v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "30-day free returns · 2-year hardware warranty.", "支持 30 天无理由退换 · 2 年官方硬件质保。")) }
+    }
+}
+
+// 8. web:commerce-pdp-specs (Tier 1)
+pub struct PdpSpecsTabsProps {
+    pub group_id: str = "bl-pdp-specs"
+}
+
+pub fn pdp_specs_tabs<M: std.Storable>(t: bloodlineui.core.Theme, props: PdpSpecsTabsProps, mut v: web_runtime.View<M>) {
+    let g = props.group_id
+    card(t, mut v, bloodlineui.core.tr(t, "Product details", "商品参数说明"), .Panel) { v =>
+        v.div(web_runtime.Attrs { class: "bl-tabs-bar", role: "tablist" }) { v =>
+            button_tap(t, mut v, "sp-t1", bloodlineui.core.tr(t, "Specifications", "规格参数"), .Tab { group: g.clone(), panel: "specs", selected: true }, ButtonSpec { tone: .Ghost, size: .Sm })
+            button_tap(t, mut v, "sp-t2", bloodlineui.core.tr(t, "Dimensions", "尺寸重量"), .Tab { group: g.clone(), panel: "dims", selected: false }, ButtonSpec { tone: .Ghost, size: .Sm })
+            button_tap(t, mut v, "sp-t3", bloodlineui.core.tr(t, "Shipping & Care", "配送与保养"), .Tab { group: g.clone(), panel: "ship", selected: false }, ButtonSpec { tone: .Ghost, size: .Sm })
+        }
+        v.div() { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "specs")
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Hot-swap tactile switches, gasket mount, QMK/VIA firmware, USB-C + Bluetooth 5.3.", "热插拔段落轴、Gasket 结构、支持 QMK/VIA，USB-C 与蓝牙 5.3 双模。")) }
+        }
+        v.div(web_runtime.Attrs { hidden: true }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "dims")
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text("318 × 134 × 18 mm · 740 g") }
+        }
+        v.div(web_runtime.Attrs { hidden: true }) { v =>
+            v.attr("data-bw-panel-group", g)
+            v.attr("data-bw-panel-id", "ship")
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Dispatches within 24h. Wipe anodized frame with a dry microfiber cloth.", "24 小时内发货；阳极氧化机身请用干超细纤维布擦拭。")) }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 18: Commerce / Cart & summary (3 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 9. web:commerce-cart-drawer (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct CartDrawerState {
+    pub open: bool = true
+    pub qty_keyboard: u64 = 1u64
+    pub qty_cable: u64 = 2u64
+    pub removed_cable_qty: u64 = 0u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum CartDrawerMsg {
+    Open
+    Close
+    IncKeyboard
+    DecKeyboard
+    RemoveCable
+    UndoCable
+}
+
+pub fn cart_drawer_update(mut s: CartDrawerState, move msg: CartDrawerMsg) {
+    match msg {
+        .Open => s.open = true,
+        .Close => s.open = false,
+        .IncKeyboard => { if s.qty_keyboard < 9u64 { s.qty_keyboard += 1u64 } },
+        .DecKeyboard => { if s.qty_keyboard > 1u64 { s.qty_keyboard -= 1u64 } },
+        .RemoveCable => { s.removed_cable_qty = s.qty_cable; s.qty_cable = 0u64 },
+        .UndoCable => { s.qty_cable = if s.removed_cable_qty > 0u64 { s.removed_cable_qty } else { 1u64 }; s.removed_cable_qty = 0u64 },
+    }
+}
+
+pub fn cart_drawer(t: bloodlineui.core.Theme, state: CartDrawerState, mut v: web_runtime.View<CartDrawerMsg>) {
+    let subtotal = state.qty_keyboard * 189u64 + state.qty_cable * 29u64
+    let sub_txt = usd_u64(subtotal)
+    let kb_txt = "${state.qty_keyboard}"
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        button(t, mut v, "cd-open", "${bloodlineui.core.tr(t, "Open cart", "打开购物车")} (${sub_txt})", ButtonSpec { tone: .Secondary, icon_glyph: .Some(.Cart) }, .Some({ => .Open }))
+        sheet_drawer(t, mut v, "bl-cart-sheet", bloodlineui.core.tr(t, "Shopping bag", "购物袋"), state.open, .Some({ => .Close })) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                v.span() { v => v.text(bloodlineui.core.tr(t, "Studio Keyboard ($189)", "工作室键盘 ($189)")) }
+                v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                    icon_button(t, mut v, "cd-kb-dec", bloodlineui.core.tr(t, "Decrease", "减少"), .Minus, .Outline, .Sm, state.qty_keyboard <= 1u64, .None, .Some({ => .DecKeyboard }))
+                    v.span(web_runtime.Attrs { class: "bl-tabular" }) { v => v.text(kb_txt) }
+                    icon_button(t, mut v, "cd-kb-inc", bloodlineui.core.tr(t, "Increase", "增加"), .Plus, .Outline, .Sm, false, .None, .Some({ => .IncKeyboard }))
+                }
+            }
+            if state.qty_cable > 0u64 {
+                v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                    v.span() { v => v.text("${bloodlineui.core.tr(t, "Coiled USB-C Cable", "弹簧 USB-C 线")} × ${state.qty_cable}") }
+                    button(t, mut v, "cd-rm-cab", bloodlineui.core.tr(t, "Remove", "移除"), ButtonSpec { tone: .Ghost, size: .Sm }, .Some({ => .RemoveCable }))
+                }
+            } else if state.removed_cable_qty > 0u64 {
+                v.div(web_runtime.Attrs { class: "bl-alert bl-tone-neutral", role: "status" }) { v =>
+                    v.span() { v => v.text(bloodlineui.core.tr(t, "Removed Coiled USB-C Cable", "已移除弹簧 USB-C 线")) }
+                    button(t, mut v, "cd-undo", bloodlineui.core.tr(t, "Undo", "撤销"), ButtonSpec { tone: .Outline, size: .Sm }, .Some({ => .UndoCable }))
+                }
+            }
+            divider(t, mut v)
+            v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Subtotal", "小计")) }
+                v.span(web_runtime.Attrs { class: "bl-section-title bl-tabular" }) { v => v.text(sub_txt) }
+            }
+            link(t, mut v, "#checkout", bloodlineui.core.tr(t, "Proceed to checkout", "前往结账"), LinkSpec { class: "bl-btn bl-btn-primary" })
+        }
+    }
+}
+
+// 10. web:commerce-cart-page (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct CartPageState {
+    pub subtotal: u64 = 160u64
+    pub promo_draft: str = ""
+    pub promo_applied: bool = false
+    pub promo_error: bool = false
+    pub saved_moved: bool = false
+}
+
+@derive(Eq, Show)
+pub enum CartPageMsg {
+    SetPromo(str)
+    ApplyPromo
+    MoveSavedToCart
+}
+
+pub fn cart_page_update(mut s: CartPageState, move msg: CartPageMsg) {
+    match move msg {
+        .SetPromo(p) => { s.promo_draft = move p; s.promo_error = false },
+        .ApplyPromo => {
+            if s.promo_draft.trim() == "SAVE15" {
+                s.promo_applied = true
+                s.promo_error = false
+            } else {
+                s.promo_error = true
+            }
+        },
+        .MoveSavedToCart => {
+            if !s.saved_moved { s.saved_moved = true; s.subtotal += 45u64 }
+        },
+    }
+}
+
+pub fn cart_page(t: bloodlineui.core.Theme, state: CartPageState, mut v: web_runtime.View<CartPageMsg>) {
+    let discount = if state.promo_applied { (state.subtotal * 15u64) / 100u64 } else { 0u64 }
+    let final_total = state.subtotal - discount
+    let ship_goal = 200u64
+    let remain = if state.subtotal >= ship_goal { 0u64 } else { ship_goal - state.subtotal }
+    let ship_lbl = if remain == 0u64 { bloodlineui.core.tr(t, "Free express shipping unlocked!", "已解锁免邮特快配送！") } else { "${bloodlineui.core.tr(t, "Add", "再凑")} ${usd_u64(remain)} ${bloodlineui.core.tr(t, "for free shipping", "享免邮")}" }
+    let total_txt = usd_u64(final_total)
+    v.div(web_runtime.Attrs { class: "bl-grid-2" }) { v =>
+        card(t, mut v, bloodlineui.core.tr(t, "Your cart", "购物车商品"), .Panel) { v =>
+            progress(t, mut v, ship_lbl, state.subtotal, ship_goal)
+            v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                v.span() { v => v.text(bloodlineui.core.tr(t, "Desk Mat + Wrist Rest", "桌垫 + 手托套装")) }
+                v.span(web_runtime.Attrs { class: "bl-tabular" }) { v => v.text("$160") }
+            }
+            if !state.saved_moved {
+                divider(t, mut v)
+                v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                    v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Saved for later: Keycap Puller ($45)", "稍后购买：拔键器套装 ($45)")) }
+                    button(t, mut v, "cp-move", bloodlineui.core.tr(t, "Move to cart", "移入购物车"), ButtonSpec { tone: .Outline, size: .Sm }, .Some({ => .MoveSavedToCart }))
+                }
+            }
+        }
+        card(t, mut v, bloodlineui.core.tr(t, "Order summary", "订单汇总"), .Raised) { v =>
+            field_text(t, mut v, "cp-promo", bloodlineui.core.tr(t, "Promo code", "优惠码"), state.promo_draft, TextFieldSpec { placeholder: "SAVE15", error: if state.promo_error { bloodlineui.core.tr(t, "Unknown code. Try SAVE15.", "优惠码无效，可尝试 SAVE15。") } else { "" } }, .Some({ move p => .SetPromo(move p) }))
+            button(t, mut v, "cp-apply", bloodlineui.core.tr(t, "Apply promo", "应用优惠码"), ButtonSpec { tone: .Secondary, size: .Sm }, .Some({ => .ApplyPromo }))
+            if state.promo_applied { badge(t, mut v, "-15% (SAVE15)", .Success) }
+            divider(t, mut v)
+            v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Total", "应付总额")) }
+                v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text(total_txt) }
+            }
+        }
+    }
+}
+
+// 11. web:commerce-cart-mini (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct CartMiniPopoverState {
+    pub open: bool = true
+    pub item_count: u64 = 2u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum CartMiniPopoverMsg { ToggleOpen }
+
+pub fn cart_mini_popover_update(mut s: CartMiniPopoverState, move msg: CartMiniPopoverMsg) {
+    match msg { .ToggleOpen => s.open = !s.open }
+}
+
+pub fn cart_mini_popover(t: bloodlineui.core.Theme, state: CartMiniPopoverState, mut v: web_runtime.View<CartMiniPopoverMsg>) {
+    let btn_lbl = "${bloodlineui.core.tr(t, "Cart", "购物车")} (${state.item_count})"
+    v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
+        button(t, mut v, "mini-cart-btn", btn_lbl, ButtonSpec { tone: .Secondary, icon_glyph: .Some(.Cart) }, .Some({ => .ToggleOpen }))
+        popover(t, mut v, "mini-cart-pop", state.open, bloodlineui.core.tr(t, "Recent cart items", "近期加购商品")) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                v.span() { v => v.text("Studio 75") }
+                v.span(web_runtime.Attrs { class: "bl-tabular" }) { v => v.text("$189") }
+            }
+            v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                v.span() { v => v.text("USB-C Cable") }
+                v.span(web_runtime.Attrs { class: "bl-tabular" }) { v => v.text("$29") }
+            }
+            divider(t, mut v)
+            link(t, mut v, "#cart", bloodlineui.core.tr(t, "View full cart ($218)", "查看完整购物车 ($218)"), LinkSpec { class: "bl-btn bl-btn-primary bl-btn-sm" })
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 19: Commerce / Checkout (4 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 12. web:commerce-checkout-steps (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct CheckoutStepperState {
+    pub current_step: u64 = 2u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum CheckoutStepperMsg {
+    JumpTo(u64)
+    ContinueNext
+}
+
+pub fn checkout_stepper_update(mut s: CheckoutStepperState, move msg: CheckoutStepperMsg) {
+    match msg {
+        .JumpTo(st) => s.current_step = std.num.clamp(st, 0u64, 3u64),
+        .ContinueNext => { if s.current_step < 3u64 { s.current_step += 1u64 } },
+    }
+}
+
+pub fn checkout_stepper(t: bloodlineui.core.Theme, state: CheckoutStepperState, mut v: web_runtime.View<CheckoutStepperMsg>) {
+    let labels: [str; 4] = [
+        bloodlineui.core.tr(t, "1. Contact", "1. 联系信息"),
+        bloodlineui.core.tr(t, "2. Shipping", "2. 收货配送"),
+        bloodlineui.core.tr(t, "3. Payment", "3. 支付方式"),
+        bloodlineui.core.tr(t, "4. Review", "4. 确认提交"),
+    ]
+    let cur = std.num.min(state.current_step, 3u64)
+    card(t, mut v, bloodlineui.core.tr(t, "Checkout progress", "结账步骤"), .Panel) { v =>
+        progress(t, mut v, labels[cur], cur + 1u64, 4u64)
+        for i in 0..cur {
+            let ekey = "chk-edit-${i}"
+            let lbl = labels[i]
+            v.div(web_runtime.Attrs { class: "bl-surface-raised bl-card bl-row-between" }) { v =>
+                v.span() { v => v.text("${lbl} · ${bloodlineui.core.tr(t, "Completed", "已完成")}") }
+                button_msg(t, mut v, ekey, bloodlineui.core.tr(t, "Edit", "修改"), ButtonSpec { tone: .Ghost, size: .Sm }) { => .JumpTo(i) }
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.el("strong") { v => v.text("${bloodlineui.core.tr(t, "Active step", "当前步骤")}: ${labels[cur]}") }
+            button(t, mut v, "chk-next", if cur == 3u64 { bloodlineui.core.tr(t, "Place order", "提交订单") } else { bloodlineui.core.tr(t, "Continue", "继续下一步") }, ButtonSpec { tone: .Primary }, .Some({ => .ContinueNext }))
+        }
+    }
+}
+
+// 13. web:commerce-checkout-shipping (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct CheckoutShippingState {
+    pub full_name: str = "Lin Mei"
+    pub address: str = "420 Market St"
+    pub delivery_tier: u64 = 0u64
+}
+
+@derive(Eq, Show)
+pub enum CheckoutShippingMsg {
+    SetName(str)
+    SetAddress(str)
+    SetDelivery(u64)
+}
+
+pub fn checkout_shipping_update(mut s: CheckoutShippingState, move msg: CheckoutShippingMsg) {
+    match move msg {
+        .SetName(n) => s.full_name = move n,
+        .SetAddress(a) => s.address = move a,
+        .SetDelivery(d) => s.delivery_tier = d,
+    }
+}
+
+pub fn checkout_shipping(t: bloodlineui.core.Theme, state: CheckoutShippingState, mut v: web_runtime.View<CheckoutShippingMsg>) {
+    let ship_fee = match state.delivery_tier {
+        1u64 => 14u64,
+        2u64 => 28u64,
+        _ => 0u64,
+    }
+    let order_total = 189u64 + ship_fee
+    let total_txt = usd_u64(order_total)
+    let opts: [str; 3] = [
+        bloodlineui.core.tr(t, "Standard (4–6 days · Free)", "标准快递（4-6 天 · 免费）"),
+        bloodlineui.core.tr(t, "Express (2 days · $14)", "特快配送（2 天 · $14）"),
+        bloodlineui.core.tr(t, "Overnight (Next day · $28)", "次日达（次日送达 · $28）"),
+    ]
+    card(t, mut v, bloodlineui.core.tr(t, "Shipping address & delivery", "收货地址与配送方式"), .Panel) { v =>
+        field_text(t, mut v, "ship-name", bloodlineui.core.tr(t, "Recipient name", "收件人姓名"), state.full_name, TextFieldSpec { required: true }, .Some({ move s => .SetName(move s) }))
+        field_text(t, mut v, "ship-addr", bloodlineui.core.tr(t, "Street address", "街道地址"), state.address, TextFieldSpec { required: true }, .Some({ move s => .SetAddress(move s) }))
+        radio_group(t, mut v, "ship-speed", bloodlineui.core.tr(t, "Delivery speed", "配送时效"), state.delivery_tier, opts, .Some({ i => .SetDelivery(i) }))
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Updated order total", "实时订单总额")) }
+            v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text(total_txt) }
+        }
+    }
+}
+
+// 14. web:commerce-checkout-payment (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct CheckoutPaymentState {
+    pub method: u64 = 0u64
+    pub billing_same: bool = true
+    pub card_last4: str = ""
+    pub submitted: bool = false
+    pub invalid: bool = false
+}
+
+@derive(Eq, Show)
+pub enum CheckoutPaymentMsg {
+    SetMethod(u64)
+    ToggleBillingSame
+    SetCard(str)
+    SubmitPay
+}
+
+pub fn checkout_payment_update(mut s: CheckoutPaymentState, move msg: CheckoutPaymentMsg) {
+    match move msg {
+        .SetMethod(m) => { s.method = m; s.invalid = false },
+        .ToggleBillingSame => s.billing_same = !s.billing_same,
+        .SetCard(c) => { s.card_last4 = move c; s.invalid = false },
+        .SubmitPay => {
+            if s.method == 0u64 && s.card_last4.trim().len() < 4u64 {
+                s.invalid = true
+                s.submitted = false
+            } else {
+                s.invalid = false
+                s.submitted = true
+            }
+        },
+    }
+}
+
+pub fn checkout_payment(t: bloodlineui.core.Theme, state: CheckoutPaymentState, mut v: web_runtime.View<CheckoutPaymentMsg>) {
+    card(t, mut v, bloodlineui.core.tr(t, "Payment & billing", "支付方式与账单"), .Panel) { v =>
+        segmented_control(t, mut v, "pay-method", bloodlineui.core.tr(t, "Payment method", "支付方式"), state.method, [bloodlineui.core.tr(t, "Card", "银行卡"), bloodlineui.core.tr(t, "Express Pay", "快捷支付"), bloodlineui.core.tr(t, "Invoice", "对公账单")], .Some({ m => .SetMethod(m) }))
+        if state.method == 0u64 {
+            field_text(t, mut v, "pay-card", bloodlineui.core.tr(t, "Card digits", "卡号末位/全号"), state.card_last4, TextFieldSpec { placeholder: "4242", error: if state.invalid { bloodlineui.core.tr(t, "Enter at least 4 card digits.", "请至少输入 4 位卡号。") } else { "" } }, .Some({ move s => .SetCard(move s) }))
+        }
+        switch_control(t, mut v, "pay-same", bloodlineui.core.tr(t, "Billing address same as shipping", "账单地址与收货地址一致"), state.billing_same, .Some({ => .ToggleBillingSame }))
+        if state.submitted {
+            alert_banner(t, mut v, "pay-ok", bloodlineui.core.tr(t, "Payment authorized", "支付已授权"), bloodlineui.core.tr(t, "Order ready for confirmation.", "订单已完成支付预授权。"), .Success)
+        }
+        button(t, mut v, "pay-go", bloodlineui.core.tr(t, "Authorize payment", "确认支付"), ButtonSpec { tone: .Primary, icon_glyph: .Some(.Lock) }, .Some({ => .SubmitPay }))
+    }
+}
+
+// 15. web:commerce-checkout-receipt (Tier 1)
+pub struct CheckoutReceiptProps {
+    pub order_id: str = "ORD-2026-88419"
+    pub tracking_href: str = "#track"
+}
+
+pub fn checkout_receipt<M: std.Storable>(t: bloodlineui.core.Theme, props: CheckoutReceiptProps, mut v: web_runtime.View<M>) {
+    let oid = props.order_id
+    card(t, mut v, bloodlineui.core.tr(t, "Order confirmed", "订单已确认"), .Panel) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                badge(t, mut v, bloodlineui.core.tr(t, "Paid", "已支付"), .Success)
+                v.code() { v => v.text(oid) }
+            }
+            button_tap(t, mut v, "rcpt-copy", bloodlineui.core.tr(t, "Copy order ID", "复制订单号"), .Copy { text: oid.clone(), done: bloodlineui.core.tr(t, "Copied", "已复制") }, ButtonSpec { tone: .Outline, size: .Sm, icon_glyph: .Some(.Copy) })
+        }
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.span() { v => v.text(bloodlineui.core.tr(t, "Studio Mechanical Keyboard × 1", "工作室机械键盘 × 1")) }
+            v.span(web_runtime.Attrs { class: "bl-tabular" }) { v => v.text("$189.00") }
+        }
+        divider(t, mut v)
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Total paid", "实付总额")) }
+            v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("$189.00") }
+        }
+        link(t, mut v, props.tracking_href, bloodlineui.core.tr(t, "Track shipment", "查看物流追踪"), LinkSpec { class: "bl-btn bl-btn-secondary" })
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 20: Commerce / Booking & reviews (4 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 16. web:commerce-booking-dates (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct BookingDateRangeState {
+    pub year: u64 = 2026u64
+    pub month: u64 = 12u64
+    pub start_day: u64 = 10u64
+    pub end_day: u64 = 13u64
+    pub picking_end: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub enum BookingDateRangeMsg {
+    PrevMonth
+    NextMonth
+    PickDay(u64)
+}
+
+pub fn booking_date_range_update(mut s: BookingDateRangeState, move msg: BookingDateRangeMsg) {
+    match msg {
+        .PrevMonth => {
+            let (ny, nm) = bloodlineui.core.calendar_step_month(s.year, s.month, -1i64)
+            s.year = ny; s.month = nm
+        },
+        .NextMonth => {
+            let (ny, nm) = bloodlineui.core.calendar_step_month(s.year, s.month, 1i64)
+            s.year = ny; s.month = nm
+        },
+        .PickDay(day) => {
+            if day == 15u64 || day == 16u64 { return }
+            let cur = bloodlineui.core.DateRange {
+                start: bloodlineui.core.CalendarDate { year: s.year, month: s.month, day: s.start_day },
+                end: bloodlineui.core.CalendarDate { year: s.year, month: s.month, day: s.end_day },
+            }
+            let next = bloodlineui.core.date_range_apply(cur, bloodlineui.core.CalendarDate { year: s.year, month: s.month, day }, s.picking_end)
+            s.start_day = next.start.day
+            s.end_day = next.end.day
+            s.picking_end = !s.picking_end
+        },
+    }
+}
+
+pub fn booking_date_range(t: bloodlineui.core.Theme, state: BookingDateRangeState, mut v: web_runtime.View<BookingDateRangeMsg>) {
+    let days = bloodlineui.core.calendar_days_in_month(state.year, state.month)
+    let first_wd = bloodlineui.core.calendar_weekday(state.year, state.month, 1u64)
+    let mname = bloodlineui.core.calendar_month_name(state.month)
+    let hdr = "${mname} ${state.year}"
+    let nights = if state.end_day > state.start_day { state.end_day - state.start_day } else { 1u64 }
+    let stay_total = nights * 145u64
+    let summary = "${nights} ${bloodlineui.core.tr(t, "nights", "晚")} · ${usd_u64(stay_total)}"
+    card(t, mut v, bloodlineui.core.tr(t, "Select stay dates", "选择入住与离店日期"), .Panel) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            icon_button(t, mut v, "cal-prev", bloodlineui.core.tr(t, "Previous month", "上个月"), .ChevronLeft, .Outline, .Sm, false, .None, .Some({ => .PrevMonth }))
+            v.el("strong") { v => v.text(hdr) }
+            icon_button(t, mut v, "cal-next", bloodlineui.core.tr(t, "Next month", "下个月"), .ChevronRight, .Outline, .Sm, false, .None, .Some({ => .NextMonth }))
+        }
+        v.div(web_runtime.Attrs { class: "bl-calendar-grid", role: "grid", label: hdr }) { v =>
+            for _pad in 0..first_wd {
+                v.span() { _v => () }
+            }
+            for d in 1u64..(days + 1u64) {
+                let blocked = d == 15u64 || d == 16u64
+                let sel = d == state.start_day || d == state.end_day
+                let in_rng = d > state.start_day && d < state.end_day
+                let cls = if in_rng { "bl-cal-day bl-cal-in-range" } else { "bl-cal-day" }
+                let dkey = "cal-d-${d}"
+                let dtxt = "${d}"
+                v.el("button", web_runtime.Attrs { key: dkey, class: cls, disabled: blocked }) { v =>
+                    v.attr("type", "button")
+                    v.aria(.Selected(sel))
+                    if !blocked { v.on_click(.PickDay(d)) }
+                    v.text(dtxt)
+                }
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Days 15–16 unavailable", "15-16 日不可预订")) }
+            badge(t, mut v, summary, .Accent)
+        }
+    }
+}
+
+// 17. web:commerce-booking-slots (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct BookingTimeSlotsState {
+    pub slot_index: u64 = 1u64
+    pub guests: u64 = 2u64
+    pub confirmed: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub enum BookingTimeSlotsMsg {
+    PickSlot(u64)
+    DecGuests
+    IncGuests
+    ConfirmHold
+}
+
+pub fn booking_time_slots_update(mut s: BookingTimeSlotsState, move msg: BookingTimeSlotsMsg) {
+    match msg {
+        .PickSlot(i) => { s.slot_index = i; s.confirmed = false },
+        .DecGuests => { if s.guests > 1u64 { s.guests -= 1u64 } },
+        .IncGuests => { if s.guests < 8u64 { s.guests += 1u64 } },
+        .ConfirmHold => s.confirmed = true,
+    }
+}
+
+pub fn booking_time_slots(t: bloodlineui.core.Theme, state: BookingTimeSlotsState, mut v: web_runtime.View<BookingTimeSlotsMsg>) {
+    let slots: [str; 4] = ["09:30", "11:00", "14:30", "18:00"]
+    let cur = std.num.min(state.slot_index, 3u64)
+    let guest_txt = "${state.guests} ${bloodlineui.core.tr(t, "guests", "位来宾")}"
+    card(t, mut v, bloodlineui.core.tr(t, "Pick time slot & guests", "选择预约时段与人数"), .Panel) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            badge(t, mut v, "Asia/Shanghai (UTC+8)", .Neutral)
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                icon_button(t, mut v, "bk-g-dec", bloodlineui.core.tr(t, "Fewer guests", "减少人数"), .Minus, .Outline, .Sm, state.guests <= 1u64, .None, .Some({ => .DecGuests }))
+                v.span(web_runtime.Attrs { class: "bl-tabular" }) { v => v.text(guest_txt) }
+                icon_button(t, mut v, "bk-g-inc", bloodlineui.core.tr(t, "More guests", "增加人数"), .Plus, .Outline, .Sm, state.guests >= 8u64, .None, .Some({ => .IncGuests }))
+            }
+        }
+        segmented_control(t, mut v, "bk-slots", bloodlineui.core.tr(t, "Available times", "可用时段"), cur, slots, .Some({ i => .PickSlot(i) }))
+        if state.confirmed {
+            alert_banner(t, mut v, "bk-ok", bloodlineui.core.tr(t, "Slot held for 10 minutes", "时段已为您锁定 10 分钟"), "${slots[cur]} · ${guest_txt}", .Success)
+        }
+        button(t, mut v, "bk-confirm", bloodlineui.core.tr(t, "Hold slot", "锁定该时段"), ButtonSpec { tone: .Primary, icon_glyph: .Some(.Calendar) }, .Some({ => .ConfirmHold }))
+    }
+}
+
+// 18. web:commerce-reviews-summary (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct ReviewsSummaryState {
+    pub star_filter: u64 = 0u64
+    pub verified_only: bool = false
+    pub sort_by: str = "helpful"
+}
+
+@derive(Eq, Show)
+pub enum ReviewsSummaryMsg {
+    SetStarFilter(u64)
+    ToggleVerified
+    SetSort(str)
+}
+
+pub fn reviews_summary_update(mut s: ReviewsSummaryState, move msg: ReviewsSummaryMsg) {
+    match move msg {
+        .SetStarFilter(st) => s.star_filter = if s.star_filter == st { 0u64 } else { st },
+        .ToggleVerified => s.verified_only = !s.verified_only,
+        .SetSort(v) => s.sort_by = move v,
+    }
+}
+
+pub fn reviews_summary(t: bloodlineui.core.Theme, state: ReviewsSummaryState, mut v: web_runtime.View<ReviewsSummaryMsg>) {
+    let counts: [(u64, u64); 5] = [(5u64, 142u64), (4u64, 38u64), (3u64, 9u64), (2u64, 3u64), (1u64, 2u64)]
+    let sort_opts: [SelectOption; 2] = [
+        SelectOption { value: "helpful", label: bloodlineui.core.tr(t, "Most helpful", "按有用排序") },
+        SelectOption { value: "recent", label: bloodlineui.core.tr(t, "Most recent", "按最新排序") },
+    ]
+    card(t, mut v, bloodlineui.core.tr(t, "Customer ratings", "用户评分分布"), .Panel) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("4.8") }
+                v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text("194 ${bloodlineui.core.tr(t, "reviews", "条评价")}") }
+            }
+            field_select(t, mut v, "rev-sort", bloodlineui.core.tr(t, "Sort", "排序"), state.sort_by, sort_opts, .Some({ move s => .SetSort(move s) }))
+        }
+        for i in 0..counts.len() {
+            let (stars, cnt) = counts[i]
+            let active = state.star_filter == stars
+            let bkey = "rev-st-${stars}"
+            let blbl = "${stars}★ (${cnt})"
+            button_msg(t, mut v, bkey, blbl, ButtonSpec { tone: if active { .Primary } else { .Outline }, size: .Sm, pressed: .Some(active) }) { => .SetStarFilter(stars) }
+        }
+        switch_control(t, mut v, "rev-ver", bloodlineui.core.tr(t, "Verified purchases only", "仅看已验证购买"), state.verified_only, .Some({ => .ToggleVerified }))
+    }
+}
+
+// 19. web:commerce-reviews-cards (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct ReviewsListState {
+    pub helpful_voted: bool = false
+    pub helpful_count: u64 = 12u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum ReviewsListMsg { ToggleHelpful }
+
+pub fn reviews_list_update(mut s: ReviewsListState, move msg: ReviewsListMsg) {
+    match msg {
+        .ToggleHelpful => {
+            s.helpful_voted = !s.helpful_voted
+            if s.helpful_voted { s.helpful_count += 1u64 } else if s.helpful_count > 0u64 { s.helpful_count -= 1u64 }
+        },
+    }
+}
+
+pub fn reviews_list(t: bloodlineui.core.Theme, state: ReviewsListState, mut v: web_runtime.View<ReviewsListMsg>) {
+    let vote_lbl = "${bloodlineui.core.tr(t, "Helpful", "有用")} (${state.helpful_count})"
+    card(t, mut v, "", .Panel) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                avatar(t, mut v, "Kenji Sato")
+                v.el("strong") { v => v.text("Kenji Sato") }
+                badge(t, mut v, bloodlineui.core.tr(t, "Verified", "已验证购买"), .Success)
+            }
+            v.span(web_runtime.Attrs { class: "bl-tabular" }) { v => v.text("★★★★★ 5.0") }
+        }
+        v.p() { v => v.text(bloodlineui.core.tr(t, "Rock-solid anodized finish and crisp tactile feel straight out of the box.", "阳极氧化机身质感扎实，开箱手感和静音表现都很出色。")) }
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            badge(t, mut v, bloodlineui.core.tr(t, "Build quality", "做工优秀"), .Neutral)
+            button(t, mut v, "rev-help-btn", vote_lbl, ButtonSpec { tone: if state.helpful_voted { .Primary } else { .Outline }, size: .Sm, pressed: .Some(state.helpful_voted) }, .Some({ => .ToggleHelpful }))
+        }
+        v.div(web_runtime.Attrs { class: "bl-callout" }) { v =>
+            v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Merchant response", "商家回复")) }
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Thank you for the detailed feedback—reach out anytime if you try alternate switch kits.", "感谢您的详细评价，如需体验不同轴体套件欢迎随时联系我们。")) }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Family 21: Commerce / Social & threads (3 designs)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// 20. web:commerce-social-feed (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct SocialFeedState {
+    pub liked: bool = false
+    pub likes: u64 = 24u64
+    pub bookmarked: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub enum SocialFeedMsg {
+    ToggleLike
+    ToggleBookmark
+}
+
+pub fn social_feed_update(mut s: SocialFeedState, move msg: SocialFeedMsg) {
+    match msg {
+        .ToggleLike => {
+            s.liked = !s.liked
+            if s.liked { s.likes += 1u64 } else if s.likes > 0u64 { s.likes -= 1u64 }
+        },
+        .ToggleBookmark => s.bookmarked = !s.bookmarked,
+    }
+}
+
+pub fn social_feed(t: bloodlineui.core.Theme, state: SocialFeedState, mut v: web_runtime.View<SocialFeedMsg>) {
+    let like_lbl = "${bloodlineui.core.tr(t, "Like", "赞")} (${state.likes})"
+    v.el("article", web_runtime.Attrs { class: "bl-surface-panel bl-card" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                avatar(t, mut v, "Ada Lovelace", AvatarSpec { online: true })
+                v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                    v.el("strong") { v => v.text("Ada Lovelace") }
+                    v.el("time", web_runtime.Attrs { class: "bl-muted" }) { v => v.text("12m") }
+                }
+            }
+            badge(t, mut v, bloodlineui.core.tr(t, "Showcase", "社区分享"), .Accent)
+        }
+        v.p() { v => v.text(bloodlineui.core.tr(t, "Just shipped our full storefront on BloodlineUI Web—static product pages load in 0B JS while checkout hydrates smoothly.", "刚把商店上线到 BloodlineUI Web——静态商品页 0B JS 秒开，结账孤岛丝滑水合。")) }
+        v.div(web_runtime.Attrs { class: "bl-surface-raised bl-card" }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Attachment: lighthouse-99-report.png", "附件：lighthouse-99-report.png")) }
+        }
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            button(t, mut v, "sf-like", like_lbl, ButtonSpec { tone: if state.liked { .Primary } else { .Outline }, size: .Sm, pressed: .Some(state.liked), icon_glyph: .Some(.Heart) }, .Some({ => .ToggleLike }))
+            button(t, mut v, "sf-save", if state.bookmarked { bloodlineui.core.tr(t, "Saved", "已收藏") } else { bloodlineui.core.tr(t, "Bookmark", "收藏") }, ButtonSpec { tone: if state.bookmarked { .Secondary } else { .Ghost }, size: .Sm, pressed: .Some(state.bookmarked), icon_glyph: .Some(.Bookmark) }, .Some({ => .ToggleBookmark }))
+        }
+    }
+}
+
+// 21. web:commerce-social-thread (Tier 2)
+@derive(Copy, Eq, Show, Default, web_runtime.Wire)
+pub struct SocialThreadState {
+    pub collapsed: bool = false
+    pub reply_open: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub enum SocialThreadMsg {
+    ToggleCollapse
+    ToggleReply
+}
+
+pub fn social_thread_update(mut s: SocialThreadState, move msg: SocialThreadMsg) {
+    match msg {
+        .ToggleCollapse => s.collapsed = !s.collapsed,
+        .ToggleReply => s.reply_open = !s.reply_open,
+    }
+}
+
+pub fn social_thread(t: bloodlineui.core.Theme, state: SocialThreadState, mut v: web_runtime.View<SocialThreadMsg>) {
+    v.section(web_runtime.Attrs { class: "bl-surface-panel bl-card" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                avatar(t, mut v, "Lin Mei")
+                v.el("strong") { v => v.text("Lin Mei") }
+            }
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                button(t, mut v, "thr-col", if state.collapsed { bloodlineui.core.tr(t, "Expand replies (2)", "展开回复 (2)") } else { bloodlineui.core.tr(t, "Collapse", "收起分支") }, ButtonSpec { tone: .Ghost, size: .Sm }, .Some({ => .ToggleCollapse }))
+                button(t, mut v, "thr-rep", bloodlineui.core.tr(t, "Reply", "回复"), ButtonSpec { tone: .Outline, size: .Sm }, .Some({ => .ToggleReply }))
+            }
+        }
+        v.p() { v => v.text(bloodlineui.core.tr(t, "Should we keep logical inline borders at 2px on nested threads?", "嵌套评论串的逻辑起始边框保持 2px 宽度是否合适？")) }
+        if state.reply_open {
+            badge(t, mut v, bloodlineui.core.tr(t, "Replying to Lin Mei…", "正在回复 Lin Mei…"), .Accent)
+        }
+        if !state.collapsed {
+            v.div(web_runtime.Attrs { class: "bl-thread-children" }) { v =>
+                v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                    v.el("strong") { v => v.text("Kenji Sato") }
+                    v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Yes—2px reads cleanly in both LTR and RTL without visual clutter.", "是的，2px 在 LTR 与 RTL 下都清晰且不显杂乱。")) }
+                }
+                v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+                    v.el("strong") { v => v.text("Ada Lovelace") }
+                    v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Agreed, especially under high-contrast borders.", "同意，在高对比度模式下边界感尤为清晰。")) }
+                }
+            }
+        }
+    }
+}
+
+// 22. web:commerce-social-composer (Tier 2)
+@derive(Eq, Show, Default, web_runtime.Wire)
+pub struct SocialComposerState {
+    pub draft: str = ""
+    pub attached_image: bool = true
+    pub posted_count: u64 = 0u64
+}
+
+@derive(Eq, Show)
+pub enum SocialComposerMsg {
+    SetDraft(str)
+    RemoveAttachment
+    Post
+    Cancel
+}
+
+pub fn social_composer_update(mut s: SocialComposerState, move msg: SocialComposerMsg) {
+    match move msg {
+        .SetDraft(raw) => s.draft = bloodlineui.core.textarea_normalize(raw, 280u64),
+        .RemoveAttachment => s.attached_image = false,
+        .Post => {
+            if !s.draft.trim().is_empty() {
+                s.posted_count += 1u64
+                s.draft = ""
+            }
+        },
+        .Cancel => s.draft = "",
+    }
+}
+
+pub fn social_composer(t: bloodlineui.core.Theme, state: SocialComposerState, mut v: web_runtime.View<SocialComposerMsg>) {
+    let used = state.draft.len()
+    let budget = "${used}/280"
+    let can_post = !state.draft.trim().is_empty()
+    let posted_txt = "${bloodlineui.core.tr(t, "Published posts", "已发布条数")}: ${state.posted_count}"
+    card(t, mut v, bloodlineui.core.tr(t, "Write a post", "发布动态或评论"), .Panel) { v =>
+        field_textarea(t, mut v, "soc-draft", bloodlineui.core.tr(t, "Message", "正文内容"), state.draft, TextareaSpec { placeholder: bloodlineui.core.tr(t, "Share an update with the community…", "与社区分享最新进展…"), hint: budget.clone(), rows: 3u32 }, .Some({ move s => .SetDraft(move s) }))
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            if state.attached_image {
+                tag(t, mut v, "soc-att", "preview-capture.png", .Some({ => .RemoveAttachment }))
+            }
+            if state.posted_count > 0u64 {
+                badge(t, mut v, posted_txt, .Success)
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+            v.span(web_runtime.Attrs { class: "bl-muted bl-tabular" }) { v => v.text(budget) }
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                button(t, mut v, "soc-cancel", bloodlineui.core.tr(t, "Cancel", "取消"), ButtonSpec { tone: .Ghost }, .Some({ => .Cancel }))
+                button(t, mut v, "soc-post", bloodlineui.core.tr(t, "Post", "发布"), ButtonSpec { tone: .Primary, disabled: !can_post }, .Some({ => .Post }))
+            }
+        }
+    }
+}

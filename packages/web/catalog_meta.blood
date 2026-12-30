@@ -1,0 +1,168 @@
+namespace bloodlineui.web
+
+// Structured catalog metadata for all 3 categories, 21 families, and 76 distinct web designs.
+// Used by `apps/studio_web` for navigation, filtering, tier badges, and verification routes.
+
+@derive(Copy, Eq, Show)
+pub enum WebCategory { App, Content, Commerce }
+
+@derive(Copy, Eq, Show)
+pub enum WebTier { Tier0Static, Tier1Tap, Tier2Island }
+
+pub struct WebDesignMeta {
+    pub slug: str
+    pub category: WebCategory
+    pub family_en: str
+    pub family_zh: str
+    pub title_en: str
+    pub title_zh: str
+    pub api_name: str
+    pub tier: WebTier
+    pub summary_en: str
+    pub summary_zh: str
+}
+
+pub fn WebCategory.key(c: WebCategory) -> str {
+    match c {
+        .App => "app",
+        .Content => "content",
+        .Commerce => "commerce",
+    }
+}
+
+pub fn WebCategory.label(c: WebCategory, t: bloodlineui.core.Theme) -> str {
+    match c {
+        .App => bloodlineui.core.tr(t, "Web Apps & SaaS", "Web 应用与 SaaS"),
+        .Content => bloodlineui.core.tr(t, "Content, Marketing & Docs", "内容、营销与文档"),
+        .Commerce => bloodlineui.core.tr(t, "Commerce & Consumer", "电商与消费体验"),
+    }
+}
+
+pub fn WebTier.badge_label(tier: WebTier, t: bloodlineui.core.Theme) -> str {
+    match tier {
+        .Tier0Static => bloodlineui.core.tr(t, "Tier 0 · 0B JS", "Tier 0 · 零 JS"),
+        .Tier1Tap => bloodlineui.core.tr(t, "Tier 1 · Tap", "Tier 1 · 轻量 Tap"),
+        .Tier2Island => bloodlineui.core.tr(t, "Tier 2 · WASM Island", "Tier 2 · WASM 孤岛"),
+    }
+}
+
+/// Strip the `web:` prefix to form a clean URL path slug (e.g. `web:app-shell-sidebar` -> `app-shell-sidebar`).
+pub fn web_route_slug(slug: str) -> str {
+    if slug.starts_with("web:") { slug[4u64..slug.len()].clone() } else { slug.clone() }
+}
+
+/// Full ordered list of all 76 `bloodlineui.web` designs across 3 categories and 21 families.
+pub fn web_catalog() -> Vec<WebDesignMeta> {
+    [
+        // ── Category A: Authenticated Web Apps / SaaS (7 families, 26 designs) ──
+        WebDesignMeta { slug: "web:app-shell-sidebar", category: .App, family_en: "Responsive app shell", family_zh: "响应式应用外壳", title_en: "Collapsible sidebar shell", title_zh: "可折叠侧边栏外壳", api_name: "app_shell_sidebar", tier: .Tier1Tap, summary_en: "Sticky topbar, collapsible sidebar, and mobile drawer via blood-tap.", summary_zh: "吸顶顶栏、可折叠侧栏与 blood-tap 移动端抽屉。" },
+        WebDesignMeta { slug: "web:app-shell-topnav", category: .App, family_en: "Responsive app shell", family_zh: "响应式应用外壳", title_en: "Horizontal workspace shell", title_zh: "顶部导航工作区外壳", api_name: "app_shell_topnav", tier: .Tier1Tap, summary_en: "Top primary nav, workspace switcher dropdown, and mobile drawer.", summary_zh: "顶部主导航、工作区切换菜单与移动端抽屉。" },
+        WebDesignMeta { slug: "web:app-shell-workspace", category: .App, family_en: "Responsive app shell", family_zh: "响应式应用外壳", title_en: "Dual-rail workspace", title_zh: "双轨工作区外壳", api_name: "app_shell_workspace", tier: .Tier2Island, summary_en: "Icon rail, contextual secondary sidebar, and live view selection.", summary_zh: "图标轨、上下文二级侧栏与实时视图切换。" },
+        WebDesignMeta { slug: "web:app-shell-command", category: .App, family_en: "Responsive app shell", family_zh: "响应式应用外壳", title_en: "Command-first shell", title_zh: "命令优先外壳", api_name: "app_shell_command", tier: .Tier2Island, summary_en: "App frame with Cmd/Ctrl+K fuzzy command modal and keyboard jump list.", summary_zh: "带 Cmd/Ctrl+K 命令面板与快捷跳转列表的应用框架。" },
+
+        WebDesignMeta { slug: "web:app-auth-signin", category: .App, family_en: "Account & authentication", family_zh: "账号与身份认证", title_en: "Sign-in & OAuth SSO", title_zh: "登录与 OAuth 单点登录", api_name: "auth_signin", tier: .Tier2Island, summary_en: "Validated email/password form, password toggle, OAuth SSO, and return-URL notice.", summary_zh: "带校验的邮箱密码登录、密码可见切换、OAuth 按钮与回跳提示。" },
+        WebDesignMeta { slug: "web:app-auth-mfa", category: .App, family_en: "Account & authentication", family_zh: "账号与身份认证", title_en: "MFA & OTP verification", title_zh: "多因素与验证码校验", api_name: "auth_mfa", tier: .Tier2Island, summary_en: "6-digit OTP paste distribution, resend state, and backup-code fallback.", summary_zh: "6 位验证码粘贴分发、重发状态与备用恢复码入口。" },
+        WebDesignMeta { slug: "web:app-auth-magic-link", category: .App, family_en: "Account & authentication", family_zh: "账号与身份认证", title_en: "Passwordless magic link", title_zh: "无密码魔法链接登录", api_name: "auth_magic_link", tier: .Tier2Island, summary_en: "Email submission to inbox handoff state with address correction and resend.", summary_zh: "邮箱提交至收件箱交接状态，支持修改地址与重发。" },
+        WebDesignMeta { slug: "web:app-auth-sessions", category: .App, family_en: "Account & authentication", family_zh: "账号与身份认证", title_en: "Session & device security", title_zh: "会话与设备安全管理", api_name: "auth_sessions", tier: .Tier2Island, summary_en: "Active sessions table with current device badge and single/bulk revoke.", summary_zh: "活跃会话列表，含当前设备标识与单条/全部注销操作。" },
+
+        WebDesignMeta { slug: "web:app-table-paginated", category: .App, family_en: "Data tables & URL views", family_zh: "数据表与 URL 视图", title_en: "URL-synced paginated table", title_zh: "URL 同步分页数据表", api_name: "table_paginated", tier: .Tier2Island, summary_en: "Search, column sort, page-size selector, and URL-synced pagination bar.", summary_zh: "搜索、列排序、每页条数与 URL 查询参数同步分页条。" },
+        WebDesignMeta { slug: "web:app-table-filtered", category: .App, family_en: "Data tables & URL views", family_zh: "数据表与 URL 视图", title_en: "Faceted table & bulk bar", title_zh: "筛选视图与批量操作表", api_name: "table_filtered", tier: .Tier2Island, summary_en: "Saved-view tabs, removable filter chips, tri-state select-all, and bulk bar.", summary_zh: "保存视图标签、可移除筛选芯片、三态全选与批量操作栏。" },
+        WebDesignMeta { slug: "web:app-table-expandable", category: .App, family_en: "Data tables & URL views", family_zh: "数据表与 URL 视图", title_en: "Expandable detail table", title_zh: "行内可展开详情表", api_name: "table_expandable", tier: .Tier2Island, summary_en: "Inline expandable detail rows keeping column alignment intact.", summary_zh: "保持列对齐的行内可展开详情表格。" },
+        WebDesignMeta { slug: "web:app-table-responsive", category: .App, family_en: "Data tables & URL views", family_zh: "数据表与 URL 视图", title_en: "Responsive table-to-cards", title_zh: "响应式表转卡片视图", api_name: "table_responsive", tier: .Tier2Island, summary_en: "Aligned desktop table reflowing cleanly into labeled stacked cards on mobile.", summary_zh: "桌面端对齐表格，小屏自动重排为带字段标签的堆叠卡片。" },
+
+        WebDesignMeta { slug: "web:app-form-create-sheet", category: .App, family_en: "CRUD forms & settings", family_zh: "CRUD 表单与设置", title_en: "Slide-over create form", title_zh: "侧滑新建表单抽屉", api_name: "form_create_sheet", tier: .Tier2Island, summary_en: "Edge sheet CRUD form with unsaved-draft guard and inline error banner.", summary_zh: "侧边抽屉新建表单，含未保存草稿提醒与行内错误提示。" },
+        WebDesignMeta { slug: "web:app-form-settings", category: .App, family_en: "CRUD forms & settings", family_zh: "CRUD 表单与设置", title_en: "Sectioned account settings", title_zh: "分区账号设置页", api_name: "form_settings", tier: .Tier2Island, summary_en: "Tabbed settings covering Profile, Notifications, API Keys, and Danger Zone.", summary_zh: "含个人资料、通知、API 密钥与危险区二次确认的分页设置。" },
+        WebDesignMeta { slug: "web:app-form-member-roles", category: .App, family_en: "CRUD forms & settings", family_zh: "CRUD 表单与设置", title_en: "Team & RBAC roles", title_zh: "团队与 RBAC 角色管理", api_name: "form_member_roles", tier: .Tier2Island, summary_en: "Invite form and member role selector with explicit draft/save change summary.", summary_zh: "成员邀请与角色选择器，附带显式待保存变更摘要。" },
+        WebDesignMeta { slug: "web:app-form-webhooks", category: .App, family_en: "CRUD forms & settings", family_zh: "CRUD 表单与设置", title_en: "Structured endpoint builder", title_zh: "Webhook 端点配置器", api_name: "form_webhooks", tier: .Tier2Island, summary_en: "Endpoint URL, event checklist, masked signing secret, and test delivery.", summary_zh: "端点地址、事件勾选、脱敏签名密钥展示与测试推送反馈。" },
+
+        WebDesignMeta { slug: "web:app-notice-inbox", category: .App, family_en: "Notifications & overlays", family_zh: "通知与浮层交互", title_en: "Notification inbox popover", title_zh: "通知收件箱浮层", api_name: "notice_inbox", tier: .Tier2Island, summary_en: "Bell trigger, unread count badge, All/Unread filter, and mark-read actions.", summary_zh: "铃铛触发器、未读角标、全部/未读筛选与已读标记。" },
+        WebDesignMeta { slug: "web:app-notice-toasts", category: .App, family_en: "Notifications & overlays", family_zh: "通知与浮层交互", title_en: "Toast stack with undo", title_zh: "带撤销的轻提示堆栈", api_name: "notice_toast_stack", tier: .Tier2Island, summary_en: "Capped corner toast stack with overflow count and inline Undo action.", summary_zh: "带数量上限、溢出计数与行内撤销的轻提示堆栈。" },
+        WebDesignMeta { slug: "web:app-notice-banner", category: .App, family_en: "Notifications & overlays", family_zh: "通知与浮层交互", title_en: "Dismissible system banner", title_zh: "可关闭系统公告横幅", api_name: "notice_system_banner", tier: .Tier1Tap, summary_en: "Full-width top announcement or maintenance bar dismissed via blood-tap.", summary_zh: "通栏顶部公告与维护通知条，支持 blood-tap 零 WASM 关闭。" },
+        WebDesignMeta { slug: "web:app-notice-confirm", category: .App, family_en: "Notifications & overlays", family_zh: "通知与浮层交互", title_en: "Single-layer confirm modal", title_zh: "单层确认对话框", api_name: "notice_confirm_modal", tier: .Tier2Island, summary_en: "Affected-object summary, primary/danger action, and typed phrase approval.", summary_zh: "受影响对象摘要、主/危险操作与输入确认词校验。" },
+
+        WebDesignMeta { slug: "web:app-state-empty", category: .App, family_en: "Empty, error & status", family_zh: "空态、错误与状态", title_en: "First-use empty workspace", title_zh: "首次使用空工作区", api_name: "state_empty_workspace", tier: .Tier0Static, summary_en: "Purposeful zero-JS empty state with one clear primary CTA and import link.", summary_zh: "零 JS 首次使用空态，聚焦单一主操作与导入入口。" },
+        WebDesignMeta { slug: "web:app-state-error", category: .App, family_en: "Empty, error & status", family_zh: "空态、错误与状态", title_en: "Error / 404 recovery page", title_zh: "错误与 404 恢复页", api_name: "state_error_page", tier: .Tier1Tap, summary_en: "404/403/500 recovery screen with blood-tap request-ID copy and safe return.", summary_zh: "404/403/500 恢复页，支持请求 ID 一键复制与安全返回。" },
+        WebDesignMeta { slug: "web:app-state-activity", category: .App, family_en: "Empty, error & status", family_zh: "空态、错误与状态", title_en: "Activity & audit feed", title_zh: "活动与审计动态流", api_name: "state_activity_feed", tier: .Tier2Island, summary_en: "Chronological event stream with actor avatars, entity badges, and filters.", summary_zh: "按时间排序的事件流，含操作者头像、实体徽章与分类筛选。" },
+
+        WebDesignMeta { slug: "web:app-onboard-checklist", category: .App, family_en: "Onboarding & checklists", family_zh: "引导与任务清单", title_en: "Setup progress checklist", title_zh: "初始化进度清单", api_name: "onboard_checklist", tier: .Tier2Island, summary_en: "Real step completion progress bar, toggleable tasks, and dismissible finish.", summary_zh: "真实完成进度条、可勾选步骤与完成后收起状态。" },
+        WebDesignMeta { slug: "web:app-onboard-wizard", category: .App, family_en: "Onboarding & checklists", family_zh: "引导与任务清单", title_en: "Multi-step onboarding", title_zh: "多步工作区引导向导", api_name: "onboard_wizard", tier: .Tier2Island, summary_en: "3-step workspace creation preserving draft answers across Back and Next.", summary_zh: "三步工作区创建向导，往返切换时完整保留草稿。" },
+        WebDesignMeta { slug: "web:app-onboard-tour", category: .App, family_en: "Onboarding & checklists", family_zh: "引导与任务清单", title_en: "Finite contextual guide", title_zh: "有限步上下文引导卡", api_name: "onboard_tour_card", tier: .Tier1Tap, summary_en: "Non-blocking step-N-of-M guide card with tab stepping and Skip via tap.", summary_zh: "非阻塞 N/M 步引导卡片，支持步骤切换与随时跳过。" },
+
+        // ── Category B: Content, Marketing & Docs (8 families, 28 designs) ──
+        WebDesignMeta { slug: "web:content-nav-sticky", category: .Content, family_en: "Site header & nav", family_zh: "站点顶栏与导航", title_en: "Sticky site header", title_zh: "吸顶站点导航栏", api_name: "site_header_sticky", tier: .Tier0Static, summary_en: "Sticky translucent header with brand identity, primary links, and CTA.", summary_zh: "吸顶通透顶栏，含品牌标识、主导航链接与主行动按钮。" },
+        WebDesignMeta { slug: "web:content-nav-megamenu", category: .Content, family_en: "Site header & nav", family_zh: "站点顶栏与导航", title_en: "Categorized mega-menu", title_zh: "分类多栏超级菜单", api_name: "site_header_megamenu", tier: .Tier1Tap, summary_en: "Multi-column product and resource popover menu toggled via blood-tap.", summary_zh: "多栏产品与资源浮层菜单，通过 blood-tap 展开收起。" },
+        WebDesignMeta { slug: "web:content-nav-mobile", category: .Content, family_en: "Site header & nav", family_zh: "站点顶栏与导航", title_en: "Responsive mobile drawer", title_zh: "响应式移动端抽屉导航", api_name: "site_header_mobile", tier: .Tier1Tap, summary_en: "Hamburger toggle opening accessible full-height drawer on small viewports.", summary_zh: "汉堡菜单按钮触发展开的无障碍移动端抽屉导航。" },
+
+        WebDesignMeta { slug: "web:content-hero-centered", category: .Content, family_en: "Hero & CTA", family_zh: "首屏与行动号召", title_en: "Centered editorial hero", title_zh: "居中编辑式首屏", api_name: "hero_centered", tier: .Tier0Static, summary_en: "Eyebrow announcement, display headline, concise subcopy, and dual CTA.", summary_zh: "眉标公告、展示级主标题、精炼副文案与主次行动按钮。" },
+        WebDesignMeta { slug: "web:content-hero-split", category: .Content, family_en: "Hero & CTA", family_zh: "首屏与行动号召", title_en: "Split hero with signup", title_zh: "左右分栏与订阅首屏", api_name: "hero_split", tier: .Tier1Tap, summary_en: "Two-column value proposition and interactive tab preview collapsing on mobile.", summary_zh: "两栏价值主张与可切换预览帧，小屏自然堆叠。" },
+        WebDesignMeta { slug: "web:content-hero-release", category: .Content, family_en: "Hero & CTA", family_zh: "首屏与行动号召", title_en: "Release & install hero", title_zh: "版本发布与安装首屏", api_name: "hero_release", tier: .Tier1Tap, summary_en: "Version badge, CLI install command with one-click copy, and docs CTA.", summary_zh: "版本徽章、一键复制 CLI 安装命令与文档入口。" },
+        WebDesignMeta { slug: "web:content-cta-band", category: .Content, family_en: "Hero & CTA", family_zh: "首屏与行动号召", title_en: "Conversion CTA band", title_zh: "底部转化行动条", api_name: "cta_band", tier: .Tier0Static, summary_en: "High-contrast bottom action strip with clear next step and scope note.", summary_zh: "高对比度底部行动条，明确下一步与适用范围说明。" },
+
+        WebDesignMeta { slug: "web:content-feat-grid", category: .Content, family_en: "Features & bento", family_zh: "特性展示与便当网格", title_en: "Structured feature grid", title_zh: "结构化三栏特性网格", api_name: "features_grid", tier: .Tier0Static, summary_en: "3-column responsive feature cards with consistent icon, heading, and body.", summary_zh: "三栏响应式特性卡片，图标、标题与说明结构一致。" },
+        WebDesignMeta { slug: "web:content-feat-bento", category: .Content, family_en: "Features & bento", family_zh: "特性展示与便当网格", title_en: "Asymmetric bento grid", title_zh: "非对称便当盒网格", api_name: "features_bento", tier: .Tier0Static, summary_en: "CSS Grid multi-span highlight cards and key metrics reflowing to 1 column.", summary_zh: "跨列高亮卡片与核心指标组合，小屏回退单列布局。" },
+        WebDesignMeta { slug: "web:content-feat-alternating", category: .Content, family_en: "Features & bento", family_zh: "特性展示与便当网格", title_en: "Alternating showcase rows", title_zh: "交替图文展示行", api_name: "features_alternating", tier: .Tier0Static, summary_en: "Alternating visual and copy sections with scannable verification bullets.", summary_zh: "左右交替的视觉与说明区块，附可快速扫读的要点列表。" },
+
+        WebDesignMeta { slug: "web:content-pricing-tiers", category: .Content, family_en: "Pricing & plans", family_zh: "定价与方案对比", title_en: "Tiered pricing + billing switch", title_zh: "分档定价与计费周期切换", api_name: "pricing_tiers", tier: .Tier1Tap, summary_en: "Monthly/Annual blood-tap toggle switching prices across 3 distinct plans.", summary_zh: "月付/年付 blood-tap 切换，联动更新三档方案价格。" },
+        WebDesignMeta { slug: "web:content-pricing-matrix", category: .Content, family_en: "Pricing & plans", family_zh: "定价与方案对比", title_en: "Plan comparison matrix", title_zh: "方案能力对比矩阵", api_name: "pricing_matrix", tier: .Tier0Static, summary_en: "Semantic table with sticky header comparing concrete plan limits.", summary_zh: "带吸顶表头的语义化表格，清晰对比具体方案配额。" },
+        WebDesignMeta { slug: "web:content-pricing-calc", category: .Content, family_en: "Pricing & plans", family_zh: "定价与方案对比", title_en: "Usage estimator", title_zh: "用量与席位估算器", api_name: "pricing_calculator", tier: .Tier2Island, summary_en: "Interactive seat and usage sliders computing itemized monthly/annual totals.", summary_zh: "交互式席位与用量滑块，实时计算明细月费与年费。" },
+        WebDesignMeta { slug: "web:content-pricing-enterprise", category: .Content, family_en: "Pricing & plans", family_zh: "定价与方案对比", title_en: "Self-serve vs enterprise", title_zh: "自助版与企业版对比", api_name: "pricing_enterprise", tier: .Tier0Static, summary_en: "Two-card comparison pairing standard plan with custom security and SLA.", summary_zh: "双卡对比标准自助方案与企业安全合规 SLA 清单。" },
+
+        WebDesignMeta { slug: "web:content-faq-accordion", category: .Content, family_en: "FAQ & proof", family_zh: "常见问题与客户证言", title_en: "Accessible FAQ accordion", title_zh: "无障碍 FAQ 折叠列表", api_name: "faq_accordion", tier: .Tier1Tap, summary_en: "Expandable Q&A items with aria-expanded toggled via blood-tap.", summary_zh: "基于 blood-tap 展开收起并维护 aria-expanded 的问答面板。" },
+        WebDesignMeta { slug: "web:content-faq-search", category: .Content, family_en: "FAQ & proof", family_zh: "常见问题与客户证言", title_en: "Filterable help FAQ", title_zh: "可检索帮助中心 FAQ", api_name: "faq_searchable", tier: .Tier2Island, summary_en: "Category pills and live search filtering across help articles with reset.", summary_zh: "分类筛选与实时关键词过滤帮助问答，含无结果重置。" },
+        WebDesignMeta { slug: "web:content-testimonials", category: .Content, family_en: "FAQ & proof", family_zh: "常见问题与客户证言", title_en: "Customer proof grid", title_zh: "客户证言与量化成果网格", api_name: "testimonials_grid", tier: .Tier0Static, summary_en: "Quote cards with author avatar, role attribution, and concrete outcome.", summary_zh: "含作者头像、职位归属与真实量化指标的客户证言卡片。" },
+
+        WebDesignMeta { slug: "web:content-docs-shell", category: .Content, family_en: "Docs layout", family_zh: "文档站布局", title_en: "3-column docs + TOC", title_zh: "三栏文档框架与目录", api_name: "docs_layout", tier: .Tier1Tap, summary_en: "Sidebar nav, 68ch prose column, and sticky On-this-page outline with mobile drawer.", summary_zh: "左侧导航、68ch 正文栏与右侧吸顶本页目录及移动抽屉。" },
+        WebDesignMeta { slug: "web:content-docs-callouts", category: .Content, family_en: "Docs layout", family_zh: "文档站布局", title_en: "Semantic doc callouts", title_zh: "语义化文档提示框", api_name: "docs_callouts", tier: .Tier0Static, summary_en: "Note, Tip, Warning, and Caution callouts with logical start borders.", summary_zh: "Note/Tip/Warning/Caution 语义提示块，使用逻辑起始边框。" },
+        WebDesignMeta { slug: "web:content-docs-code", category: .Content, family_en: "Docs layout", family_zh: "文档站布局", title_en: "Tabbed code block + copy", title_zh: "多标签代码块与一键复制", api_name: "docs_code_block", tier: .Tier1Tap, summary_en: "Language tabs, fenced pre/code, and blood-tap Copy button with confirmation.", summary_zh: "多语言标签切换、代码块与带状态反馈的 blood-tap 复制。" },
+        WebDesignMeta { slug: "web:content-docs-pager", category: .Content, family_en: "Docs layout", family_zh: "文档站布局", title_en: "Prev/Next & doc feedback", title_zh: "文档上下篇与有用反馈", api_name: "docs_pager", tier: .Tier1Tap, summary_en: "Previous/Next navigation cards paired with lightweight helpfulness feedback.", summary_zh: "上一篇/下一篇导航卡片与轻量文档有用度反馈。" },
+
+        WebDesignMeta { slug: "web:content-article-prose", category: .Content, family_en: "Blog & articles", family_zh: "博客与长文阅读", title_en: "Longform article prose", title_zh: "长文排版正文视图", api_name: "article_prose", tier: .Tier0Static, summary_en: "68ch typographic rhythm with lead, headings, quote, figure, and footnotes.", summary_zh: "68ch 舒适行宽长文排版，含导语、引用、图注与脚注。" },
+        WebDesignMeta { slug: "web:content-article-progress", category: .Content, family_en: "Blog & articles", family_zh: "博客与长文阅读", title_en: "Reading progress & share", title_zh: "阅读进度条与分享栏", api_name: "article_reading_bar", tier: .Tier1Tap, summary_en: "Sticky reading progress indicator, read-time label, and copy-link button.", summary_zh: "吸顶阅读进度提示、阅读时长标签与一键复制链接按钮。" },
+        WebDesignMeta { slug: "web:content-article-index", category: .Content, family_en: "Blog & articles", family_zh: "博客与长文阅读", title_en: "Editorial post index", title_zh: "编辑式文章索引页", api_name: "article_index", tier: .Tier1Tap, summary_en: "Featured lead story and responsive post grid with blood-tap topic tabs.", summary_zh: "头条精选文章与响应式文章网格，支持 blood-tap 主题筛选。" },
+        WebDesignMeta { slug: "web:content-article-author", category: .Content, family_en: "Blog & articles", family_zh: "博客与长文阅读", title_en: "Author card & related", title_zh: "作者信息卡与相关阅读", api_name: "article_author_footer", tier: .Tier0Static, summary_en: "Author bio, publish/update time elements, and related reading links.", summary_zh: "作者简介、语义化发布/更新时间与相关文章推荐列表。" },
+
+        WebDesignMeta { slug: "web:content-footer-columns", category: .Content, family_en: "Site footers", family_zh: "站点页脚", title_en: "Multi-column sitemap footer", title_zh: "多栏站点地图页脚", api_name: "footer_columns", tier: .Tier0Static, summary_en: "Structured link columns, brand identity, legal links, and locale notes.", summary_zh: "结构化链接分栏、品牌标识、法律条款与语言说明。" },
+        WebDesignMeta { slug: "web:content-footer-newsletter", category: .Content, family_en: "Site footers", family_zh: "站点页脚", title_en: "Newsletter footer", title_zh: "带邮件订阅的页脚", api_name: "footer_newsletter", tier: .Tier2Island, summary_en: "Sitemap footer with validated email subscription form and confirmation.", summary_zh: "含邮箱校验、提交确认状态的站点页脚订阅表单。" },
+        WebDesignMeta { slug: "web:content-footer-minimal", category: .Content, family_en: "Site footers", family_zh: "站点页脚", title_en: "Compact legal footer", title_zh: "紧凑法律信息页脚", api_name: "footer_minimal", tier: .Tier0Static, summary_en: "Single-row copyright, status link, and legal links for focused apps/docs.", summary_zh: "单行版权、系统状态与法律条款链接，适合专注型应用与文档。" },
+
+        // ── Category C: Commerce & Consumer (6 families, 22 designs) ──
+        WebDesignMeta { slug: "web:commerce-catalog-grid", category: .Commerce, family_en: "Catalog & facets", family_zh: "商品目录与分面筛选", title_en: "Product catalog grid", title_zh: "商品卡片网格", api_name: "catalog_grid", tier: .Tier2Island, summary_en: "Responsive product cards with swatches, rating, stock badge, and quick-add.", summary_zh: "响应式商品卡片，含配色选择、评分、库存标识与快捷加购。" },
+        WebDesignMeta { slug: "web:commerce-catalog-facets", category: .Commerce, family_en: "Catalog & facets", family_zh: "商品目录与分面筛选", title_en: "Faceted filter sidebar", title_zh: "分面筛选侧边栏", api_name: "catalog_facets", tier: .Tier2Island, summary_en: "Category checklist, ordered price range, rating, in-stock toggle, and Clear All.", summary_zh: "类目多选、有序价格区间、评分、有货开关与已选芯片清除。" },
+        WebDesignMeta { slug: "web:commerce-catalog-sort", category: .Commerce, family_en: "Catalog & facets", family_zh: "商品目录与分面筛选", title_en: "Sort & view toolbar", title_zh: "排序与视图切换工具栏", api_name: "catalog_sort_bar", tier: .Tier2Island, summary_en: "Live match count, sort selector, and Grid vs List layout switcher.", summary_zh: "实时匹配数量、排序菜单与网格/列表布局切换。" },
+        WebDesignMeta { slug: "web:commerce-catalog-compare", category: .Commerce, family_en: "Catalog & facets", family_zh: "商品目录与分面筛选", title_en: "Product spec compare", title_zh: "商品规格横向对比", api_name: "catalog_compare", tier: .Tier2Island, summary_en: "Pin 2-4 products into an aligned comparison table with Differences-only toggle.", summary_zh: "固定 2-4 款商品横向规格对比，支持仅看差异项切换。" },
+
+        WebDesignMeta { slug: "web:commerce-pdp-gallery", category: .Commerce, family_en: "Product detail", family_zh: "商品详情页组件", title_en: "Media gallery & thumbs", title_zh: "商品主图画廊与缩略图", api_name: "pdp_gallery", tier: .Tier1Tap, summary_en: "Stage preview frame with selectable blood-tap thumbnail strip.", summary_zh: "主图展示区与 blood-tap 可切换缩略图条。" },
+        WebDesignMeta { slug: "web:commerce-pdp-variants", category: .Commerce, family_en: "Product detail", family_zh: "商品详情页组件", title_en: "Variant & size selector", title_zh: "规格色板与尺码选择器", api_name: "pdp_variants", tier: .Tier2Island, summary_en: "Finish swatches and size buttons with stock states updating SKU and price.", summary_zh: "颜色色板与尺码按钮，联动更新库存状态、SKU 与价格。" },
+        WebDesignMeta { slug: "web:commerce-pdp-buybox", category: .Commerce, family_en: "Product detail", family_zh: "商品详情页组件", title_en: "Sticky purchase box", title_zh: "吸顶购买操作盒", api_name: "pdp_buybox", tier: .Tier2Island, summary_en: "Price, bounded quantity stepper, Add to Cart feedback, and shipping note.", summary_zh: "价格、有界数量步进器、加购状态反馈与配送退换说明。" },
+        WebDesignMeta { slug: "web:commerce-pdp-specs", category: .Commerce, family_en: "Product detail", family_zh: "商品详情页组件", title_en: "Tabbed product specs", title_zh: "分页商品参数与配送说明", api_name: "pdp_specs_tabs", tier: .Tier1Tap, summary_en: "blood-tap tabs for Specifications, Dimensions, Shipping, and Care.", summary_zh: "基于 blood-tap 的规格参数、尺寸、配送与保养分页。" },
+
+        WebDesignMeta { slug: "web:commerce-cart-drawer", category: .Commerce, family_en: "Cart & summary", family_zh: "购物车与汇总", title_en: "Slide-over cart drawer", title_zh: "侧滑购物车抽屉", api_name: "cart_drawer", tier: .Tier2Island, summary_en: "Edge sheet cart with steppers, remove plus inline Undo, and live subtotal.", summary_zh: "侧边抽屉购物车，含数量步进、移除撤销与实时小计。" },
+        WebDesignMeta { slug: "web:commerce-cart-page", category: .Commerce, family_en: "Cart & summary", family_zh: "购物车与汇总", title_en: "Full-page cart & promo", title_zh: "全页购物车与优惠码", api_name: "cart_page", tier: .Tier2Island, summary_en: "Two-column cart, free-shipping progress bar, promo validation, and saved items.", summary_zh: "两栏购物车、包邮进度条、优惠码校验与稍后购买清单。" },
+        WebDesignMeta { slug: "web:commerce-cart-mini", category: .Commerce, family_en: "Cart & summary", family_zh: "购物车与汇总", title_en: "Header mini-cart popover", title_zh: "顶栏迷你购物车浮层", api_name: "cart_mini_popover", tier: .Tier2Island, summary_en: "Header cart badge opening anchored recent-items preview and View Cart CTA.", summary_zh: "顶栏角标触发锚定浮层，预览近期商品并直达购物车。" },
+
+        WebDesignMeta { slug: "web:commerce-checkout-steps", category: .Commerce, family_en: "Checkout", family_zh: "结账流程", title_en: "Multi-step checkout frame", title_zh: "多步结账进度框架", api_name: "checkout_stepper", tier: .Tier2Island, summary_en: "4-step progress header with collapsible completed-step summaries and Edit.", summary_zh: "四步结账进度头，已完成步骤折叠摘要并支持返回编辑。" },
+        WebDesignMeta { slug: "web:commerce-checkout-shipping", category: .Commerce, family_en: "Checkout", family_zh: "结账流程", title_en: "Address & delivery options", title_zh: "收货地址与配送方式", api_name: "checkout_shipping", tier: .Tier2Island, summary_en: "Validated shipping form and delivery-speed cards recalculating total live.", summary_zh: "带校验的地址表单与配送时效卡片，实时重算订单总额。" },
+        WebDesignMeta { slug: "web:commerce-checkout-payment", category: .Commerce, family_en: "Checkout", family_zh: "结账流程", title_en: "Payment method & billing", title_zh: "支付方式与账单地址", api_name: "checkout_payment", tier: .Tier2Island, summary_en: "Card/Express/Invoice selector, billing-same toggle, and field validation.", summary_zh: "银行卡/快捷/发票支付选择、账单地址同步开关与字段校验。" },
+        WebDesignMeta { slug: "web:commerce-checkout-receipt", category: .Commerce, family_en: "Checkout", family_zh: "结账流程", title_en: "Order receipt summary", title_zh: "订单回执与追踪摘要", api_name: "checkout_receipt", tier: .Tier1Tap, summary_en: "Post-purchase itemized receipt with blood-tap order-ID copy and tracking.", summary_zh: "购后明细回执，支持订单号一键复制与物流追踪链接。" },
+
+        WebDesignMeta { slug: "web:commerce-booking-dates", category: .Commerce, family_en: "Booking & reviews", family_zh: "预约日历与评价", title_en: "Date-range availability", title_zh: "可用日期区间预约", api_name: "booking_date_range", tier: .Tier2Island, summary_en: "Civil calendar blocking unavailable dates and computing stay total.", summary_zh: "基于民用历法屏蔽不可约日期并实时计算住宿总价。" },
+        WebDesignMeta { slug: "web:commerce-booking-slots", category: .Commerce, family_en: "Booking & reviews", family_zh: "预约日历与评价", title_en: "Time-slot & guest picker", title_zh: "时段与人数预约选择器", api_name: "booking_time_slots", tier: .Tier2Island, summary_en: "Morning/Afternoon/Evening slot pills with timezone label and guest stepper.", summary_zh: "分时段胶囊选择、时区标识、人数步进与锁定确认。" },
+        WebDesignMeta { slug: "web:commerce-reviews-summary", category: .Commerce, family_en: "Booking & reviews", family_zh: "预约日历与评价", title_en: "Rating histogram & filter", title_zh: "评分分布直方图与筛选", api_name: "reviews_summary", tier: .Tier2Island, summary_en: "Clickable 5-to-1 star distribution bars, verified toggle, and sort control.", summary_zh: "可点击的 5-1 星分布条过滤、已验证购买开关与排序。" },
+        WebDesignMeta { slug: "web:commerce-reviews-cards", category: .Commerce, family_en: "Booking & reviews", family_zh: "预约日历与评价", title_en: "Review cards & helpfulness", title_zh: "评价卡片与有用投票", api_name: "reviews_list", tier: .Tier2Island, summary_en: "Review cards with star readout, tags, helpful vote toggle, and merchant reply.", summary_zh: "含星级读数、标签、有用投票切换与商家回复的评价卡片。" },
+
+        WebDesignMeta { slug: "web:commerce-social-feed", category: .Commerce, family_en: "Social & threads", family_zh: "社区动态与讨论串", title_en: "Community post stream", title_zh: "社区动态信息流", api_name: "social_feed", tier: .Tier2Island, summary_en: "Structured post cards with author metadata, attachment, reaction, and bookmark.", summary_zh: "含作者元信息、附件预览、点赞与收藏切换的动态流。" },
+        WebDesignMeta { slug: "web:commerce-social-thread", category: .Commerce, family_en: "Social & threads", family_zh: "社区动态与讨论串", title_en: "Nested comment thread", title_zh: "嵌套评论讨论串", api_name: "social_thread", tier: .Tier2Island, summary_en: "Indented replies with logical inline start border, collapse, and reply state.", summary_zh: "逻辑缩进回复串，支持折叠分支、回复触发与链接复制。" },
+        WebDesignMeta { slug: "web:commerce-social-composer", category: .Commerce, family_en: "Social & threads", family_zh: "社区动态与讨论串", title_en: "Comment & post composer", title_zh: "评论与发帖编辑器", api_name: "social_composer", tier: .Tier2Island, summary_en: "Multiline composer with live grapheme budget, attachment chips, and submit.", summary_zh: "带字数预算统计、附件标签与发布/取消操作的多行编辑器。" },
+    ]
+}
+
+/// Look up a design entry by full slug (`web:app-shell-sidebar`) or route slug (`app-shell-sidebar`).
+pub fn web_catalog_find(slug: str) -> Option<WebDesignMeta> {
+    let items = web_catalog()
+    for it in move items {
+        if it.slug == slug || web_route_slug(it.slug) == slug {
+            return .Some(move it)
+        }
+    }
+    .None
+}

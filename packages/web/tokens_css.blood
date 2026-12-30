@@ -1,0 +1,581 @@
+namespace bloodlineui.web
+
+// Deterministic CSS design token & base component stylesheet generator.
+// Every palette hex, control metric, spacing step, type size, and preset radius
+// is emitted directly from `bloodlineui.core` so there is zero hex or metric drift.
+
+priv fn px(v: f32) -> str {
+    let n = v.round().to_i64()
+    "${n}px"
+}
+
+priv fn emit_palette_vars(mut out: std.text.Builder, t: bloodlineui.core.Theme) {
+    out.push_str("  --bl-page: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.page))
+    out.push_str(";\n  --bl-panel: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.panel))
+    out.push_str(";\n  --bl-raised: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.raised))
+    out.push_str(";\n  --bl-border: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.border))
+    out.push_str(";\n  --bl-text: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.text))
+    out.push_str(";\n  --bl-muted: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.muted))
+    out.push_str(";\n  --bl-accent: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.accent))
+    out.push_str(";\n  --bl-on-accent: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.on_accent))
+    out.push_str(";\n  --bl-accent-soft: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.accent_soft))
+    out.push_str(";\n  --bl-success: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.success))
+    out.push_str(";\n  --bl-success-soft: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.success_soft))
+    out.push_str(";\n  --bl-warning: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.warning))
+    out.push_str(";\n  --bl-warning-soft: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.warning_soft))
+    out.push_str(";\n  --bl-danger: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.danger))
+    out.push_str(";\n  --bl-danger-soft: ")
+    out.push_str(bloodlineui.core.rgb_to_hex(t.danger_soft))
+    out.push_str(";\n")
+}
+
+priv fn emit_preset_radii_and_optics(mut out: std.text.Builder, t: bloodlineui.core.Theme) {
+    let m_md = bloodlineui.core.control_metrics_for(.Md, .Default)
+    let r_surf = bloodlineui.core.preset_surface_radius(t)
+    let r_pop = bloodlineui.core.preset_popup_radius(t)
+    let r_ctrl = bloodlineui.core.preset_control_radius(t, m_md)
+    let r_in = bloodlineui.core.preset_inset_radius(t, r_surf, bloodlineui.core.SPACE_XS)
+
+    out.push_str("  --bl-radius-surface: ")
+    out.push_str(px(r_surf))
+    out.push_str(";\n  --bl-radius-popup: ")
+    out.push_str(px(r_pop))
+    out.push_str(";\n  --bl-radius-control: ")
+    out.push_str(px(r_ctrl))
+    out.push_str(";\n  --bl-radius-inset: ")
+    out.push_str(px(r_in))
+    out.push_str(";\n  --bl-radius-pill: 9999px;\n")
+
+    match t.effective_style() {
+        .Standard => {
+            out.push_str("  --bl-page-bg: var(--bl-page);\n")
+            out.push_str("  --bl-glass-bg: var(--bl-panel);\n")
+            out.push_str("  --bl-glass-bar-bg: var(--bl-panel);\n")
+            out.push_str("  --bl-glass-rim: var(--bl-border);\n")
+            out.push_str("  --bl-glass-sheen: transparent;\n")
+            out.push_str("  --bl-glass-blur: 0px;\n")
+            out.push_str("  --bl-glass-sat: 100%;\n")
+            if t.dark {
+                out.push_str("  --bl-shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.25);\n")
+                out.push_str("  --bl-shadow-raised: 0 3px 10px rgba(0, 0, 0, 0.30);\n")
+                out.push_str("  --bl-shadow-floating: 0 12px 32px rgba(0, 0, 0, 0.48);\n")
+            } else {
+                out.push_str("  --bl-shadow-panel: 0 1px 2px rgba(15, 23, 42, 0.05);\n")
+                out.push_str("  --bl-shadow-raised: 0 2px 8px rgba(15, 23, 42, 0.07);\n")
+                out.push_str("  --bl-shadow-floating: 0 12px 32px rgba(15, 23, 42, 0.14);\n")
+            }
+            out.push_str("  --bl-border-w: 1px;\n")
+            out.push_str("  --bl-font-heading: var(--bl-font-sans);\n")
+        },
+        .LiquidGlass => {
+            if t.dark {
+                out.push_str("  --bl-page-bg: linear-gradient(180deg, #0e1625 0%, #192338 100%);\n")
+                out.push_str("  --bl-glass-bg: rgba(27, 36, 54, 0.72);\n")
+                out.push_str("  --bl-glass-bar-bg: rgba(27, 36, 54, 0.80);\n")
+                out.push_str("  --bl-glass-rim: rgba(186, 212, 245, 0.26);\n")
+                out.push_str("  --bl-glass-sheen: rgba(255, 255, 255, 0.14);\n")
+                out.push_str("  --bl-shadow-panel: 0 6px 20px rgba(0, 0, 0, 0.28);\n")
+                out.push_str("  --bl-shadow-raised: 0 10px 28px rgba(0, 0, 0, 0.36);\n")
+                out.push_str("  --bl-shadow-floating: 0 18px 46px rgba(0, 0, 0, 0.50);\n")
+            } else {
+                out.push_str("  --bl-page-bg: linear-gradient(180deg, #ebf1fa 0%, #d9e4f3 100%);\n")
+                out.push_str("  --bl-glass-bg: rgba(248, 251, 255, 0.72);\n")
+                out.push_str("  --bl-glass-bar-bg: rgba(248, 251, 255, 0.80);\n")
+                out.push_str("  --bl-glass-rim: rgba(255, 255, 255, 0.78);\n")
+                out.push_str("  --bl-glass-sheen: rgba(255, 255, 255, 0.88);\n")
+                out.push_str("  --bl-shadow-panel: 0 4px 16px rgba(22, 34, 49, 0.08);\n")
+                out.push_str("  --bl-shadow-raised: 0 8px 24px rgba(22, 34, 49, 0.12);\n")
+                out.push_str("  --bl-shadow-floating: 0 16px 40px rgba(22, 34, 49, 0.18);\n")
+            }
+            out.push_str("  --bl-glass-blur: 18px;\n")
+            out.push_str("  --bl-glass-sat: 165%;\n")
+            out.push_str("  --bl-border-w: 1px;\n")
+            out.push_str("  --bl-font-heading: var(--bl-font-sans);\n")
+        },
+        .Editorial => {
+            out.push_str("  --bl-page-bg: var(--bl-page);\n")
+            out.push_str("  --bl-glass-bg: var(--bl-panel);\n")
+            out.push_str("  --bl-glass-bar-bg: var(--bl-panel);\n")
+            out.push_str("  --bl-glass-rim: var(--bl-border);\n")
+            out.push_str("  --bl-glass-sheen: transparent;\n")
+            out.push_str("  --bl-glass-blur: 0px;\n")
+            out.push_str("  --bl-glass-sat: 100%;\n")
+            out.push_str("  --bl-shadow-panel: none;\n")
+            out.push_str("  --bl-shadow-raised: none;\n")
+            out.push_str("  --bl-shadow-floating: none;\n")
+            out.push_str("  --bl-border-w: 1.5px;\n")
+            out.push_str("  --bl-font-heading: Georgia, 'Iowan Old Style', 'Songti SC', 'Noto Serif SC', serif;\n")
+        },
+        .Elevated => {
+            out.push_str("  --bl-page-bg: var(--bl-page);\n")
+            out.push_str("  --bl-glass-bg: var(--bl-panel);\n")
+            out.push_str("  --bl-glass-bar-bg: var(--bl-panel);\n")
+            out.push_str("  --bl-glass-rim: var(--bl-border);\n")
+            out.push_str("  --bl-glass-sheen: transparent;\n")
+            out.push_str("  --bl-glass-blur: 0px;\n")
+            out.push_str("  --bl-glass-sat: 100%;\n")
+            if t.dark {
+                out.push_str("  --bl-shadow-panel: 0 2px 6px rgba(0, 0, 0, 0.30), 0 10px 24px rgba(0, 0, 0, 0.28);\n")
+                out.push_str("  --bl-shadow-raised: 0 4px 10px rgba(0, 0, 0, 0.36), 0 14px 32px rgba(0, 0, 0, 0.34);\n")
+                out.push_str("  --bl-shadow-floating: 0 8px 20px rgba(0, 0, 0, 0.44), 0 24px 52px rgba(0, 0, 0, 0.46);\n")
+            } else {
+                out.push_str("  --bl-shadow-panel: 0 1px 2px rgba(17, 19, 26, 0.05), 0 6px 18px rgba(17, 19, 26, 0.08);\n")
+                out.push_str("  --bl-shadow-raised: 0 2px 6px rgba(17, 19, 26, 0.07), 0 10px 24px rgba(17, 19, 26, 0.10);\n")
+                out.push_str("  --bl-shadow-floating: 0 6px 16px rgba(17, 19, 26, 0.10), 0 22px 48px rgba(17, 19, 26, 0.16);\n")
+            }
+            out.push_str("  --bl-border-w: 1px;\n")
+            out.push_str("  --bl-font-heading: var(--bl-font-sans);\n")
+        },
+    }
+}
+
+priv fn emit_density_vars(mut out: std.text.Builder, d: bloodlineui.core.Density) {
+    let sm = bloodlineui.core.control_metrics_for(.Sm, d)
+    let md = bloodlineui.core.control_metrics_for(.Md, d)
+    let lg = bloodlineui.core.control_metrics_for(.Lg, d)
+    let row_h = match d {
+        .Compact => bloodlineui.core.ROW_HEIGHT - 6.0
+        .Default => bloodlineui.core.ROW_HEIGHT
+        .Comfortable => bloodlineui.core.ROW_HEIGHT + 6.0
+    }
+    let inset = match d {
+        .Compact => bloodlineui.core.SPACE_SM
+        .Default => bloodlineui.core.SPACE_MD
+        .Comfortable => bloodlineui.core.SPACE_LG
+    }
+    out.push_str("  --bl-control-h-sm: ")
+    out.push_str(px(sm.height))
+    out.push_str(";\n  --bl-control-h-md: ")
+    out.push_str(px(md.height))
+    out.push_str(";\n  --bl-control-h-lg: ")
+    out.push_str(px(lg.height))
+    out.push_str(";\n  --bl-control-px-sm: ")
+    out.push_str(px(sm.inset_x))
+    out.push_str(";\n  --bl-control-px-md: ")
+    out.push_str(px(md.inset_x))
+    out.push_str(";\n  --bl-control-px-lg: ")
+    out.push_str(px(lg.inset_x))
+    out.push_str(";\n  --bl-row-h: ")
+    out.push_str(px(row_h))
+    out.push_str(";\n  --bl-inset: ")
+    out.push_str(px(inset))
+    out.push_str(";\n")
+}
+
+priv fn emit_scale_vars(mut out: std.text.Builder) {
+    out.push_str("  --bl-space-xs: ")
+    out.push_str(px(bloodlineui.core.SPACE_XS))
+    out.push_str(";\n  --bl-space-sm: ")
+    out.push_str(px(bloodlineui.core.SPACE_SM))
+    out.push_str(";\n  --bl-space-md: ")
+    out.push_str(px(bloodlineui.core.SPACE_MD))
+    out.push_str(";\n  --bl-space-lg: ")
+    out.push_str(px(bloodlineui.core.SPACE_LG))
+    out.push_str(";\n  --bl-space-xl: ")
+    out.push_str(px(bloodlineui.core.SPACE_XL))
+    out.push_str(";\n  --bl-space-2xl: ")
+    out.push_str(px(bloodlineui.core.SPACE_XL + bloodlineui.core.SPACE_SM))
+    out.push_str(";\n  --bl-fs-meta: ")
+    out.push_str(px(bloodlineui.core.META_SIZE))
+    out.push_str(";\n  --bl-fs-body: ")
+    out.push_str(px(bloodlineui.core.BODY_SIZE))
+    out.push_str(";\n  --bl-fs-section: ")
+    out.push_str(px(bloodlineui.core.SECTION_SIZE))
+    out.push_str(";\n  --bl-fs-title: ")
+    out.push_str(px(bloodlineui.core.TITLE_SIZE))
+    out.push_str(";\n  --bl-fs-metric: ")
+    out.push_str(px(bloodlineui.core.METRIC_SIZE))
+    out.push_str(";\n")
+    out.push_str("  --bl-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', Roboto, 'Noto Sans SC', sans-serif;\n")
+    out.push_str("  --bl-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;\n")
+    out.push_str("  --bl-measure: 68ch;\n")
+    out.push_str("  --bl-dur-fast: 120ms;\n")
+    out.push_str("  --bl-dur-base: 200ms;\n")
+    out.push_str("  --bl-ease: cubic-bezier(0.2, 0.8, 0.2, 1);\n")
+}
+
+priv fn emit_rule_theme(mut out: std.text.Builder, selector: str, t: bloodlineui.core.Theme) {
+    out.push_str(selector)
+    out.push_str(" {\n")
+    emit_palette_vars(mut out, t)
+    emit_preset_radii_and_optics(mut out, t)
+    out.push_str("}\n")
+}
+
+priv fn emit_high_contrast_block(mut out: std.text.Builder, selector: str, t: bloodlineui.core.Theme) {
+    out.push_str(selector)
+    out.push_str(" {\n")
+    emit_palette_vars(mut out, t)
+    emit_preset_radii_and_optics(mut out, t)
+    out.push_str("  --bl-border-w: 1px;\n")
+    out.push_str("  --bl-glass-bg: var(--bl-panel);\n")
+    out.push_str("  --bl-glass-bar-bg: var(--bl-panel);\n")
+    out.push_str("  --bl-glass-blur: 0px;\n")
+    out.push_str("  --bl-glass-sat: 100%;\n")
+    out.push_str("  --bl-page-bg: var(--bl-page);\n")
+    out.push_str("}\n")
+}
+
+/// Generate the authoritative `--bl-*` CSS custom property sheet directly from `bloodlineui.core`.
+pub fn bloodline_tokens_css() -> str {
+    let out = std.text.Builder.with_capacity(12288)
+    let std_l = bloodlineui.core.theme(false)
+    let std_d = bloodlineui.core.theme(true)
+    let glass_l = bloodlineui.core.theme_styled(false, .LiquidGlass)
+    let glass_d = bloodlineui.core.theme_styled(true, .LiquidGlass)
+    let edit_l = bloodlineui.core.theme_styled(false, .Editorial)
+    let edit_d = bloodlineui.core.theme_styled(true, .Editorial)
+    let elev_l = bloodlineui.core.theme_styled(false, .Elevated)
+    let elev_d = bloodlineui.core.theme_styled(true, .Elevated)
+    let hc_l = bloodlineui.core.theme_high_contrast(false)
+    let hc_d = bloodlineui.core.theme_high_contrast(true)
+
+    out.push_str("/* BloodlineUI Web Design Tokens — generated directly from bloodlineui.core */\n")
+
+    // 1. Default Standard Light + base spacing, typography, density, motion
+    out.push_str(":root, .bl-theme-scope {\n")
+    out.push_str("  color-scheme: light;\n")
+    emit_scale_vars(mut out)
+    emit_density_vars(mut out, .Default)
+    emit_palette_vars(mut out, std_l)
+    emit_preset_radii_and_optics(mut out, std_l)
+    out.push_str("}\n")
+
+    // 2. Light-mode style presets
+    emit_rule_theme(mut out, ":root[data-bl-style=\"liquid-glass\"], .bl-theme-scope[data-bl-style=\"liquid-glass\"]", glass_l)
+    emit_rule_theme(mut out, ":root[data-bl-style=\"editorial\"], .bl-theme-scope[data-bl-style=\"editorial\"]", edit_l)
+    emit_rule_theme(mut out, ":root[data-bl-style=\"elevated\"], .bl-theme-scope[data-bl-style=\"elevated\"]", elev_l)
+
+    // 3. Dark mode via OS prefers-color-scheme when theme is auto or unset
+    out.push_str("@media (prefers-color-scheme: dark) {\n")
+    out.push_str("  :root:not([data-bl-theme=\"light\"]), .bl-theme-scope:not([data-bl-theme=\"light\"]) {\n    color-scheme: dark;\n")
+    emit_palette_vars(mut out, std_d)
+    emit_preset_radii_and_optics(mut out, std_d)
+    out.push_str("  }\n")
+    emit_rule_theme(mut out, "  :root[data-bl-style=\"liquid-glass\"]:not([data-bl-theme=\"light\"]), .bl-theme-scope[data-bl-style=\"liquid-glass\"]:not([data-bl-theme=\"light\"])", glass_d)
+    emit_rule_theme(mut out, "  :root[data-bl-style=\"editorial\"]:not([data-bl-theme=\"light\"]), .bl-theme-scope[data-bl-style=\"editorial\"]:not([data-bl-theme=\"light\"])", edit_d)
+    emit_rule_theme(mut out, "  :root[data-bl-style=\"elevated\"]:not([data-bl-theme=\"light\"]), .bl-theme-scope[data-bl-style=\"elevated\"]:not([data-bl-theme=\"light\"])", elev_d)
+    out.push_str("}\n")
+
+    // 4. Explicit dark override (takes precedence over OS light)
+    out.push_str(":root[data-bl-theme=\"dark\"], .bl-theme-scope[data-bl-theme=\"dark\"] {\n  color-scheme: dark;\n")
+    emit_palette_vars(mut out, std_d)
+    emit_preset_radii_and_optics(mut out, std_d)
+    out.push_str("}\n")
+    emit_rule_theme(mut out, ":root[data-bl-theme=\"dark\"][data-bl-style=\"liquid-glass\"], .bl-theme-scope[data-bl-theme=\"dark\"][data-bl-style=\"liquid-glass\"]", glass_d)
+    emit_rule_theme(mut out, ":root[data-bl-theme=\"dark\"][data-bl-style=\"editorial\"], .bl-theme-scope[data-bl-theme=\"dark\"][data-bl-style=\"editorial\"]", edit_d)
+    emit_rule_theme(mut out, ":root[data-bl-theme=\"dark\"][data-bl-style=\"elevated\"], .bl-theme-scope[data-bl-theme=\"dark\"][data-bl-style=\"elevated\"]", elev_d)
+
+    // 5. High-contrast AAA overrides (explicit + OS prefers-contrast: more / forced-colors)
+    emit_high_contrast_block(mut out, ":root[data-bl-contrast=\"high\"], .bl-theme-scope[data-bl-contrast=\"high\"]", hc_l)
+    out.push_str("@media (prefers-color-scheme: dark) {\n")
+    emit_high_contrast_block(mut out, "  :root[data-bl-contrast=\"high\"]:not([data-bl-theme=\"light\"]), .bl-theme-scope[data-bl-contrast=\"high\"]:not([data-bl-theme=\"light\"])", hc_d)
+    out.push_str("}\n")
+    emit_high_contrast_block(mut out, ":root[data-bl-theme=\"dark\"][data-bl-contrast=\"high\"], .bl-theme-scope[data-bl-theme=\"dark\"][data-bl-contrast=\"high\"]", hc_d)
+
+    out.push_str("@media (prefers-contrast: more), (forced-colors: active) {\n")
+    emit_high_contrast_block(mut out, "  :root:not([data-bl-contrast=\"normal\"]), .bl-theme-scope:not([data-bl-contrast=\"normal\"])", hc_l)
+    out.push_str("  @media (prefers-color-scheme: dark) {\n")
+    emit_high_contrast_block(mut out, "    :root:not([data-bl-contrast=\"normal\"]):not([data-bl-theme=\"light\"]), .bl-theme-scope:not([data-bl-contrast=\"normal\"]):not([data-bl-theme=\"light\"])", hc_d)
+    out.push_str("  }\n")
+    emit_high_contrast_block(mut out, "  :root[data-bl-theme=\"dark\"]:not([data-bl-contrast=\"normal\"]), .bl-theme-scope[data-bl-theme=\"dark\"]:not([data-bl-contrast=\"normal\"])", hc_d)
+    out.push_str("  :root:not([data-bl-contrast=\"normal\"]) .bl-glass,\n  :root:not([data-bl-contrast=\"normal\"]) .bl-btn-glass,\n  .bl-theme-scope:not([data-bl-contrast=\"normal\"]) .bl-glass,\n  .bl-theme-scope:not([data-bl-contrast=\"normal\"]) .bl-btn-glass { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--bl-panel) !important; }\n")
+    out.push_str("}\n")
+    out.push_str(":root[data-bl-contrast=\"high\"] .bl-glass,\n:root[data-bl-contrast=\"high\"] .bl-btn-glass,\n.bl-theme-scope[data-bl-contrast=\"high\"] .bl-glass,\n.bl-theme-scope[data-bl-contrast=\"high\"] .bl-btn-glass { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--bl-panel) !important; }\n")
+
+    // 6. Reduced-transparency automatic opaque fallback for LiquidGlass (matches/exceeds preset specificity)
+    out.push_str("@media (prefers-reduced-transparency: reduce) {\n")
+    out.push_str("  :root, .bl-theme-scope,\n  :root[data-bl-style=\"liquid-glass\"], .bl-theme-scope[data-bl-style=\"liquid-glass\"],\n  :root[data-bl-theme=\"dark\"][data-bl-style=\"liquid-glass\"], .bl-theme-scope[data-bl-theme=\"dark\"][data-bl-style=\"liquid-glass\"] {\n    --bl-glass-bg: var(--bl-panel) !important;\n    --bl-glass-bar-bg: var(--bl-panel) !important;\n    --bl-glass-rim: var(--bl-border) !important;\n    --bl-glass-sheen: transparent !important;\n    --bl-glass-blur: 0px !important;\n    --bl-glass-sat: 100% !important;\n    --bl-page-bg: var(--bl-page) !important;\n  }\n")
+    out.push_str("  .bl-glass, .bl-btn-glass { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--bl-panel) !important; }\n")
+    out.push_str("}\n")
+
+    // 7. Density overrides
+    out.push_str(":root[data-bl-density=\"compact\"], .bl-theme-scope[data-bl-density=\"compact\"] {\n")
+    emit_density_vars(mut out, .Compact)
+    out.push_str("}\n")
+    out.push_str(":root[data-bl-density=\"comfortable\"], .bl-theme-scope[data-bl-density=\"comfortable\"] {\n")
+    emit_density_vars(mut out, .Comfortable)
+    out.push_str("}\n")
+
+    // 8. Reduced motion overrides (explicit + OS prefers-reduced-motion)
+    out.push_str(":root[data-bl-motion=\"reduced\"], .bl-theme-scope[data-bl-motion=\"reduced\"] {\n")
+    out.push_str("  --bl-dur-fast: 0ms;\n  --bl-dur-base: 0ms;\n  scroll-behavior: auto;\n}\n")
+    out.push_str(":root[data-bl-motion=\"reduced\"] *, .bl-theme-scope[data-bl-motion=\"reduced\"] * { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }\n")
+    out.push_str("@media (prefers-reduced-motion: reduce) {\n")
+    out.push_str("  :root:not([data-bl-motion=\"full\"]), .bl-theme-scope:not([data-bl-motion=\"full\"]) { --bl-dur-fast: 0ms; --bl-dur-base: 0ms; scroll-behavior: auto; }\n")
+    out.push_str("  :root:not([data-bl-motion=\"full\"]) *, .bl-theme-scope:not([data-bl-motion=\"full\"]) * { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }\n")
+    out.push_str("}\n")
+
+    out.finish()
+}
+
+/// Complete, zero-dependency `.bl-*` component and layout stylesheet using CSS logical properties.
+pub fn bloodline_base_css() -> str {
+    let out = std.text.Builder.with_capacity(28000)
+    out.push_str("/* BloodlineUI Web Component Stylesheet — 100% logical properties, responsive, accessible */\n")
+    out.push_str("*, *::before, *::after { box-sizing: border-box; }\n")
+    out.push_str("html, body { margin: 0; padding: 0; background: var(--bl-page-bg); color: var(--bl-text); font-family: var(--bl-font-sans); font-size: var(--bl-fs-body); line-height: 1.5; -webkit-font-smoothing: antialiased; }\n")
+    out.push_str(".bl-theme-scope { background: var(--bl-page-bg); color: var(--bl-text); font-family: var(--bl-font-sans); font-size: var(--bl-fs-body); line-height: 1.5; }\n")
+    out.push_str("h1, h2, h3, h4 { font-family: var(--bl-font-heading); margin-block: 0; color: var(--bl-text); letter-spacing: -0.015em; }\n")
+    out.push_str("p { margin-block: 0; }\n")
+    out.push_str("a { color: var(--bl-accent); text-underline-offset: 3px; }\n")
+    out.push_str("code, pre, kbd { font-family: var(--bl-font-mono); }\n")
+    out.push_str(":focus-visible { outline: 2px solid var(--bl-accent); outline-offset: 2px; }\n")
+    out.push_str("[hidden] { display: none !important; }\n")
+    out.push_str("[dir=\"rtl\"] .bl-icon-flip { transform: scaleX(-1); }\n")
+    out.push_str(".bl-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }\n")
+
+    // Surfaces & LiquidGlass optics (strictly on structural bars/floating/modals/glass cards, NEVER dense tables/prose/code/inputs)
+    out.push_str(".bl-surface-panel { background: var(--bl-panel); border: var(--bl-border-w) solid var(--bl-border); border-radius: var(--bl-radius-surface); box-shadow: var(--bl-shadow-panel); }\n")
+    out.push_str(".bl-surface-raised { background: var(--bl-raised); border: var(--bl-border-w) solid var(--bl-border); border-radius: var(--bl-radius-surface); box-shadow: var(--bl-shadow-raised); }\n")
+    out.push_str(".bl-surface-bar { background: var(--bl-glass-bar-bg); border-block-end: var(--bl-border-w) solid var(--bl-glass-rim); }\n")
+    out.push_str(".bl-surface-pill { background: var(--bl-glass-bg); border: var(--bl-border-w) solid var(--bl-glass-rim); border-radius: var(--bl-radius-pill); }\n")
+    out.push_str(".bl-surface-floating { background: var(--bl-glass-bg); border: var(--bl-border-w) solid var(--bl-glass-rim); border-radius: var(--bl-radius-popup); box-shadow: inset 0 1px 0 var(--bl-glass-sheen), var(--bl-shadow-floating); }\n")
+    out.push_str(".bl-surface-modal { background: var(--bl-glass-bg); border: var(--bl-border-w) solid var(--bl-glass-rim); border-radius: var(--bl-radius-popup); box-shadow: inset 0 1px 0 var(--bl-glass-sheen), var(--bl-shadow-floating); }\n")
+    out.push_str(".bl-glass { background: var(--bl-glass-bg); border-color: var(--bl-glass-rim); backdrop-filter: blur(var(--bl-glass-blur)) saturate(var(--bl-glass-sat)); -webkit-backdrop-filter: blur(var(--bl-glass-blur)) saturate(var(--bl-glass-sat)); box-shadow: inset 0 1px 0 var(--bl-glass-sheen), var(--bl-shadow-floating); }\n")
+    out.push_str(".bl-card { padding: var(--bl-space-lg); display: flex; flex-direction: column; gap: var(--bl-space-md); min-inline-size: 0; }\n")
+    out.push_str(".bl-divider { border: 0; border-block-start: var(--bl-border-w) solid var(--bl-border); margin-block: var(--bl-space-md); inline-size: 100%; }\n")
+
+    // Layout helpers (logical properties only)
+    out.push_str(".bl-stack { display: flex; flex-direction: column; gap: var(--bl-space-md); min-inline-size: 0; }\n")
+    out.push_str(".bl-stack-sm { display: flex; flex-direction: column; gap: var(--bl-space-sm); min-inline-size: 0; }\n")
+    out.push_str(".bl-stack-lg { display: flex; flex-direction: column; gap: var(--bl-space-lg); min-inline-size: 0; }\n")
+    out.push_str(".bl-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bl-space-sm); min-inline-size: 0; }\n")
+    out.push_str(".bl-row-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--bl-space-sm); min-inline-size: 0; }\n")
+    out.push_str(".bl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--bl-space-lg); }\n")
+    out.push_str(".bl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--bl-space-lg); }\n")
+    out.push_str(".bl-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--bl-space-md); }\n")
+    out.push_str(".bl-container { max-inline-size: 1160px; margin-inline: auto; padding-inline: var(--bl-space-lg); }\n")
+    out.push_str(".bl-muted { color: var(--bl-muted); font-size: var(--bl-fs-meta); }\n")
+    out.push_str(".bl-title { font-size: var(--bl-fs-title); font-weight: 700; line-height: 1.2; }\n")
+    out.push_str(".bl-section-title { font-size: var(--bl-fs-section); font-weight: 600; line-height: 1.3; }\n")
+    out.push_str(".bl-metric { font-size: var(--bl-fs-metric); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }\n")
+    out.push_str(".bl-tabular { font-variant-numeric: tabular-nums; }\n")
+
+    // Icons
+    out.push_str(".bl-icon { display: inline-block; flex-shrink: 0; vertical-align: middle; }\n")
+
+    // Buttons & Links
+    out.push_str(".bl-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-block-size: var(--bl-control-h-md); padding-inline: var(--bl-control-px-md); padding-block: 0; border-radius: var(--bl-radius-control); border: var(--bl-border-w) solid transparent; font-family: inherit; font-size: var(--bl-fs-body); font-weight: 500; cursor: pointer; text-decoration: none; white-space: nowrap; transition: background var(--bl-dur-fast) var(--bl-ease), border-color var(--bl-dur-fast) var(--bl-ease), transform var(--bl-dur-fast) var(--bl-ease); }\n")
+    out.push_str(".bl-btn-sm { min-block-size: var(--bl-control-h-sm); padding-inline: var(--bl-control-px-sm); font-size: var(--bl-fs-meta); }\n")
+    out.push_str(".bl-btn-lg { min-block-size: var(--bl-control-h-lg); padding-inline: var(--bl-control-px-lg); font-size: 15px; }\n")
+    out.push_str(".bl-btn-primary { background: var(--bl-accent); color: var(--bl-on-accent); border-color: var(--bl-accent); }\n")
+    out.push_str(".bl-btn-secondary { background: var(--bl-raised); color: var(--bl-text); border-color: var(--bl-border); }\n")
+    out.push_str(".bl-btn-outline { background: transparent; color: var(--bl-text); border-color: var(--bl-border); }\n")
+    out.push_str(".bl-btn-ghost { background: transparent; color: var(--bl-text); border-color: transparent; }\n")
+    out.push_str(".bl-btn-ghost:hover { background: var(--bl-raised); }\n")
+    out.push_str(".bl-btn-danger { background: var(--bl-danger); color: var(--bl-on-accent); border-color: var(--bl-danger); }\n")
+    out.push_str(".bl-btn-glass { background: var(--bl-glass-bg); color: var(--bl-text); border-color: var(--bl-glass-rim); backdrop-filter: blur(var(--bl-glass-blur)) saturate(var(--bl-glass-sat)); -webkit-backdrop-filter: blur(var(--bl-glass-blur)) saturate(var(--bl-glass-sat)); }\n")
+    out.push_str(".bl-btn[disabled] { opacity: 0.48; cursor: not-allowed; }\n")
+    out.push_str(".bl-btn-icon { inline-size: var(--bl-control-h-md); padding-inline: 0; }\n")
+    out.push_str(".bl-btn-icon.bl-btn-sm { inline-size: var(--bl-control-h-sm); }\n")
+    out.push_str(".bl-link { color: var(--bl-accent); text-decoration: none; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }\n")
+    out.push_str(".bl-link:hover { text-decoration: underline; }\n")
+    out.push_str(".bl-link[aria-current=\"page\"] { color: var(--bl-text); font-weight: 600; }\n")
+
+    // Badges, Tags, Kbd, Avatar
+    out.push_str(".bl-badge { display: inline-flex; align-items: center; gap: 4px; padding-block: 2px; padding-inline: 8px; border-radius: var(--bl-radius-pill); font-size: 12px; font-weight: 600; line-height: 1.4; border: 1px solid transparent; }\n")
+    out.push_str(".bl-tone-neutral { background: var(--bl-raised); color: var(--bl-text); border-color: var(--bl-border); }\n")
+    out.push_str(".bl-tone-accent { background: var(--bl-accent-soft); color: var(--bl-accent); }\n")
+    out.push_str(".bl-tone-success { background: var(--bl-success-soft); color: var(--bl-success); }\n")
+    out.push_str(".bl-tone-warning { background: var(--bl-warning-soft); color: var(--bl-warning); }\n")
+    out.push_str(".bl-tone-danger { background: var(--bl-danger-soft); color: var(--bl-danger); }\n")
+    out.push_str(".bl-tag { display: inline-flex; align-items: center; gap: 4px; padding-block: 3px; padding-inline: 9px; border-radius: var(--bl-radius-pill); background: var(--bl-raised); border: 1px solid var(--bl-border); font-size: var(--bl-fs-meta); color: var(--bl-text); }\n")
+    out.push_str(".bl-tag-remove { background: transparent; border: 0; color: var(--bl-muted); cursor: pointer; padding: 0 2px; display: inline-flex; align-items: center; border-radius: 9999px; }\n")
+    out.push_str(".bl-kbd { display: inline-flex; align-items: center; padding-block: 1px; padding-inline: 6px; border-radius: 4px; border: 1px solid var(--bl-border); background: var(--bl-raised); font-size: 12px; color: var(--bl-text); box-shadow: inset 0 -1px 0 var(--bl-border); }\n")
+    out.push_str(".bl-avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; inline-size: 32px; block-size: 32px; border-radius: var(--bl-radius-pill); background: var(--bl-accent-soft); color: var(--bl-accent); font-size: 12px; font-weight: 700; flex-shrink: 0; overflow: hidden; border: 1px solid var(--bl-border); }\n")
+    out.push_str(".bl-avatar-lg { inline-size: 44px; block-size: 44px; font-size: 15px; }\n")
+    out.push_str(".bl-avatar-dot { position: absolute; inset-block-end: 0; inset-inline-end: 0; inline-size: 9px; block-size: 9px; border-radius: 9999px; background: var(--bl-success); border: 2px solid var(--bl-panel); }\n")
+    out.push_str(".bl-avatar-group { display: inline-flex; align-items: center; }\n")
+    out.push_str(".bl-avatar-group .bl-avatar + .bl-avatar { margin-inline-start: -8px; }\n")
+
+    // Form fields (strictly opaque backgrounds for contrast/optical discipline)
+    out.push_str(".bl-field { display: flex; flex-direction: column; gap: 5px; min-inline-size: 0; }\n")
+    out.push_str(".bl-label { font-size: var(--bl-fs-meta); font-weight: 600; color: var(--bl-text); text-align: start; }\n")
+    out.push_str(".bl-input, .bl-textarea, .bl-select { inline-size: 100%; min-block-size: var(--bl-control-h-md); padding-inline: var(--bl-control-px-md); padding-block: 6px; border-radius: var(--bl-radius-control); border: var(--bl-border-w) solid var(--bl-border); background: var(--bl-panel); color: var(--bl-text); font-family: inherit; font-size: var(--bl-fs-body); }\n")
+    out.push_str(".bl-textarea { min-block-size: 88px; resize: vertical; line-height: 1.5; }\n")
+    out.push_str(".bl-input[aria-invalid=\"true\"], .bl-textarea[aria-invalid=\"true\"], .bl-select[aria-invalid=\"true\"] { border-color: var(--bl-danger); }\n")
+    out.push_str(".bl-field-hint { font-size: 12px; color: var(--bl-muted); }\n")
+    out.push_str(".bl-field-error { font-size: 12px; color: var(--bl-danger); font-weight: 500; }\n")
+    out.push_str(".bl-check-label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: var(--bl-fs-body); color: var(--bl-text); }\n")
+    out.push_str(".bl-switch { position: relative; inline-size: 40px; block-size: 22px; border-radius: var(--bl-radius-pill); border: 1px solid var(--bl-border); background: var(--bl-raised); cursor: pointer; padding: 0; transition: background var(--bl-dur-fast) var(--bl-ease); flex-shrink: 0; }\n")
+    out.push_str(".bl-switch[aria-checked=\"true\"] { background: var(--bl-accent); border-color: var(--bl-accent); }\n")
+    out.push_str(".bl-switch-thumb { position: absolute; inset-block-start: 2px; inset-inline-start: 2px; inline-size: 16px; block-size: 16px; border-radius: 9999px; background: var(--bl-panel); transition: transform var(--bl-dur-fast) var(--bl-ease); }\n")
+    out.push_str(".bl-switch[aria-checked=\"true\"] .bl-switch-thumb { transform: translateX(18px); }\n")
+    out.push_str("[dir=\"rtl\"] .bl-switch[aria-checked=\"true\"] .bl-switch-thumb { transform: translateX(-18px); }\n")
+    out.push_str(".bl-fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--bl-space-sm); }\n")
+    out.push_str(".bl-segmented { display: inline-flex; padding: 3px; border-radius: var(--bl-radius-control); background: var(--bl-raised); border: 1px solid var(--bl-border); gap: 2px; }\n")
+    out.push_str(".bl-seg-btn { border: 0; background: transparent; color: var(--bl-muted); padding-inline: 12px; min-block-size: calc(var(--bl-control-h-sm) - 2px); border-radius: var(--bl-radius-inset); font-family: inherit; font-size: var(--bl-fs-meta); font-weight: 500; cursor: pointer; }\n")
+    out.push_str(".bl-seg-btn[aria-checked=\"true\"], .bl-seg-btn[aria-selected=\"true\"] { background: var(--bl-panel); color: var(--bl-text); box-shadow: var(--bl-shadow-panel); }\n")
+    out.push_str(".bl-otp-group { display: flex; gap: var(--bl-space-sm); direction: ltr; }\n")
+    out.push_str(".bl-otp-cell { inline-size: 42px; block-size: 48px; text-align: center; font-size: 18px; font-weight: 700; font-family: var(--bl-font-mono); border-radius: var(--bl-radius-control); border: var(--bl-border-w) solid var(--bl-border); background: var(--bl-panel); color: var(--bl-text); }\n")
+    out.push_str(".bl-slider { inline-size: 100%; accent-color: var(--bl-accent); }\n")
+
+    // Alerts, Toasts, Overlays, Tooltips, Progress, Skeleton, Empty, Pagination
+    out.push_str(".bl-alert { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--bl-space-md); padding: var(--bl-space-md) var(--bl-space-lg); border-radius: var(--bl-radius-surface); border: var(--bl-border-w) solid var(--bl-border); }\n")
+    out.push_str(".bl-toast-region { display: flex; flex-direction: column; gap: var(--bl-space-sm); max-inline-size: 380px; inline-size: 100%; }\n")
+    out.push_str(".bl-toast { display: flex; align-items: center; justify-content: space-between; gap: var(--bl-space-md); padding: var(--bl-space-md) var(--bl-space-lg); }\n")
+    out.push_str(".bl-dialog-backdrop { background: rgba(15, 23, 42, 0.32); padding: var(--bl-space-lg); border-radius: var(--bl-radius-surface); display: flex; align-items: center; justify-content: center; }\n")
+    out.push_str(".bl-dialog { inline-size: 100%; max-inline-size: 480px; padding: var(--bl-space-xl); display: flex; flex-direction: column; gap: var(--bl-space-md); }\n")
+    out.push_str(".bl-sheet-backdrop { background: rgba(15, 23, 42, 0.28); border-radius: var(--bl-radius-surface); display: flex; justify-content: flex-end; overflow: hidden; }\n")
+    out.push_str(".bl-sheet { inline-size: 100%; max-inline-size: 420px; padding: var(--bl-space-xl); display: flex; flex-direction: column; gap: var(--bl-space-md); border-inline-start: var(--bl-border-w) solid var(--bl-border); }\n")
+    out.push_str(".bl-popover { padding: var(--bl-space-md); min-inline-size: 220px; display: flex; flex-direction: column; gap: var(--bl-space-xs); }\n")
+    out.push_str(".bl-menu-item { display: flex; align-items: center; justify-content: space-between; gap: var(--bl-space-sm); inline-size: 100%; padding: 8px 10px; border: 0; border-radius: var(--bl-radius-inset); background: transparent; color: var(--bl-text); text-align: start; cursor: pointer; font-family: inherit; font-size: var(--bl-fs-body); }\n")
+    out.push_str(".bl-menu-item:hover { background: var(--bl-raised); }\n")
+    out.push_str(".bl-tooltip-wrap { position: relative; display: inline-flex; align-items: center; gap: 6px; }\n")
+    out.push_str(".bl-tooltip { padding: 4px 8px; border-radius: var(--bl-radius-inset); background: var(--bl-text); color: var(--bl-panel); font-size: 12px; white-space: nowrap; }\n")
+    out.push_str(".bl-progress { inline-size: 100%; block-size: 8px; border-radius: var(--bl-radius-pill); overflow: hidden; accent-color: var(--bl-accent); }\n")
+    out.push_str(".bl-spinner { display: inline-block; inline-size: 18px; block-size: 18px; border: 2px solid var(--bl-border); border-block-start-color: var(--bl-accent); border-radius: 9999px; animation: bl-spin 0.8s linear infinite; }\n")
+    out.push_str("@keyframes bl-spin { to { transform: rotate(360deg); } }\n")
+    out.push_str(".bl-skeleton { border-radius: var(--bl-radius-inset); background: linear-gradient(90deg, var(--bl-raised) 25%, var(--bl-border) 50%, var(--bl-raised) 75%); background-size: 200% 100%; animation: bl-shimmer 1.6s ease-in-out infinite; }\n")
+    out.push_str("@keyframes bl-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }\n")
+    out.push_str(":root[data-bl-motion=\"reduced\"] .bl-skeleton, .bl-theme-scope[data-bl-motion=\"reduced\"] .bl-skeleton { animation: none; background: var(--bl-raised); }\n")
+    out.push_str("@media (prefers-reduced-motion: reduce) { :root:not([data-bl-motion=\"full\"]) .bl-skeleton, .bl-theme-scope:not([data-bl-motion=\"full\"]) .bl-skeleton { animation: none; background: var(--bl-raised); } }\n")
+    out.push_str(".bl-empty { padding: var(--bl-space-2xl) var(--bl-space-xl); text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--bl-space-md); }\n")
+    out.push_str(".bl-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }\n")
+
+    // Tables (strictly opaque panel background, responsive overflow)
+    out.push_str(".bl-table-wrap { inline-size: 100%; overflow-x: auto; background: var(--bl-panel); border: var(--bl-border-w) solid var(--bl-border); border-radius: var(--bl-radius-surface); }\n")
+    out.push_str(".bl-table { inline-size: 100%; border-collapse: collapse; font-size: var(--bl-fs-body); text-align: start; }\n")
+    out.push_str(".bl-table th, .bl-table td { padding: 10px 12px; border-block-end: 1px solid var(--bl-border); text-align: start; vertical-align: middle; }\n")
+    out.push_str(".bl-table thead th { background: var(--bl-raised); font-size: var(--bl-fs-meta); font-weight: 600; color: var(--bl-muted); position: sticky; inset-block-start: 0; }\n")
+    out.push_str(".bl-table tbody tr:last-child td { border-block-end: 0; }\n")
+
+    // App Shell, Docs Shell, Bento, Prose, Callouts, Code, Commerce
+    out.push_str(".bl-app-shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-block-size: 360px; border: var(--bl-border-w) solid var(--bl-border); border-radius: var(--bl-radius-surface); overflow: hidden; background: var(--bl-panel); }\n")
+    out.push_str(".bl-app-shell-dual { grid-template-columns: 56px 200px minmax(0, 1fr); }\n")
+    out.push_str(".bl-sidebar { padding: var(--bl-space-md); border-inline-end: var(--bl-border-w) solid var(--bl-border); background: var(--bl-raised); display: flex; flex-direction: column; gap: var(--bl-space-xs); }\n")
+    out.push_str(".bl-rail { padding: var(--bl-space-sm); border-inline-end: var(--bl-border-w) solid var(--bl-border); background: var(--bl-panel); display: flex; flex-direction: column; align-items: center; gap: var(--bl-space-sm); }\n")
+    out.push_str(".bl-topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--bl-space-md); padding: var(--bl-space-sm) var(--bl-space-lg); min-block-size: 52px; }\n")
+    out.push_str(".bl-nav-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--bl-radius-control); text-decoration: none; color: var(--bl-text); font-size: var(--bl-fs-body); border: 0; background: transparent; cursor: pointer; inline-size: 100%; text-align: start; font-family: inherit; }\n")
+    out.push_str(".bl-nav-item[aria-current=\"page\"], .bl-nav-item[aria-selected=\"true\"] { background: var(--bl-accent-soft); color: var(--bl-accent); font-weight: 600; }\n")
+    out.push_str(".bl-docs-shell { display: grid; grid-template-columns: 200px minmax(0, 1fr) 180px; gap: var(--bl-space-xl); align-items: start; }\n")
+    out.push_str(".bl-prose { max-inline-size: var(--bl-measure); display: flex; flex-direction: column; gap: var(--bl-space-md); line-height: 1.7; background: var(--bl-panel); padding: var(--bl-space-xl); border-radius: var(--bl-radius-surface); border: var(--bl-border-w) solid var(--bl-border); }\n")
+    out.push_str(".bl-callout { padding: var(--bl-space-md) var(--bl-space-lg); border-radius: var(--bl-radius-surface); border: 1px solid var(--bl-border); border-inline-start: 4px solid var(--bl-accent); background: var(--bl-panel); display: flex; flex-direction: column; gap: 4px; }\n")
+    out.push_str(".bl-callout-tip { border-inline-start-color: var(--bl-success); }\n")
+    out.push_str(".bl-callout-warning { border-inline-start-color: var(--bl-warning); }\n")
+    out.push_str(".bl-callout-caution { border-inline-start-color: var(--bl-danger); }\n")
+    out.push_str(".bl-code-block { background: var(--bl-panel); border: var(--bl-border-w) solid var(--bl-border); border-radius: var(--bl-radius-surface); overflow: hidden; }\n")
+    out.push_str(".bl-code-pre { margin: 0; padding: var(--bl-space-lg); overflow-x: auto; font-size: var(--bl-fs-meta); line-height: 1.6; background: var(--bl-raised); color: var(--bl-text); }\n")
+    out.push_str(".bl-bento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--bl-space-lg); }\n")
+    out.push_str(".bl-bento-wide { grid-column: span 2; }\n")
+    out.push_str(".bl-hero { padding: var(--bl-space-2xl) var(--bl-space-lg); display: flex; flex-direction: column; gap: var(--bl-space-md); }\n")
+    out.push_str(".bl-hero-centered { align-items: center; text-align: center; max-inline-size: 720px; margin-inline: auto; }\n")
+    out.push_str(".bl-tabs-bar { display: flex; flex-wrap: wrap; gap: 4px; border-block-end: 1px solid var(--bl-border); padding-block-end: 4px; }\n")
+    out.push_str(".bl-tab { padding: 6px 12px; border: 0; background: transparent; color: var(--bl-muted); font-family: inherit; font-size: var(--bl-fs-body); font-weight: 500; cursor: pointer; border-radius: var(--bl-radius-control); }\n")
+    out.push_str(".bl-tab[aria-selected=\"true\"] { background: var(--bl-accent-soft); color: var(--bl-accent); font-weight: 600; }\n")
+    out.push_str(".bl-accordion-item { border: var(--bl-border-w) solid var(--bl-border); border-radius: var(--bl-radius-surface); background: var(--bl-panel); overflow: hidden; }\n")
+    out.push_str(".bl-accordion-btn { inline-size: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--bl-space-md); padding: var(--bl-space-md) var(--bl-space-lg); border: 0; background: transparent; color: var(--bl-text); font-family: inherit; font-size: var(--bl-fs-body); font-weight: 600; cursor: pointer; text-align: start; }\n")
+    out.push_str(".bl-accordion-panel { padding: 0 var(--bl-space-lg) var(--bl-space-md); color: var(--bl-muted); }\n")
+    out.push_str(".bl-swatch { inline-size: 24px; block-size: 24px; border-radius: 9999px; border: 2px solid var(--bl-border); cursor: pointer; padding: 0; }\n")
+    out.push_str(".bl-swatch[aria-pressed=\"true\"] { outline: 2px solid var(--bl-accent); outline-offset: 2px; }\n")
+    out.push_str(".bl-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }\n")
+    out.push_str(".bl-cal-day { min-block-size: 34px; border-radius: var(--bl-radius-control); border: 1px solid transparent; background: transparent; color: var(--bl-text); cursor: pointer; font-family: inherit; font-size: var(--bl-fs-meta); font-variant-numeric: tabular-nums; }\n")
+    out.push_str(".bl-cal-day[aria-selected=\"true\"] { background: var(--bl-accent); color: var(--bl-on-accent); font-weight: 700; }\n")
+    out.push_str(".bl-cal-day.bl-cal-in-range { background: var(--bl-accent-soft); color: var(--bl-accent); }\n")
+    out.push_str(".bl-cal-day[disabled] { opacity: 0.35; cursor: not-allowed; text-decoration: line-through; }\n")
+    out.push_str(".bl-thread-children { margin-inline-start: var(--bl-space-xl); padding-inline-start: var(--bl-space-md); border-inline-start: 2px solid var(--bl-border); display: flex; flex-direction: column; gap: var(--bl-space-md); }\n")
+    out.push_str(".bl-stage-media { aspect-ratio: 16 / 10; border-radius: var(--bl-radius-surface); background: var(--bl-raised); border: 1px solid var(--bl-border); display: flex; align-items: center; justify-content: center; padding: var(--bl-space-lg); }\n")
+    out.push_str(".bl-reading-bar { position: sticky; inset-block-start: 0; z-index: 10; padding: var(--bl-space-sm) var(--bl-space-lg); }\n")
+    out.push_str(".bl-footer { border-block-start: var(--bl-border-w) solid var(--bl-border); padding-block: var(--bl-space-xl); padding-inline: var(--bl-space-lg); background: var(--bl-panel); }\n")
+
+    // Responsive breakpoints (zero unintended horizontal overflow down to 390px)
+    out.push_str("@media (max-width: 960px) {\n")
+    out.push_str("  .bl-docs-shell { grid-template-columns: minmax(0, 1fr); }\n")
+    out.push_str("  .bl-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n")
+    out.push_str("}\n")
+    out.push_str("@media (max-width: 768px) {\n")
+    out.push_str("  .bl-app-shell, .bl-app-shell-dual { grid-template-columns: minmax(0, 1fr); }\n")
+    out.push_str("  .bl-grid-2, .bl-grid-3, .bl-bento { grid-template-columns: minmax(0, 1fr); }\n")
+    out.push_str("  .bl-bento-wide { grid-column: span 1; }\n")
+    out.push_str("}\n")
+    out.push_str("@media (max-width: 640px) {\n")
+    out.push_str("  .bl-grid-4 { grid-template-columns: minmax(0, 1fr); }\n")
+    out.push_str("  .bl-sheet-backdrop { align-items: flex-end; justify-content: stretch; }\n")
+    out.push_str("  .bl-sheet { max-inline-size: 100%; border-inline-start: 0; border-block-start: var(--bl-border-w) solid var(--bl-border); border-start-start-radius: var(--bl-radius-popup); border-start-end-radius: var(--bl-radius-popup); }\n")
+    out.push_str("  .bl-table-responsive thead { display: none; }\n")
+    out.push_str("  .bl-table-responsive, .bl-table-responsive tbody, .bl-table-responsive tr, .bl-table-responsive td { display: block; inline-size: 100%; }\n")
+    out.push_str("  .bl-table-responsive tr { border-block-end: 1px solid var(--bl-border); padding: var(--bl-space-sm) 0; }\n")
+    out.push_str("  .bl-table-responsive td { display: flex; justify-content: space-between; gap: var(--bl-space-sm); border: 0; padding: 4px 12px; }\n")
+    out.push_str("  .bl-table-responsive td::before { content: attr(data-label); font-weight: 600; color: var(--bl-muted); }\n")
+    out.push_str("}\n")
+    out.finish()
+}
+
+/// Combined tokens + base component stylesheet ready for `assets/bloodline.css`.
+pub fn bloodline_stylesheet() -> str {
+    let out = std.text.Builder.with_capacity(42000)
+    out.push_str(bloodline_tokens_css())
+    out.push_str("\n")
+    out.push_str(bloodline_base_css())
+    out.finish()
+}
+
+/// Root attribute value for `data-bl-style`.
+pub fn theme_attr_style(t: bloodlineui.core.Theme) -> str {
+    match t.style_preset() {
+        .Standard => "standard",
+        .LiquidGlass => "liquid-glass",
+        .Editorial => "editorial",
+        .Elevated => "elevated",
+    }
+}
+
+/// Root attribute value for `data-bl-theme`.
+pub fn theme_attr_mode(t: bloodlineui.core.Theme) -> str {
+    if t.dark { "dark" } else { "light" }
+}
+
+/// Root attribute value for `data-bl-contrast`.
+pub fn theme_attr_contrast(t: bloodlineui.core.Theme) -> str {
+    if t.is_high_contrast() { "high" } else { "normal" }
+}
+
+/// Root attribute value for `data-bl-density`.
+pub fn theme_attr_density(t: bloodlineui.core.Theme) -> str {
+    match t.density {
+        .Compact => "compact",
+        .Default => "default",
+        .Comfortable => "comfortable",
+    }
+}
+
+/// Root attribute value for `data-bl-motion`.
+pub fn theme_attr_motion(t: bloodlineui.core.Theme) -> str {
+    if t.is_reduced_motion() { "reduced" } else { "full" }
+}
+
+/// BCP-47 `lang` attribute derived from `Theme.locale`.
+pub fn theme_lang(t: bloodlineui.core.Theme) -> str {
+    if t.locale == .Zh { "zh-CN" } else { "en" }
+}
+
+/// `web_runtime.Dir` derived from `Theme.is_rtl()`.
+pub fn theme_dir(t: bloodlineui.core.Theme) -> web_runtime.Dir {
+    if t.is_rtl() { .Rtl } else { .Ltr }
+}
+
+/// Apply all `data-bl-*`, `dir`, and `lang` attributes to the currently open element.
+pub fn apply_theme_attrs<M: std.Storable>(mut v: web_runtime.View<M>, t: bloodlineui.core.Theme) {
+    v.attr("data-bl-style", theme_attr_style(t))
+    v.attr("data-bl-theme", theme_attr_mode(t))
+    v.attr("data-bl-contrast", theme_attr_contrast(t))
+    v.attr("data-bl-density", theme_attr_density(t))
+    v.attr("data-bl-motion", theme_attr_motion(t))
+    v.attr("dir", if t.is_rtl() { "rtl" } else { "ltr" })
+    v.attr("lang", theme_lang(t))
+}

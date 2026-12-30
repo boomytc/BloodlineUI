@@ -8,6 +8,7 @@ Workspace {
         "packages/web_runtime/http",
         "packages/web_runtime/dev",
         "packages/web_runtime/build",
+        "packages/web",
         "apps/studio_desktop",
     ]
     grants: [
