@@ -47,7 +47,7 @@ priv fn capture(mut s: Model, opts: CaptureOptions) -> u8 needs { ui.WindowHost,
         let kind = scene.step_host(s, mut w)
         let _ = w.present_offscreen(mut scene, kind, true)
         if !opts.input.is_empty() {
-            scene.input(mut s, .Focus { id })
+            if !opts.pointer { scene.input(mut s, .Focus { id }) }
             scene.input(mut s, .Commit { text: opts.input.clone(), composed: false })
             let kind = scene.step_host(s, mut w)
             let _ = w.present_offscreen(mut scene, kind, true)

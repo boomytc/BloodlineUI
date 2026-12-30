@@ -38,13 +38,13 @@
 - **Types & themes**: `Locale`, `Density`, `StylePreset`, `SurfaceRole`, `GlassSurfaceSpec`, `Theme`, `theme`, `theme_high_contrast`, `theme_styled`, `Theme.with_style/with_locale/with_density/with_rtl/with_reduced_motion/with_accent`, `Theme.is_rtl/is_reduced_motion/is_high_contrast/style_preset/effective_style/is_glass`, `theme_direction`, `motion_pref`, `tr`, `CopyEntry`, `tr_lookup`, `color`.
 - **Spacing & typography**: `SPACE_XS/SM/MD/LG/XL` (4/8/12/16/24), `ROW_HEIGHT` (40), `CONTROL_HEIGHT` (36), `CONTROL_INSET` (12), `CONTROL_RADIUS` (7), `INSET_RADIUS` (4), `SURFACE_RADIUS` / `POPUP_RADIUS` (10), `META_SIZE` (13), `BODY_SIZE` (14), `SECTION_SIZE` (17), `TITLE_SIZE` (24), `METRIC_SIZE` (28), `CONTROL_FONT`, `ControlSize` (`Sm`/`Md`/`Lg`), `ControlMetrics`, `control_metrics_for`, `control_metrics`, `Text`, `text`, `text_fit`, `number`, `heading`.
 - **Preset & glass resolvers**: `page_backdrop_style`, `preset_corners`, `preset_surface_radius`, `preset_popup_radius`, `preset_control_radius`, `preset_inset_radius`, `glass_rim_for`, `window_glass_knobs`, `glass_surface_style`, `surface_style`, `glass_surface`, `glass_bar`, `glass_pill`, `overlay_glass_shadow_style`, `glass_sheet`.
-- **Actions, overlays, surfaces & progress**: `ActionStyle` (`Primary`/`Secondary`/`Outline`/`Ghost`/`Danger`/`Glass`), `Action`, `action_width`, `action`, `action_pair`, `popup_surface_style`, `overlay_surface_style`, `overlay_scrim_style`, `overlay_backdrop`, `overlay_floating`, `divider`, `surface`, `FieldStyleSpec`, `field_style_sized`, `field_style`, `ProgressTone`, `progress`, `progress_indeterminate`.
+- **Actions, overlays, surfaces & progress**: `ActionStyle` (`Primary`/`Secondary`/`Outline`/`Ghost`/`Danger`/`Glass`), `Action`, `action_width`, `action`, `action_pair`, `popup_surface_style`, `overlay_surface_style`, `overlay_surface_unfrosted_style`, `overlay_scrim_style`, `overlay_backdrop`, `overlay_floating`, `divider`, `surface`, `FieldStyleSpec` (incl. `borderless: bool`), `field_style_sized`, `field_style`, `ProgressTone`, `progress`, `progress_indeterminate`.
 
 ### `primitives.blood` & `sidebar.blood` — Vectors & Base Controls
 - **Icons & media**: 46-glyph canvas `IconGlyph` (incl. `Maximize`/`Minimize`), `icon`, `system_icon`, `media_image`, `icon_button`.
-- **Indicators & layout**: `BadgeTone`, `badge`, `kbd`, `avatar`, `avatar_image`, `avatar_initials`, `avatar_group`, `spinner`, `skeleton`, `skeleton_rows`, `AlertTone`, `alert_banner`, `tag`, `LinkSpec`, `link`, `card`, `card_with_footer`, `empty_state`, `tooltip_box`, `hover_card`, `status_line`.
+- **Indicators & layout**: `BadgeTone`, `badge`, `kbd`, `avatar`, `avatar_image`, `avatar_initials`, `avatar_group`, `spinner`, `skeleton`, `skeleton_rows`, `AlertTone`, `alert_banner`, `tag`, `LinkSpec`, `link`, `card`, `card_with_footer`, `empty_state`, `tooltip_box`, `hover_card`, `StatusBarSpec`, `status_bar_style`, `status_line`, `status_line_quiet`.
 - **Selection & range**: `ToggleItem`, `toggle_group`, `CheckState`, `checkbox`, `SwitchSpec`, `switch`, `RadioOption`, `radio_group`, `slider`, `range_slider`, `SegmentItem`, `segmented_control`.
-- **Sidebar**: `SidebarGroup`, `sidebar_group`, `sidebar_item`.
+- **Sidebar**: `SidebarGroup`, `sidebar_group`, `sidebar_item`, `SidebarItemMeta`, `sidebar_item_rich`, `SidebarSectionAction`, `sidebar_section_label`.
 
 ### `roving.blood` — Pure Headless State & Geometry Helpers
 - `roving_first`, `roving_last`, `roving_next`, `roving_prev`, `HorizontalStep`, `roving_horizontal` (RTL-aware), `roving_grid_step`.
@@ -54,8 +54,8 @@
 ### `navigation.blood` — Navigation, Overlays, Splits & Docking
 - Routes & panes: `Destination`, `route_rail`, `route_index`, `mode_header`, `folding_sidebar`, `context_pane`, `record_browser`.
 - Documents & hierarchy: `OpenFile`, `active_file`, `document_strip`, `document_index`, `comparison_workspace`, `location_chain`, `TreeEntry`, `hierarchy_index`, `level_browser`.
-- Commands & menus: `CommandEntry`, `command_header`, `batch_command_bar`, `expandable_commands`, `PaletteCommand`, `palette_match`, `command_palette`, `command_palette_frosted`, `MenuAction`, `MenuLayer`, `MenuOptions`, `menu_roving_index`, `action_menu`, `action_menu_overlay`, `ContextMenuState`, `context_menu_position`, `context_menu`, `SubmenuEntry`, `SubmenuState`, `SubmenuEvent`, `submenu_hover_safe`, `submenu_reduce`, `cascading_submenu`.
-- Splits, drawers & docking: `SplitAxis`, `resizable_clamp`, `resizable_split`, `multi_split_normalize`, `multi_split_adjust`, `resizable_multi_split`, `DrawerEdge` (`Left`/`Right`/`Top`/`Bottom`), `drawer_sheet`, `DockTab`, `DockPane`, `DockAction`, `dock_apply`, `dock_area`.
+- Commands & menus: `CommandEntry`, `command_header`, `batch_command_bar`, `expandable_commands`, `PaletteCommand`, `palette_match`, `command_palette`, `command_palette_frosted` (borderless search + ghost keycaps + 28pt result footer), `MenuAction`, `MenuLayer`, `MenuOptions`, `menu_roving_index`, `action_menu`, `action_menu_overlay`, `ContextMenuState`, `context_menu_height`, `context_menu_position`, `context_menu`, `SubmenuEntry`, `SubmenuState`, `SubmenuEvent`, `submenu_hover_safe`, `submenu_reduce`, `cascading_submenu`.
+- Splits, drawers & docking: `SplitAxis`, `resizable_clamp`, `resizable_split` (live `.Move` drag + 1px hairline hit zone), `multi_split_normalize`, `multi_split_adjust`, `resizable_multi_split`, `DrawerEdge` (`Left`/`Right`/`Top`/`Bottom`, flattened docked-edge radii + LiquidGlass 8pt floating sheet), `drawer_sheet`, `DockTab`, `DockPane`, `DockAction`, `dock_apply`, `dock_area` (unified hairline container + borderless active pills).
 
 ### `forms.blood` — Structured & Rich Inputs
 - Entry & selection: `FormField`, `FormOption`, `PopupMode`, `form_field`, `form_quick`, `form_pair`, `form_wizard`, `FormReviewState`, `form_review`, `form_segments`, `form_option_list`, `form_checklist`, `form_transfer`.
@@ -78,10 +78,10 @@
 ### `workflows.blood` — Domain Workflows & Standalone Typed Components
 - Unified flow runner: `FlowDesign`, `FlowItemAction`, `FlowItem`, `FlowSpec`, `FlowView`, `FlowEvent`, `workflow_ready`, `workflow`.
 - Standalone typed components:
-  - `DiffMode`, `DiffLineKind`, `DiffSplitRow`, `DiffHunk`, `DiffViewerEvent`, `diff_line_kind`, `diff_counts`, `diff_hunk_starts`, `diff_hunks`, `diff_side_by_side_rows`, `diff_viewer`.
+  - `DiffMode`, `DiffLineKind`, `DiffSplitRow`, `DiffHunk`, `DiffViewerEvent`, `DiffHunkAction`, `DiffDocument`, `DiffViewerState`, `DiffReviewEvent`, `diff_line_kind`, `diff_counts`, `diff_hunk_starts`, `diff_hunks`, `diff_side_by_side_rows`, `diff_viewer`, `diff_viewer_review`.
   - `NoteCalloutKind`, `MarkdownBlock`, `parse_markdown_blocks`, `rich_notes`.
   - `SyncState`, `WorkspaceAction`, `WorkspaceBarSpec`, `workspace_bar`.
-  - `DialogueRole`, `DialogueTurn`, `DialogueStreamState`, `DialogueEvent`, `dialogue_stream`.
+  - `DialogueRole`, `DialogueStep`, `DialogueChange`, `DialogueComposerPill`, `DialogueTurn`, `DialogueStreamState`, `DialogueEvent`, `dialogue_stream`.
   - `LogLevel`, `LogFilter`, `LogEntry`, `LogStreamEvent`, `log_entry_matches`, `log_stream`.
   - `TerminalLineKind`, `TerminalLine`, `TerminalConsoleState`, `TerminalConsoleEvent`, `terminal_console`.
 
@@ -91,12 +91,12 @@
 - **Forms (7 families, 29 designs)**: Entry (4: `form_quick`, `form_pair`, `form_wizard`, `form_review`), Selection (4: `form_segments`, `form_option_list`, `form_checklist`, `form_transfer`), Search (4: `form_live_search`, `form_scoped_search`, `form_advanced_search`, `form_history_search`), Values and dates (4: `form_stepper`, `form_slider_presets`, `form_interval`, `form_schedule`), Preferences and access (4: `form_preferences`, `form_permissions`, `form_policy`, `form_guarded_setting`), Structured inputs (4: `form_combobox`, `form_calendar`, `form_otp`, `form_shortcut`), Rich inputs (5: `form_textarea`, `form_number_input`, `form_multi_combobox`, `form_date_range`/`form_time_picker`, `form_color_picker`).
 - **Data (7 families, 23 designs)**: Records (3: `records`), Asset browsing (3: `assets`), Details and preview (3: `details`), Comparison (3: `compare`), History and charts (3: `history`), Tables and disclosure (4: `data_table`, `pagination`, `accordion_list`, `member_list`), Large collections (4: `data_table_pro`, `virtual_list`/`virtual_tree`, `sortable_list`, `chart_view`).
 - **Feedback (7 families, 27 designs)**: Task status (4: `task_counter`, `request_wait`, `task_steps`, `task_tray`), Empty and failure (4: `empty_start`, `no_matches`, `refresh_recovery`, `connection_strip`), Notification and undo (4: `acknowledgement`, `reversal_strip`, `action_needed`, `event_history`), Confirmation and recovery (4: `quick_decision`, `impact_review`, `phrase_gate`, `version_resolution`), On-demand information (4: `local_help`, `details_toggle`, `walkthrough`, `context_inspector`), Layered notices (3: `toast_stack`, `loading_skeleton`, `popover_panel`/`modal_dialog`), Base primitives (4: `checkbox`/`switch`/`radio_group`, `slider`/`range_slider`/`segmented_control`, `alert_banner`/`tag`/`link`/`card`/`empty_state`, `tooltip_box`/`hover_card`/`toast_stack`).
-- **Workflows (6 families, 18 designs)**: Media and timeline (3), Queue and batch (3), AI collaboration (3), Code and logs (3), Documents and files (3), Workspace chrome (3: `diff_viewer`, `rich_notes`, `WorkspaceBar`).
+- **Workflows (6 families, 18 designs)**: Media and timeline (3), Queue and batch (3), AI collaboration (3: `dialogue_stream`, `TaskReview`, `Brief`), Code and logs (3: `terminal_console`, `log_stream`, `ChangeReview`), Documents and files (3), Workspace chrome (3: `diff_viewer_review`, `rich_notes`, `workspace_bar`).
 
 ## Studio CLI & Verification Commands
 
 ```sh
-# Launch or capture Studio
+# Launch or capture Studio (Cmd+K includes Studio quick commands for Appearance/Style/Density/Locale)
 ./start.sh
 ./start.sh --list-scenes
 ./start.sh --scene <slug> [--dark] [--style standard|glass|editorial|elevated] \
@@ -107,10 +107,10 @@
 python3 scripts/catalog.py --check          # 34 families, 120 designs
 python3 scripts/contrast.py                 # 10 palettes x 32 = 320 WCAG pairs
 blood lint packages/kit gallery             # 0 lint findings
-blood test bloodlineui                      # 94 passed, 0 failed
-blood test studio                           # 16 passed, 0 failed
+blood test bloodlineui                      # 104 passed, 0 failed
+blood test studio                           # 18 passed, 0 failed
 ./start.sh --build-only                     # builds build/bloodlineui-studio
-python3 scripts/interactions.py             # 93 / 93 native interaction probes
+python3 scripts/interactions.py             # 103 / 103 native interaction probes
 python3 scripts/verify.py                   # 276 / 276 headless Metal PNGs
 ```
 

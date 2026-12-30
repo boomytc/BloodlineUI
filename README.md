@@ -47,10 +47,10 @@ mkdir -p artifacts
 
 `packages/kit`（包名 `bloodlineui`）是可独立消费的 Git 包，`gallery`（包名 `studio`）是组件工作室，并非运行时依赖。组件包提供：
 
-- **基础令牌与风格体系**（`foundation.blood`）：64 字节 `Copy` `Theme`、4 套拥有独立 WCAG AA 调色板与光学语义的 `StylePreset`（`Standard` / `LiquidGlass` / `Editorial` / `Elevated`，含 `page_backdrop_style` 与 `field_style_sized`）、`theme_high_contrast`（WCAG AAA 自动降级实体面，10 套色板 / 320 组色对全检）、`Density`、`RTL`、`MotionPref`、`Locale`、`ControlSize` 尺寸阶梯、产品级 Apple 液态玻璃原语（`glass_surface`、`glass_bar`、`glass_pill`、`glass_sheet`、`ActionStyle.Glass`、`window_glass_knobs`）与真浮层容器（`overlay_backdrop`、`overlay_floating`、`overlay_glass_shadow_style`）。
-- **矢量图标与主题化基础原语**（`primitives.blood`、`sidebar.blood`）：46 种画布原生矢量 `IconGlyph`、`system_icon`、`media_image`、`icon_button`、`checkbox`、`switch`、`radio_group`、`slider`、`range_slider`、`segmented_control`、`toggle_group`、`badge`、`tag`、`kbd`、`link`、`alert_banner`、`card`、`empty_state`、`tooltip_box`、`hover_card`、`avatar` / `avatar_group`、`spinner`、`skeleton`、`status_line` 与 `sidebar_group` / `sidebar_item`。
+- **基础令牌与风格体系**（`foundation.blood`）：64 字节 `Copy` `Theme`、4 套拥有独立 WCAG AA 调色板与光学语义的 `StylePreset`（`Standard` / `LiquidGlass` / `Editorial` / `Elevated`，含 `page_backdrop_style` 与支持 `borderless: true` 的 `field_style_sized`）、`theme_high_contrast`（WCAG AAA 自动降级实体面，10 套色板 / 320 组色对全检）、`Density`、`RTL`、`MotionPref`、`Locale`、`ControlSize` 尺寸阶梯、产品级 Apple 液态玻璃原语（`glass_surface`、`glass_bar`、`glass_pill`、`glass_sheet`、`ActionStyle.Glass`、`window_glass_knobs`）与真浮层容器（`overlay_backdrop`、`overlay_floating`、`overlay_surface_unfrosted_style`、`overlay_glass_shadow_style`）。
+- **矢量图标与主题化基础原语**（`primitives.blood`、`sidebar.blood`）：46 种画布原生矢量 `IconGlyph`、`system_icon`、`media_image`、`icon_button`、`checkbox`、`switch`、`radio_group`、`slider`、`range_slider`、`segmented_control`、`toggle_group`、`badge`、`tag`、`kbd`、`link`、`alert_banner`、`card`、`empty_state`、`tooltip_box`、`hover_card`、`avatar` / `avatar_group`、`spinner`、`skeleton`、`status_line` / `status_line_quiet` 与 `sidebar_group` / `sidebar_item` / `sidebar_item_rich` / `sidebar_section_label`。
 - **无头状态机与几何辅助**（`roving.blood`）：键盘漫游（1D/RTL/2D 网格）、子菜单对角悬停安全三角、通知溢出计数与无位宽限制 ID 集合操作。
-- **34 类场景、120 种设计**：覆盖导航与真弹层（`navigation.blood`，含四向抽屉、右键菜单、级联子菜单、多栏分栏与 `dock_area`）、表单与富输入（`forms.blood`，含多行编辑器、数值输入、多选标签下拉、日期区间/时间与 HSV 拾色器）、数据与原生 `v.list` 虚拟化（`data.blood`，含 `data_table_pro`、`virtual_list` / `virtual_table` / `virtual_tree`、`sortable_list`、`chart_view`）、分层反馈（`feedback.blood`）以及独立强类型工作流组件（`workflows.blood`，含 `diff_viewer`、`rich_notes`、`workspace_bar`、`dialogue_stream`、`log_stream`、`terminal_console`）。
+- **34 类场景、120 种设计**：覆盖导航与真弹层（`navigation.blood`，含四向抽屉、带 `context_menu_height` 的右键菜单、级联子菜单、支持 `.Move` 连续实时拖拽的多栏分栏、单外框细线 `dock_area` 与无边框搜索 `command_palette`）、表单与富输入（`forms.blood`，含多行编辑器、数值输入、多选标签下拉、日期区间/时间与 HSV 拾色器）、数据与原生 `v.list` 虚拟化（`data.blood`，含 `data_table_pro`、`virtual_list` / `virtual_table` / `virtual_tree`、`sortable_list`、`chart_view`）、分层反馈（`feedback.blood`）以及独立强类型工作流组件（`workflows.blood`，含 `diff_viewer` / `diff_viewer_review`、`rich_notes`、`workspace_bar`、`dialogue_stream`、`log_stream`、`terminal_console`）。
 
 部分组合输入与交互回调的泛型组件（如 `form_advanced_search`、`command_palette`、`form_combobox`、`data_table`、`data_table_pro`、`virtual_list`、`dock_area` 等）要求调用方消息类型满足 `std.Storable`（按签名需要可含 `std.Clone`）。组件包的 `caps` 为空，Studio 只声明 `.Env` 和 `.Stdio`，原生窗口由 `ui.WindowHost` 提供。
 
@@ -106,9 +106,9 @@ pub fn main() -> u8 {
 python3 scripts/catalog.py --check          # 34 scenarios, 120 distinct designs
 python3 scripts/contrast.py                 # 10 palettes × 32 pairs = 320 WCAG pairs pass
 blood lint packages/kit gallery             # 0 lint findings
-blood test bloodlineui && blood test studio # 94 + 16 = 110 headless tests pass
+blood test bloodlineui && blood test studio # 104 + 18 = 122 headless tests pass
 ./start.sh --build-only                     # build/bloodlineui-studio
-python3 scripts/interactions.py             # 93 / 93 native interaction probes pass
+python3 scripts/interactions.py             # 103 / 103 native interaction probes pass
 python3 scripts/verify.py                   # 276 / 276 headless Metal PNG captures pass
 ```
 

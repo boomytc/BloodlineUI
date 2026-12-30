@@ -412,10 +412,12 @@ priv fn pattern_feedback(s: Model, mut v: ui.View<Msg>, scene: str) {
                     3 => .BottomLeft
                     _ => .Inline
                 }
-                v.stack("toast-stage", ui.Box { w: .Fill, min_h: 276.0 }) { mut v =>
-                    bloodlineui.surface(mut v, "stage-bg", t, ui.Box { w: .Fill, h: .Fill, min_h: 276.0, pad: ui.Insets.all(bloodlineui.SPACE_MD), gap: bloodlineui.SPACE_XS }, true) { mut v =>
-                        bloodlineui.text(mut v, "stage-title", bloodlineui.tr(t, "Toast anchor stage (${anchor_items[anchor_ix].label})", "通知停靠画布（${anchor_items[anchor_ix].label}）"), t, bloodlineui.Text { size: bloodlineui.META_SIZE, strong: true, muted: true })
-                        bloodlineui.text(mut v, "stage-hint", bloodlineui.tr(t, "Bounded preview canvas showing corner overlay alignment and max-3 overflow.", "有界预览画布，展示四角浮层停靠与最多 3 条溢出收敛。"), t, bloodlineui.Text { size: 12.0, muted: true, fill: true })
+                v.stack("toast-stage", ui.Box { w: .Fill, min_h: 364.0 }) { mut v =>
+                    bloodlineui.surface(mut v, "stage-bg", t, ui.Box { w: .Fill, h: .Fill, min_h: 364.0, pad: ui.Insets.all(bloodlineui.SPACE_MD), gap: bloodlineui.SPACE_XS }, true) { mut v =>
+                        v.col("stage-copy", ui.Box { max_w: 360.0, gap: bloodlineui.SPACE_XS }) { mut v =>
+                            bloodlineui.text(mut v, "stage-title", bloodlineui.tr(t, "Toast anchor stage (${anchor_items[anchor_ix].label})", "通知停靠画布（${anchor_items[anchor_ix].label}）"), t, bloodlineui.Text { size: bloodlineui.META_SIZE, strong: true, muted: true })
+                            bloodlineui.text(mut v, "stage-hint", bloodlineui.tr(t, "Bounded preview canvas showing corner overlay alignment and max-3 overflow.", "有界预览画布，展示四角浮层停靠与最多 3 条溢出收敛。"), t, bloodlineui.Text { size: 12.0, muted: true, fill: true })
+                        }
                     }
                     if anchor == .Inline {
                         v.col("inline-wrap", ui.Box { w: .Fill, pad: ui.Insets { left: bloodlineui.SPACE_MD, right: bloodlineui.SPACE_MD, top: 64.0, bottom: bloodlineui.SPACE_MD } }) { mut v =>

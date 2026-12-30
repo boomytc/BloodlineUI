@@ -48,10 +48,10 @@ BloodlineUI 在 Blood 0.0.26 原生 Metal 光学管线上提供产品级液态�
 | 固定标题的动作 | `action` 与 `icon_button` 遵循同一 `ControlSize`（`Sm` / `Md` / `Lg`）与 `Density`，用同一几何边界表达正常、选中和禁用。选中时增加轮廓，禁用时保留可读的文字或图标。 |
 | 两种标题的动作 | `action_pair` 按较宽的标题预留位置。保存期间由调用方同时传入等待标题和禁用状态。播放与暂停可以共用位置并保持可操作。 |
 | 矢量图标与媒体 | `icon` 直接在原生画布绘制 44 种 `IconGlyph`，避免系统字体符号基线漂移；另提供 `system_icon` 与 `media_image`。 |
-| 主题化交互原语 | 完整提供 `checkbox`（三态 `CheckState`）、`switch`、`radio_group`（含键盘漫游）、`slider`、`range_slider`、`segmented_control`、`toggle_group`、`badge`、`tag`（可移除胶囊）、`kbd`、`link`、`alert_banner`、`card` / `card_with_footer`、`empty_state`、`tooltip_box`、`hover_card`、`avatar` / `avatar_image` / `avatar_group`、`spinner`、`skeleton` / `skeleton_rows` 与 `status_line`。 |
-| 输入与校验 | `field_style` / `field_style_sized`（`FieldStyleSpec`）保持 1 点边框宽度一致，按 `ControlSize` 与密度计算垂直内边距防止 `.Sm` 字符下行部裁切，空态占位文本自动采用 `t.muted` 语义色；焦点由原生控件呈现，错误仅切换异常色并由宿主给出具体说明。 |
+| 主题化交互原语 | 完整提供 `checkbox`（三态 `CheckState`）、`switch`、`radio_group`（含键盘漫游）、`slider`、`range_slider`、`segmented_control`、`toggle_group`、`badge`、`tag`（可移除胶囊）、`kbd`、`link`、`alert_banner`、`card` / `card_with_footer`、`empty_state`、`tooltip_box`、`hover_card`、`avatar` / `avatar_image` / `avatar_group`、`spinner`、`skeleton` / `skeleton_rows` 与 `status_line` / `status_line_quiet`（`StatusBarSpec`，单顶细线静谧状态栏）。 |
+| 输入与校验 | `field_style` / `field_style_sized`（`FieldStyleSpec`，含 `borderless: true` 无边框嵌入式输入用于命令面板搜索条、浮动对话输入卡与内嵌终端行）保持 1 点边框宽度一致，按 `ControlSize` 与密度计算垂直内边距防止 `.Sm` 字符下行部裁切，空态占位文本自动采用 `t.muted` 语义色；焦点由原生控件呈现，错误仅切换异常色并由宿主给出具体说明。 |
 | 可计量进度与等待 | `progress` 接收实际比例并向语义树提供只读范围。未知总量时使用 `progress_indeterminate`（GPU `Drift.Slide` / `Drift.Breathe`，减动效时退化为静止条）、`spinner` 或 `loading_skeleton`，绝不伪造百分比。 |
-| 真浮层与弹窗 | `overlay_backdrop`（阻塞遮罩 + 点击遮罩与 `Escape` 关闭 + 前景吸收点击）与 `overlay_floating`（非阻塞浮层）配合 `overlay_surface_style` / `popup_surface_style` 服务命令面板、动作菜单、右键菜单、级联子菜单、气泡面板、通知堆叠、四向抽屉与单层模态框（`modal_dialog` / `modal_dialog_overlay`），模态框不嵌套。 |
+| 真浮层与弹窗 | `overlay_backdrop`（阻塞遮罩 + 点击遮罩与 `Escape` 关闭 + 前景吸收点击）与 `overlay_floating`（非阻塞浮层）配合 `overlay_surface_style` / `overlay_surface_unfrosted_style`（非雾化半透明玻璃，为 `tooltip_box` 与 `toast_stack` 保护每帧 `MAX_FROSTED = 8` 预算）/ `popup_surface_style` 服务命令面板、动作菜单、右键菜单（含 `context_menu_height` 分组高度裁剪）、级联子菜单、气泡面板、通知堆叠、四向抽屉（靠边直角 + `LiquidGlass` 8pt 浮片）与单层模态框（`modal_dialog` / `modal_dialog_overlay`），模态框不嵌套。 |
 
 ## 复合行视觉对齐与同心圆角纪律
 
@@ -66,14 +66,15 @@ BloodlineUI 在 Blood 0.0.26 原生 Metal 光学管线上提供产品级液态�
   - 键盘漫游：`roving_first`、`roving_last`、`roving_next`、`roving_prev`、`roving_horizontal`（自动感知 RTL）、`roving_grid_step`（二维网格跳过禁用项）。
   - 菜单与集合辅助：`safe_triangle_contains`（级联子菜单对角悬停安全区）、`toast_visible_count` / `toast_overflow_count`、`id_set_contains` / `id_set_toggle` / `id_set_toggle_exclusive`（无 64 位位掩码上限的开放集合）、`reorder_move_index`。
 - **原生 `v.list` 虚拟化与缓存（`data.blood`）**：`virtual_list`、`virtual_table`、`virtual_tree` 直接构建于 Blood 原生 `v.list` 窗口化原语（`vlist_from_count`、`vlist_from_rows`）及 `memo_col` 子树缓存之上，稳定承载数百至上千行记录与树节点，配合粘性分组头与键盘漫游。
-- **独立强类型工作流组件（`workflows.blood`）**：在保留通用 `workflow(FlowDesign, ...)` 入口的同时，提供独立语义化结构与事件枚举的专项组件：`diff_viewer`（统一/双栏对比、hunk 跳转与折叠）、`rich_notes`（Markdown 标题、引用/提示块、有序/无序列表、围栏代码块与管道表格）、`workspace_bar`、`dialogue_stream`、`log_stream`、`terminal_console`。
+- **独立强类型工作流组件（`workflows.blood`）**：在保留通用 `workflow(FlowDesign, ...)` 入口的同时，提供独立语义化结构与事件枚举的专项组件：`diff_viewer` 与 `diff_viewer_review`（统一/双栏对比、3 列全高细线分割、34pt 行号槽、文件折叠与变更块 `Copy`/`Accept`/`Reject` 静谧操作）、`rich_notes`（3pt 左强调条提示块与软边框代码块/表格）、`workspace_bar`（基于 `status_line_quiet` 的顶细线分支/同步点/按需着色 `0E`/`0W` 诊断栏）、`dialogue_stream`（右对齐用户气泡 + 附件芯片、无边框助手 Markdown 正文、可折叠 `DialogueStep` 思考/工具步骤、单细线 `DialogueChange` 变更审阅胶囊与带 `composer_pills` 及圆形 Send↔Stop 按钮的浮动输入卡）、`log_stream`（等高 `.Sm` 分段筛选与带搜索图标输入条、6px 语义圆点、等宽列与 `Copy`/`Clear`）、`terminal_console`（统一单框命令卡片、退出码与耗时、嵌入式 `$` 提示符与 `Copy`/`Rerun`/`Clear`/`Stop`）。
+- **静谧桌面铬与实时交互（`navigation.blood`、`sidebar.blood`）**：`Standard`/`Elevated` 下路由项、文档标签与 `dock_area` 激活态统一采用无边框柔色胶囊（仅 `Editorial` 与 `AAA` 保留 1pt 强调描边）；`dock_area` 合并为单外框共享 1px 细线分割并消除玻璃叠玻璃；`resizable_split` / `resizable_multi_split` 采用 8pt 隐形命中区 + 全高 1px 细线并支持 `.Move` 连续实时拖拽；`command_palette` 顶部搜索栏改为 `borderless: true` 齐平嵌入并附 28pt 底部结果计数与按键提示栏；`sidebar.blood` 新增 `sidebar_item_rich`（状态点、未读计数胶囊、右对齐相对时间戳）与 `sidebar_section_label`（11.5pt 静谧分组标题 + 可选右对齐图标动作）。
 
 ## Studio 中的浏览与试用
 
 宽窗（>= 960 点）侧栏将每个大类标题（`sidebar_group`）统一为单一 40 点整行点击展开/收起按钮（点击图标、标题、留白或箭头均即时展开或收起，无内嵌双胶囊边界）；焦点位于分组头时，LTR 下按右箭头展开、左箭头收起（RTL 下自动镜像）。在目录视图下展开某一分类会同步切换右侧目录至该分类；在具体示例页展开或收起任意分组均保留当前示例与草稿状态，点击顶部 `BloodlineUI` 品牌标识（或窄窗顶栏品牌）可随时返回目录。Studio 外壳与当前 `StylePreset` 完全同步：根背景统一使用 `page_backdrop_style`，`LiquidGlass` 下宽窗侧栏以 12 点外边距悬浮于渐变画布之上（16 点 `.Squircle` 玻璃面、移除通高分割线）且激活页签呈胶囊玻璃态，`Elevated` 下侧栏带柔和阴影分层且激活页签呈柔色抬升胶囊，`Editorial` 下保持 1 点建筑细线与陶土红框选，`Standard` 下呈现克制原生边栏与下划线页签。窄窗（< 960 点）切换为同风格顶部大类导航与设置浮层。目录按场景族排成一至三列并按行对齐底边（`h: .Fill`），滚动区顶部呈现 12 点淡出边缘（`scroll_fade_top`）。
 
-- **快速跳转**：按 `Cmd+K` 或点击侧栏/顶栏的 **Jump to pattern / 快速跳转设计** 打开基于 `command_palette_frosted` 的真浮层搜索面板，支持按中英文设计名、场景族或大类实时筛选，按 `Escape`、再次按 `Cmd+K` 或点击遮罩关闭。
-- **精简双行底栏与显示设置浮层**：宽窗侧栏底部收敛为清爽的双行控制区——上方为 **Style · &lt;当前风格&gt; / 风格 · &lt;当前风格&gt;** 入口按钮（一键打开带完整语义标签的 `Display & Accessibility` 浮层，集中提供四套 `StylePreset`、三档 `Density`、高对比度 `AAA`、`RTL` 与减少动态效果开关，在 `LiquidGlass` 下附带外投影与实时雾化背景），下方为样式统一的深浅外观与中英双语双键行；窄窗通过顶栏齿轮按钮打开同一浮层。切换任何设置均保留当前演示输入。
+- **快速跳转与快捷命令**：按 `Cmd+K` 或点击侧栏/顶栏的 **Jump to pattern / 快速跳转设计** 打开基于 `command_palette_frosted` 的真浮层搜索面板，顶部置顶 Studio 快捷命令（明暗外观切换、4 套视觉风格预设、控件密度循环、EN/中文语言切换），下方支持按中英文设计名、场景族或大类实时筛选全部 120 个设计，按 `Escape`、再次按 `Cmd+K` 或点击遮罩关闭。
+- **静谧单行底栏与无遮暗实时预览设置浮层**：宽窗侧栏底部收敛为单行无边框工具条（左侧当前 `Style` 风格触发条 + 紧凑明暗图标按钮 + `中文/EN` 切换胶囊），点击风格入口在透明点击捕获层之上弹出 `Display & Accessibility` 浮层——不压暗主画布，让风格、密度与 `AAA` 切换在全亮度下即时预览；窄窗通过顶栏齿轮按钮打开同一浮层。切换任何设置均保留当前演示输入。
 - **命令行直达与无头截图**：Studio 支持 `--style`、`--high-contrast`、`--density`、`--rtl`、`--reduced-motion`、`--lang`、`--dark`、`--scene`、`--list-scenes`、`--width` / `--height`、`--snap`、`--activate` / `--click` / `--input` / `--then`，既可交互试用，也可确定性地生成原生 Metal 截图。
 
 ## 可复用的布局约束
@@ -85,7 +86,7 @@ BloodlineUI 在 Blood 0.0.26 原生 Metal 光学管线上提供产品级液态�
 | 控件密度与预设圆角 | `ControlSize` × `Density` 由 `control_metrics_for` 统一驱动；外圆角与同心内圆角由 `preset_surface_radius`、`preset_popup_radius`、`preset_control_radius`、`preset_inset_radius` 统一解析。 |
 | 记录和卡片 | `ROW_HEIGHT` 40 作为单行最小高度，`CONTROL_INSET` 12 用于表头与各行，`surface` / `surface_style` 用于独立内容面。 |
 | 浮层与桌面组合 | `overlay_backdrop` / `overlay_floating` / `glass_sheet` / `popup_surface_style` 统一真浮层表面；`resizable_split`、`resizable_multi_split`、`dock_area`、`drawer_sheet`、`data_table` / `data_table_pro` 与工作流组件在窄窗下自动切换紧凑布局。 |
-| 多级导航 | 宿主传入 `SidebarGroup { current, expanded }`，由 `sidebar_group` 整行统一分发折叠/展开消息（`move toggle: Msg`），用 `sidebar_item` 表示可换行子项，展开箭头与缩进自动适配 RTL。 |
+| 多级导航 | 宿主传入 `SidebarGroup { current, expanded }`，由 `sidebar_group` 整行统一分发折叠/展开消息（`move toggle: Msg`），用 `sidebar_item` / `sidebar_item_rich`（`SidebarItemMeta`）与 `sidebar_section_label`（`SidebarSectionAction`）构建可换行项目或 AI-IDE 线程列表，展开箭头与缩进自动适配 RTL。 |
 | 读数与状态 | `number` 使用等宽数字和右对齐。核验成功、待处理风险、冲突分别使用 `success`、`warning`、`danger`（及对应 `*_soft` 底色）并保留状态文字。 |
 
 ## 状态与场景索引

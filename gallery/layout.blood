@@ -94,15 +94,135 @@ priv fn group_icon(mut v: ui.View<Msg>, group: u64, ink: u32) {
     v.decorative()
 }
 
-priv fn style_preset_label(t: bloodlineui.Theme) -> str {
+priv fn style_preset_short_label(t: bloodlineui.Theme) -> str {
     if t.is_high_contrast() {
-        return bloodlineui.tr(t, "AAA High Contrast", "高对比度 AAA")
+        return bloodlineui.tr(t, "AAA", "AAA 高对比")
     }
     match t.effective_style() {
         .Standard => bloodlineui.tr(t, "Standard", "标准")
         .LiquidGlass => bloodlineui.tr(t, "Liquid Glass", "液态玻璃")
         .Editorial => bloodlineui.tr(t, "Editorial", "极简")
         .Elevated => bloodlineui.tr(t, "Elevated", "高程")
+    }
+}
+
+priv fn appearance_icon(mut v: ui.View<Msg>, dark: bool, ink: u32) {
+    v.canvas_static("glyph", ui.Size { w: 14.0, h: 14.0 }) { mut ctx =>
+        let pen = ui.canvas.StrokeStyle { width: 1.35, ink: bloodlineui.color(ink), caps: ui.CAP_ROUND }
+        if dark {
+            // Sun glyph: switch from dark to light mode.
+            ctx.arc(ui.canvas.Pt.new(7.0, 7.0), 2.7, 0.0, 6.2832, pen)
+            ctx.line(ui.canvas.Pt.new(7.0, 1.4), ui.canvas.Pt.new(7.0, 2.7), pen)
+            ctx.line(ui.canvas.Pt.new(7.0, 11.3), ui.canvas.Pt.new(7.0, 12.6), pen)
+            ctx.line(ui.canvas.Pt.new(1.4, 7.0), ui.canvas.Pt.new(2.7, 7.0), pen)
+            ctx.line(ui.canvas.Pt.new(11.3, 7.0), ui.canvas.Pt.new(12.6, 7.0), pen)
+            ctx.line(ui.canvas.Pt.new(3.0, 3.0), ui.canvas.Pt.new(4.0, 4.0), pen)
+            ctx.line(ui.canvas.Pt.new(10.0, 10.0), ui.canvas.Pt.new(11.0, 11.0), pen)
+            ctx.line(ui.canvas.Pt.new(11.0, 3.0), ui.canvas.Pt.new(10.0, 4.0), pen)
+            ctx.line(ui.canvas.Pt.new(4.0, 10.0), ui.canvas.Pt.new(3.0, 11.0), pen)
+        } else {
+            // Crescent moon glyph: switch from light to dark mode.
+            ctx.arc(ui.canvas.Pt.new(7.3, 7.0), 4.6, 0.9, 5.15, pen)
+            ctx.arc(ui.canvas.Pt.new(9.6, 5.7), 3.6, 1.65, 4.55, pen)
+        }
+    }
+    v.decorative()
+}
+
+priv fn sidebar_utility_style(mut v: ui.View<Msg>, key: str, active: bool, t: bloodlineui.Theme) -> ui.StyleId {
+    let dir = bloodlineui.theme_direction(t)
+    let m = bloodlineui.control_metrics_for(.Sm, t.density)
+    let r = bloodlineui.preset_control_radius(t, m)
+    let hc = t.is_high_contrast()
+    let is_glass = t.is_glass()
+    let bg = if active {
+        if is_glass { bloodlineui.color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.88 }) }
+        else { bloodlineui.color(t.accent_soft) }
+    } else {
+        ui.Color.clear()
+    }
+    let edge: Option<ui.Color> = if hc {
+        .Some(bloodlineui.color(if active { t.accent } else { t.border }))
+    } else if active && t.effective_style() == .Editorial {
+        .Some(bloodlineui.color(t.accent))
+    } else {
+        .None
+    }
+    let hov = if active {
+        bloodlineui.color(t.accent_soft)
+    } else if is_glass {
+        bloodlineui.color(t.raised).with_alpha(if t.dark { 0.72 } else { 0.82 })
+    } else {
+        bloodlineui.color(t.raised)
+    }
+    v.style(ui.Style {
+        bg: .Some(bg),
+        border: edge,
+        border_w: if edge.is_some() { 1.0 } else { 0.0 },
+        corners: if is_glass { .Capsule } else { bloodlineui.preset_corners(t) },
+        radius: if is_glass { 0.0 } else { r },
+        hover_bg: .Some(hov),
+        pressed_bg: .Some(bloodlineui.color(t.accent_soft)),
+        focus_for: v.scope_id().child(key),
+        direction: dir
+    })
+}
+
+priv fn sidebar_utility_strip(s: Model, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let dir = bloodlineui.theme_direction(t)
+    let active = s.a11y_open
+    let m = bloodlineui.control_metrics_for(.Sm, t.density)
+    let h = std.f32.max(28.0, m.height)
+    v.row("footer", ui.Box {
+        w: .Fill, pad: ui.Insets { top: bloodlineui.SPACE_SM }, gap: bloodlineui.SPACE_XS, align: .Center,
+        style: v.style(ui.Style { direction: dir })
+    }) { mut v =>
+        let style_st = sidebar_utility_style(mut v, "a11y", active, t)
+        let style_ink = if active { t.accent } else { t.muted }
+        v.row("a11y", ui.Box {
+            w: .Fill, h: .Fixed { pt: h }, gap: 6.0, align: .Center,
+            pad: ui.Insets.xy(bloodlineui.SPACE_SM, 0.0), style: style_st
+        }) { mut v =>
+            bloodlineui.icon(mut v, "icon", .Layers, 14.0, style_ink)
+            bloodlineui.text(mut v, "label", style_preset_short_label(t), t, bloodlineui.Text {
+                size: 12.5, strong: active, fill: true,
+                ink: .Some(if active { t.accent } else { t.text })
+            })
+        }
+        v.on_click(.ToggleA11y)
+        v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }),
+            bloodlineui.tr(t, "Display and style settings", "显示与风格设置"))
+
+        let app_st = sidebar_utility_style(mut v, "appearance", false, t)
+        v.row("appearance", ui.Box {
+            w: .Fixed { pt: h }, h: .Fixed { pt: h }, align: .Center, justify: .Center, style: app_st
+        }) { mut v =>
+            appearance_icon(mut v, t.dark, t.muted)
+        }
+        v.on_click(.Appearance)
+        v.describe(0u8, if t.dark {
+            bloodlineui.tr(t, "Switch to light mode", "切换为浅色模式")
+        } else {
+            bloodlineui.tr(t, "Switch to dark mode", "切换为深色模式")
+        })
+
+        let lang_st = sidebar_utility_style(mut v, "language", false, t)
+        let lang_lbl = if t.locale == .Zh { "EN" } else { "中文" }
+        v.row("language", ui.Box {
+            w: .Hug, h: .Fixed { pt: h }, align: .Center, justify: .Center,
+            pad: ui.Insets.xy(bloodlineui.SPACE_SM, 0.0), style: lang_st
+        }) { mut v =>
+            bloodlineui.text(mut v, "label", lang_lbl, t, bloodlineui.Text {
+                size: 12.0, strong: true, ink: .Some(t.muted)
+            })
+        }
+        v.on_click(.Language)
+        v.describe(0u8, if t.locale == .Zh {
+            bloodlineui.tr(t, "Switch language to English", "切换语言为 English")
+        } else {
+            bloodlineui.tr(t, "Switch language to Chinese", "切换语言为中文")
+        })
     }
 }
 
@@ -127,58 +247,6 @@ priv fn sidebar_surface_style(mut v: ui.View<Msg>, t: bloodlineui.Theme) -> ui.S
         .Editorial => v.style(ui.Style { bg: .Some(bloodlineui.color(t.panel)), direction: dir })
         .Standard => v.style(ui.Style { bg: .Some(bloodlineui.color(t.panel)), direction: dir })
     }
-}
-
-priv fn sidebar_style_button(s: Model, mut v: ui.View<Msg>) {
-    let t = s.theme
-    let dir = bloodlineui.theme_direction(t)
-    let preset = t.effective_style()
-    let is_glass = preset == .LiquidGlass
-    let is_elev = preset == .Elevated
-    let is_edit = preset == .Editorial
-    let m = bloodlineui.control_metrics_for(.Sm, t.density)
-    let r = bloodlineui.preset_control_radius(t, m)
-    let active = s.a11y_open
-    let bg = if active {
-        if is_glass { bloodlineui.color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.88 }) }
-        else { bloodlineui.color(t.accent_soft) }
-    } else if is_glass {
-        bloodlineui.color(t.raised).with_alpha(if t.dark { 0.72 } else { 0.80 })
-    } else {
-        bloodlineui.color(t.raised)
-    }
-    let edge = if active { bloodlineui.color(t.accent) }
-        else if is_glass { if t.dark { ui.Color.from_rgb(0xffffffu32, 0.24) } else { bloodlineui.color(t.text).with_alpha(0.18) } }
-        else if is_edit { bloodlineui.color(t.border) }
-        else { bloodlineui.color(t.border) }
-    let btn_st = v.style(ui.Style {
-        bg: .Some(bg),
-        border: .Some(edge), border_w: 1.0,
-        corners: bloodlineui.preset_corners(t), radius: r,
-        glass: if is_glass { .Surface } else { .Flat },
-        glass_rim: if is_glass { .Some(bloodlineui.glass_rim_for(t, false)) } else { .None },
-        shadow_blur: if is_elev { if t.dark { 10.0 } else { 8.0 } } else { 0.0 },
-        shadow_dy: if is_elev { 2.0 } else { 0.0 },
-        shadow_alpha: if is_elev { if t.dark { 0.34 } else { 0.10 } } else { 0.0 },
-        hover_bg: .Some(bloodlineui.color(t.accent_soft)),
-        pressed_bg: .Some(bloodlineui.color(t.accent_soft)),
-        focus_for: v.scope_id().child("a11y"),
-        direction: dir
-    })
-    let ink = if active { t.accent } else { t.muted }
-    let label = bloodlineui.tr(t, "Style · ${style_preset_label(t)}", "风格 · ${style_preset_label(t)}")
-    v.row("a11y", ui.Box { w: .Fill, min_h: m.height + 4.0, gap: bloodlineui.SPACE_SM, align: .Center,
-        pad: ui.Insets.xy(INSET, 0.0), style: btn_st }) { mut v =>
-        bloodlineui.icon(mut v, "icon", .Layers, 14.0, ink)
-        bloodlineui.text(mut v, "label", label, t, bloodlineui.Text {
-            size: bloodlineui.META_SIZE, strong: active, fill: true,
-            ink: if active { .Some(t.accent) } else { .None }
-        })
-        bloodlineui.icon(mut v, "tune", .Settings, 13.0, ink)
-    }
-    v.on_click(.ToggleA11y)
-    v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }),
-        bloodlineui.tr(t, "Display and style settings", "显示与风格设置"))
 }
 
 priv fn sidebar_body(s: Model, mut v: ui.View<Msg>, w: ui.Sizing) {
@@ -251,16 +319,7 @@ priv fn sidebar_body(s: Model, mut v: ui.View<Msg>, w: ui.Sizing) {
             }
         }
         bloodlineui.divider(mut v, "edge", t, false)
-        v.spacer("foot-gap", .Hug, .Fixed { pt: bloodlineui.SPACE_SM })
-        sidebar_style_button(s, mut v)
-        v.row("footer", ui.Box { pad: ui.Insets { top: bloodlineui.SPACE_XS }, gap: bloodlineui.SPACE_XS, align: .Center,
-            style: v.style(ui.Style { direction: dir }) }) { mut v =>
-            let modes = [bloodlineui.tr(t, "Dark mode", "深色模式"), bloodlineui.tr(t, "Light mode", "浅色模式")]
-            bloodlineui.action_pair(mut v, "appearance", modes, t.dark, t,
-                bloodlineui.Action { kind: .Outline, size: .Sm, full: true }, .Appearance)
-            bloodlineui.action_pair(mut v, "language", ["中文", "EN"], t.locale == .Zh, t,
-                bloodlineui.Action { kind: .Outline, size: .Sm }, .Language)
-        }
+        sidebar_utility_strip(s, mut v)
     }
 }
 

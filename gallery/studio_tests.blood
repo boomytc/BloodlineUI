@@ -188,7 +188,7 @@ test "studio theme and accessibility toggles update palette, density, RTL and mo
     wide.prefer(.Instant)
     let _ = wide.step_outline(m, mut shell, ui.OutlineText {})
 
-    let trigger = studio_root().child("sidebar").child("a11y")
+    let trigger = studio_root().child("sidebar").child("footer").child("a11y")
     assert wide.rect_of(trigger).is_some()
     wide.input(mut m, .Activate { id: trigger })
     let _ = wide.step_outline(m, mut shell, ui.OutlineText {})
@@ -269,7 +269,7 @@ test "new interactive scenes respond to native events across navigation, forms, 
     let _ = ascene.step_outline(am, mut shell, ui.OutlineText {})
     assert !am.pattern_flags[0] && am.pattern_flags[2]
 
-    // 3. Standalone diff_viewer switches to SideBySide mode and collapses hunk 0.
+    // 3. Standalone diff_viewer_review switches to SideBySide mode, collapses hunk 0, runs hunk action, and collapses file.
     let fm = studio_model(false, "pattern:flow-diff-viewer")
     let fscene = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
     fscene.prefer(.Instant)
@@ -278,9 +278,15 @@ test "new interactive scenes respond to native events across navigation, forms, 
     fscene.input(mut fm, .Activate { id: viewer.child("toolbar").child("controls").child("mode").child("split") })
     let _ = fscene.step_outline(fm, mut shell, ui.OutlineText {})
     assert fm.pattern_secondary == 1 && fscene.rect_of(viewer.child("body").child("split-rows")).is_some()
-    fscene.input(mut fm, .Activate { id: viewer.child("body").child("split-rows").child("hunk-0") })
+    fscene.input(mut fm, .Activate { id: viewer.child("body").child("split-rows").child("hunk-wrap-0").child("hunk-0") })
     let _ = fscene.step_outline(fm, mut shell, ui.OutlineText {})
     assert fm.pattern_flags[0]
+    fscene.input(mut fm, .Activate { id: viewer.child("body").child("split-rows").child("hunk-wrap-0").child("actions").child("accept") })
+    let _ = fscene.step_outline(fm, mut shell, ui.OutlineText {})
+    assert fm.pattern_last == "Accepted hunk #0"
+    fscene.input(mut fm, .Activate { id: viewer.child("toolbar").child("summary").child("file-toggle") })
+    let _ = fscene.step_outline(fm, mut shell, ui.OutlineText {})
+    assert fm.pattern_flags[8] && fscene.rect_of(viewer.child("body")).is_none()
 }
 
 test "switching between English and Chinese preserves draft, supports Chinese quick-jump and fits narrow viewports" {
@@ -475,12 +481,175 @@ test "studio Cmd+K palette enables frosted glass in LiquidGlass and AAA shows st
     }
     assert pal_frosted
 
-    // Enable AAA high contrast and open the display settings popover -> style-lock cue appears.
+    // Enable AAA high contrast and open the display settings popover -> style-lock cue appears
+    // and the click-catcher backdrop stays non-dimming so presets preview at full brightness.
     m.palette_open = false
     m.a11y_open = true
     m.theme = bloodlineui.theme_high_contrast(false, .En)
     scene.invalidate()
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    let a11y_panel = ui.key("studio").child("a11y-layer").child("anchor").child("panel-frame").child("panel")
+    let a11y_layer_id = ui.key("studio").child("a11y-layer")
+    let a11y_panel = a11y_layer_id.child("anchor").child("panel-frame").child("panel")
     assert scene.rect_of(a11y_panel.child("style-box").child("style-lock")).is_some()
+    let backdrop_clear = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == a11y_layer_id {
+            let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+            if st.bg is .Some(c) { backdrop_clear = c.a <= 0.05 && st.blocks_input }
+        }
+    }
+    assert backdrop_clear
+}
+
+test "studio Cmd+K quick commands toggle appearance, style, density and locale" {
+    let m = studio_model(false, "pattern:form-quick", .En)
+    let scene = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let pal = studio_palette_id()
+
+    // Toggle appearance to dark via Cmd+K quick command.
+    scene.input(mut m, .Key { key: .Char { ch: 'k' }, mods: ui.Mods { cmd: true } })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: pal.child("results").child("cmd:appearance") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert !m.palette_open && m.theme.dark
+
+    // Switch style preset to Editorial via Cmd+K.
+    scene.input(mut m, .Key { key: .Char { ch: 'k' }, mods: ui.Mods { cmd: true } })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: pal.child("results").child("cmd:style-editorial") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.theme.effective_style() == .Editorial
+
+    // Cycle density Default -> Comfortable and toggle locale EN -> ZH via Cmd+K.
+    scene.input(mut m, .Key { key: .Char { ch: 'k' }, mods: ui.Mods { cmd: true } })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: pal.child("results").child("cmd:density") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.theme.density == .Comfortable
+
+    scene.input(mut m, .Key { key: .Char { ch: 'k' }, mods: ui.Mods { cmd: true } })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.palette_open
+    scene.input(mut m, .Focus { id: pal.child("search").child("query") })
+    scene.input(mut m, .Commit { text: "Language", composed: false })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(pal.child("results").child("cmd:locale")).is_some()
+    scene.input(mut m, .Activate { id: pal.child("results").child("cmd:locale") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.theme.locale == .Zh && m.theme.dark && m.theme.effective_style() == .Editorial
+}
+
+test "upgraded standalone workflows, rich sidebar, split live drag and non-overlapping toast stage work end to end" {
+    let shell = ui.FakeShell {}
+    let live = studio_root().child("body").child("content").child("live")
+    let flow = live.child("workflow-stage").child("professional-flow")
+
+    // 1. flow-chat: toggle step, toggle plan pill, send message -> streaming Stop -> Stop.
+    let cm = studio_model(false, "pattern:flow-chat")
+    let cscene = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
+    cscene.prefer(.Instant)
+    let _ = cscene.step_outline(cm, mut shell, ui.OutlineText {})
+    let chat = flow.child("chat")
+    let worked_toggle = chat.child("turns").child("turn-1").child("steps").child("step-worked").child("toggle")
+    cscene.input(mut cm, .Activate { id: worked_toggle })
+    let _ = cscene.step_outline(cm, mut shell, ui.OutlineText {})
+    assert cm.pattern_flags[0]
+    let comp = chat.child("composer")
+    cscene.input(mut cm, .Activate { id: comp.child("toolbar").child("pills").child("pill-plan") })
+    cscene.input(mut cm, .Focus { id: comp.child("input") })
+    cscene.input(mut cm, .Commit { text: "duration", composed: false })
+    let _ = cscene.step_outline(cm, mut shell, ui.OutlineText {})
+    cscene.input(mut cm, .Activate { id: comp.child("toolbar").child("actions").child("send") })
+    let _ = cscene.step_outline(cm, mut shell, ui.OutlineText {})
+    assert cm.pattern_flags[4] && cm.pattern_flags[31] && cm.pattern_text.is_empty()
+    let stop_btn = comp.child("toolbar").child("actions").child("stop")
+    assert cscene.rect_of(stop_btn).is_some()
+    cscene.input(mut cm, .Activate { id: stop_btn })
+    let _ = cscene.step_outline(cm, mut shell, ui.OutlineText {})
+    assert !cm.pattern_flags[31] && cm.pattern_last == "Stopped"
+
+    // 2. flow-terminal: execute command, rerun, watch -> stop, clear.
+    let tm = studio_model(false, "pattern:flow-terminal")
+    let tscene = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
+    tscene.prefer(.Instant)
+    let _ = tscene.step_outline(tm, mut shell, ui.OutlineText {})
+    let console = flow.child("console")
+    tscene.input(mut tm, .Focus { id: console.child("input-bar").child("cmd-wrap").child("command") })
+    tscene.input(mut tm, .Commit { text: "watch", composed: false })
+    let _ = tscene.step_outline(tm, mut shell, ui.OutlineText {})
+    tscene.input(mut tm, .Activate { id: console.child("input-bar").child("run") })
+    let _ = tscene.step_outline(tm, mut shell, ui.OutlineText {})
+    assert tm.pattern_flags[31]
+    tscene.input(mut tm, .Activate { id: console.child("input-bar").child("stop") })
+    let _ = tscene.step_outline(tm, mut shell, ui.OutlineText {})
+    assert !tm.pattern_flags[31] && tm.pattern_secondary == 130
+    tscene.input(mut tm, .Activate { id: console.child("header").child("clear") })
+    let _ = tscene.step_outline(tm, mut shell, ui.OutlineText {})
+    assert tm.pattern_flags[0]
+
+    // 3. flow-log-stream: filter errors, select row, clear logs.
+    let lm = studio_model(false, "pattern:flow-log-stream")
+    let lscene = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
+    lscene.prefer(.Instant)
+    let _ = lscene.step_outline(lm, mut shell, ui.OutlineText {})
+    let logs = flow.child("logs")
+    lscene.input(mut lm, .Activate { id: logs.child("controls").child("levels").child("error") })
+    let _ = lscene.step_outline(lm, mut shell, ui.OutlineText {})
+    assert lm.pattern_secondary == 3
+    lscene.input(mut lm, .Activate { id: logs.child("rows").child("row-4") })
+    let _ = lscene.step_outline(lm, mut shell, ui.OutlineText {})
+    assert lm.pattern_choice == 4
+
+    // 4. flow-workspace-bar: switch mode, cycle sync, toggle diagnostics.
+    let wm = studio_model(false, "pattern:flow-workspace-bar")
+    let wscene = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
+    wscene.prefer(.Instant)
+    let _ = wscene.step_outline(wm, mut shell, ui.OutlineText {})
+    wscene.input(mut wm, .Activate { id: flow.child("chrome-top").child("modes").child("split") })
+    wscene.input(mut wm, .Activate { id: flow.child("bar").child("bar").child("trailing").child("actions").child("sync") })
+    wscene.input(mut wm, .Activate { id: flow.child("bar").child("bar").child("trailing").child("actions").child("check") })
+    let _ = wscene.step_outline(wm, mut shell, ui.OutlineText {})
+    assert wm.pattern_choice == 2 && wm.pattern_secondary == 1 && wm.pattern_flags[0] && wm.pattern_flags[1]
+
+    // 5. nav-sidebar: section "+" action adds draft thread and rich row selects it.
+    let nm = studio_model(false, "pattern:nav-sidebar")
+    let nscene = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
+    nscene.prefer(.Instant)
+    let _ = nscene.step_outline(nm, mut shell, ui.OutlineText {})
+    let threads = live.child("layout").child("split").child("index").child("threads")
+    nscene.input(mut nm, .Activate { id: threads.child("sec-threads").child("action") })
+    let _ = nscene.step_outline(nm, mut shell, ui.OutlineText {})
+    assert nm.pattern_flags[1] && nscene.rect_of(threads.child("draft")).is_some()
+    nscene.input(mut nm, .Activate { id: threads.child("draft") })
+    let _ = nscene.step_outline(nm, mut shell, ui.OutlineText {})
+    assert nm.pattern_choice == 3
+
+    // 6. nav-resizable-split: live pointer drag updates split ratio immediately on Move.
+    let sm = studio_model(false, "pattern:nav-resizable-split")
+    let sscene = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
+    sscene.prefer(.Instant)
+    let _ = sscene.step_outline(sm, mut shell, ui.OutlineText {})
+    let initial_progress = sm.pattern_progress
+    let .Some(handle_r) = sscene.rect_of(live.child("split").child("handle")) else { assert false; return }
+    let hx = handle_r.x + handle_r.w * 0.5
+    let hy = handle_r.y + handle_r.h * 0.5
+    sscene.input(mut sm, .Down { x: hx, y: hy })
+    sscene.input(mut sm, .Move { x: hx + 80.0, y: hy })
+    let _ = sscene.step_outline(sm, mut shell, ui.OutlineText {})
+    assert sm.pattern_progress > initial_progress + 3.0
+    sscene.input(mut sm, .Up { x: hx + 80.0, y: hy })
+    let _ = sscene.step_outline(sm, mut shell, ui.OutlineText {})
+
+    // 7. feedback-overlay-primitives: bottom-right toast_stack never overlaps stage-hint.
+    let om = studio_model(false, "pattern:feedback-overlay-primitives")
+    let oscene = ui.Scene.open<Msg>(2048, 1200.0, 800.0)
+    oscene.prefer(.Instant)
+    let _ = oscene.step_outline(om, mut shell, ui.OutlineText {})
+    let stage = live.child("feedback").child("toast-stage")
+    let .Some(hint_r) = oscene.rect_of(stage.child("stage-bg").child("stage-copy").child("stage-hint")) else { assert false; return }
+    let .Some(toast_list_r) = oscene.rect_of(stage.child("toasts").child("floating").child("list")) else { assert false; return }
+    assert hint_r.y + hint_r.h <= toast_list_r.y
 }

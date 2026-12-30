@@ -257,9 +257,42 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
         }
         "pattern:nav-modes" => nav_modes(s, mut v, ix)
         "pattern:nav-sidebar" => {
-            bloodlineui.folding_sidebar(mut v, "layout", !s.pattern_flags[0], 184.0, t, .PatternToggle { index: 0 },
-                { mut v => bloodlineui.route_index(mut v, "folders", sections, sections[ix].id, t) { i => .PatternChoose { value: i } } },
-                { mut v => nav_folder(s, mut v, ix) })
+            let has_draft = s.pattern_flags[1]
+            let row_ix = if has_draft && s.pattern_choice == 3 { 3u64 } else { ix }
+            bloodlineui.folding_sidebar(mut v, "layout", !s.pattern_flags[0], 228.0, t, .PatternToggle { index: 0 },
+                { mut v =>
+                    v.col("threads", ui.Box { gap: 2.0 }) { mut v =>
+                        bloodlineui.sidebar_section_label(mut v, "sec-threads", bloodlineui.tr(t, "Threads", "会话线程"), t,
+                            .Some(bloodlineui.SidebarSectionAction {
+                                glyph: .Plus,
+                                label: bloodlineui.tr(t, "Toggle draft thread", "新建或移除草稿会话"),
+                                msg: .PatternToggle { index: 1 }
+                            }))
+                        if has_draft {
+                            bloodlineui.sidebar_item_rich(mut v, "draft", bloodlineui.tr(t, "Draft thread", "未命名会话"), row_ix == 3,
+                                bloodlineui.SidebarItemMeta { status: .Some(.Accent), meta: bloodlineui.tr(t, "now", "刚刚") },
+                                t, .PatternChoose { value: 3 })
+                        }
+                        bloodlineui.sidebar_item_rich(mut v, "files", sections[0].title, row_ix == 0,
+                            bloodlineui.SidebarItemMeta { status: .Some(.Accent), badge: "3", meta: "1d" },
+                            t, .PatternChoose { value: 0 })
+                        bloodlineui.sidebar_item_rich(mut v, "recent", sections[1].title, row_ix == 1,
+                            bloodlineui.SidebarItemMeta { status: .Some(.Success), meta: "4d" },
+                            t, .PatternChoose { value: 1 })
+                        bloodlineui.sidebar_section_label(mut v, "sec-archive", bloodlineui.tr(t, "Archive", "归档目录"), t)
+                        bloodlineui.sidebar_item_rich(mut v, "trash", sections[2].title, row_ix == 2,
+                            bloodlineui.SidebarItemMeta { status: .Some(.Warning), badge: "1", meta: "26d" },
+                            t, .PatternChoose { value: 2 })
+                    }
+                },
+                { mut v =>
+                    if row_ix == 3 {
+                        bloodlineui.heading(mut v, "draft-title", bloodlineui.tr(t, "Draft thread", "未命名会话"), t, bloodlineui.SECTION_SIZE)
+                        bloodlineui.text(mut v, "draft-copy", bloodlineui.tr(t, "New conversation started from the sidebar section action. Click + again to remove.", "通过侧栏分组操作新建的会话线程，再次点击 + 可移除。"), t, bloodlineui.Text { muted: true, fill: true })
+                    } else {
+                        nav_folder(s, mut v, row_ix)
+                    }
+                })
         }
         "pattern:nav-inspector" => {
             bloodlineui.context_pane(mut v, "layout", !s.pattern_flags[0], 200.0, bloodlineui.tr(t, "Properties", "属性"), t, .PatternToggle { index: 0 },

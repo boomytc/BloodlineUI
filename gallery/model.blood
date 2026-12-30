@@ -17,6 +17,7 @@ priv enum Msg {
     ClosePalette
     PaletteQuery { value: str }
     PaletteHighlight { index: u64 }
+    PaletteQuickCommand { index: u64 }
     Reset
     PatternChoose { value: u64 }
     PatternSecondary { value: u64 }
@@ -41,7 +42,11 @@ priv enum Msg {
     PatternVTreeToggle { id: u64 }
     PatternSortable { event: bloodlineui.SortableEvent }
     PatternChart { event: bloodlineui.ChartEvent }
-    PatternDiff { event: bloodlineui.DiffViewerEvent }
+    PatternDiffReview { event: bloodlineui.DiffReviewEvent }
+    PatternDialogue { event: bloodlineui.DialogueEvent }
+    PatternTerminal { event: bloodlineui.TerminalConsoleEvent }
+    PatternLogStream { event: bloodlineui.LogStreamEvent }
+    PatternWorkspace { index: u64 }
 }
 
 priv struct Model {
@@ -222,6 +227,7 @@ priv fn fresh(mut s: Model) {
     if s.scene == "pattern:feedback-range-primitives" { s.pattern_progress = 65.0; s.range_low = 20.0; s.range_high = 75.0; s.pattern_choice = 1 }
     if s.scene == "pattern:feedback-surface-primitives" { s.pattern_flags[5] = true }
     if s.scene == "pattern:feedback-overlay-primitives" { s.pattern_flags[0] = true; s.pattern_flags[1] = true; s.pattern_choice = 2 }
+    if s.scene == "pattern:flow-terminal" { s.pattern_aux_text = "ls\ninspect Workshop.mov"; s.pattern_choice = 2 }
 }
 
 // Command-line scenes and tests use the same navigation path as the directory.
@@ -338,6 +344,28 @@ priv fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .PaletteQuery(value) => { s.palette_query = value.clone(); s.palette_index = 0 }
         .PaletteHighlight(index) => s.palette_index = index
+        .PaletteQuickCommand(index) => {
+            s.palette_open = false
+            s.palette_query = ""
+            s.palette_index = 0
+            match index {
+                0 => s.theme = toggle_appearance_theme(s.theme)
+                1 => s.theme = s.theme.with_style(.Standard)
+                2 => s.theme = s.theme.with_style(.LiquidGlass)
+                3 => s.theme = s.theme.with_style(.Editorial)
+                4 => s.theme = s.theme.with_style(.Elevated)
+                5 => {
+                    let next_dens: bloodlineui.Density = match s.theme.density {
+                        .Compact => .Default
+                        .Default => .Comfortable
+                        .Comfortable => .Compact
+                    }
+                    s.theme = s.theme.with_density(next_dens)
+                }
+                6 => s.theme = s.theme.with_locale(if s.theme.locale == .Zh { .En } else { .Zh })
+                _ => ()
+            }
+        }
         .Open(id) => {
             s.palette_open = false
             s.a11y_open = false
@@ -491,11 +519,163 @@ priv fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 .Select { index } => { s.pattern_choice = index; s.pattern_last = "Point #$index" }
             }
         }
-        .PatternDiff { event } => {
+        .PatternDiffReview { event } => {
             match event {
-                .SetMode { mode } => { s.pattern_secondary = if mode == .SideBySide { 1 } else { 0 } }
-                .ToggleHunk { index } => { if index < 8 { s.pattern_flags[index] = !s.pattern_flags[index] } }
-                .JumpHunk { index } => { s.diff_hunk = index; s.pattern_last = "Hunk #$index" }
+                .Viewer(inner) => {
+                    match inner {
+                        .SetMode { mode } => { s.pattern_secondary = if mode == .SideBySide { 1 } else { 0 } }
+                        .ToggleHunk { index } => { if index < 8 { s.pattern_flags[index] = !s.pattern_flags[index] } }
+                        .JumpHunk { index } => { s.diff_hunk = index; s.pattern_last = "Hunk #$index" }
+                    }
+                }
+                .ToggleFile => {
+                    s.pattern_flags[8] = !s.pattern_flags[8]
+                    s.pattern_last = if s.pattern_flags[8] { "File collapsed" } else { "File expanded" }
+                }
+                .HunkAction { index, action } => {
+                    let verb = match action {
+                        .Copy => "Copied"
+                        .Accept => "Accepted"
+                        .Reject => "Rejected"
+                    }
+                    s.pattern_last = "$verb hunk #$index"
+                }
+            }
+        }
+        .PatternDialogue { event } => {
+            match move event {
+                .Draft { value } => s.pattern_text = move value
+                .Send => {
+                    let trimmed = s.pattern_text.trim()
+                    if !trimmed.is_empty() && !s.pattern_flags[31] {
+                        s.pattern_aux_text = if s.pattern_aux_text.is_empty() {
+                            trimmed.clone()
+                        } else {
+                            "${s.pattern_aux_text}\n$trimmed"
+                        }
+                        s.pattern_text = ""
+                        s.pattern_flags[31] = true
+                        s.pattern_choice += 1
+                        s.pattern_last = "Sent: $trimmed"
+                    }
+                }
+                .Stop => {
+                    s.pattern_flags[31] = false
+                    s.pattern_last = "Stopped"
+                }
+                .Copy { id } => { s.pattern_last = "Copied #$id" }
+                .Retry { id } => {
+                    s.pattern_flags[31] = true
+                    s.pattern_last = "Retrying #$id"
+                }
+                .ToggleStep { step_id, .. } => {
+                    if step_id == "worked" { s.pattern_flags[0] = !s.pattern_flags[0] }
+                    else if step_id == "test" { s.pattern_flags[1] = !s.pattern_flags[1] }
+                    s.pattern_last = "Step $step_id"
+                }
+                .InspectChange { path, .. } => {
+                    s.pattern_flags[2] = !s.pattern_flags[2]
+                    s.pattern_last = "Review: $path"
+                }
+                .ComposerAction { id } => {
+                    if id == "attach" {
+                        s.pattern_flags[3] = !s.pattern_flags[3]
+                        s.pattern_last = if s.pattern_flags[3] { "Attached context" } else { "Removed attachment" }
+                    } else if id == "model" {
+                        s.pattern_secondary = (s.pattern_secondary + 1) % 3
+                        s.pattern_last = ["Model: Blood-4", "Model: Blood-4 Mini", "Model: Blood-Pro"][s.pattern_secondary].clone()
+                    } else if id == "plan" {
+                        s.pattern_flags[4] = !s.pattern_flags[4]
+                        s.pattern_last = if s.pattern_flags[4] { "Plan mode on" } else { "Plan mode off" }
+                    }
+                }
+            }
+        }
+        .PatternTerminal { event } => {
+            match move event {
+                .EditCommand { value } => s.pattern_text = move value
+                .Run => {
+                    let cmd = s.pattern_text.trim()
+                    if !cmd.is_empty() && !s.pattern_flags[31] {
+                        s.pattern_flags[0] = false
+                        s.pattern_aux_text = if s.pattern_aux_text.is_empty() {
+                            cmd.clone()
+                        } else {
+                            "${s.pattern_aux_text}\n$cmd"
+                        }
+                        s.pattern_text = ""
+                        s.pattern_choice += 1
+                        if cmd == "watch" {
+                            s.pattern_flags[31] = true
+                            s.pattern_secondary = 0
+                            s.pattern_last = "Watching"
+                        } else {
+                            let (_, failed) = flow_command(cmd, s.theme)
+                            s.pattern_secondary = if failed { 1 } else { 0 }
+                            s.pattern_last = "Ran: $cmd"
+                        }
+                    }
+                }
+                .Rerun => {
+                    if !s.pattern_flags[31] && !s.pattern_flags[0] && !s.pattern_aux_text.is_empty() {
+                        let cmds_ran = s.pattern_aux_text.split("\n")
+                        let last_cmd = cmds_ran[cmds_ran.len() - 1].trim()
+                        if !last_cmd.is_empty() {
+                            s.pattern_aux_text = "${s.pattern_aux_text}\n$last_cmd"
+                            s.pattern_choice += 1
+                            let (_, failed) = flow_command(last_cmd, s.theme)
+                            s.pattern_secondary = if failed { 1 } else { 0 }
+                            s.pattern_last = "Reran: $last_cmd"
+                        }
+                    }
+                }
+                .Copy => { s.pattern_last = "Copied console output" }
+                .Clear => {
+                    s.pattern_aux_text = ""
+                    s.pattern_flags[0] = true
+                    s.pattern_flags[31] = false
+                    s.pattern_last = "Cleared console"
+                }
+                .Stop => {
+                    s.pattern_flags[31] = false
+                    s.pattern_secondary = 130
+                    s.pattern_last = "Stopped"
+                }
+            }
+        }
+        .PatternLogStream { event } => {
+            match move event {
+                .SetFilter { filter } => {
+                    s.pattern_secondary = match filter {
+                        .All => 0
+                        .Info => 1
+                        .Warn => 2
+                        .Error => 3
+                    }
+                }
+                .SetQuery { query } => s.pattern_text = move query
+                .ClearQuery => s.pattern_text = ""
+                .Select { id } => {
+                    s.pattern_choice = id
+                    s.pattern_last = "Log #$id"
+                }
+                .Copy => { s.pattern_last = "Copied logs" }
+                .Clear => {
+                    s.pattern_flags[0] = true
+                    s.pattern_choice = 0
+                    s.pattern_last = "Cleared logs"
+                }
+            }
+        }
+        .PatternWorkspace { index } => {
+            if index == 0 {
+                s.pattern_secondary = (s.pattern_secondary + 1) % 4
+                s.pattern_last = ["Synced", "Modified", "Syncing", "Offline"][s.pattern_secondary].clone()
+            } else if index == 1 {
+                let active = s.pattern_flags[0] || s.pattern_flags[1]
+                s.pattern_flags[0] = !active
+                s.pattern_flags[1] = !active
+                s.pattern_last = if !active { "1E 2W found" } else { "0E 0W clean" }
             }
         }
         .PatternAction(label) => {

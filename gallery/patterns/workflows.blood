@@ -191,56 +191,28 @@ test "retrying a conflict requeues it and each verification advances the rendere
 
 priv fn flow_command(line: str, t: bloodlineui.Theme) -> (str, bool) {
     match line.trim() {
-        "help" => ("ls\ninspect Workshop.mov\ninspect Narration.wav", false)
-        "ls" => ("Workshop.mov\nNarration.wav\nCover.png", false)
-        "inspect Workshop.mov" => ("H.264  3840 × 2160\n25 fps  30 s", false)
-        "inspect Narration.wav" => ("PCM  48 kHz\nStereo  25 s", false)
-        "inspect Cover.png" => ("PNG  1600 × 900\nRGB", false)
-        _ => (bloodlineui.tr(t, "Unknown sample command. Type help.", "未知示例命令，请输入 help 查看可用命令。"), true)
+        "help" => ("ls\ninspect Workshop.mov\ninspect Narration.wav\nblood test\nwatch", false)
+        "ls" => ("Workshop.mov   Narration.wav   Cover.png", false)
+        "inspect Workshop.mov" => ("H.264  3840 × 2160  ·  25 fps  ·  30 s", false)
+        "inspect Narration.wav" => ("PCM  48 kHz  ·  Stereo  ·  25 s", false)
+        "inspect Cover.png" => ("PNG  1600 × 900  ·  RGB", false)
+        "blood test" => ("ok passed=104 failed=0 skipped=0 (bloodlineui)", false)
+        "watch" => (bloodlineui.tr(t, "Watching packages/kit for changes…", "正在监听 packages/kit 文件变更…"), false)
+        _ => (bloodlineui.tr(t, "Unknown sample command. Type help, ls, blood test or watch.", "未知示例命令，请输入 help、ls、blood test 或 watch。"), true)
     }
 }
 
-// A submitted line becomes part of the transcript. Only its last line remains editable.
-priv fn flow_history_demo(s: Model, chat: bool, mut state: bloodlineui.FlowView) -> (bloodlineui.FlowDesign, bloodlineui.FlowSpec) {
-    let t = s.theme
-    let lines = s.pattern_text.split("\n")
-    let count = lines.len() - 1
-    state.draft = lines[count].clone()
-    let items: Vec<bloodlineui.FlowItem> = []
-    if chat {
-        let assistant = bloodlineui.tr(t, "Assistant", "助手")
-        let user = bloodlineui.tr(t, "You", "你")
-        if count == 0 {
-            items.push(bloodlineui.FlowItem { id: 0, label: user.clone(), content: bloodlineui.tr(t, "How long is the workshop cut and when do credits start?", "工作坊剪辑总时长是多少？片尾字幕从第几秒开始？") })
-            items.push(bloodlineui.FlowItem { id: 1, label: assistant.clone(), content: bloodlineui.tr(t, "The cut lasts 30 seconds (750 frames at 25 fps). Opening runs 0–6 s, the screen recording runs 6–24 s, and closing credits begin at 24 s.", "这段剪辑总时长 30 秒（25 fps 共 750 帧）：0–6 秒为舞台开场，6–24 秒为屏幕演示，片尾字幕从第 24 秒开始。") })
-            items.push(bloodlineui.FlowItem { id: 2, label: user.clone(), content: bloodlineui.tr(t, "What format is the narration audio track?", "旁白音轨是什么格式？") })
-            items.push(bloodlineui.FlowItem { id: 3, label: assistant.clone(), content: bloodlineui.tr(t, "Narration.wav is a 25-second stereo PCM recording at 48 kHz. Ask about duration, audio, or credits for more details.", "Narration.wav 为 25 秒、48 kHz 立体声 PCM 录音。你可以继续询问“时长”、“音频”或“片尾”。") })
-        } else {
-            items.push(bloodlineui.FlowItem { id: 0, label: assistant.clone(), content: bloodlineui.tr(t, "Narration.wav is a 25-second stereo PCM recording at 48 kHz. Ask about duration, audio, or credits for more details.", "Narration.wav 为 25 秒、48 kHz 立体声 PCM 录音。你可以继续询问“时长”、“音频”或“片尾”。") })
-        }
-        for i in 0..count {
-            if i + 2 < count { continue }
-            let question = flow_fold(lines[i])
-            let reply = if question.contains("duration") || question.contains("时长") { bloodlineui.tr(t, "The cut lasts 30 seconds.", "这段剪辑总时长为 30 秒。") }
-                else if question.contains("audio") || question.contains("音频") { bloodlineui.tr(t, "Narration.wav is a 25-second stereo recording.", "Narration.wav 是一段 25 秒的立体声旁白录音。") }
-                else if question.contains("credits") || question.contains("片尾") || question.contains("字幕") { bloodlineui.tr(t, "Credits start at 24 seconds.", "片尾字幕从第 24 秒开始出现。") }
-                else { bloodlineui.tr(t, "I found no match. Ask about duration, audio or credits.", "未找到对应记录，可尝试询问时长、音频或片尾。") }
-            items.push(bloodlineui.FlowItem { id: 10 + i * 2, label: user.clone(), content: lines[i].clone() })
-            items.push(bloodlineui.FlowItem { id: 11 + i * 2, label: assistant.clone(), content: reply })
-        }
-        return (.Dialogue, bloodlineui.FlowSpec { title: bloodlineui.tr(t, "Workshop notes", "工作坊笔记问答"), primary: bloodlineui.tr(t, "Send", "发送"), input_label: bloodlineui.tr(t, "Question", "提问内容"), items: move items })
+priv fn flow_command_duration(line: str) -> str {
+    match line.trim() {
+        "ls" => "12 ms"
+        "help" => "4 ms"
+        "inspect Workshop.mov" => "38 ms"
+        "inspect Narration.wav" => "24 ms"
+        "inspect Cover.png" => "19 ms"
+        "blood test" => "140 ms"
+        "watch" => "live"
+        _ => "6 ms"
     }
-    for i in 0..count + 1 {
-        let index = count - i
-        if i >= 4 { break }
-        let line = if index == 0 { "ls" } else { lines[index - 1] }
-        let (output, issue) = flow_command(line, t)
-        items.push(bloodlineui.FlowItem { id: index, label: line.clone(), summary: if issue { bloodlineui.tr(t, "Exit 1", "退出码 1") } else { bloodlineui.tr(t, "Exit 0", "退出码 0") }, issue, content: move output, action: .Reuse })
-    }
-    if s.pattern_choice == 0 || s.pattern_choice > count + 1 || count + 1 - s.pattern_choice >= items.len() {
-        state.selected = count
-    } else { state.selected = s.pattern_choice - 1 }
-    (.Terminal, bloodlineui.FlowSpec { title: bloodlineui.tr(t, "Sample console", "示例控制台"), input_label: bloodlineui.tr(t, "Command", "输入命令"), primary: bloodlineui.tr(t, "Run locally", "本地运行"), items: move items })
 }
 
 priv fn flow_brief_token(spec: bloodlineui.FlowSpec, state: bloodlineui.FlowView) -> str {
@@ -311,20 +283,6 @@ priv fn flow_review_demo(s: Model, scene: str, mut state: bloodlineui.FlowView) 
                 bloodlineui.FlowItem { id: 2, label: bloodlineui.tr(t, "Destination", "写入位置"), summary: bloodlineui.tr(t, "Local draft", "本地草稿"), content: bloodlineui.tr(t, "Approval adds the outline to the local draft list.", "批准后将把大纲写入本地草稿清单。") }
             ]
         })
-    }
-    if scene == "pattern:flow-log-stream" {
-        let resolved = flow_marked(s, 1)
-        let items: Vec<bloodlineui.FlowItem> = []
-        if state.option == 0 {
-            items.push(bloodlineui.FlowItem { id: 0, label: bloodlineui.tr(t, "Queue opened", "已开启预检队列"), summary: bloodlineui.tr(t, "Info", "信息"), content: bloodlineui.tr(t, "2 sources in preflight", "预检队列中包含 2 个源文件") })
-        }
-        if !resolved || state.option == 0 {
-            items.push(bloodlineui.FlowItem { id: 1, label: if resolved { bloodlineui.tr(t, "Name reserved", "已预留安全文件名") } else { bloodlineui.tr(t, "Name conflict", "文件名冲突") },
-                summary: if resolved { bloodlineui.tr(t, "Resolved", "已解决") } else { bloodlineui.tr(t, "Error", "错误") }, issue: !resolved,
-                content: if resolved { bloodlineui.tr(t, "Reserved Demo-2.mov", "已预留 Demo-2.mov") } else { bloodlineui.tr(t, "Demo.mov exists. Retry as Demo-2.mov.", "Demo.mov 已存在，点击重试将改用 Demo-2.mov。") }, action: if resolved { .None } else { .Retry } })
-        }
-        if state.option == 1 { state.selected = 1 }
-        return (.LogStream, bloodlineui.FlowSpec { title: bloodlineui.tr(t, "Preflight events", "预检事件日志"), choices: if t.locale == .Zh { ["全部事件", "未解决问题"] } else { ["All events", "Open issues"] }, empty_label: bloodlineui.tr(t, "No open issues", "暂无未解决问题"), items: move items })
     }
     let items: Vec<bloodlineui.FlowItem> = []
     for i in 0..2 {
@@ -431,12 +389,6 @@ priv fn flow_draft(s: Model, design: bloodlineui.FlowDesign, id: u64, value: str
         sections[id] = if value == defaults[id] && saved_raw[id].is_empty() { "" } else { "=$value" }
         return .PatternText { value: std.text.join(sections, "\n") }
     }
-    if design is .Dialogue | .Terminal {
-        let lines = s.pattern_text.split("\n")
-        let last = lines.len() - 1
-        lines[last] = value.clone()
-        return .PatternText { value: std.text.join(lines, "\n") }
-    }
     .PatternText { value: value.clone() }
 }
 
@@ -475,7 +427,6 @@ priv fn flow_commit(s: Model, design: bloodlineui.FlowDesign, spec: bloodlineui.
             let path = flow_export_path(state, s.pattern_aux_text)
             .PatternAuxText { value: if s.pattern_aux_text.is_empty() { path.clone() } else { "${s.pattern_aux_text}\n$path" } }
         }
-        .Dialogue | .Terminal => .PatternText { value: "${s.pattern_text}\n" }
         .Brief => .PatternAuxText { value: flow_brief_token(spec, state) }
         .BatchSelection => .PatternAuxText { value: flow_outputs(spec.items, state.option) }
         _ => .PatternChoose { value: s.pattern_choice }
@@ -486,7 +437,7 @@ priv fn flow_message(s: Model, design: bloodlineui.FlowDesign, spec: bloodlineui
     match move message {
         .Select { id } => {
             if design == .Timeline { return .PatternProgress { value: [0.0f32, 0.2f32, 0.8f32][id] } }
-            .PatternChoose { value: if design == .Terminal { id + 1 } else { id } }
+            .PatternChoose { value: id }
         }
         .Option { index } => .PatternSecondary { value: if design == .TaskReview { index + 1 } else { index } }
         .Mark { id } => .PatternToggle { index: id }
@@ -522,17 +473,338 @@ priv fn flow_message(s: Model, design: bloodlineui.FlowDesign, spec: bloodlineui
     }
 }
 
-priv fn flow_chrome_demo(s: Model, mut state: bloodlineui.FlowView) -> (bloodlineui.FlowDesign, bloodlineui.FlowSpec) {
+priv fn flow_standalone_chat(s: Model, mut v: ui.View<Msg>) {
     let t = s.theme
-    let items: Vec<bloodlineui.FlowItem> = [
-        bloodlineui.FlowItem { id: 0, label: "foundation.blood", summary: bloodlineui.tr(t, "Ln 42, Col 9", "第 42 行，第 9 列"), content: bloodlineui.tr(t, "# Theme & Control Scale\nUnified Sm / Md / Lg sizing with concentric 4 / 7 / 10 pt corner radii.\n` pub fn control_metrics(size: ControlSize) -> ControlMetrics", "# 主题与控件尺寸阶梯\n统一的 Sm / Md / Lg 密度尺寸，配合 4 / 7 / 10 pt 同心圆角。\n` pub fn control_metrics(size: ControlSize) -> ControlMetrics") },
-        bloodlineui.FlowItem { id: 1, label: "primitives.blood", summary: bloodlineui.tr(t, "Ln 118, Col 1", "第 118 行，第 1 列"), content: bloodlineui.tr(t, "# Vector Icons & Primitives\nDrawn geometric glyphs, badges, kbd caps, avatars, spinners and skeletons.\n` pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, size: f32, ink: u32)", "# 矢量图标与基础原语\n原生几何图标、状态徽标、键帽、头像、旋转指示器与骨架占位。\n` pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, size: f32, ink: u32)") }
+    let width = studio_stage_width(v.vp().w)
+    let turns: Vec<bloodlineui.DialogueTurn> = [
+        bloodlineui.DialogueTurn {
+            id: 0,
+            speaker: bloodlineui.tr(t, "You", "你"),
+            role: .User,
+            body: bloodlineui.tr(t, "Summarize the workshop cut timing and verify the narration audio track.", "总结工作坊剪辑的时长分段，并核对旁白音轨规格。"),
+            timestamp: "09:41",
+            attachments: ["Workshop.mov", "Narration.wav"]
+        },
+        bloodlineui.DialogueTurn {
+            id: 1,
+            speaker: bloodlineui.tr(t, "Assistant", "助手"),
+            role: .Assistant,
+            body: bloodlineui.tr(t,
+                "The workshop cut runs 30 seconds (750 frames at 25 fps) with a clean narration track:\n\n- Opening title slate: 0–6 s (wide stage shot)\n- Screen recording walkthrough: 6–24 s\n- Closing credits: 24–30 s\n- Narration audio: Narration.wav — 25 s stereo PCM at 48 kHz",
+                "工作坊剪辑总时长为 30 秒（25 fps 共 750 帧），旁白音轨校验正常：\n\n- 舞台开场片头：0–6 秒（全景镜头）\n- 屏幕操作演示：6–24 秒\n- 片尾字幕：24–30 秒\n- 旁白音轨：Narration.wav — 25 秒、48 kHz 立体声 PCM"),
+            timestamp: "09:41",
+            can_retry: true,
+            markdown: true,
+            steps: [
+                bloodlineui.DialogueStep {
+                    id: "worked",
+                    label: bloodlineui.tr(t, "Worked 4s", "思考与分析 4 秒"),
+                    meta: bloodlineui.tr(t, "2 assets", "2 个素材"),
+                    detail: bloodlineui.tr(t, "Inspected Workshop.mov (H.264 3840×2160) and Narration.wav (48 kHz PCM) timeline markers.", "检查了 Workshop.mov（H.264 3840×2160）与 Narration.wav（48 kHz PCM）时间线标记。"),
+                    tone: .Neutral,
+                    expanded: s.pattern_flags[0]
+                },
+                bloodlineui.DialogueStep {
+                    id: "test",
+                    label: bloodlineui.tr(t, "Ran blood test · Exit 0", "已运行 blood test · 退出码 0"),
+                    meta: "140 ms",
+                    detail: bloodlineui.tr(t, "preflight check — 0 conflicts · 2 assets verified", "预检核验 — 0 处冲突 · 2 个素材已通过"),
+                    tone: .Success,
+                    expanded: s.pattern_flags[1]
+                }
+            ],
+            changes: [
+                bloodlineui.DialogueChange {
+                    path: "packages/kit/workflows.blood",
+                    added: 48i32,
+                    removed: 12i32,
+                    action_label: if s.pattern_flags[2] {
+                        bloodlineui.tr(t, "Reviewed", "已审阅")
+                    } else {
+                        bloodlineui.tr(t, "Review", "审阅")
+                    }
+                }
+            ]
+        }
     ]
-    if state.selected >= items.len() { state.selected = 0 }
-    (.WorkspaceBar, bloodlineui.FlowSpec {
-        title: bloodlineui.tr(t, "Desktop workspace", "桌面工作区"), choices: if t.locale == .Zh { ["编辑", "预览", "分栏"] } else { ["Edit", "Preview", "Split"] },
-        metric: bloodlineui.tr(t, "0 warnings", "0 条警告"), status: "UTF-8 · Blood 0.0.26", items: move items
-    })
+    if !s.pattern_aux_text.is_empty() {
+        let sent = s.pattern_aux_text.split("\n")
+        let start = if sent.len() > 2u64 { sent.len() - 2u64 } else { 0u64 }
+        for i in start..sent.len() {
+            let prompt = sent[i]
+            if prompt.trim().is_empty() { continue }
+            let q = flow_fold(prompt)
+            let reply = if q.contains("duration") || q.contains("时长") {
+                bloodlineui.tr(t, "The cut lasts 30 seconds (750 frames at 25 fps).", "这段剪辑总时长为 30 秒（25 fps 共 750 帧）。")
+            } else if q.contains("audio") || q.contains("音频") {
+                bloodlineui.tr(t, "Narration.wav is a 25-second 48 kHz stereo PCM track.", "Narration.wav 是一段 25 秒、48 kHz 立体声 PCM 音轨。")
+            } else if q.contains("credits") || q.contains("片尾") || q.contains("字幕") {
+                bloodlineui.tr(t, "Closing credits begin at 24 seconds and fade at 30 seconds.", "片尾字幕从第 24 秒开始，至第 30 秒淡出。")
+            } else {
+                bloodlineui.tr(t, "Checked the workshop notes for \"$prompt\". Ask about duration, audio, or credits for exact timecodes.", "已在工作坊笔记中检索“$prompt”。可继续询问时长、音频或片尾获取精确时间码。")
+            }
+            let att: Vec<str> = if s.pattern_flags[3] { ["notes.md"] } else { [] }
+            turns.push(bloodlineui.DialogueTurn {
+                id: 10 + i * 2,
+                speaker: bloodlineui.tr(t, "You", "你"),
+                role: .User,
+                body: prompt.clone(),
+                timestamp: "09:42",
+                attachments: move att
+            })
+            turns.push(bloodlineui.DialogueTurn {
+                id: 11 + i * 2,
+                speaker: bloodlineui.tr(t, "Assistant", "助手"),
+                role: .Assistant,
+                body: move reply,
+                timestamp: "09:42",
+                can_retry: true,
+                markdown: true
+            })
+        }
+    }
+    let models = ["Blood-4", "Blood-4 Mini", "Blood-Pro"]
+    let model_name = models[s.pattern_secondary % 3]
+    let pills: Vec<bloodlineui.DialogueComposerPill> = [
+        bloodlineui.DialogueComposerPill {
+            id: "attach",
+            label: if s.pattern_flags[3] { bloodlineui.tr(t, "Attached", "已附上下文") } else { bloodlineui.tr(t, "Attach", "附件") },
+            icon: .Some(.Plus),
+            active: s.pattern_flags[3]
+        },
+        bloodlineui.DialogueComposerPill {
+            id: "model",
+            label: model_name.clone(),
+            icon: .Some(.Layers),
+            active: false
+        },
+        bloodlineui.DialogueComposerPill {
+            id: "plan",
+            label: bloodlineui.tr(t, "Plan", "规划"),
+            icon: .Some(.Columns),
+            active: s.pattern_flags[4]
+        }
+    ]
+    let hint = if !s.pattern_last.is_empty() { s.pattern_last.clone() } else { "Cmd+Enter" }
+    let stream_state = bloodlineui.DialogueStreamState {
+        draft: s.pattern_text.clone(),
+        streaming: s.pattern_flags[31],
+        status: if s.pattern_flags[31] { bloodlineui.tr(t, "Generating…", "正在生成…") } else { "" },
+        placeholder: bloodlineui.tr(t, "Ask about duration, audio, or credits…", "询问时长、音频或片尾字幕…"),
+        composer_pills: move pills,
+        composer_hint: move hint
+    }
+    v.col("workflow-stage", ui.Box { gap: bloodlineui.SPACE_SM }) { mut v =>
+        v.col("professional-flow", ui.Box { gap: bloodlineui.SPACE_SM }) { mut v =>
+            bloodlineui.dialogue_stream(mut v, "chat", "", turns.view_of(), stream_state, t,
+                { move ev => .PatternDialogue { event: move ev } }, width)
+        }
+    }
+}
+
+priv fn flow_standalone_terminal(s: Model, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let width = studio_stage_width(v.vp().w)
+    let lines: Vec<bloodlineui.TerminalLine> = []
+    let last_exit: Option<i32> = .None
+    let duration = ""
+    if !s.pattern_flags[0] && !s.pattern_aux_text.is_empty() {
+        let history = s.pattern_aux_text.split("\n")
+        let start = if history.len() > 4u64 { history.len() - 4u64 } else { 0u64 }
+        let line_id = 0u64
+        for i in start..history.len() {
+            let cmd = history[i].trim()
+            if cmd.is_empty() { continue }
+            lines.push(bloodlineui.TerminalLine { id: line_id, kind: .Command, text: cmd.clone() })
+            line_id += 1
+            let (out, failed) = flow_command(cmd, t)
+            for out_row in out.split("\n") {
+                lines.push(bloodlineui.TerminalLine {
+                    id: line_id,
+                    kind: if failed { .Stderr } else { .Stdout },
+                    text: out_row.clone()
+                })
+                line_id += 1
+            }
+            duration = flow_command_duration(cmd)
+            last_exit = .Some(if failed { 1i32 } else { 0i32 })
+        }
+    }
+    if s.pattern_secondary == 130 {
+        last_exit = .Some(130i32)
+    }
+    let state = bloodlineui.TerminalConsoleState {
+        command: s.pattern_text.clone(),
+        last_exit,
+        running: s.pattern_flags[31],
+        prompt: "$",
+        duration: move duration
+    }
+    v.col("workflow-stage", ui.Box { gap: bloodlineui.SPACE_SM }) { mut v =>
+        v.col("professional-flow", ui.Box { gap: bloodlineui.SPACE_SM }) { mut v =>
+            bloodlineui.terminal_console(mut v, "console", "studio-shell — zsh", lines.view_of(), state, t,
+                { move ev => .PatternTerminal { event: move ev } }, width)
+            if !s.pattern_last.is_empty() {
+                bloodlineui.text(mut v, "receipt", s.pattern_last, t, bloodlineui.Text { size: 12.0, muted: true })
+                v.describe_live_polite()
+            }
+        }
+    }
+}
+
+priv fn flow_standalone_log_stream(s: Model, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let width = studio_stage_width(v.vp().w)
+    let filter: bloodlineui.LogFilter = match s.pattern_secondary {
+        1 => .Info
+        2 => .Warn
+        3 => .Error
+        _ => .All
+    }
+    let entries: Vec<bloodlineui.LogEntry> = if s.pattern_flags[0] {
+        []
+    } else {
+        [
+            bloodlineui.LogEntry { id: 1, timestamp: "09:41:02.114", level: .Info, source: "preflight", message: bloodlineui.tr(t, "Queue opened with 3 media sources", "已开启预检队列，包含 3 个源文件") },
+            bloodlineui.LogEntry { id: 2, timestamp: "09:41:02.280", level: .Info, source: "metal", message: bloodlineui.tr(t, "Compiled 4 UI pipelines in 18 ms", "在 18 ms 内完成 4 条 UI 渲染管线编译") },
+            bloodlineui.LogEntry { id: 3, timestamp: "09:41:03.045", level: .Warn, source: "cache", message: bloodlineui.tr(t, "Offline mirror stale (last sync 3h ago)", "离线镜像已过期（上次同步于 3 小时前）") },
+            bloodlineui.LogEntry { id: 4, timestamp: "09:41:03.412", level: .Error, source: "export", message: bloodlineui.tr(t, "Name conflict: Demo.mov exists — retry as Demo-2.mov", "文件名冲突：Demo.mov 已存在，建议改用 Demo-2.mov") },
+            bloodlineui.LogEntry { id: 5, timestamp: "09:41:04.019", level: .Info, source: "verify", message: bloodlineui.tr(t, "Contrast audit passed (320/320 pairs)", "对比度审计通过（320/320 组色对）") }
+        ]
+    }
+    let selected: Option<u64> = if s.pattern_choice > 0 { .Some(s.pattern_choice) } else { .None }
+    v.col("workflow-stage", ui.Box { gap: bloodlineui.SPACE_SM }) { mut v =>
+        v.col("professional-flow", ui.Box { gap: bloodlineui.SPACE_SM }) { mut v =>
+            bloodlineui.log_stream(mut v, "logs", bloodlineui.tr(t, "Preflight events", "预检事件日志"),
+                entries.view_of(), filter, s.pattern_text, selected, t,
+                { move ev => .PatternLogStream { event: move ev } }, width)
+            if s.pattern_flags[0] {
+                v.row("restore-row", ui.Box { gap: bloodlineui.SPACE_SM, align: .Center }) { mut v =>
+                    bloodlineui.action(mut v, "restore", bloodlineui.tr(t, "Restore sample logs", "恢复示例日志"), t,
+                        bloodlineui.Action { kind: .Outline, size: .Sm }, .PatternToggle { index: 0 })
+                }
+            } else if !s.pattern_last.is_empty() {
+                bloodlineui.text(mut v, "receipt", s.pattern_last, t, bloodlineui.Text { size: 12.0, muted: true })
+                v.describe_live_polite()
+            }
+        }
+    }
+}
+
+priv fn flow_standalone_workspace_bar(s: Model, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let dir = bloodlineui.theme_direction(t)
+    let width = studio_stage_width(v.vp().w)
+    let mode_ix = std.num.min(2u64, s.pattern_choice)
+    let mode_names = if t.locale == .Zh { ["编辑", "预览", "分栏"] } else { ["Edit", "Preview", "Split"] }
+    let sync_state: bloodlineui.SyncState = match s.pattern_secondary % 4 {
+        1 => .Dirty
+        2 => .Syncing
+        3 => .Offline
+        _ => .Clean
+    }
+    let errors = if s.pattern_flags[0] { 1u64 } else { 0u64 }
+    let warnings = if s.pattern_flags[1] { 2u64 } else { 0u64 }
+    let show_prim = s.pattern_flags[2]
+    let hc = t.is_high_contrast()
+    let tab_r = bloodlineui.preset_control_radius(t, bloodlineui.control_metrics_for(.Sm, t.density))
+    let code_sample = if show_prim {
+        "pub fn status_line_quiet<Msg>(mut v: ui.View<Msg>, key: str, left: str, right: str, t: Theme)\n    // Single top hairline + borderless desktop status strip"
+    } else {
+        "pub fn control_metrics_for(size: ControlSize, density: Density) -> ControlMetrics\n    // Unified Sm / Md / Lg geometry with concentric radii"
+    }
+    let preview_copy = if show_prim {
+        bloodlineui.tr(t, "Drawn geometric glyphs, semantic badges, kbd caps and quiet hairline status bars.", "原生几何矢量图标、语义徽标、键帽与静谧细线状态栏。")
+    } else {
+        bloodlineui.tr(t, "64-byte Copy Theme with 4 StylePresets, WCAG AAA degradation and density metrics.", "64 字节 Copy 主题，统一四套视觉风格、AAA 降级与控件密度阶梯。")
+    }
+    let frame_base = bloodlineui.surface_style(mut v, t, .Panel, true)
+    let frame_st = v.style(ui.Style { clip_children: true, ..v.lookup_style(frame_base) })
+    let mode_segs = [
+        bloodlineui.SegmentItem { key: "edit", label: mode_names[0].clone() },
+        bloodlineui.SegmentItem { key: "preview", label: mode_names[1].clone() },
+        bloodlineui.SegmentItem { key: "split", label: mode_names[2].clone() }
+    ]
+    let bar_spec = bloodlineui.WorkspaceBarSpec {
+        branch: "main",
+        sync: sync_state,
+        errors,
+        warnings,
+        language: "Blood 0.0.26",
+        mode: mode_names[mode_ix].clone(),
+        shortcut_hint: "Cmd+K",
+        actions: [
+            bloodlineui.WorkspaceAction { id: "sync", label: bloodlineui.tr(t, "Sync", "同步"), primary: false },
+            bloodlineui.WorkspaceAction { id: "check", label: if errors > 0 { bloodlineui.tr(t, "Clear issues", "清除告警") } else { bloodlineui.tr(t, "Check", "诊断") }, primary: true }
+        ]
+    }
+    v.col("workflow-stage", ui.Box { gap: bloodlineui.SPACE_SM }) { mut v =>
+        v.col("professional-flow", ui.Box { gap: 0.0, style: frame_st }) { mut v =>
+            let compact = width < 520.0
+            let hdr_box = ui.Box {
+                w: .Fill, min_h: 40.0, gap: bloodlineui.SPACE_SM,
+                align: if compact { .Start } else { .Center },
+                pad: ui.Insets.xy(bloodlineui.CONTROL_INSET, bloodlineui.SPACE_XS),
+                style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.raised).with_alpha(if t.dark { 0.40 } else { 0.55 })), direction: dir })
+            }
+            let hdr = if compact { v.open_col("chrome-top", hdr_box) } else { v.open_row("chrome-top", hdr_box) }
+            v.row("files", ui.Box { w: .Hug, gap: bloodlineui.SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                let tab_names = ["foundation.blood", "primitives.blood"]
+                let tab_keys = ["file-0", "file-1"]
+                for fi in 0..2 {
+                    let active = (fi == 1) == show_prim
+                    let tab_st = v.style(ui.Style {
+                        bg: .Some(if active { bloodlineui.color(t.accent_soft) } else { ui.Color.clear() }),
+                        border: if active && hc { .Some(bloodlineui.color(t.accent)) } else { .None },
+                        border_w: if active && hc { 1.0 } else { 0.0 },
+                        corners: if t.is_glass() { .Capsule } else { bloodlineui.preset_corners(t) },
+                        radius: if t.is_glass() { 0.0 } else { tab_r },
+                        hover_bg: .Some(bloodlineui.color(if active { t.accent_soft } else { t.raised })),
+                        pressed_bg: .Some(bloodlineui.color(t.accent_soft)),
+                        focus_for: v.scope_id().child(tab_keys[fi])
+                    })
+                    v.row(tab_keys[fi], ui.Box {
+                        w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center,
+                        pad: ui.Insets.xy(bloodlineui.SPACE_SM, 0.0), style: tab_st
+                    }) { mut v =>
+                        bloodlineui.text(mut v, "lbl", tab_names[fi], t, bloodlineui.Text {
+                            size: bloodlineui.META_SIZE, mono: true, strong: active,
+                            ink: .Some(if active { t.accent } else { t.muted })
+                        })
+                    }
+                    v.on_click(if !active { .PatternToggle { index: 2 } } else { .PatternChoose { value: mode_ix } })
+                    v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }), tab_names[fi])
+                }
+            }
+            if !compact { v.spacer("push", .Fill, .Hug) }
+            bloodlineui.segmented_control(mut v, "modes", mode_segs, mode_ix, t,
+                { i => .PatternChoose { value: i } }, .Sm, false, width)
+            v.end(move hdr)
+            bloodlineui.divider(mut v, "top-edge", t, false)
+            v.col("pane", ui.Box { w: .Fill, min_h: 136.0, gap: bloodlineui.SPACE_SM, pad: ui.Insets.all(bloodlineui.SPACE_MD) }) { mut v =>
+                if mode_ix == 2 && width >= 540.0 {
+                    let cols: [ui.GridTrack; 2] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
+                    v.grid("split", ui.Box { w: .Fill, gap: bloodlineui.SPACE_MD }, cols) { mut v =>
+                        v.col("src", ui.Box { pad: ui.Insets.all(bloodlineui.SPACE_SM),
+                            style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.page)), radius: 6.0, direction: .LeftToRight }) }) { mut v =>
+                            bloodlineui.text(mut v, "code", code_sample, t, bloodlineui.Text { fill: true, mono: true, size: bloodlineui.META_SIZE })
+                        }
+                        v.col("out", ui.Box { pad: ui.Insets.all(bloodlineui.SPACE_SM) }) { mut v =>
+                            bloodlineui.text(mut v, "desc", preview_copy, t, bloodlineui.Text { fill: true })
+                        }
+                    }
+                } else if mode_ix == 1 {
+                    bloodlineui.text(mut v, "desc", preview_copy, t, bloodlineui.Text { fill: true })
+                } else {
+                    v.col("src", ui.Box { pad: ui.Insets.all(bloodlineui.SPACE_SM),
+                        style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.page)), radius: 6.0, direction: .LeftToRight }) }) { mut v =>
+                        bloodlineui.text(mut v, "code", code_sample, t, bloodlineui.Text { fill: true, mono: true, size: bloodlineui.META_SIZE })
+                    }
+                }
+            }
+            bloodlineui.workspace_bar(mut v, "bar", bar_spec, t, { idx => .PatternWorkspace { index: idx } }, width)
+        }
+    }
 }
 
 priv fn flow_standalone_diff(s: Model, mut v: ui.View<Msg>) {
@@ -540,20 +812,35 @@ priv fn flow_standalone_diff(s: Model, mut v: ui.View<Msg>) {
     let width = studio_stage_width(v.vp().w)
     let file_ix = std.num.min(1u64, s.pattern_choice)
     let files = [
-        bloodlineui.Destination { id: "file-0", title: "packages/kit/foundation.blood" },
-        bloodlineui.Destination { id: "file-1", title: "packages/kit/navigation.blood" }
+        bloodlineui.Destination { id: "file-0", title: bloodlineui.tr(t, "Theme & tokens", "主题与令牌") },
+        bloodlineui.Destination { id: "file-1", title: bloodlineui.tr(t, "Drawer layout", "抽屉布局") }
     ]
+    let paths = ["packages/kit/foundation.blood", "packages/kit/navigation.blood"]
     let diff_0 = "@@ -14,5 +14,8 @@ pub struct Theme {\n     pub success: u32\n     pub warning: u32\n-    pub danger: u32\n+    pub danger: u32\n+    pub locale: Locale = .En\n+    pub density: Density = .Default\n+    pub flags: u8 = 0u8\n }\n@@ -70,3 +73,6 @@\n-pub fn theme(dark: bool) -> Theme {\n+pub fn theme(dark: bool, locale: Locale = .En) -> Theme {\n+    // WCAG AAA high-contrast palette provided via theme_high_contrast\n     if dark {"
     let diff_1 = "@@ -33,4 +33,5 @@ pub fn drawer_sheet(\n-    available: f32 = 0.0\n+    available: f32 = 0.0,\n+    edge: DrawerEdge = .Right\n ) {\n+    let horizontal = edge == .Left || edge == .Right\n@@ -120,3 +121,4 @@\n-    v.row(\"layer\", ui.Box { justify: .End })\n+    let layer = if horizontal { v.open_row(\"layer\", box) } else { v.open_col(\"layer\", box) }\n+    v.describe_dialog()"
     let collapsed: Vec<u64> = []
     for i in 0u64..8u64 { if s.pattern_flags[i] { collapsed.push(i) } }
     let mode: bloodlineui.DiffMode = if s.pattern_secondary == 1 { .SideBySide } else { .Unified }
+    let doc = bloodlineui.DiffDocument {
+        title: paths[file_ix].clone(),
+        content: if file_ix == 0 { diff_0 } else { diff_1 }
+    }
+    let st = bloodlineui.DiffViewerState {
+        mode,
+        collapsed_hunks: move collapsed,
+        active_hunk: s.diff_hunk,
+        collapsed: s.pattern_flags[8],
+        show_hunk_actions: true
+    }
     v.col("workflow-stage", ui.Box { gap: bloodlineui.SPACE_MD }) { mut v =>
         v.col("professional-flow", ui.Box { gap: bloodlineui.SPACE_MD }) { mut v =>
             bloodlineui.mode_header(mut v, "files", files, files[file_ix].id, t) { i => .PatternChoose { value: i } }
-            bloodlineui.diff_viewer(mut v, "viewer", files[file_ix].title, if file_ix == 0 { diff_0 } else { diff_1 },
-                mode, collapsed.view_of(), s.diff_hunk, t,
-                { ev => .PatternDiff { event: ev } }, width)
+            bloodlineui.diff_viewer_review(mut v, "viewer", doc, st, t,
+                { ev => .PatternDiffReview { event: ev } }, width)
+            if !s.pattern_last.is_empty() {
+                bloodlineui.text(mut v, "receipt", s.pattern_last, t, bloodlineui.Text { size: 12.0, muted: true })
+                v.describe_live_polite()
+            }
         }
     }
 }
@@ -589,6 +876,10 @@ priv fn flow_standalone_notes(s: Model, mut v: ui.View<Msg>) {
 }
 
 priv fn pattern_workflows(s: Model, mut v: ui.View<Msg>, scene: str) {
+    if scene == "pattern:flow-chat" { flow_standalone_chat(s, mut v); return }
+    if scene == "pattern:flow-terminal" { flow_standalone_terminal(s, mut v); return }
+    if scene == "pattern:flow-log-stream" { flow_standalone_log_stream(s, mut v); return }
+    if scene == "pattern:flow-workspace-bar" { flow_standalone_workspace_bar(s, mut v); return }
     if scene == "pattern:flow-diff-viewer" { flow_standalone_diff(s, mut v); return }
     if scene == "pattern:flow-rich-notes" { flow_standalone_notes(s, mut v); return }
     let state = bloodlineui.FlowView { selected: s.pattern_choice, option: s.pattern_secondary, draft: s.pattern_text.clone(),
@@ -596,10 +887,8 @@ priv fn pattern_workflows(s: Model, mut v: ui.View<Msg>, scene: str) {
     let (design, spec) = match scene {
         "pattern:flow-cutline" | "pattern:flow-asset-shelf" | "pattern:flow-paired-preview" => flow_media_demo(s, scene, mut state)
         "pattern:flow-active-queue" | "pattern:flow-batch-plan" | "pattern:flow-batch-status" => flow_queue_demo(s, scene, mut state)
-        "pattern:flow-chat" | "pattern:flow-terminal" => flow_history_demo(s, scene == "pattern:flow-chat", mut state)
-        "pattern:flow-brief" | "pattern:flow-task-review" | "pattern:flow-log-stream" | "pattern:flow-change-review" => flow_review_demo(s, scene, mut state)
+        "pattern:flow-brief" | "pattern:flow-task-review" | "pattern:flow-change-review" => flow_review_demo(s, scene, mut state)
         "pattern:flow-import-verify" | "pattern:flow-export-form" | "pattern:flow-outline" => flow_files_demo(s, scene, mut state)
-        "pattern:flow-workspace-bar" => flow_chrome_demo(s, mut state)
         _ => return
     }
     spec.available = studio_stage_width(v.vp().w)

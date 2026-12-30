@@ -1,5 +1,40 @@
 # 本地原生验收
 
+## AI-IDE 级桌面工作流、静谧铬与 Studio 壳层升级验收（2026-12-30，Blood 0.0.26）
+
+在 macOS arm64、Blood 0.0.26（`.blood/toolchains/0.0.26/`）上，按三波次（Wave A / B1 / B2 / C）完成桌面基础原语、专业工作流组件、导航/分栏静谧铬与 Studio 壳层全量升级并逐张核验真实 Metal 渲染截图：
+
+1. **Wave A — 静谧基础原语与浮层预算（`foundation.blood`、`primitives.blood`、`feedback.blood`）**：
+   - `FieldStyleSpec` 新增 `borderless: bool`，支持无边框嵌入式输入；新增 `overlay_surface_unfrosted_style`，将 `tooltip_box` 与浮层 `toast_card` 切换为非雾化半透明玻璃以严格守住 Blood `MAX_FROSTED = 8`/帧硬件预算。
+   - 新增 `StatusBarSpec`、`status_bar_style` 与 `status_line_quiet`（单顶细线静谧状态栏）；柔化 `alert_banner` 描边（AAA 保持 1pt 实线）并移除 `event_history` 激活行蓝框描边。
+2. **Wave B1 — 旗舰工作流组件全面升级（`workflows.blood`）**：
+   - `dialogue_stream`：重塑为右对齐用户气泡 + 附件芯片、无边框助手 Markdown 正文、可折叠 `DialogueStep` 思考/工具步骤行、单细线 `DialogueChange` 审阅胶囊与带 `composer_pills` 及圆形 Send↔Stop 变形按钮的浮动输入卡。
+   - `diff_viewer` & `diff_viewer_review`：修复 Split 中线断裂为 3 列全高细线网格，行号槽拓宽至 `34pt`，变更块头降噪为柔底 + 3pt 左强调条；新增 `diff_viewer_review` 支持文件折叠与每块 `Copy`/`Accept`/`Reject` 动作。
+   - `terminal_console` & `log_stream`：`terminal_console` 收敛为统一单框执行卡片（退出码、耗时、嵌入式 `$` 输入与 `Copy`/`Rerun`/`Clear`/`Stop`）；`log_stream` 对齐 `.Sm` 分段筛选与带搜索图标输入条、6px 语义圆点、等宽列与 `Copy`/`Clear`。
+   - `rich_notes` & `workspace_bar`：提示块升级为 3pt 左强调条无框柔底，`workspace_bar` 升级为基于 `status_line_quiet` 的静谧细线栏（分支、同步点/旋转器、仅在 `> 0` 时着色的 `0E`/`0W` 计数）。
+3. **Wave B2 — 静谧导航铬、实时拖拽与元数据侧栏（`navigation.blood`、`sidebar.blood`）**：
+   - `Standard`/`Elevated` 下 `route_target`、`file_row`、`dock_pane_view` 与 `sidebar_item` 激活态全面去蓝框（仅 `Editorial` / `AAA` 保留 1pt 轮廓）；`dock_area` 合并为单外框共享 1px 细线分割并消除玻璃叠玻璃；`command_palette` 顶部搜索栏改为 `borderless: true` 齐平嵌入并新增 28pt 结果计数与快捷键底栏。
+   - `resizable_split` 与 `resizable_multi_split` 升级为 8pt 命中区 + 1px 全高细线并支持 `.Move` 连续实时拖拽；`drawer_sheet` 贴边直角化并在 `LiquidGlass` 下采用 8pt 浮片；`context_menu` 新增 `context_menu_height` 精确约束分组菜单高度；`sidebar.blood` 新增 `sidebar_item_rich`（状态点、计数胶囊、右对齐时间戳）与 `sidebar_section_label`。
+4. **Wave C — Studio 旗舰场景接线与外壳精简（`gallery/`、`scripts/interactions.py`）**：
+   - `pattern:flow-chat`、`pattern:flow-terminal`、`pattern:flow-log-stream`、`pattern:flow-workspace-bar` 与 `pattern:flow-diff-viewer` 全部接入上述独立强类型组件，消除重复路径标题并保持每族 3–5 变体；`pattern:nav-sidebar` 展示 `sidebar_section_label` + `sidebar_item_rich` 实时线程列表；`pattern:feedback-overlay-primitives` 将通知预览画布增高至 `364pt` 彻底消除底右通知栈与 `stage-hint` 重叠。
+   - Studio 侧栏底栏收敛为单行无边框工具条（`Style` 触发条 + 紧凑日/月外观图标 + `中文/EN` 胶囊）；`studio_a11y_panel` 改为透明点击捕获背景（`alpha: 0.01`）实现全亮度实时预览；`Cmd+K` 快速跳转顶部新增明暗外观、4 套风格预设、密度循环与语言切换快捷命令。
+
+### 实测结果（当前基线）
+
+| 项目 | 结果 |
+|---|---|
+| `python3 scripts/catalog.py --check` | 通过（34 类场景、120 种设计，目录与 Studio 注册表零漂移） |
+| `python3 scripts/contrast.py` | 10 套调色板 × 32 组 = **320 组** WCAG 对比度全部通过 |
+| `blood lint packages/kit gallery` | 通过（**0 条**提示 / `ok: 0 lint findings`） |
+| `blood test bloodlineui` | **104 / 104** 通过（0 失败、0 跳过、0 拒绝） |
+| `blood test studio` | **18 / 18** 通过（0 失败、0 跳过、0 拒绝）；无头单元测试合计 **122 / 122** 通过 |
+| `./start.sh --build-only` | 通过（`build/bloodlineui-studio`） |
+| `python3 scripts/interactions.py` | **103 / 103** 原生交互探针全部通过（新增对话步骤折叠/发送停止、终端运行/清空、日志筛选、工作区栏同步/诊断、差异块接受/文件折叠、富侧栏新增线程与 `Cmd+K` 快捷命令探针） |
+| `python3 scripts/verify.py` | **276 / 276** 张有效无头 Metal PNG 截图 |
+| 真实 Metal PNG 目视核验 | 逐张目视确认 `flow-chat`、`flow-diff-viewer`、`flow-terminal`、`flow-log-stream`、`flow-workspace-bar`、`nav-command-palette`、`nav-dock-area`、`nav-sidebar`、`feedback-overlay-primitives`、`index`（亮/暗）及无遮暗 `studio_a11y_panel` 零重叠、零裁切、层次清晰 |
+
+---
+
 ## 交互打磨、整行点击热区与零双胶囊悬停光晕验收（2026-12-30，Blood 0.0.26）
 
 在 macOS arm64、Blood 0.0.26（`.blood/toolchains/0.0.26/`）上，面向全库组件与 Studio 壳层完成交互热区与悬停反馈专项审计与修复：

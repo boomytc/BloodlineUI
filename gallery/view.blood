@@ -227,10 +227,72 @@ priv fn navbar(s: Model, mut v: ui.View<Msg>, available: f32) {
     links(mut v, "groups", GROUP_KEYS, labels, s.group, available, inset, s.theme, |i| .Group { index: i })
 }
 
+priv fn studio_quick_commands(t: bloodlineui.Theme) -> Vec<bloodlineui.PaletteCommand> {
+    let grp = bloodlineui.tr(t, "Studio", "工作室设置")
+    let hc = t.is_high_contrast()
+    [
+        bloodlineui.PaletteCommand {
+            id: "cmd:appearance",
+            title: if t.dark {
+                bloodlineui.tr(t, "Switch to Light mode", "切换为浅色模式")
+            } else {
+                bloodlineui.tr(t, "Switch to Dark mode", "切换为深色模式")
+            },
+            group: grp.clone(),
+            shortcut: if t.dark { "Light" } else { "Dark" }
+        },
+        bloodlineui.PaletteCommand {
+            id: "cmd:style-standard",
+            title: bloodlineui.tr(t, "Style preset: Standard", "视觉风格：标准"),
+            group: grp.clone()
+        },
+        bloodlineui.PaletteCommand {
+            id: "cmd:style-glass",
+            title: bloodlineui.tr(t, "Style preset: Liquid Glass", "视觉风格：液态玻璃"),
+            group: grp.clone(),
+            unavailable: hc
+        },
+        bloodlineui.PaletteCommand {
+            id: "cmd:style-editorial",
+            title: bloodlineui.tr(t, "Style preset: Editorial", "视觉风格：极简"),
+            group: grp.clone(),
+            unavailable: hc
+        },
+        bloodlineui.PaletteCommand {
+            id: "cmd:style-elevated",
+            title: bloodlineui.tr(t, "Style preset: Elevated", "视觉风格：高程"),
+            group: grp.clone(),
+            unavailable: hc
+        },
+        bloodlineui.PaletteCommand {
+            id: "cmd:density",
+            title: match t.density {
+                .Compact => bloodlineui.tr(t, "Density: switch to Default", "控件密度：切换为标准")
+                .Default => bloodlineui.tr(t, "Density: switch to Comfortable", "控件密度：切换为舒展")
+                .Comfortable => bloodlineui.tr(t, "Density: switch to Compact", "控件密度：切换为紧凑")
+            },
+            group: grp.clone()
+        },
+        bloodlineui.PaletteCommand {
+            id: "cmd:locale",
+            title: if t.locale == .Zh {
+                bloodlineui.tr(t, "Language: switch to English", "界面语言：切换为 English")
+            } else {
+                bloodlineui.tr(t, "Language: switch to Chinese (中文)", "界面语言：切换为中文")
+            },
+            group: grp.clone(),
+            shortcut: if t.locale == .Zh { "EN" } else { "中文" }
+        }
+    ]
+}
+
 priv fn studio_palette(s: Model, mut v: ui.View<Msg>) {
     let t = s.theme
     let dir = bloodlineui.theme_direction(t)
+    let quick = studio_quick_commands(t)
+    let quick_count = quick.len()
     let commands: Vec<bloodlineui.PaletteCommand> = []
+    for q in quick { commands.push(q.clone()) }
     for i in 0..SLUGS.len() {
         commands.push(bloodlineui.PaletteCommand {
             id: SLUGS[i].clone(),
@@ -252,7 +314,11 @@ priv fn studio_palette(s: Model, mut v: ui.View<Msg>) {
                 bloodlineui.command_palette_frosted(mut v, "quick-jump", s.palette_query, commands, s.palette_index, t,
                     { move value => .PaletteQuery { value: move value } },
                     { index => .PaletteHighlight { index } },
-                    { index => .Open { id: SLUGS[index].clone() } },
+                    { index => if index < quick_count {
+                        .PaletteQuickCommand { index }
+                    } else {
+                        .Open { id: SLUGS[index - quick_count].clone() }
+                    } },
                     .ClosePalette)
             }
             v.describe_dialog()
@@ -263,16 +329,20 @@ priv fn studio_palette(s: Model, mut v: ui.View<Msg>) {
 priv fn studio_a11y_panel(s: Model, mut v: ui.View<Msg>) {
     let t = s.theme
     let dir = bloodlineui.theme_direction(t)
-    let scrim_base = bloodlineui.overlay_scrim_style(mut v, t, true)
-    v.stack("a11y-layer", ui.Box { w: .Fill, h: .Fill,
-        style: v.style(ui.Style { direction: dir, ..v.lookup_style(scrim_base) }) }) { mut v =>
+    let catcher_st = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x000000u32, 0.01)),
+        overlay: true,
+        blocks_input: true,
+        direction: dir
+    })
+    v.stack("a11y-layer", ui.Box { w: .Fill, h: .Fill, style: catcher_st }) { mut v =>
         v.key(.Escape, ui.Mods {}, .CloseA11y)
         v.col("scrim", ui.Box { w: .Fill, h: .Fill }) { mut _v => () }
         v.on_click(.CloseA11y)
         v.describe(0u8, bloodlineui.tr(t, "Close display settings", "关闭显示设置"))
         let wide = v.vp().w >= SIDEBAR_MIN
         let anchor_pad = if wide {
-            ui.Insets { left: bloodlineui.SPACE_LG, right: bloodlineui.SPACE_LG, bottom: 92.0 }
+            ui.Insets { left: bloodlineui.SPACE_LG, right: bloodlineui.SPACE_LG, bottom: 56.0 }
         } else {
             ui.Insets { left: bloodlineui.SPACE_MD, right: bloodlineui.SPACE_MD, top: 56.0 }
         }
