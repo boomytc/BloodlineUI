@@ -1703,6 +1703,8 @@ import { attachTap } from "./blood-tap.js";
   }
   const root = new CtrlEl("div");
   const ssrInp = root.appendChild(new CtrlEl("input", { type: "text", value: "4" }));
+  const ssrArea = root.appendChild(new CtrlEl("textarea"));
+  ssrArea.value = "hello";
 
   const mkFrame = (epoch, count, opsBytes, str = "") => {
     const sb = new TextEncoder().encode(str);
@@ -1725,9 +1727,12 @@ import { attachTap } from "./blood-tap.js";
   const pu32 = (v) => { pu8(v); pu8(v >> 8); pu8(v >> 16); pu8(v >> 24); };
   const pu64 = (v) => { pu32(v); pu32(0); };
   // ADOPT_EL(1, parent=0, ci=0, "input", key=1) + SET_HANDLERS(1, 1, INPUT=12, flags=0, id=7)
+  // ADOPT_EL(2, parent=0, ci=1, "textarea", key=2) + SET_HANDLERS(2, 1, INPUT=12, flags=0, id=8)
   pu8(13); pu32(1); pu32(0); pu32(0); pu8(0); pu8(5); pu64(1);
   pu8(12); pu32(1); pu16(1); pu8(12); pu8(0); pu64(7);
-  const adoptPatch = mkFrame(1, 2, new Uint8Array(adoptOps), "input");
+  pu8(13); pu32(2); pu32(0); pu32(1); pu8(5); pu8(8); pu64(2);
+  pu8(12); pu32(2); pu16(1); pu8(12); pu8(0); pu64(8);
+  const adoptPatch = mkFrame(1, 4, new Uint8Array(adoptOps), "inputtextarea");
   const zeroOpPatch = mkFrame(2, 0, new Uint8Array(0), "");
   const setNineOps = [];
   setNineOps.push(10, 1, 0, 0, 0, 0, 5, 5, 1); // SET_PROP_STR(1, "value", "9")
@@ -1750,6 +1755,12 @@ import { attachTap } from "./blood-tap.js";
     ssrInp.value = "4a";
     root.listeners.get("input")({ target: ssrInp, isComposing: false });
     assert.equal(ssrInp.value, "4");
+
+    // Adopted <textarea> value "hello": rejected edit -> 0-op BWOP frame -> DOM resets to "hello"
+    assert.equal(ssrArea._bwVal, "hello");
+    ssrArea.value = "hello!";
+    root.listeners.get("input")({ target: ssrArea, isComposing: false });
+    assert.equal(ssrArea.value, "hello");
 
     // Accepted update to "9": WASM emits SET_PROP_STR("value", "9") -> DOM updates to "9"
     nextPatch = setNinePatch;
