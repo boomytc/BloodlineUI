@@ -5,6 +5,7 @@ priv enum Msg {
     Language
     ToggleHighContrast
     SetDensity { value: bloodlineui.Density }
+    SetStyle { value: bloodlineui.StylePreset }
     ToggleRtl
     ToggleReducedMotion
     ToggleA11y
@@ -102,7 +103,7 @@ priv fn toggle_appearance_theme(t: bloodlineui.Theme) -> bloodlineui.Theme {
     } else {
         bloodlineui.theme(!t.dark, t.locale)
     }
-    base.with_density(t.density).with_rtl(t.is_rtl()).with_reduced_motion(t.is_reduced_motion())
+    base.with_density(t.density).with_style(t.style_preset()).with_rtl(t.is_rtl()).with_reduced_motion(t.is_reduced_motion())
 }
 
 priv fn toggle_contrast_theme(t: bloodlineui.Theme) -> bloodlineui.Theme {
@@ -111,7 +112,7 @@ priv fn toggle_contrast_theme(t: bloodlineui.Theme) -> bloodlineui.Theme {
     } else {
         bloodlineui.theme_high_contrast(t.dark, t.locale)
     }
-    base.with_density(t.density).with_rtl(t.is_rtl()).with_reduced_motion(t.is_reduced_motion())
+    base.with_density(t.density).with_style(t.style_preset()).with_rtl(t.is_rtl()).with_reduced_motion(t.is_reduced_motion())
 }
 
 priv fn default_dock_panes() -> Vec<bloodlineui.DockPane> {
@@ -316,6 +317,7 @@ priv fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Language => s.theme = s.theme.with_locale(if s.theme.locale == .Zh { .En } else { .Zh })
         .ToggleHighContrast => s.theme = toggle_contrast_theme(s.theme)
         .SetDensity(value) => s.theme = s.theme.with_density(value)
+        .SetStyle(value) => s.theme = s.theme.with_style(value)
         .ToggleRtl => s.theme = s.theme.with_rtl(!s.theme.is_rtl())
         .ToggleReducedMotion => s.theme = s.theme.with_reduced_motion(!s.theme.is_reduced_motion())
         .ToggleA11y => { s.a11y_open = !s.a11y_open; if s.a11y_open { s.palette_open = false } }

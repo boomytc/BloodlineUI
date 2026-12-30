@@ -190,9 +190,13 @@ priv fn flow_item_action<Msg>(mut v: ui.View<Msg>, item: FlowItem, t: Theme, emi
 /// One hit region includes the status, label and selection indicator.
 priv fn flow_row<Msg>(mut v: ui.View<Msg>, key: str, item: FlowItem, selected: bool, check: bool, t: Theme, emit: (move FlowEvent) -> Msg from {}, monitor: Option<FlowDesign> = .None) -> () from {} {
     let active = selected && !item.blocked
-    let style = v.style(ui.Style { focus_for: v.scope_id().child(key), radius: CONTROL_RADIUS,
-        border_w: 1.0, border: .Some(if active && !check { color(t.accent) } else { ui.Color.clear() }),
-        bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
+    let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+    let use_glass = active && t.is_glass()
+    let style = v.style(ui.Style { focus_for: v.scope_id().child(key), corners: preset_corners(t), radius: ctrl_r,
+        border_w: 1.0, border: .Some(if active && !check { color(t.accent) } else if use_glass { color(t.accent).with_alpha(0.32) } else { ui.Color.clear() }),
+        bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if active { color(t.accent_soft) } else { ui.Color.clear() }),
+        glass: if use_glass { .Surface } else { .Flat },
+        glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
         hover_bg: if item.blocked { .None } else { .Some(color(if active { t.accent_soft } else { t.raised })) },
         pressed_bg: if item.blocked { .None } else { .Some(color(t.accent_soft)) } })
     v.row(key, ui.Box { style, gap: SPACE_SM, align: .Center, min_h: ROW_HEIGHT, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
@@ -488,7 +492,8 @@ pub fn diff_hunk_starts(line: str) -> Option<(u64, u64)> {
 }
 
 priv fn wf_bordered_surface<Msg>(mut v: ui.View<Msg>, t: Theme) -> ui.StyleId {
-    v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS, clip_children: true })
+    let base = surface_style(mut v, t, .Panel, true)
+    v.style(ui.Style { clip_children: true, ..v.lookup_style(base) })
 }
 
 priv fn flow_diff_block<Msg>(mut v: ui.View<Msg>, key: str, content: str, t: Theme) {
@@ -621,7 +626,7 @@ pub fn workflow<Msg>(mut v: ui.View<Msg>, key: str, design: FlowDesign, spec: Fl
     let ready = workflow_ready(design, spec, state)
     let jobs = design == .Queue || design == .BatchStatus
     let panel = if jobs {
-        ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_LG), style: v.style(ui.Style { bg: .Some(color(t.panel)), radius: SURFACE_RADIUS }) }
+        ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_LG), style: surface_style(mut v, t, .Panel, false) }
     } else { ui.Box { gap: SPACE_MD } }
     v.col(key, panel) { mut v =>
         heading(mut v, "title", spec.title, t, SECTION_SIZE)

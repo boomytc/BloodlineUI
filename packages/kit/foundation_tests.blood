@@ -499,3 +499,114 @@ test "toast queue caps and unbounded id_set helpers avoid bit-62 aliasing" {
     assert reorder_move_index(5, 2, 99) == (2u64, 4u64)
     assert reorder_move_index(5, 99, 1) == (4u64, 1u64)
 }
+
+@derive(Copy)
+priv struct StyleGlassProbe {
+    preset: StylePreset = .LiquidGlass
+    dark: bool = false
+    high_contrast: bool = false
+    sheet_open: bool = true
+    clicks: u64 = 0
+    dismisses: u64 = 0
+}
+
+@derive(Copy)
+priv enum StyleGlassMsg { Click, Dismiss }
+
+impl ui.App<StyleGlassMsg> for StyleGlassProbe {
+    fn draw(s: StyleGlassProbe, mut v: ui.View<StyleGlassMsg>) {
+        let base = if s.high_contrast { theme_high_contrast(s.dark) } else { theme(s.dark) }
+        let t = base.with_style(s.preset)
+        v.stack("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.col("page", ui.Box { w: .Fill, h: .Fill, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+                glass_bar(mut v, "bar", t, ui.Box { w: .Fill }) { mut v =>
+                    glass_pill(mut v, "pill", t) { mut v =>
+                        text(mut v, "lbl", "Liquid Glass", t, Text { strong: true })
+                    }
+                    action(mut v, "glass-btn", "Action", t, Action { kind: .Glass }, .Click)
+                }
+                glass_surface(mut v, "card", t, ui.Box { w: .Fill, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+                    text(mut v, "copy", "Specular surface", t, Text { fill: true })
+                }
+            }
+            if s.sheet_open {
+                glass_sheet(mut v, "sheet", t, .Dismiss) { mut v =>
+                    text(mut v, "title", "Glass Sheet", t, Text { strong: true })
+                    action(mut v, "ok", "Confirm", t, Action { kind: .Primary }, .Click)
+                }
+            }
+        }
+    }
+    fn on(mut s: StyleGlassProbe, msg: StyleGlassMsg, mut _cmds: ui.Cmds<StyleGlassMsg>) {
+        match msg {
+            .Click => s.clicks += 1
+            .Dismiss => { s.dismisses += 1; s.sheet_open = false }
+        }
+    }
+}
+
+test "StylePreset packs cleanly in Theme flags, degrades under AAA, and renders Apple Liquid Glass primitives" {
+    let base = theme(false)
+    assert base.style_preset() == .Standard && base.effective_style() == .Standard && !base.is_glass()
+
+    let glass = theme_styled(false, .LiquidGlass, .Zh).with_rtl(true).with_reduced_motion(true)
+    assert glass.style_preset() == .LiquidGlass && glass.effective_style() == .LiquidGlass && glass.is_glass()
+    assert glass.is_rtl() && glass.is_reduced_motion() && glass.locale == .Zh
+    assert preset_corners(glass) == .Squircle && preset_surface_radius(glass) == 14.0
+    assert preset_inset_radius(glass, preset_surface_radius(glass), SPACE_XS) == 10.0
+
+    let edit = base.with_style(.Editorial)
+    assert edit.effective_style() == .Editorial && !edit.is_glass() && preset_corners(edit) == .Rounded
+    assert preset_surface_radius(edit) == 3.0 && preset_inset_radius(edit, 3.0, 3.0) == 1.0
+
+    let elev = base.with_style(.Elevated)
+    assert elev.effective_style() == .Elevated && !elev.is_glass() && preset_corners(elev) == .Squircle
+
+    // High-contrast AAA always forces effective_style() == .Standard and disables window glass.
+    let hc_glass = theme_high_contrast(true).with_style(.LiquidGlass)
+    assert hc_glass.is_high_contrast() && hc_glass.style_preset() == .LiquidGlass
+    assert hc_glass.effective_style() == .Standard && !hc_glass.is_glass()
+    let hc_knobs = window_glass_knobs(hc_glass)
+    let base_knobs = window_glass_knobs(base)
+    assert hc_knobs.glass_opacity == 0.0 && hc_knobs.frost_opacity == 0.0
+    assert base_knobs.glass_opacity == 0.0 && base_knobs.frost_opacity == 0.0
+
+    let dark_knobs = window_glass_knobs(theme_styled(true, .LiquidGlass), 16.0, false)
+    let light_knobs = window_glass_knobs(theme_styled(false, .LiquidGlass), 12.0, true)
+    assert dark_knobs.appearance == .Dark && dark_knobs.style == .Regular && dark_knobs.corner_radius == 16.0
+    assert light_knobs.appearance == .Light && light_knobs.style == .Clear && light_knobs.corner_radius == 12.0
+
+    // Live scene verification across all 4 presets + glass_sheet interaction + ui.lint_layout.
+    let scene = ui.Scene.open<StyleGlassMsg>(128, 520.0, 420.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let m = StyleGlassProbe { preset: .LiquidGlass, dark: false, high_contrast: false, sheet_open: true }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let stage = ui.key("stage")
+    assert scene.rect_of(stage.child("page").child("bar").child("pill")).is_some()
+    assert scene.rect_of(stage.child("page").child("bar").child("glass-btn")).is_some()
+    assert scene.rect_of(stage.child("sheet").child("center").child("shadow").child("sheet").child("ok")).is_some()
+    let cfg = ui.LayoutLintConfig {
+        viewport: ui.Rect.new(0.0, 0.0, 520.0, 420.0),
+        theme: .Light,
+        check_viewport_read: true,
+        check_text_below_6pt: true
+    }
+    assert ui.lint_layout(scene, cfg).is_empty()
+
+    // Inner button fires Click; Escape dismisses glass_sheet.
+    scene.input(mut m, .Activate { id: stage.child("sheet").child("center").child("shadow").child("sheet").child("ok") })
+    assert m.clicks == 1 && m.sheet_open
+    scene.input(mut m, .Key { key: .Escape })
+    assert !m.sheet_open && m.dismisses == 1
+
+    // Switch through dark LiquidGlass, Editorial, Elevated and AAA degradation cleanly.
+    for preset in [StylePreset.Standard, StylePreset.LiquidGlass, StylePreset.Editorial, StylePreset.Elevated] {
+        m.preset = preset
+        m.dark = preset == .LiquidGlass
+        m.high_contrast = preset == .Editorial
+        scene.invalidate()
+        let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+        assert scene.rect_of(stage.child("page").child("card")).is_some()
+    }
+}

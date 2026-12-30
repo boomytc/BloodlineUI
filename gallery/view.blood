@@ -29,8 +29,10 @@ priv fn family_end(first: u64) -> u64 {
 }
 
 priv fn directory_row(mut v: ui.View<Msg>, i: u64, t: bloodlineui.Theme) {
+    let row_r = bloodlineui.preset_control_radius(t, bloodlineui.control_metrics_for(.Md, t.density))
     let style = v.style(ui.Style {
-        radius: bloodlineui.CONTROL_RADIUS, hover_bg: .Some(bloodlineui.color(t.raised)),
+        corners: bloodlineui.preset_corners(t), radius: row_r,
+        hover_bg: .Some(bloodlineui.color(t.raised)),
         pressed_bg: .Some(bloodlineui.color(t.accent_soft)), focus_for: v.scope_id().child(SLUGS[i]),
         direction: bloodlineui.theme_direction(t)
     })
@@ -56,7 +58,7 @@ priv fn directory(s: Model, mut v: ui.View<Msg>, available: f32) {
             let end = family_end(first)
             if GROUPS[first] == GROUP_KEYS[s.group] {
                 v.col(FAMILY_NAMES[first], ui.Box { pad: ui.Insets { bottom: bloodlineui.SPACE_XS },
-                    style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.panel)), border: .Some(bloodlineui.color(t.border)), border_w: 1.0, radius: bloodlineui.SURFACE_RADIUS }) }) { mut v =>
+                    style: bloodlineui.surface_style(mut v, t, .Panel, true) }) { mut v =>
                     v.row("title", ui.Box { pad: ui.Insets.xy(INSET, INSET), align: .Center, gap: bloodlineui.SPACE_SM,
                         style: v.style(ui.Style { direction: bloodlineui.theme_direction(t) }) }) { mut v =>
                         bloodlineui.heading(mut v, "name", family_name(t, first), t, bloodlineui.SECTION_SIZE)
@@ -102,8 +104,9 @@ priv fn links(mut v: ui.View<Msg>, key: str, keys: [str], labels: [str], current
     v.grid(key, ui.Box { gap: LINK_GAP, style: v.style(ui.Style { direction: bloodlineui.theme_direction(t) }) }, tracks) { mut v =>
         for i in 0..keys.len() {
             let selected = i == current
+            let link_r = bloodlineui.preset_control_radius(t, bloodlineui.control_metrics_for(.Md, t.density))
             let style = v.style(ui.Style {
-                radius: bloodlineui.CONTROL_RADIUS, focus_for: v.scope_id().child(keys[i]),
+                corners: bloodlineui.preset_corners(t), radius: link_r, focus_for: v.scope_id().child(keys[i]),
                 hover_bg: .Some(bloodlineui.color(t.raised)), pressed_bg: .Some(bloodlineui.color(t.accent_soft))
             })
             v.col(keys[i], ui.Box { style, pad: ui.Insets.xy(inset, 0.0) }) { mut v =>
@@ -144,7 +147,8 @@ priv fn preview(s: Model, mut v: ui.View<Msg>, i: u64, available: f32) {
         v.row("back", ui.Box { w: .Hug, h: .Fixed { pt: bloodlineui.CONTROL_HEIGHT }, gap: bloodlineui.SPACE_XS, align: .Center,
             pad: ui.Insets.xy(INSET, 0.0),
             style: v.style(ui.Style {
-                radius: bloodlineui.CONTROL_RADIUS, hover_bg: .Some(bloodlineui.color(t.raised)),
+                corners: bloodlineui.preset_corners(t), radius: bloodlineui.preset_control_radius(t, bloodlineui.control_metrics_for(.Md, t.density)),
+                hover_bg: .Some(bloodlineui.color(t.raised)),
                 pressed_bg: .Some(bloodlineui.color(t.border)), focus_for: v.scope_id().child("back"),
                 direction: dir
             }) }) { mut v =>
@@ -191,7 +195,6 @@ priv fn navbar(s: Model, mut v: ui.View<Msg>, available: f32) {
 
 priv fn studio_palette(s: Model, mut v: ui.View<Msg>) {
     let t = s.theme
-    let animate = bloodlineui.motion_pref(t) == .Full
     let commands: Vec<bloodlineui.PaletteCommand> = []
     for i in 0..SLUGS.len() {
         commands.push(bloodlineui.PaletteCommand {
@@ -201,7 +204,7 @@ priv fn studio_palette(s: Model, mut v: ui.View<Msg>) {
         })
     }
     v.stack("palette-layer", ui.Box { w: .Fill, h: .Fill,
-        style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.page).with_alpha(if t.dark { 0.65 } else { 0.45 })), fade_enter: animate, overlay: true, blocks_input: true }) }) { mut v =>
+        style: bloodlineui.overlay_scrim_style(mut v, t, true) }) { mut v =>
         v.key(.Escape, ui.Mods {}, .ClosePalette)
         v.key(.Char { ch: 'k' }, ui.Mods { cmd: true }, .TogglePalette)
         v.col("scrim", ui.Box { w: .Fill, h: .Fill }) { mut _v => () }
@@ -224,9 +227,8 @@ priv fn studio_palette(s: Model, mut v: ui.View<Msg>) {
 priv fn studio_a11y_panel(s: Model, mut v: ui.View<Msg>) {
     let t = s.theme
     let dir = bloodlineui.theme_direction(t)
-    let animate = bloodlineui.motion_pref(t) == .Full
     v.stack("a11y-layer", ui.Box { w: .Fill, h: .Fill,
-        style: v.style(ui.Style { bg: .Some(bloodlineui.color(t.page).with_alpha(if t.dark { 0.5 } else { 0.35 })), fade_enter: animate, overlay: true, blocks_input: true }) }) { mut v =>
+        style: bloodlineui.overlay_scrim_style(mut v, t, true) }) { mut v =>
         v.key(.Escape, ui.Mods {}, .CloseA11y)
         v.col("scrim", ui.Box { w: .Fill, h: .Fill }) { mut _v => () }
         v.on_click(.CloseA11y)
@@ -241,6 +243,10 @@ priv fn studio_a11y_panel(s: Model, mut v: ui.View<Msg>) {
                         bloodlineui.Action { kind: .Ghost, size: .Sm }, .CloseA11y)
                 }
                 bloodlineui.divider(mut v, "rule", t, false)
+                v.col("style-box", ui.Box { gap: bloodlineui.SPACE_XS }) { mut v =>
+                    bloodlineui.text(mut v, "lbl", bloodlineui.tr(t, "Style preset", "视觉风格"), t, bloodlineui.Text { size: bloodlineui.META_SIZE, strong: true })
+                    style_preset_grid(mut v, t)
+                }
                 v.col("density-box", ui.Box { gap: bloodlineui.SPACE_XS }) { mut v =>
                     bloodlineui.text(mut v, "lbl", bloodlineui.tr(t, "Density", "控件密度"), t, bloodlineui.Text { size: bloodlineui.META_SIZE, strong: true })
                     let dens_items = [

@@ -32,6 +32,30 @@ priv fn density_from_index(i: u64) -> bloodlineui.Density {
     }
 }
 
+priv fn style_preset_grid(mut v: ui.View<Msg>, t: bloodlineui.Theme) {
+    let dir = bloodlineui.theme_direction(t)
+    let active = t.effective_style()
+    let cols: [ui.GridTrack; 2] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
+    v.grid("style", ui.Box { w: .Fill, gap: bloodlineui.SPACE_XS, style: v.style(ui.Style { direction: dir }) }, cols) { mut v =>
+        let is_std = active == .Standard
+        let is_glass = active == .LiquidGlass
+        let is_edit = active == .Editorial
+        let is_elev = active == .Elevated
+        bloodlineui.action(mut v, "standard", bloodlineui.tr(t, "Standard", "标准"), t,
+            bloodlineui.Action { kind: if is_std { .Primary } else { .Outline }, size: .Sm, full: true, selected: is_std },
+            .SetStyle { value: .Standard })
+        bloodlineui.action(mut v, "glass", bloodlineui.tr(t, "Liquid Glass", "液态玻璃"), t,
+            bloodlineui.Action { kind: if is_glass { .Primary } else { .Outline }, size: .Sm, full: true, selected: is_glass },
+            .SetStyle { value: .LiquidGlass })
+        bloodlineui.action(mut v, "editorial", bloodlineui.tr(t, "Editorial", "极简"), t,
+            bloodlineui.Action { kind: if is_edit { .Primary } else { .Outline }, size: .Sm, full: true, selected: is_edit },
+            .SetStyle { value: .Editorial })
+        bloodlineui.action(mut v, "elevated", bloodlineui.tr(t, "Elevated", "高程"), t,
+            bloodlineui.Action { kind: if is_elev { .Primary } else { .Outline }, size: .Sm, full: true, selected: is_elev },
+            .SetStyle { value: .Elevated })
+    }
+}
+
 // Original 16-point line icons share a stroke and bounding box.
 priv fn group_icon(mut v: ui.View<Msg>, group: u64, ink: u32) {
     v.canvas("symbol", ui.Size { w: 16.0, h: 16.0 }) { mut ctx, _ =>
@@ -75,10 +99,16 @@ priv fn sidebar(s: Model, mut v: ui.View<Msg>) {
             bloodlineui.text(mut v, "name", "BloodlineUI", t, bloodlineui.Text { size: 19.0, strong: true, fill: true })
             bloodlineui.badge(mut v, "count", "${SLUGS.len()}", .Neutral, t)
         }
+        let jump_r = bloodlineui.preset_control_radius(t, bloodlineui.control_metrics_for(.Md, t.density))
+        let jump_glass = t.is_glass()
         v.row("jump", ui.Box { min_h: 34.0, gap: bloodlineui.SPACE_SM, align: .Center, pad: ui.Insets.xy(INSET, 0.0),
             style: v.style(ui.Style {
-                bg: .Some(bloodlineui.color(t.raised)), border: .Some(bloodlineui.color(t.border)), border_w: 1.0,
-                radius: bloodlineui.CONTROL_RADIUS, hover_bg: .Some(bloodlineui.color(t.accent_soft)),
+                bg: .Some(if jump_glass { bloodlineui.color(t.raised).with_alpha(if t.dark { 0.72 } else { 0.80 }) } else { bloodlineui.color(t.raised) }),
+                border: .Some(bloodlineui.color(t.border)), border_w: 1.0,
+                corners: bloodlineui.preset_corners(t), radius: jump_r,
+                glass: if jump_glass { .Surface } else { .Flat },
+                glass_rim: if jump_glass { .Some(bloodlineui.glass_rim_for(t, false)) } else { .None },
+                hover_bg: .Some(bloodlineui.color(t.accent_soft)),
                 pressed_bg: .Some(bloodlineui.color(t.accent_soft)), focus_for: v.scope_id().child("jump"),
                 direction: dir
             }) }) { mut v =>
@@ -111,6 +141,7 @@ priv fn sidebar(s: Model, mut v: ui.View<Msg>) {
         }
         bloodlineui.divider(mut v, "edge", t, false)
         v.col("a11y", ui.Box { pad: ui.Insets { top: bloodlineui.SPACE_SM, bottom: bloodlineui.SPACE_XS }, gap: bloodlineui.SPACE_XS }) { mut v =>
+            style_preset_grid(mut v, t)
             let dens_items = [
                 bloodlineui.SegmentItem { key: "compact", label: bloodlineui.tr(t, "Compact", "紧凑") },
                 bloodlineui.SegmentItem { key: "default", label: bloodlineui.tr(t, "Default", "标准") },

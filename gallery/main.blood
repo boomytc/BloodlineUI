@@ -64,7 +64,8 @@ priv fn capture(mut s: Model, opts: CaptureOptions) -> u8 needs { ui.WindowHost,
     let lang = if s.theme.locale == .Zh { "zh" } else { "en" }
     let dens = match s.theme.density { .Compact => "compact", .Default => "default", .Comfortable => "comfortable" }
     let mot = if bloodlineui.motion_pref(s.theme) == .Reduced { "reduced" } else { "full" }
-    let line = "rendered nodes=${scene.node_count()} choice=${s.pattern_choice} secondary=${s.pattern_secondary} last=${s.pattern_last} text=${s.pattern_text} aux=${s.pattern_aux_text} progress=${s.pattern_progress} flag0=${s.pattern_flags[0]} flag1=${s.pattern_flags[1]} running=${s.pattern_flags[31]} scene=${s.scene} group=${s.group} expanded=${s.expanded[s.group]} dark=${s.theme.dark} flag4=${s.pattern_flags[4]} flag8=${s.pattern_flags[8]} lang=$lang hc=${s.theme.is_high_contrast()} density=$dens rtl=${s.theme.is_rtl()} motion=$mot\n"
+    let sty = match s.theme.effective_style() { .Standard => "standard", .LiquidGlass => "glass", .Editorial => "editorial", .Elevated => "elevated" }
+    let line = "rendered nodes=${scene.node_count()} choice=${s.pattern_choice} secondary=${s.pattern_secondary} last=${s.pattern_last} text=${s.pattern_text} aux=${s.pattern_aux_text} progress=${s.pattern_progress} flag0=${s.pattern_flags[0]} flag1=${s.pattern_flags[1]} running=${s.pattern_flags[31]} scene=${s.scene} group=${s.group} expanded=${s.expanded[s.group]} dark=${s.theme.dark} flag4=${s.pattern_flags[4]} flag8=${s.pattern_flags[8]} lang=$lang hc=${s.theme.is_high_contrast()} density=$dens rtl=${s.theme.is_rtl()} motion=$mot style=$sty\n"
     std.sys.Stdio.write_out(line) catch { _ => { std.sys.Stdio.eprintln("Unable to write capture report"); return 6 } }
     0u8
 }
@@ -78,6 +79,7 @@ pub fn main() -> u8 {
         let rtl = false
         let reduced_motion = false
         let density: bloodlineui.Density = .Default
+        let style_preset: bloodlineui.StylePreset = .Standard
         let locale: bloodlineui.Locale = .En
         let id = ""
         let dest = ""
@@ -107,6 +109,16 @@ pub fn main() -> u8 {
                         _ => { std.sys.Stdio.eprintln("Unsupported density: ${args[i]} (use compact, default, or comfortable)"); return 2 }
                     }
                 }
+                "--style" => if i + 1 < args.len() {
+                    i += 1
+                    match args[i] {
+                        "standard" => style_preset = .Standard
+                        "glass" | "liquid-glass" | "liquidglass" => style_preset = .LiquidGlass
+                        "editorial" => style_preset = .Editorial
+                        "elevated" => style_preset = .Elevated
+                        _ => { std.sys.Stdio.eprintln("Unsupported style: ${args[i]} (use standard, glass, editorial, or elevated)"); return 2 }
+                    }
+                }
                 "--lang" => if i + 1 < args.len() {
                     i += 1
                     match args[i] {
@@ -129,7 +141,7 @@ pub fn main() -> u8 {
         }
         let model = studio_model(dark, id, locale)
         if high_contrast { model.theme = toggle_contrast_theme(model.theme) }
-        model.theme = model.theme.with_density(density).with_rtl(rtl).with_reduced_motion(reduced_motion)
+        model.theme = model.theme.with_density(density).with_style(style_preset).with_rtl(rtl).with_reduced_motion(reduced_motion)
         if model.scene != id { std.sys.Stdio.eprintln("Unknown scene: $id"); return 2 }
         if !dest.is_empty() { return capture(mut model, CaptureOptions { width, height, dest: dest.clone(), target: target.clone(), input: input.clone(), follow: follow.clone(), pointer }) }
         ui.app.run("BloodlineUI Studio", width, height, move model, draw, on)

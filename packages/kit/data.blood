@@ -63,11 +63,18 @@ pub struct Observation {
 }
 
 priv fn data_hit<Msg>(mut v: ui.View<Msg>, id: ui.Id, t: Theme, chosen: bool, enabled: bool) -> ui.StyleId {
+    let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+    let use_glass = chosen && t.is_glass()
     v.style(ui.Style {
-        bg: .Some(color(if chosen { t.accent_soft } else { t.panel })),
+        bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if chosen { color(t.accent_soft) } else { ui.Color.clear() }),
+        border: .Some(if use_glass { color(t.accent).with_alpha(0.30) } else { ui.Color.clear() }),
+        border_w: if use_glass { 1.0 } else { 0.0 },
+        glass: if use_glass { .Surface } else { .Flat },
+        glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
         hover_bg: if enabled && !chosen { .Some(color(t.raised)) } else { .None },
         pressed_bg: if enabled { .Some(color(t.accent_soft)) } else { .None },
-        animate: true, radius: CONTROL_RADIUS, focus_for: if enabled { id } else { ui.Id.none() }
+        animate: !t.is_reduced_motion(), corners: preset_corners(t), radius: ctrl_r,
+        focus_for: if enabled { id } else { ui.Id.none() }
     })
 }
 
@@ -88,11 +95,7 @@ priv fn data_width<Msg>(v: ui.View<Msg>, available: f32) -> f32 {
 }
 
 priv fn data_surface_style<Msg>(mut v: ui.View<Msg>, t: Theme, bordered: bool) -> ui.StyleId {
-    if bordered {
-        v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS })
-    } else {
-        v.style(ui.Style { bg: .Some(color(t.panel)), radius: SURFACE_RADIUS })
-    }
+    surface_style(mut v, t, .Panel, bordered)
 }
 
 priv fn entry_disabled_flags(entries: [Entry]) -> Vec<bool> {
@@ -757,8 +760,9 @@ priv fn data_table_checkbox<Msg>(mut v: ui.View<Msg>, key: str, visible_label: s
         pressed_bg: if disabled { .None } else if on_selected_row { .Some(color(t.accent).with_alpha(0.20)) } else { .Some(color(t.accent_soft)) },
         focus_for: if disabled { ui.Id.none() } else { v.scope_id().child(key) }
     })
-    v.row(key, ui.Box { w: .Hug, min_h: 28.0, gap: SPACE_SM, align: .Center,
-        pad: ui.Insets.xy(if visible_label.is_empty() { 4.0 } else { SPACE_XS }, 2.0), style: row_st }) { mut v =>
+    v.row(key, ui.Box { w: if visible_label.is_empty() { .Fixed { pt: 26.0 } } else { .Hug }, min_h: 28.0, gap: SPACE_SM, align: .Center,
+        justify: if visible_label.is_empty() { .Center } else { .Start },
+        pad: ui.Insets.xy(if visible_label.is_empty() { 0.0 } else { SPACE_XS }, 2.0), style: row_st }) { mut v =>
         v.row("box", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center,
             style: v.style(ui.Style { bg: .Some(box_bg), border: .Some(box_edge), border_w: 1.0, radius: INSET_RADIUS }) }) { mut v =>
             match state {
@@ -817,8 +821,9 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
         }
         return
     }
+        let top_r = preset_inset_radius(t, preset_surface_radius(t), 1.0)
         v.row("header", ui.Box { min_h: ROW_HEIGHT, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS),
-            style: v.style(ui.Style { bg: .Some(color(t.raised)), radii: .Some(ui.CornerRadii.new(SURFACE_RADIUS - 1.0, SURFACE_RADIUS - 1.0, 0.0, 0.0)) }) }) { mut v =>
+            style: v.style(ui.Style { bg: .Some(color(t.raised)), corners: preset_corners(t), radii: .Some(ui.CornerRadii.new(top_r, top_r, 0.0, 0.0)) }) }) { mut v =>
             data_table_checkbox(mut v, "select-all",
                 if compact { tr(t, "Select all ($selected_total/$enabled_total)", "全选（$selected_total/$enabled_total）") } else { "" },
                 tr(t, "Select all rows ($selected_total of $enabled_total selected)", "全选所有行（已选 $selected_total / $enabled_total）"),
@@ -871,9 +876,10 @@ pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [Ta
             let is_last = i + 1 == rows.len()
             let row_label = if !row.cells.is_empty() { row.cells[0].clone() } else { tr(t, "Row ${row.id}", "第 ${row.id} 行") }
             let row_bg = if row.selected && !row.disabled { color(t.accent_soft) } else { ui.Color.clear() }
-            let bottom_r = SURFACE_RADIUS - 1.0
+            let bottom_r = preset_inset_radius(t, preset_surface_radius(t), 1.0)
             let st = v.style(ui.Style {
                 bg: .Some(row_bg),
+                corners: preset_corners(t),
                 radii: if is_last { .Some(ui.CornerRadii.new(0.0, 0.0, bottom_r, bottom_r)) } else { .None },
                 hover_bg: if row.disabled || row.selected { .None } else { .Some(color(t.raised)) }
             })
@@ -1020,7 +1026,7 @@ pub struct AccordionEntry {
 /// Stacked collapsible sections supporting single-open or multi-open caller policies via open_mask
 /// (safe for indices < 64 without bit-62 aliasing; use accordion_list for >64 items).
 pub fn accordion<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [AccordionEntry], open_mask: u64, t: Theme, toggle: (u64) -> Msg) {
-    let inner_r = SURFACE_RADIUS - SPACE_XS
+    let inner_r = preset_inset_radius(t, preset_surface_radius(t), SPACE_XS)
     let disabled: Vec<bool> = []
     for i in 0..items.len() { disabled.push(items[i].disabled) }
     let first_idx = roving_first(disabled.view_of())
@@ -1104,7 +1110,7 @@ pub fn accordion_toggle_ids(open_ids: [u64], id: u64, mode: AccordionMode) -> Ve
 /// supporting single/multi expand modes and Up/Down/Home/End/Left/Right keyboard navigation.
 pub fn accordion_list<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [AccordionItem], open_ids: [u64],
     t: Theme, toggle: (u64) -> Msg, mode: AccordionMode = .Multiple) {
-    let inner_r = SURFACE_RADIUS - SPACE_XS
+    let inner_r = preset_inset_radius(t, preset_surface_radius(t), SPACE_XS)
     let disabled: Vec<bool> = []
     let single_open_id: Option<u64> = .None
     for i in 0..items.len() {
@@ -1195,7 +1201,7 @@ pub fn member_list<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, members: [M
             text(mut v, "count", tr(t, "${members.len()} members", "共 ${members.len()} 名成员"), t, Text { size: META_SIZE, muted: true })
         }
         surface(mut v, "rows", t, ui.Box { pad: ui.Insets.all(SPACE_XS) }, true) { mut v =>
-            let inner_r = SURFACE_RADIUS - SPACE_XS
+            let inner_r = preset_inset_radius(t, preset_surface_radius(t), SPACE_XS)
             let disabled = Vec.filled(members.len(), false)
             let first_idx = roving_first(disabled.view_of())
             let last_idx = roving_last(disabled.view_of())
@@ -1393,12 +1399,18 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
     v.col(key, ui.Box { w: .Fill, gap: SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         // Layer 1: Contextual toolbar — bulk action bar replaces search & filter bar whenever selected_ids.len() > 0.
         if has_bulk {
+            let bulk_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+            let bulk_glass = t.is_glass()
             v.row("bulk-bar", ui.Box {
                 w: .Fill, min_h: CONTROL_HEIGHT + 8.0, gap: SPACE_SM, align: .Center,
                 pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS),
                 style: v.style(ui.Style {
-                    bg: .Some(color(t.accent_soft)), border: .Some(color(t.accent)), border_w: 1.0,
-                    radius: CONTROL_RADIUS, direction: dir
+                    bg: .Some(if bulk_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.88 }) } else { color(t.accent_soft) }),
+                    border: .Some(color(t.accent)), border_w: 1.0,
+                    corners: preset_corners(t), radius: bulk_r,
+                    glass: if bulk_glass { .Surface } else { .Flat },
+                    glass_rim: if bulk_glass { .Some(glass_rim_for(t, false)) } else { .None },
+                    direction: dir
                 })
             }) { mut v =>
                 text(mut v, "selected-count", tr(t, "${state.selected_ids.len()} selected", "已选 ${state.selected_ids.len()} 项"),
@@ -1469,11 +1481,13 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                 return
             }
 
+            let edge_r = preset_inset_radius(t, preset_surface_radius(t), 1.0)
             v.row("header", ui.Box {
                 min_h: ROW_HEIGHT, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS),
                 style: v.style(ui.Style {
                     bg: .Some(color(t.raised)),
-                    radii: .Some(ui.CornerRadii.new(SURFACE_RADIUS - 1.0, SURFACE_RADIUS - 1.0, 0.0, 0.0)),
+                    corners: preset_corners(t),
+                    radii: .Some(ui.CornerRadii.new(edge_r, edge_r, 0.0, 0.0)),
                     direction: dir
                 })
             }) { mut v =>
@@ -1570,9 +1584,10 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                 let row_label = if !row.cells.is_empty() { row.cells[0].clone() } else { tr(t, "Row ${row.id}", "第 ${row.id} 行") }
                 let row_bg = if is_selected { color(t.accent_soft) } else { ui.Color.clear() }
                 let row_ctrl_ink = if is_selected { t.accent } else { t.muted }
-                let bottom_r = SURFACE_RADIUS - 1.0
+                let bottom_r = preset_inset_radius(t, preset_surface_radius(t), 1.0)
                 let st = v.style(ui.Style {
                     bg: .Some(row_bg),
+                    corners: preset_corners(t),
                     radii: if is_last && !is_expanded { .Some(ui.CornerRadii.new(0.0, 0.0, bottom_r, bottom_r)) } else { .None },
                     hover_bg: if row.disabled || is_selected { .None } else { .Some(color(t.raised)) }
                 })
@@ -1803,7 +1818,7 @@ pub fn virtual_list<Msg: std.Clone + std.Storable>(
         let end = std.num.min(at.end, items.len())
         let first_sel = vrow_first(items)
         let last_sel = vrow_last(items)
-        let list_st = v.style(ui.Style { clip_children: true, radius: SURFACE_RADIUS - 1.0 })
+        let list_st = v.style(ui.Style { clip_children: true, corners: preset_corners(t), radius: preset_inset_radius(t, preset_surface_radius(t), 1.0) })
         v.list("rows", ui.Box { w: .Fill, h: .Fixed { pt: vh }, style: list_st }, at) { mut v =>
             for r in first..end {
                 let item = items[r]
@@ -1963,11 +1978,13 @@ pub fn virtual_table<Msg: std.Clone + std.Storable>(
         }
         return
     }
+        let vtop_r = preset_inset_radius(t, preset_surface_radius(t), 1.0)
         v.row("header", ui.Box {
             min_h: ROW_HEIGHT, gap: SPACE_MD, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS),
             style: v.style(ui.Style {
                 bg: .Some(color(t.raised)),
-                radii: .Some(ui.CornerRadii.new(SURFACE_RADIUS - 1.0, SURFACE_RADIUS - 1.0, 0.0, 0.0)),
+                corners: preset_corners(t),
+                radii: .Some(ui.CornerRadii.new(vtop_r, vtop_r, 0.0, 0.0)),
                 direction: dir
             })
         }) { mut v =>
@@ -2139,7 +2156,7 @@ pub fn virtual_tree<Msg: std.Clone + std.Storable>(
         let end = std.num.min(at.end, rows.len())
         let first_en = vtree_first(rows)
         let last_en = vtree_last(rows)
-        let list_st = v.style(ui.Style { clip_children: true, radius: SURFACE_RADIUS - 1.0 })
+        let list_st = v.style(ui.Style { clip_children: true, corners: preset_corners(t), radius: preset_inset_radius(t, preset_surface_radius(t), 1.0) })
         v.list("rows", ui.Box { w: .Fill, h: .Fixed { pt: vh }, style: list_st }, at) { mut v =>
             for r in first..end {
                 let row = rows[r]
@@ -2653,9 +2670,10 @@ pub fn sortable_list<Msg: std.Clone + std.Storable>(
             return
         }
         let n = items.len()
-        let inner_r = SURFACE_RADIUS - SPACE_XS
+        let inner_r = preset_inset_radius(t, preset_surface_radius(t), SPACE_XS)
         let sm = control_metrics_for(.Sm, t.density)
         let dir = theme_direction(t)
+        let corners = preset_corners(t)
         for i in 0..n {
             sortable_drop_slot(mut v, i, active_slot == .Some(i), t)
             let item = items[i]
@@ -2665,6 +2683,7 @@ pub fn sortable_list<Msg: std.Clone + std.Storable>(
                 bg: .Some(color(if is_dragged { t.accent_soft } else { t.panel })),
                 border: .Some(if is_dragged { color(t.accent) } else { color(t.border).with_alpha(0.5) }),
                 border_w: 1.0,
+                corners,
                 radius: inner_r,
                 hover_bg: if item.disabled || is_dragged { .None } else { .Some(color(t.raised)) },
                 direction: dir

@@ -17,11 +17,16 @@ priv enum RouteKind { Centered, List, Drill, Branch }
 
 priv fn route_target<Msg>(mut v: ui.View<Msg>, key: str, title: str, label: str, active: bool, blocked: bool, width: ui.Sizing, kind: RouteKind, t: Theme, move event: Msg) {
     let centered = kind == .Centered
-    let base = if active { color(t.accent_soft) } else { ui.Color.clear() }
+    let use_glass = active && !blocked && t.is_glass()
+    let base = if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) }
+        else if active { color(t.accent_soft) } else { ui.Color.clear() }
+    let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
     let st = v.style(ui.Style {
         focus_for: if blocked { ui.Id.none() } else { v.scope_id().child(key) },
-        radius: CONTROL_RADIUS, animate: !t.is_reduced_motion(), bg: .Some(base),
-        border_w: 1.0, border: .Some(if active && centered { color(t.accent) } else { ui.Color.clear() }),
+        corners: preset_corners(t), radius: ctrl_r, animate: !t.is_reduced_motion(), bg: .Some(base),
+        border_w: 1.0, border: .Some(if active && centered { color(t.accent) } else if use_glass { color(t.accent).with_alpha(0.32) } else { ui.Color.clear() }),
+        glass: if use_glass { .Surface } else { .Flat },
+        glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
         hover_bg: .Some(if blocked || active { base } else { color(t.raised) }),
         pressed_bg: .Some(if blocked { base } else { color(t.accent_soft) }),
         direction: theme_direction(t)
@@ -236,10 +241,16 @@ priv fn file_row<Msg>(mut v: ui.View<Msg>, file: OpenFile, index: u64, disabled:
     let anim = !t.is_reduced_motion()
     let inset: f32 = 3.0
     let inner_h: f32 = ROW_HEIGHT - 2.0 * inset
+    let corners = preset_corners(t)
+    let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+    let inner_r = preset_inset_radius(t, ctrl_r, inset)
+    let use_glass = active && t.is_glass()
     let outer_st = v.style(ui.Style {
-        radius: CONTROL_RADIUS, animate: anim,
-        bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
-        border_w: 1.0, border: .Some(if active && !full { color(t.accent) } else { ui.Color.clear() }),
+        corners, radius: ctrl_r, animate: anim,
+        bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if active { color(t.accent_soft) } else { ui.Color.clear() }),
+        border_w: 1.0, border: .Some(if active && !full { color(t.accent) } else if use_glass { color(t.accent).with_alpha(0.32) } else { ui.Color.clear() }),
+        glass: if use_glass { .Surface } else { .Flat },
+        glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
         hover_bg: .Some(if active { color(t.accent_soft) } else { color(t.raised) }),
         direction: dir
     })
@@ -247,7 +258,7 @@ priv fn file_row<Msg>(mut v: ui.View<Msg>, file: OpenFile, index: u64, disabled:
         pad: ui.Insets.all(inset), style: outer_st }) { mut v =>
         let file_st = v.style(ui.Style {
             focus_for: v.scope_id().child("file"),
-            radius: INSET_RADIUS, animate: anim,
+            corners, radius: inner_r, animate: anim,
             bg: .Some(ui.Color.clear()),
             hover_bg: .Some(if active { color(t.accent).with_alpha(0.08) } else { color(t.raised) }),
             pressed_bg: .Some(if active { color(t.accent).with_alpha(0.15) } else { color(t.accent_soft) }),
@@ -273,7 +284,7 @@ priv fn file_row<Msg>(mut v: ui.View<Msg>, file: OpenFile, index: u64, disabled:
         if !file.protected {
             let close_label = if file.close_title.is_empty() { tr(t, "Close document", "关闭文档") } else { file.close_title.clone() }
             let close_ink = if active { t.accent } else { t.muted }
-            inset_icon_target(mut v, "close-file", .Close, close_label, inner_h, 14.0, INSET_RADIUS, close_ink, active, false, t, move close)
+            inset_icon_target(mut v, "close-file", .Close, close_label, inner_h, 14.0, inner_r, close_ink, active, false, t, move close)
         }
     }
 }
@@ -384,15 +395,23 @@ pub fn hierarchy_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, entries
     let anim = !t.is_reduced_motion()
     let inset: f32 = 3.0
     let inner_h: f32 = ROW_HEIGHT - 2.0 * inset
+    let corners = preset_corners(t)
+    let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+    let inner_r = preset_inset_radius(t, ctrl_r, inset)
     v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         if entries.is_empty() { text(mut v, "empty", tr(t, "No items", "暂无项目"), t, Text { muted: true }) }
         for i in 0..entries.len() {
             let d = entries[i]
             let is_sel = selected == d.id
+            let use_glass = is_sel && t.is_glass()
             let depth_pad = std.num.min(d.level, 4u64).to_f32() * SPACE_LG
             let row_st = v.style(ui.Style {
-                radius: CONTROL_RADIUS, animate: anim,
-                bg: .Some(if is_sel { color(t.accent_soft) } else { ui.Color.clear() }),
+                corners, radius: ctrl_r, animate: anim,
+                bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if is_sel { color(t.accent_soft) } else { ui.Color.clear() }),
+                border: .Some(if use_glass { color(t.accent).with_alpha(0.32) } else { ui.Color.clear() }),
+                border_w: if use_glass { 1.0 } else { 0.0 },
+                glass: if use_glass { .Surface } else { .Flat },
+                glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
                 hover_bg: .Some(if is_sel { color(t.accent_soft) } else { color(t.raised) }),
                 direction: dir
             })
@@ -405,14 +424,14 @@ pub fn hierarchy_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, entries
                     let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
                     let disc_label = if d.expanded { tr(t, "Collapse ${d.title}", "收起 ${d.title}") } else { tr(t, "Expand ${d.title}", "展开 ${d.title}") }
                     inset_icon_target(mut v, "disclosure", if d.expanded { .ChevronDown } else { collapsed_glyph },
-                        disc_label, inner_h, 14.0, INSET_RADIUS, if is_sel { t.accent } else { t.muted }, is_sel, false, t, toggle(i))
+                        disc_label, inner_h, 14.0, inner_r, if is_sel { t.accent } else { t.muted }, is_sel, false, t, toggle(i))
                     v.describe(if d.expanded { ui.EXPANDED } else { 0u8 }, disc)
                     v.on_key(if d.expanded { collapse_key } else { expand_key }, ui.Mods {}, toggle(i))
                     attach_vertical_roving(mut v, i, disabled.view_of(), first_idx, last_idx, select)
                 } else { v.spacer("indent", .Fixed { pt: inner_h }, .Fixed { pt: inner_h }) }
                 let sel_st = v.style(ui.Style {
                     focus_for: v.scope_id().child("select"),
-                    radius: INSET_RADIUS, animate: anim,
+                    corners, radius: inner_r, animate: anim,
                     bg: .Some(ui.Color.clear()),
                     hover_bg: .Some(if is_sel { color(t.accent).with_alpha(0.08) } else { color(t.raised) }),
                     pressed_bg: .Some(if is_sel { color(t.accent).with_alpha(0.15) } else { color(t.accent_soft) }),
@@ -516,8 +535,9 @@ pub fn batch_command_bar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key
     let clear_label = tr(t, "Clear selection", "清除选择")
     let tools = label + CONTROL_INSET + SPACE_SM + action_width(mut v, clear_label)
     let inline = tools + SPACE_XS + span <= width
+    let bar_base = surface_style(mut v, t, .Bar, true)
     let box = ui.Box { gap: SPACE_XS, pad: ui.Insets.all(SPACE_XS),
-        style: v.style(ui.Style { bg: .Some(color(t.panel)), radius: SURFACE_RADIUS, fade_enter: !t.is_reduced_motion() }) }
+        style: v.style(ui.Style { fade_enter: !t.is_reduced_motion(), ..v.lookup_style(bar_base) }) }
     let bar = if inline { v.open_row(key, box) } else { v.open_col(key, box) }
     v.row("selection", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
         v.col("count", ui.Box { pad: ui.Insets { left: CONTROL_INSET } }) { mut v => text(mut v, "selected", selection_label, t, Text { strong: true, fill: true }) }
@@ -747,8 +767,9 @@ priv fn menu_row<Msg: std.Clone>(mut v: ui.View<Msg>, item: MenuAction, selected
     let bg = if selected && !item.unavailable {
         if item.danger { color(t.danger_soft) } else { color(t.accent_soft) }
     } else { ui.Color.clear() }
+    let row_r = preset_inset_radius(t, preset_popup_radius(t), SPACE_XS)
     let st = v.style(ui.Style {
-        radius: INSET_RADIUS + 2.0, focus_for: if item.unavailable { ui.Id.none() } else { v.scope_id().child(item.id) },
+        corners: preset_corners(t), radius: row_r, focus_for: if item.unavailable { ui.Id.none() } else { v.scope_id().child(item.id) },
         bg: .Some(bg),
         hover_bg: .Some(if item.unavailable { ui.Color.clear() } else if item.danger { color(t.danger_soft) } else if selected { color(t.accent_soft) } else { color(t.raised) }),
         pressed_bg: .Some(if item.unavailable { ui.Color.clear() } else if item.danger { color(t.danger_soft) } else { color(t.accent_soft) }),
@@ -784,11 +805,16 @@ pub fn action_menu<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str,
     let disabled = menu_disabled_flags(items)
     let active_opt = menu_resolve_active(items, disabled.view_of(), opts.highlighted)
     v.col(key, ui.Box { gap: SPACE_XS, align: .Start }) { mut v =>
+        let trig_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+        let trig_glass = t.is_glass()
         v.row("trigger", ui.Box { w: .Hug, min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center,
             pad: ui.Insets.xy(CONTROL_INSET, 0.0),
             style: v.style(ui.Style {
-                bg: .Some(if opened { color(t.accent_soft) } else { ui.Color.clear() }),
-                border: .Some(color(if opened { t.accent } else { t.border })), border_w: 1.0, radius: CONTROL_RADIUS,
+                bg: .Some(if opened { color(t.accent_soft) } else if trig_glass { glass_fill_color(t, .None, if t.dark { 0.68 } else { 0.80 }) } else { ui.Color.clear() }),
+                border: .Some(if opened { color(t.accent) } else if trig_glass { glass_rim_ink(t) } else { color(t.border) }), border_w: 1.0,
+                corners: preset_corners(t), radius: trig_r,
+                glass: if trig_glass { .Surface } else { .Flat },
+                glass_rim: if trig_glass { .Some(glass_rim_for(t, false)) } else { .None },
                 hover_bg: .Some(color(if opened { t.accent_soft } else { t.raised })),
                 pressed_bg: .Some(color(t.accent_soft)),
                 focus_for: v.scope_id().child("trigger"),
@@ -834,11 +860,16 @@ pub fn action_menu_overlay<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
     let last_idx = roving_last(disabled.view_of())
     let is_overlay = layer == .Overlay
     v.col(key, ui.Box { gap: SPACE_XS, align: .Start }) { mut v =>
+        let trig_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+        let trig_glass = t.is_glass()
         v.row("trigger", ui.Box { w: .Hug, min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center,
             pad: ui.Insets.xy(CONTROL_INSET, 0.0),
             style: v.style(ui.Style {
-                bg: .Some(if opened { color(t.accent_soft) } else { ui.Color.clear() }),
-                border: .Some(color(if opened { t.accent } else { t.border })), border_w: 1.0, radius: CONTROL_RADIUS,
+                bg: .Some(if opened { color(t.accent_soft) } else if trig_glass { glass_fill_color(t, .None, if t.dark { 0.68 } else { 0.80 }) } else { ui.Color.clear() }),
+                border: .Some(if opened { color(t.accent) } else if trig_glass { glass_rim_ink(t) } else { color(t.border) }), border_w: 1.0,
+                corners: preset_corners(t), radius: trig_r,
+                glass: if trig_glass { .Surface } else { .Flat },
+                glass_rim: if trig_glass { .Some(glass_rim_for(t, false)) } else { .None },
                 hover_bg: .Some(color(if opened { t.accent_soft } else { t.raised })),
                 pressed_bg: .Some(color(t.accent_soft)),
                 focus_for: v.scope_id().child("trigger"),
@@ -1621,15 +1652,21 @@ priv fn dock_pane_view<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, pane:
                     for ti in 0..tab_count {
                         let tab = pane.tabs[ti]
                         let active = ti == active_ti
-                        let tab_bg = if active { color(t.accent_soft) } else { ui.Color.clear() }
+                        let tab_glass = active && t.is_glass()
+                        let tab_corners = preset_corners(t)
+                        let tab_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+                        let tab_inner_r = preset_inset_radius(t, tab_r, 3.0)
+                        let tab_bg = if tab_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if active { color(t.accent_soft) } else { ui.Color.clear() }
                         let tab_edge = if active { color(t.accent) } else { color(t.border) }
                         let tab_st = v.style(ui.Style {
-                            bg: .Some(tab_bg), border: .Some(tab_edge), border_w: 1.0, radius: CONTROL_RADIUS,
+                            bg: .Some(tab_bg), border: .Some(tab_edge), border_w: 1.0, corners: tab_corners, radius: tab_r,
+                            glass: if tab_glass { .Surface } else { .Flat },
+                            glass_rim: if tab_glass { .Some(glass_rim_for(t, false)) } else { .None },
                             pad: ui.Insets.all(3.0), direction: dir
                         })
                         v.row(tab.id, ui.Box { w: .Hug, min_h: 30.0, align: .Center, gap: 2.0, style: tab_st }) { mut v =>
                             let sel_st = v.style(ui.Style {
-                                radius: INSET_RADIUS, pad: ui.Insets.xy(SPACE_SM, 0.0),
+                                corners: tab_corners, radius: tab_inner_r, pad: ui.Insets.xy(SPACE_SM, 0.0),
                                 hover_bg: .Some(if active { color(t.accent).with_alpha(0.08) } else { color(t.raised) }),
                                 pressed_bg: .Some(if active { color(t.accent).with_alpha(0.15) } else { color(t.accent_soft) }),
                                 focus_for: v.scope_id().child("select")
@@ -1681,7 +1718,7 @@ priv fn dock_pane_view<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, pane:
                             v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }), tab.title)
                             if tab.closable {
                                 inset_icon_target(mut v, "close", .Close, tr(t, "Close ${tab.title}", "关闭 ${tab.title}"),
-                                    24.0, 12.0, INSET_RADIUS, if active { t.accent } else { t.muted }, active, false, t,
+                                    24.0, 12.0, tab_inner_r, if active { t.accent } else { t.muted }, active, false, t,
                                     on_action(.CloseTab { pane: pi, tab: ti }))
                             }
                         }

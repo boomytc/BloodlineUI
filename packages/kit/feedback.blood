@@ -174,7 +174,7 @@ pub fn connection_strip<Msg>(mut v: ui.View<Msg>, key: str, available: str, reco
 
 /// A passive acknowledgement never interrupts the current work.
 pub fn acknowledgement<Msg>(mut v: ui.View<Msg>, key: str, message: str, t: Theme, move dismiss: Msg) {
-    v.row(key, ui.Box { align: .Center, gap: SPACE_SM, pad: ui.Insets.all(12.0), style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: 8.0 }) }) { mut v =>
+    v.row(key, ui.Box { align: .Center, gap: SPACE_SM, pad: ui.Insets.all(12.0), style: surface_style(mut v, t, .Raised, false) }) { mut v =>
         text(mut v, "done", message, t, Text { fill: true, ink: .Some(t.success), strong: true })
         v.describe_live_polite()
         fb_button(mut v, "dismiss", tr(t, "Dismiss", "关闭"), t, .Ghost, move dismiss)
@@ -183,7 +183,7 @@ pub fn acknowledgement<Msg>(mut v: ui.View<Msg>, key: str, message: str, t: Them
 
 /// A reversible operation, with an explicit undo window controlled by the application.
 pub fn reversal_strip<Msg>(mut v: ui.View<Msg>, key: str, notice: str, can_undo: bool, t: Theme, move undo: Msg, move dismiss: Msg) {
-    v.col(key, ui.Box { gap: 8.0, pad: ui.Insets.all(12.0), style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: 8.0 }) }) { mut v =>
+    v.col(key, ui.Box { gap: 8.0, pad: ui.Insets.all(12.0), style: surface_style(mut v, t, .Raised, false) }) { mut v =>
         fb_title(mut v, "notice", notice, t)
         v.describe_live_polite()
         v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
@@ -227,10 +227,11 @@ pub fn event_history<Msg>(mut v: ui.View<Msg>, key: str, notices: [EventNotice],
         for i in 0..notices.len() {
             let item = notices[i]
             let active = item.id == selected
+            let ev_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
             let style = v.style(ui.Style {
                 bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
                 hover_bg: .Some(color(if active { t.accent_soft } else { t.raised })),
-                pressed_bg: .Some(color(t.accent_soft)), radius: CONTROL_RADIUS, animate: !t.is_reduced_motion(),
+                pressed_bg: .Some(color(t.accent_soft)), corners: preset_corners(t), radius: ev_r, animate: !t.is_reduced_motion(),
                 border_w: 1.0, border: .Some(if active { color(t.accent) } else { ui.Color.clear() }),
                 focus_for: v.scope_id().child(item.id).child("open"),
                 direction: theme_direction(t)
@@ -336,7 +337,8 @@ pub fn details_toggle<Msg>(mut v: ui.View<Msg>, key: str, label: str, expanded: 
         action(mut v, "toggle", if expanded { tr(t, "Hide details", "隐藏详情") } else { label }, t, Action { kind: .Ghost, full: true }, move toggle)
         v.describe(if expanded { ui.EXPANDED } else { 0u8 }, "")
         if expanded {
-            v.col("details", ui.Box { gap: 6.0, pad: ui.Insets.all(12.0), style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: 8.0, fade_enter: !t.is_reduced_motion() }) }) { mut v => body(mut v) }
+            let det_base = surface_style(mut v, t, .Raised, false)
+            v.col("details", ui.Box { gap: 6.0, pad: ui.Insets.all(12.0), style: v.style(ui.Style { fade_enter: !t.is_reduced_motion(), ..v.lookup_style(det_base) }) }) { mut v => body(mut v) }
         }
     }
 }
@@ -350,7 +352,7 @@ pub struct GuidePage {
 /// Finite contextual walkthrough that never blocks exiting.
 pub fn walkthrough<Msg>(mut v: ui.View<Msg>, key: str, pages: [GuidePage], at: u64, t: Theme, move previous: Msg, move next: Msg, move exit: Msg) {
     if at >= pages.len() { return }
-    v.col(key, ui.Box { gap: 12.0, pad: ui.Insets.all(12.0), style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: 8.0 }) }) { mut v =>
+    v.col(key, ui.Box { gap: 12.0, pad: ui.Insets.all(12.0), style: surface_style(mut v, t, .Raised, false) }) { mut v =>
         v.row("position", ui.Box { align: .Center }) { mut v =>
             text(mut v, "count", tr(t, "${at + 1} of ${pages.len()}", "第 ${at + 1} / ${pages.len()} 步"), t, Text { muted: true, fill: true })
             fb_button(mut v, "exit", tr(t, "Skip guide", "跳过引导"), t, .Ghost, move exit)
@@ -673,8 +675,9 @@ pub fn modal_dialog<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, s
         modal_dialog_card(mut v, spec, t, move cancel, move confirm, body)
         return
     }
+    let scrim_alpha: f32 = if t.is_glass() { if t.dark { 0.42 } else { 0.24 } } else { if t.dark { 0.65 } else { 0.45 } }
     let root = v.open_col(key, ui.Box { pad: ui.Insets.all(SPACE_LG), align: .Center, justify: .Center,
-        style: v.style(ui.Style { bg: .Some(color(t.page).with_alpha(if t.dark { 0.65 } else { 0.45 })), radius: SURFACE_RADIUS, fade_enter: !t.is_reduced_motion() }) })
+        style: v.style(ui.Style { bg: .Some(color(t.page).with_alpha(scrim_alpha)), corners: preset_corners(t), radius: preset_surface_radius(t), fade_enter: !t.is_reduced_motion() }) })
     defer v.end(move root)
     modal_dialog_card(mut v, spec, t, move cancel, move confirm, body)
 }

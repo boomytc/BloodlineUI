@@ -4,9 +4,17 @@ priv const SIDEBAR_INSET: f32 = 3.0
 priv const SIDEBAR_INNER_HEIGHT: f32 = ROW_HEIGHT - 2.0 * SIDEBAR_INSET
 
 priv fn sidebar_style<Msg>(mut v: ui.View<Msg>, key: str, selected: bool, t: Theme) -> ui.StyleId {
+    let m = control_metrics_for(.Md, t.density)
+    let r = preset_control_radius(t, m)
+    let corners = preset_corners(t)
+    let use_glass = selected && t.is_glass()
     v.style(ui.Style {
-        radius: CONTROL_RADIUS, focus_for: v.scope_id().child(key),
-        bg: .Some(if selected { color(t.accent_soft) } else { ui.Color.clear() }),
+        corners, radius: r, focus_for: v.scope_id().child(key),
+        bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if selected { color(t.accent_soft) } else { ui.Color.clear() }),
+        border: .Some(if use_glass { color(t.accent).with_alpha(0.32) } else { ui.Color.clear() }),
+        border_w: if use_glass { 1.0 } else { 0.0 },
+        glass: if use_glass { .Surface } else { .Flat },
+        glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
         hover_bg: .Some(color(if selected { t.accent_soft } else { t.raised })),
         pressed_bg: .Some(color(t.accent_soft)),
         direction: theme_direction(t)
@@ -32,9 +40,17 @@ pub fn sidebar_group<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, 
     let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
     let ink = if current { t.accent } else { t.text }
     let toggle_ink = if current { t.accent } else { t.muted }
+    let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+    let inner_r = preset_inset_radius(t, ctrl_r, SIDEBAR_INSET)
+    let corners = preset_corners(t)
+    let use_glass = current && t.is_glass()
     let header_st = v.style(ui.Style {
-        radius: CONTROL_RADIUS,
-        bg: .Some(if current { color(t.accent_soft) } else { ui.Color.clear() }),
+        corners, radius: ctrl_r,
+        bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if current { color(t.accent_soft) } else { ui.Color.clear() }),
+        border: .Some(if use_glass { color(t.accent).with_alpha(0.32) } else { ui.Color.clear() }),
+        border_w: if use_glass { 1.0 } else { 0.0 },
+        glass: if use_glass { .Surface } else { .Flat },
+        glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
         hover_bg: .Some(color(if current { t.accent_soft } else { t.raised })),
         direction: dir
     })
@@ -42,7 +58,7 @@ pub fn sidebar_group<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, 
         v.row("header", ui.Box { min_h: ROW_HEIGHT, align: .Center, gap: SPACE_XS,
             pad: ui.Insets.all(SIDEBAR_INSET), style: header_st }) { mut v =>
             let open_st = v.style(ui.Style {
-                radius: INSET_RADIUS,
+                corners, radius: inner_r,
                 focus_for: v.scope_id().child("open"),
                 bg: .Some(ui.Color.clear()),
                 hover_bg: .Some(if current { color(t.accent).with_alpha(0.08) } else { color(t.raised) }),
@@ -59,7 +75,7 @@ pub fn sidebar_group<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, 
             v.describe(ui.SELECTABLE | (if current { ui.SELECTED } else { 0u8 }), label)
             let toggle_label = if expanded { tr(t, "Collapse $label", "收起 $label") } else { tr(t, "Expand $label", "展开 $label") }
             inset_icon_target(mut v, "toggle", if expanded { .ChevronDown } else { collapsed_glyph },
-                toggle_label, SIDEBAR_INNER_HEIGHT, 14.0, INSET_RADIUS, toggle_ink, current, false, t, toggle.clone())
+                toggle_label, SIDEBAR_INNER_HEIGHT, 14.0, inner_r, toggle_ink, current, false, t, toggle.clone())
             v.describe(if expanded { ui.EXPANDED } else { 0u8 }, label)
             v.on_key(if expanded { collapse_key } else { expand_key }, ui.Mods {}, move toggle)
         }

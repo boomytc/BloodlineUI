@@ -109,6 +109,9 @@ cases = [
     ("studio-a11y-hc-density", "pattern:form-quick", "--click", "root/sidebar/a11y/toggles/hc", ("--then", "root/sidebar/a11y/density/compact"), r"hc=true density=compact"),
     ("studio-a11y-rtl-motion", "pattern:nav-rail", "--click", "root/sidebar/a11y/toggles/rtl", ("--then", "root/sidebar/a11y/toggles/motion"), r"rtl=true motion=reduced"),
     ("studio-a11y-narrow-popover", "pattern:form-quick", "--click", "root/header/top/a11y", ("--width", "640", "--then", "a11y-layer/anchor/panel/hc"), r"hc=true"),
+    ("studio-style-glass-to-elevated", "pattern:form-quick", "--click", "root/sidebar/a11y/style/elevated", ("--style", "glass"), r"style=elevated"),
+    ("studio-style-glass-aaa-override", "pattern:data-table-pro", "--click", "root/sidebar/a11y/style/glass", ("--then", "root/sidebar/a11y/toggles/hc"), r"hc=true .*style=standard"),
+    ("studio-style-narrow-editorial", "pattern:nav-dock-area", "--click", "root/header/top/a11y", ("--width", "640", "--then", "a11y-layer/anchor/panel/style-box/style/editorial"), r"style=editorial"),
 ]
 parser = argparse.ArgumentParser()
 parser.add_argument("--output", type=Path, default=root / "artifacts/interactions")

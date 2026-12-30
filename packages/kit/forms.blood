@@ -174,12 +174,17 @@ priv fn form_compare_option<Msg>(mut v: ui.View<Msg>, key: str, option: FormOpti
     v.stack(key, ui.Box { h: .Fixed { pt: if option.detail.is_empty() { 48.0 } else { 72.0 } },
         style: v.style(ui.Style { direction: dir }) }) { mut v =>
         let owner = v.scope_id().child("choose")
+        let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+        let use_glass = t.is_glass() && !option.disabled
         let st = v.style(ui.Style {
-            radius: CONTROL_RADIUS, bg: .Some(color(if option.disabled { t.raised } else if active { t.accent_soft } else { t.panel })),
+            corners: preset_corners(t), radius: ctrl_r,
+            bg: .Some(if option.disabled { color(t.raised) } else if use_glass { color(if active { t.accent_soft } else { t.panel }).with_alpha(if t.dark { 0.78 } else { 0.86 }) } else { color(if active { t.accent_soft } else { t.panel }) }),
+            glass: if use_glass { .Surface } else { .Flat },
+            glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
             hover_bg: .Some(color(if option.disabled { t.raised } else if active { t.accent_soft } else { t.raised })),
             pressed_bg: .Some(color(if option.disabled { t.raised } else { t.accent_soft })), color: .Some(ui.Color.clear()),
             focus_for: if option.disabled { ui.Id.none() } else { owner }, animate: anim,
-            border_w: 1.0, border: .Some(color(if active { t.accent } else { t.border }))
+            border_w: 1.0, border: .Some(if active { color(t.accent) } else if use_glass { glass_rim_ink(t) } else { color(t.border) })
         })
         v.button_box("choose", option.title, .Fill, .Fill, st, move choose)
         if !option.disabled {
@@ -386,7 +391,8 @@ pub fn form_stepper<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: u64, 
         text(mut v, "label", label, t, Text { strong: true })
         v.row("stepper", ui.Box { align: .Center, max_w: span, gap: SPACE_SM, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
             icon_button(mut v, "decrease", .Minus, tr(t, "Decrease $label", "减少 $label"), t, Action { disabled: at <= minimum }, change(if at > minimum { at - 1 } else { minimum }))
-            v.row("number", ui.Box { w: .Fill, min_h: m.height, align: .Center, justify: .Center, style: v.style(ui.Style { radius: m.radius, bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0 }) }) { mut v =>
+            v.row("number", ui.Box { w: .Fill, min_h: m.height, align: .Center, justify: .Center,
+                style: v.style(ui.Style { corners: preset_corners(t), radius: preset_control_radius(t, m), bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0 }) }) { mut v =>
                 v.text_box("value", if unit.is_empty() { "$at" } else { "$at $unit" }, .Fill, .Hug,
                     v.style(ui.Style { font, text_align: .Some(.Center), color: .Some(color(t.text)) }))
                 v.describe_live_polite()
@@ -582,10 +588,16 @@ pub fn form_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: st
     let dir = theme_direction(t)
     v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         text(mut v, "label", label, t, Text { strong: true })
+        let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+        let trig_glass = t.is_glass()
         v.row("trigger", ui.Box { min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, 0.0),
             style: v.style(ui.Style {
-                bg: .Some(color(t.panel)), border: .Some(color(if opened { t.accent } else { t.border })), border_w: 1.0,
-                radius: CONTROL_RADIUS, hover_bg: .Some(color(t.raised)), pressed_bg: .Some(color(t.accent_soft)),
+                bg: .Some(if trig_glass { glass_fill_color(t, .None, if t.dark { 0.72 } else { 0.84 }) } else { color(t.panel) }),
+                border: .Some(if opened { color(t.accent) } else if trig_glass { glass_rim_ink(t) } else { color(t.border) }), border_w: 1.0,
+                corners: preset_corners(t), radius: ctrl_r,
+                glass: if trig_glass { .Surface } else { .Flat },
+                glass_rim: if trig_glass { .Some(glass_rim_for(t, false)) } else { .None },
+                hover_bg: .Some(color(t.raised)), pressed_bg: .Some(color(t.accent_soft)),
                 focus_for: v.scope_id().child("trigger"), direction: dir
             }) }) { mut v =>
             text(mut v, "value", caption, t, Text { fill: true, muted: !has_selection })
@@ -694,11 +706,19 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
     let dir = theme_direction(t)
     v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         text(mut v, "label", label, t, Text { strong: true })
+        let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+        let inner_r = preset_inset_radius(t, ctrl_r, 3.0)
+        let corners = preset_corners(t)
+        let trig_glass = t.is_glass()
         v.row("trigger-bar", ui.Box { min_h: CONTROL_HEIGHT, gap: SPACE_XS, align: .Center,
             pad: ui.Insets.all(3.0),
             style: v.style(ui.Style {
-                bg: .Some(color(t.panel)), border: .Some(color(if opened { t.accent } else { t.border })), border_w: 1.0,
-                radius: CONTROL_RADIUS, direction: dir
+                bg: .Some(if trig_glass { glass_fill_color(t, .None, if t.dark { 0.72 } else { 0.84 }) } else { color(t.panel) }),
+                border: .Some(if opened { color(t.accent) } else if trig_glass { glass_rim_ink(t) } else { color(t.border) }), border_w: 1.0,
+                corners, radius: ctrl_r,
+                glass: if trig_glass { .Surface } else { .Flat },
+                glass_rim: if trig_glass { .Some(glass_rim_for(t, false)) } else { .None },
+                direction: dir
             }) }) { mut v =>
             v.row("chips", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0),
                 style: v.style(ui.Style { direction: dir }) }) { mut v =>
@@ -714,7 +734,7 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
             }
             let tog_st = v.style(ui.Style {
                 bg: .Some(if opened { color(t.accent_soft) } else { ui.Color.clear() }),
-                radius: INSET_RADIUS,
+                corners, radius: inner_r,
                 hover_bg: .Some(if opened { color(t.accent).with_alpha(0.14) } else { color(t.raised) }),
                 pressed_bg: .Some(if opened { color(t.accent).with_alpha(0.22) } else { color(t.accent_soft) }),
                 focus_for: v.scope_id().child("toggle")
@@ -867,8 +887,9 @@ pub fn form_calendar<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, view_year
     let cols: [ui.GridTrack; 7] = [.Fr { n: 1.0 }; 7]
     let weekdays = if t.locale == .Zh { ["日", "一", "二", "三", "四", "五", "六"] } else { ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] }
     let month_title = if t.locale == .Zh { "${year}年${month}月" } else { "${calendar_month_name(month)} $year" }
-    v.col(key, ui.Box { max_w: 336.0, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD),
-        style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS, direction: dir }) }) { mut v =>
+    let cal_base = surface_style(mut v, t, .Panel, true)
+    let cal_st = v.style(ui.Style { direction: dir, ..v.lookup_style(cal_base) })
+    v.col(key, ui.Box { max_w: 336.0, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: cal_st }) { mut v =>
         v.row("header", ui.Box { align: .Center, gap: SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
             icon_button(mut v, "prev", if rtl { .ChevronRight } else { .ChevronLeft }, tr(t, "Previous month", "上个月"), t, Action { kind: .Ghost, size: .Sm }, move prev_month)
             v.row("month", ui.Box { w: .Fill, justify: .Center }) { mut v =>
@@ -971,8 +992,9 @@ pub fn form_date_range<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, view_ye
     let cols: [ui.GridTrack; 7] = [.Fr { n: 1.0 }; 7]
     let weekdays = if t.locale == .Zh { ["日", "一", "二", "三", "四", "五", "六"] } else { ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] }
     let month_title = if t.locale == .Zh { "${year}年${month}月" } else { "${calendar_month_name(month)} $year" }
-    v.col(key, ui.Box { max_w: 336.0, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD),
-        style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS, direction: dir }) }) { mut v =>
+    let cal_base = surface_style(mut v, t, .Panel, true)
+    let cal_st = v.style(ui.Style { direction: dir, ..v.lookup_style(cal_base) })
+    v.col(key, ui.Box { max_w: 336.0, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: cal_st }) { mut v =>
         v.row("header", ui.Box { align: .Center, gap: SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
             icon_button(mut v, "prev", if rtl { .ChevronRight } else { .ChevronLeft }, tr(t, "Previous month", "上个月"), t, Action { kind: .Ghost, size: .Sm }, move prev_month)
             v.row("month", ui.Box { w: .Fill, justify: .Center }) { mut v =>
@@ -1287,7 +1309,8 @@ pub fn form_textarea<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: str,
     }
     let surf_st = v.style(ui.Style {
         bg: .Some(color(if spec.disabled { t.raised } else { t.panel })),
-        border: .Some(edge), border_w: 1.0, radius: CONTROL_RADIUS,
+        border: .Some(edge), border_w: 1.0,
+        corners: preset_corners(t), radius: preset_control_radius(t, control_metrics_for(.Md, t.density)),
         pad: ui.Insets.all(SPACE_SM),
         focus_for: if spec.disabled { ui.Id.none() } else { v.scope_id().child("input") },
         direction: dir
@@ -1461,9 +1484,10 @@ pub fn form_number_input<Msg>(mut v: ui.View<Msg>, key: str, label: str, value: 
     let num_st = v.style(ui.Style {
         font: ui.Font { size_pt: m.font_pt, face: ui.FACE_MONO },
         text_align: .Some(.Right),
-        radius: m.radius,
+        corners: preset_corners(t),
+        radius: preset_control_radius(t, m),
         pad: ui.Insets.xy(m.inset_x, pad_y),
-        bg: .Some(color(if spec.disabled { t.raised } else { t.panel })),
+        bg: .Some(if spec.disabled { color(t.raised) } else if t.is_glass() { glass_fill_color(t, .None, if t.dark { 0.72 } else { 0.84 }) } else { color(t.panel) }),
         color: .Some(color(if spec.disabled { t.muted } else { t.text })),
         ..v.lookup_style(base_st)
     })
@@ -1688,8 +1712,9 @@ pub fn form_color_picker<Msg>(mut v: ui.View<Msg>, key: str, label: str, hsv: Hs
     let sv_h: f32 = 132.0
     let hue_h: f32 = 18.0
     let dir = theme_direction(t)
-    v.col(key, ui.Box { w: .Hug, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD),
-        style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS, direction: dir }) }) { mut v =>
+    let cp_base = surface_style(mut v, t, .Panel, true)
+    let cp_st = v.style(ui.Style { direction: dir, ..v.lookup_style(cp_base) })
+    v.col(key, ui.Box { w: .Hug, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: cp_st }) { mut v =>
         text(mut v, "label", label, t, Text { strong: true })
         // 2D Saturation/Value square: 8x6 Gouraud triangle mesh (96 tris <= 128 cap) + reticle stroke.
         v.canvas_static_styled("sv", ui.Size { w: sv_w, h: sv_h },
