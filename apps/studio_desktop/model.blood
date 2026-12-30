@@ -715,8 +715,9 @@ priv fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .PatternAppMenu { event } => {
             match event {
-                .OpenMenu { index } => { s.pattern_flags[0] = true; s.pattern_choice = index }
-                .Close => { s.pattern_flags[0] = false }
+                .OpenMenu { index } => { s.pattern_flags[0] = true; s.pattern_choice = index; s.pattern_secondary = 0u64 }
+                .Highlight { id } => { s.pattern_secondary = id.to_u64() }
+                .Close => { s.pattern_flags[0] = false; s.pattern_secondary = 0u64 }
                 .Trigger { id } => {
                     s.pattern_secondary = id.to_u64()
                     if id == 4u32 { s.pattern_flags[1] = !s.pattern_flags[1] }
@@ -851,7 +852,15 @@ priv fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                     s.pattern_progress = value
                     s.pattern_last = "W=${value.round().to_i64()}"
                 }
-                .SetH { value } => { s.transform_state.h = value; s.pattern_last = "H=${value.round().to_i64()}" }
+                .SetH { value } => {
+                    if s.transform_state.lock_aspect && s.transform_state.h > 0.0 {
+                        let ratio = s.transform_state.w / s.transform_state.h
+                        s.transform_state.w = std.f32.clamp((value * ratio).round(), 16.0, 4096.0)
+                    }
+                    s.transform_state.h = value
+                    s.pattern_progress = value
+                    s.pattern_last = "H=${value.round().to_i64()}"
+                }
                 .SetRotation { value } => { s.transform_state.rotation = value; s.pattern_last = "R=${value.round().to_i64()}" }
                 .SetOpacity { value } => { s.transform_state.opacity = value; s.pattern_last = "Opacity=${value.round().to_i64()}%" }
                 .ToggleAspectLock => { s.transform_state.lock_aspect = !s.transform_state.lock_aspect; s.pattern_flags[0] = !s.transform_state.lock_aspect }

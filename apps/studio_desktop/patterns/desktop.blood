@@ -32,7 +32,8 @@ priv fn pattern_desktop(s: Model, mut v: ui.View<Msg>, id: str) {
                     .SubmenuEnd
                 ]
                 let open: Option<u64> = if s.pattern_flags[0] { .Some(s.pattern_choice) } else { .None }
-                bloodlineui.desktop.app_menu_bar(mut v, "menubar", nodes, open, t, { ev => .PatternAppMenu { event: ev } })
+                let hi: Option<u32> = if s.pattern_secondary > 0u64 { .Some(s.pattern_secondary.to_u32()) } else { .None }
+                bloodlineui.desktop.app_menu_bar(mut v, "menubar", nodes, open, t, { ev => .PatternAppMenu { event: ev } }, hi)
                 desk_status_line(s, mut v)
             }
             "pattern:desk-unified-titlebar" => {

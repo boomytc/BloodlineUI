@@ -43,6 +43,7 @@ priv fn desk_fold(value: str) -> str {
 @derive(Copy, Eq)
 pub enum AppMenuEvent {
     OpenMenu { index: u64 }
+    Highlight { id: u32 }
     Close
     Trigger { id: u32 }
 }
@@ -80,10 +81,10 @@ priv fn parse_top_menus(nodes: [ui.MenuNode]) -> Vec<TopMenuSlice> {
 }
 
 /// Top-level application menu bar consuming Blood's native `[ui.MenuNode]` hierarchy directly,
-/// with `ui.KeyChord` badges, checkmarks, separators, disabled states, and horizontal roving.
+/// with `ui.KeyChord` badges, checkmarks, separators, disabled states, and horizontal/vertical roving.
 pub fn app_menu_bar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str,
     nodes: [ui.MenuNode], open_menu: Option<u64>, t: bloodlineui.core.Theme,
-    on_event: (AppMenuEvent) -> Msg) {
+    on_event: (AppMenuEvent) -> Msg, highlighted_item: Option<u32> = .None) {
     let menus = parse_top_menus(nodes)
     let dir = theme_direction(t)
     let m = bloodlineui.core.control_metrics_for(.Sm, t.density)
@@ -119,6 +120,14 @@ pub fn app_menu_bar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str
             if bloodlineui.core.roving_horizontal(i, .Right, core_dir(dir), disabled.view_of(), true) is .Some(ri) {
                 v.on_key(.Right, ui.Mods {}, on_event(.OpenMenu { index: ri }))
             }
+            if active {
+                let first_open: Option<u32> = for k in menus[i].start..menus[i].end {
+                    if nodes[k] is .Item { id, enabled, .. } && enabled { break .Some(id) }
+                } else { .None }
+                if first_open is .Some(fid) {
+                    v.on_key(.Down, ui.Mods {}, on_event(.Highlight { id: fid }))
+                }
+            }
             v.on_key(.Escape, ui.Mods {}, on_event(.Close))
             v.describe(ui.SELECTABLE | (if active { ui.SELECTED | ui.EXPANDED } else { 0u8 }), menus[i].label)
         }
@@ -126,6 +135,16 @@ pub fn app_menu_bar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str
 
     if open_menu is .Some(idx) && idx < menus.len() {
         let slice = menus[idx]
+        let item_ids: Vec<u32> = []
+        let item_disabled: Vec<bool> = []
+        for k in slice.start..slice.end {
+            if nodes[k] is .Item { id, enabled, .. } {
+                item_ids.push(id)
+                item_disabled.push(!enabled)
+            }
+        }
+        let first_idx = bloodlineui.core.roving_first(item_disabled.view_of())
+        let last_idx = bloodlineui.core.roving_last(item_disabled.view_of())
         let pop_st = popup_surface_style(mut v, t)
         let inner_r = bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_popup_radius(t), bloodlineui.core.SPACE_XS)
         v.col("dropdown", ui.Box {
@@ -134,6 +153,7 @@ pub fn app_menu_bar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str
         }) { mut v =>
             let depth = 0u64
             let row_idx = 0u64
+            let item_pos = 0u64
             for k in slice.start..slice.end {
                 match nodes[k] {
                     .SubmenuStart { label } => {
@@ -157,10 +177,15 @@ pub fn app_menu_bar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str
                         row_idx += 1u64
                     }
                     .Item { id, label, chord, enabled, checked } => {
+                        let cur_pos = item_pos
+                        item_pos += 1u64
                         let indent = if depth > 0u64 { bloodlineui.core.SPACE_MD } else { 0.0 }
+                        let rtl = t.is_rtl()
+                        let is_hi = enabled && highlighted_item == .Some(id)
                         let item_st = v.style(ui.Style {
+                            bg: .Some(if is_hi { color(t.accent_soft) } else { ui.Color.clear() }),
                             corners, radius: inner_r,
-                            hover_bg: if enabled { .Some(color(t.raised)) } else { .None },
+                            hover_bg: if enabled { .Some(color(if is_hi { t.accent_soft } else { t.raised })) } else { .None },
                             pressed_bg: if enabled { .Some(color(t.accent_soft)) } else { .None },
                             focus_for: if enabled { v.scope_id().child("item-$id") } else { ui.Id.none() },
                             direction: dir
@@ -171,7 +196,11 @@ pub fn app_menu_bar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str
                         }
                         v.row("item-$id", ui.Box {
                             min_h: 30.0, gap: bloodlineui.core.SPACE_SM, align: .Center,
-                            pad: ui.Insets { left: bloodlineui.core.SPACE_SM + indent, right: bloodlineui.core.SPACE_SM, top: 2.0, bottom: 2.0, specified: true },
+                            pad: ui.Insets {
+                                left: bloodlineui.core.SPACE_SM + (if rtl { 0.0 } else { indent }),
+                                right: bloodlineui.core.SPACE_SM + (if rtl { indent } else { 0.0 }),
+                                top: 2.0, bottom: 2.0, specified: true
+                            },
                             style: item_st
                         }) { mut v =>
                             if checked {
@@ -186,9 +215,23 @@ pub fn app_menu_bar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str
                         }
                         if enabled {
                             v.on_click(on_event(.Trigger { id }))
+                            v.on_key(.Enter, ui.Mods {}, on_event(.Trigger { id }))
+                            v.on_key(.Space, ui.Mods {}, on_event(.Trigger { id }))
+                            if bloodlineui.core.roving_prev(cur_pos, item_disabled.view_of(), true) is .Some(pi) {
+                                v.on_key(.Up, ui.Mods {}, on_event(.Highlight { id: item_ids[pi] }))
+                            }
+                            if bloodlineui.core.roving_next(cur_pos, item_disabled.view_of(), true) is .Some(ni) {
+                                v.on_key(.Down, ui.Mods {}, on_event(.Highlight { id: item_ids[ni] }))
+                            }
+                            if first_idx is .Some(fi) {
+                                v.on_key(.Home, ui.Mods {}, on_event(.Highlight { id: item_ids[fi] }))
+                            }
+                            if last_idx is .Some(li) {
+                                v.on_key(.End, ui.Mods {}, on_event(.Highlight { id: item_ids[li] }))
+                            }
                             v.on_key(.Escape, ui.Mods {}, on_event(.Close))
                         }
-                        v.describe((if !enabled { ui.DISABLED } else { 0u8 }) | (if checked { ui.CHECKED } else { 0u8 }), label)
+                        v.describe((if !enabled { ui.DISABLED } else { 0u8 }) | (if is_hi { ui.SELECTED } else { 0u8 }) | (if checked { ui.CHECKED } else { 0u8 }), label)
                         row_idx += 1u64
                     }
                 }
@@ -630,7 +673,7 @@ pub fn floating_palette<Msg: std.Storable>(mut v: ui.View<Msg>, key: str,
         style: v.style(ui.Style { direction: dir, ..v.lookup_style(st) })
     }) { mut v =>
         v.row("header", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
-            icon_button(mut v, "collapse", if spec.collapsed { .ChevronRight } else { .ChevronDown },
+            icon_button(mut v, "collapse", if spec.collapsed { if t.is_rtl() { .ChevronLeft } else { .ChevronRight } } else { .ChevronDown },
                 bloodlineui.core.tr(t, "Collapse palette", "折叠面板"), t,
                 Action { kind: .Ghost, size: .Sm }, on_event(.ToggleCollapse))
             text(mut v, "title", spec.title, t, Text { size: bloodlineui.core.META_SIZE, strong: true, fill: true })

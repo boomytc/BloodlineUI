@@ -510,68 +510,6 @@ pub fn spinner<Msg>(mut v: ui.View<Msg>, key: str, size: f32, ink: u32) {
     v.decorative()
 }
 
-/// Known-shape loading placeholder block with GPU Drift.Slide (fixed width) or Drift.Breathe (.Fill width),
-/// falling back to a static block under reduced motion.
-pub fn skeleton<Msg>(mut v: ui.View<Msg>, key: str, w: ui.Sizing, h: ui.Sizing, radius: f32, t: bloodlineui.core.Theme) {
-    let r = if radius.is_finite() && radius >= 0.0 { radius } else { 0.0 }
-    if t.is_reduced_motion() {
-        v.rect(key, ui.Box { w, h, style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: r }) })
-        v.decorative()
-        return
-    }
-    let ch = match h {
-        .Fixed { pt } => std.f32.max(1.0, pt)
-        _ => 12.0
-    }
-    let shimmer_ink = color(t.panel).mix_srgb(color(t.text), if t.dark { 0.16 } else { 0.07 }).with_alpha(0.65)
-    match w {
-        .Fixed { pt } => {
-            let cw = std.f32.max(1.0, pt)
-            v.stack(key, ui.Box { w, h, style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: r, clip_children: true }) }) { mut v =>
-                v.canvas("shimmer", ui.Size { w: cw, h: ch }) { mut ctx, _ =>
-                    let y = ch * 0.5
-                    let st = ui.canvas.StrokeStyle {
-                        width: ch, ink: shimmer_ink, s0: 0.0, s1: 0.35, caps: ui.CAP_ROUND,
-                        drift: .Slide { period_ns: 1_500_000_000u64 }
-                    }
-                    ctx.line(ui.canvas.Pt.new(0.0, y), ui.canvas.Pt.new(cw, y), st)
-                }
-            }
-        }
-        _ => {
-            let cw = std.f32.max(48.0, v.vp().w)
-            v.stack(key, ui.Box { w, h, style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: r, clip_children: true }) }) { mut v =>
-                v.canvas("shimmer", ui.Size { w: cw, h: ch }) { mut ctx, _ =>
-                    let y = ch * 0.5
-                    let st = ui.canvas.StrokeStyle {
-                        width: ch, ink: shimmer_ink, s0: 0.0, s1: 1.0, caps: ui.CAP_ROUND,
-                        drift: .Breathe { period_ns: 1_600_000_000u64, low: 0.35 }
-                    }
-                    ctx.line(ui.canvas.Pt.new(0.0, y), ui.canvas.Pt.new(cw, y), st)
-                }
-            }
-        }
-    }
-    v.decorative()
-}
-
-/// Known-shape multi-row loading placeholder matching standard record rows.
-pub fn skeleton_rows<Msg>(mut v: ui.View<Msg>, key: str, count: u64, t: bloodlineui.core.Theme) {
-    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_SM }) { mut v =>
-        for i in 0..count {
-            v.row_ix(i, ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, gap: bloodlineui.core.SPACE_MD, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM),
-                style: surface_style(mut v, t, .Panel, false) }) { mut v =>
-                skeleton(mut v, "lead", .Fixed { pt: 28.0 }, .Fixed { pt: 28.0 }, 14.0, t)
-                v.col("copy", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
-                    skeleton(mut v, "title", .Fixed { pt: if i % 2 == 0 { 168.0 } else { 132.0 } }, .Fixed { pt: 12.0 }, bloodlineui.core.INSET_RADIUS, t)
-                    skeleton(mut v, "meta", .Fixed { pt: if i % 2 == 0 { 108.0 } else { 90.0 } }, .Fixed { pt: 10.0 }, bloodlineui.core.INSET_RADIUS, t)
-                }
-                skeleton(mut v, "trail", .Fixed { pt: 52.0 }, .Fixed { pt: 12.0 }, bloodlineui.core.INSET_RADIUS, t)
-            }
-        }
-    }
-}
-
 /// One option inside a unified toolbar toggle group.
 pub struct ToggleItem {
     pub id: str

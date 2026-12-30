@@ -12,6 +12,7 @@ test "key_chord_label formats Blood ui.KeyChord modifiers and special keys clean
 @derive(Copy)
 priv struct DeskChromeProbe {
     open_menu: Option<u64> = .Some(0u64)
+    highlighted_item: Option<u32> = .None
     triggered: u32 = 0u32
     sidebar_open: bool = true
     popover_open: bool = false
@@ -32,9 +33,10 @@ priv enum DeskChromeMsg {
 impl ui.App<DeskChromeMsg> for DeskChromeProbe {
     fn draw(s: DeskChromeProbe, mut v: ui.View<DeskChromeMsg>) {
         let t = bloodlineui.core.theme(false)
-        let nodes: [ui.MenuNode; 6] = [
+        let nodes: [ui.MenuNode; 7] = [
             .SubmenuStart { label: "File" },
             .Item { id: 1u32, label: "Save", chord: .Some(ui.cmd("s")), enabled: true, checked: false },
+            .Item { id: 3u32, label: "Export", chord: .None, enabled: true, checked: false },
             .SubmenuEnd,
             .SubmenuStart { label: "View" },
             .Item { id: 2u32, label: "Inspector", chord: .Some(ui.alt("i")), enabled: true, checked: true },
@@ -45,7 +47,7 @@ impl ui.App<DeskChromeMsg> for DeskChromeProbe {
             WindowEntry { id: 1u64, title: "Palette", kind: .FloatingPanel, focused: s.focused_win == 1u64 }
         ]
         v.col("wrap", ui.Box { gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
-            app_menu_bar(mut v, "mb", nodes, s.open_menu, t, { ev => .Menu(ev) })
+            app_menu_bar(mut v, "mb", nodes, s.open_menu, t, { ev => .Menu(ev) }, s.highlighted_item)
             unified_titlebar(mut v, "tb", UnifiedTitlebarSpec {
                 title: "Spec.blood", path: "/tmp/Spec.blood", dirty: true,
                 sidebar_open: s.sidebar_open, popover_open: s.popover_open, inspector_open: s.inspector_open
@@ -59,9 +61,10 @@ impl ui.App<DeskChromeMsg> for DeskChromeProbe {
     fn on(mut s: DeskChromeProbe, msg: DeskChromeMsg, mut _cmds: ui.Cmds<DeskChromeMsg>) {
         match msg {
             .Menu(ev) => match ev {
-                .OpenMenu { index } => s.open_menu = .Some(index)
-                .Close => s.open_menu = .None
-                .Trigger { id } => { s.triggered = id; s.open_menu = .None }
+                .OpenMenu { index } => { s.open_menu = .Some(index); s.highlighted_item = .None }
+                .Highlight { id } => s.highlighted_item = .Some(id)
+                .Close => { s.open_menu = .None; s.highlighted_item = .None }
+                .Trigger { id } => { s.triggered = id; s.open_menu = .None; s.highlighted_item = .None }
             }
             .Titlebar(ev) => match ev {
                 .ToggleSidebar => s.sidebar_open = !s.sidebar_open
@@ -95,7 +98,16 @@ test "desktop chrome components emit typed menu, titlebar, window and display ev
     assert ui.lint_layout(scene, cfg).is_empty()
 
     let wrap = ui.key("wrap")
-    scene.input(mut m, .Activate { id: wrap.child("mb").child("dropdown").child("item-1") })
+    // Keyboard Up/Down roving inside open dropdown before triggering.
+    let item1_id = wrap.child("mb").child("dropdown").child("item-1")
+    scene.input(mut m, .Focus { id: item1_id })
+    scene.input(mut m, .Key { key: .Down })
+    assert m.highlighted_item == .Some(3u32)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Focus { id: wrap.child("mb").child("dropdown").child("item-3") })
+    scene.input(mut m, .Key { key: .Up })
+    assert m.highlighted_item == .Some(1u32)
+    scene.input(mut m, .Activate { id: item1_id })
     assert m.triggered == 1u32 && m.open_menu.is_none()
 
     scene.input(mut m, .Activate { id: wrap.child("tb").child("chrome").child("proxy") })
@@ -199,4 +211,70 @@ test "desktop IO, preferences toolbar, transform matrix and OS notification brid
     scene.input(mut m, .Activate { id: wrap.child("nb").child("dock-bar").child("row").child("badge-3") })
     scene.input(mut m, .Activate { id: wrap.child("nb").child("notices").child("notice-0").child("click") })
     assert m.badge == "3" && m.clicked_notice == .Some(0u64)
+}
+
+@derive(Copy)
+priv struct ScrubProbe {
+    transform: TransformState = TransformState {}
+    rtl: bool = false
+}
+
+impl ui.App<TransformEvent> for ScrubProbe {
+    fn draw(s: ScrubProbe, mut v: ui.View<TransformEvent>) {
+        let t = bloodlineui.core.theme(false).with_rtl(s.rtl)
+        v.col("wrap", ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            transform_matrix(mut v, "tm", s.transform, t, { ev => ev })
+        }
+    }
+    fn on(mut s: ScrubProbe, msg: TransformEvent, mut _cmds: ui.Cmds<TransformEvent>) {
+        match msg {
+            .SetX { value } => s.transform.x = value
+            _ => ()
+        }
+    }
+}
+
+test "transform_matrix scrub_cell anchors drag start without quadratic runaway and mirrors RTL" {
+    let m = ScrubProbe { rtl: false }
+    let scene = ui.Scene.open<TransformEvent>(512, 520.0, 320.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let scrub_id = ui.key("wrap").child("tm").child("grid").child("x").child("scrub")
+    let .Some(r) = scene.rect_of(scrub_id) else { assert false; return }
+    let cx = r.x + r.w * 0.5
+    let cy = r.y + r.h * 0.5
+
+    // Two sequential drag moves with redraws between them must remain linear (120 + 20 = 140, 120 + 40 = 160).
+    scene.input(mut m, .Down { x: cx, y: cy })
+    scene.input(mut m, .Move { x: cx + 10.0, y: cy })
+    assert m.transform.x == 140.0
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Move { x: cx + 20.0, y: cy })
+    assert m.transform.x == 160.0
+    scene.input(mut m, .Up { x: cx + 20.0, y: cy })
+    assert m.transform.x == 160.0
+
+    // RTL mode mirrors both drag dx and Left/Right keyboard stepping.
+    let m_rtl = ScrubProbe { rtl: true }
+    scene.invalidate()
+    let _ = scene.step_outline(m_rtl, mut shell, ui.OutlineText {})
+    let .Some(rr) = scene.rect_of(scrub_id) else { assert false; return }
+    let rcx = rr.x + rr.w * 0.5
+    let rcy = rr.y + rr.h * 0.5
+    scene.input(mut m_rtl, .Down { x: rcx, y: rcy })
+    scene.input(mut m_rtl, .Move { x: rcx + 10.0, y: rcy })
+    scene.input(mut m_rtl, .Up { x: rcx + 10.0, y: rcy })
+    assert m_rtl.transform.x == 100.0
+    scene.invalidate()
+    let _ = scene.step_outline(m_rtl, mut shell, ui.OutlineText {})
+    scene.input(mut m_rtl, .Focus { id: scrub_id })
+    scene.input(mut m_rtl, .Key { key: .Right })
+    assert m_rtl.transform.x == 96.0
+    scene.invalidate()
+    let _ = scene.step_outline(m_rtl, mut shell, ui.OutlineText {})
+    scene.input(mut m_rtl, .Focus { id: scrub_id })
+    scene.input(mut m_rtl, .Key { key: .Left })
+    assert m_rtl.transform.x == 100.0
 }

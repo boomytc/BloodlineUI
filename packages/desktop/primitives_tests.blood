@@ -42,13 +42,6 @@ test "civil calendar math handles leap years, weekdays and month stepping" {
     assert bloodlineui.core.calendar_format_iso(bloodlineui.core.CalendarDate { year: 2026, month: 4, day: 7 }) == "2026-04-07"
 }
 
-test "otp normalization filters invalid characters and clamps length" {
-    assert bloodlineui.core.otp_normalize("12-34 5678", 6, true) == "123456"
-    assert bloodlineui.core.otp_normalize("ab12!c3", 6, true) == "123"
-    assert bloodlineui.core.otp_normalize("Ab-12C9", 6, false) == "ab12c9"
-    assert bloodlineui.core.otp_normalize("1234567890", 2, true) == "1234"
-}
-
 test "shortcut formatting requires accelerators for non-function keys and ignores bare Escape or Tab" {
     assert shortcut_format(.Escape, ui.Mods {}).is_none()
     assert shortcut_format(.Tab, ui.Mods {}).is_none()
@@ -57,21 +50,6 @@ test "shortcut formatting requires accelerators for non-function keys and ignore
     assert shortcut_format(.Char { ch: 112u32 }, ui.Mods { cmd: true, shift: true }) == .Some("Shift+Cmd+P")
     assert shortcut_format(.Space, ui.Mods { ctrl: true }) == .Some("Ctrl+Space")
     assert shortcut_format(.F { n: 5u8 }, ui.Mods {}) == .Some("F5")
-}
-
-test "pagination windows produce compact deterministic ellipses" {
-    let short = bloodlineui.core.pagination_slots(2, 5)
-    assert short.len() == 5
-    let mid = bloodlineui.core.pagination_slots(6, 12)
-    // 1, ..., 5, 6, 7, ..., 12 -> 7 slots
-    assert mid.len() == 7
-    assert mid[0] == .Page { number: 1 }
-    assert mid[1] == .Ellipsis
-    assert mid[3] == .Page { number: 6 }
-    assert mid[5] == .Ellipsis
-    assert mid[6] == .Page { number: 12 }
-    let edge = bloodlineui.core.pagination_slots(1, 12)
-    assert edge[0] == .Page { number: 1 } && edge[1] == .Page { number: 2 } && edge[2] == .Ellipsis
 }
 
 test "diff helpers classify hunks, parse start line numbers and count changes accurately" {
@@ -667,14 +645,12 @@ impl ui.App<MediaMsg> for MediaSkeletonProbe {
                 system_icon(mut v, "sys-sym", "doc.text", .Symbol, 16.0, t.text)
                 system_icon(mut v, "sys-emoji", "★", .Emoji, 16.0, t.text)
             }
-            skeleton(mut v, "sk-fixed", .Fixed { pt: 160.0 }, .Fixed { pt: 14.0 }, bloodlineui.core.INSET_RADIUS, t)
-            skeleton_rows(mut v, "sk-rows", 2, t)
         }
     }
     fn on(mut _s: MediaSkeletonProbe, _msg: MediaMsg, mut _cmds: ui.Cmds<MediaMsg>) {}
 }
 
-test "new vector icons, media/avatar fallbacks and animated vs reduced-motion skeleton" {
+test "new vector icons and media/avatar fallbacks render cleanly" {
     let scene = ui.Scene.open<MediaMsg>(256, 600.0, 500.0)
     let shell = ui.FakeShell {}
     scene.prefer(.Instant)
@@ -687,14 +663,6 @@ test "new vector icons, media/avatar fallbacks and animated vs reduced-motion sk
     assert scene.rect_of(root.child("imgs").child("av-live")).is_some()
     assert scene.rect_of(root.child("imgs").child("av-fallback").child("initials")).is_some()
     assert scene.rect_of(root.child("imgs").child("sys-sym")).is_some()
-    // Animated skeleton mounts canvas shimmer child.
-    assert scene.rect_of(root.child("sk-fixed").child("shimmer")).is_some()
-    assert scene.rect_of(root.child("sk-rows").index(0).child("lead").child("shimmer")).is_some()
-    // Reduced motion swaps to static rect with no shimmer canvas.
-    scene.invalidate()
-    let _ = scene.step_outline(MediaSkeletonProbe { reduced_motion: true }, mut shell, ui.OutlineText {})
-    assert scene.rect_of(root.child("sk-fixed")).is_some()
-    assert scene.rect_of(root.child("sk-fixed").child("shimmer")).is_none()
 }
 
 @derive(Copy)

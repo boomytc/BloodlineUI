@@ -245,3 +245,10 @@ test "logic core math: pagination, accordion, table, toast timer, split, submenu
     let log = LogEntry { id: 1, timestamp: "10:00", level: .Error, source: "gpu", message: "Metal timeout" }
     assert log_entry_matches(log, .Error, "metal") && !log_entry_matches(log, .Warn, "metal")
 }
+
+test "textarea_grapheme_count counts CJK and ASCII graphemes matching textarea_normalize" {
+    assert textarea_grapheme_count("") == 0u64
+    assert textarea_grapheme_count("hello") == 5u64
+    assert textarea_grapheme_count("你好世界测试") == 6u64
+    assert textarea_grapheme_count(textarea_normalize("你好世界测试1234", 6u64)) == 6u64
+}

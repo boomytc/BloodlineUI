@@ -126,10 +126,34 @@ pub enum TransformEvent {
     Reset
 }
 
+const SCRUB_BASE_W: f32 = 24.0
+// Sub-pixel (<= 0.1pt) encoding lets stateless on_drag recover the drag-start value
+// from Blood's snapshotted DragGrip.rect across live .Move redraws without quadratic runaway.
+const SCRUB_DRAG_ENCODE: f32 = 0.1
+
+priv fn scrub_encode_w(cur: f32, min_v: f32, max_v: f32) -> f32 {
+    let span = max_v - min_v
+    if !span.is_finite() || span <= 0.0 { return SCRUB_BASE_W }
+    let frac = std.f32.clamp((cur - min_v) / span, 0.0, 1.0)
+    SCRUB_BASE_W + frac * SCRUB_DRAG_ENCODE
+}
+
+priv fn scrub_decode_start(rect_w: f32, min_v: f32, max_v: f32, fallback: f32) -> f32 {
+    let span = max_v - min_v
+    if !span.is_finite() || span <= 0.0 { return fallback }
+    let raw = (rect_w - SCRUB_BASE_W) / SCRUB_DRAG_ENCODE
+    if raw.is_finite() && raw >= -0.01 && raw <= 1.01 {
+        min_v + std.f32.clamp(raw, 0.0, 1.0) * span
+    } else {
+        fallback
+    }
+}
+
 priv fn scrub_cell<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, axis_label: str,
     value: f32, unit: str, step: f32, min_v: f32, max_v: f32,
     t: bloodlineui.core.Theme, on_set: (f32) -> Msg) {
     let dir = theme_direction(t)
+    let rtl = t.is_rtl()
     let cur = std.f32.clamp(if value.is_finite() { value } else { min_v }, min_v, max_v)
     let m = bloodlineui.core.control_metrics_for(.Sm, t.density)
     let r = bloodlineui.core.preset_control_radius(t, m)
@@ -140,7 +164,7 @@ priv fn scrub_cell<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, axis_label:
     })
     v.row(key, ui.Box { w: .Fill, min_h: m.height + 4.0, gap: 4.0, align: .Center, style: cell_st }) { mut v =>
         v.row("scrub", ui.Box {
-            w: .Fixed { pt: 24.0 }, h: .Fixed { pt: m.height }, align: .Center, justify: .Center,
+            w: .Fixed { pt: scrub_encode_w(cur, min_v, max_v) }, h: .Fixed { pt: m.height }, align: .Center, justify: .Center,
             style: v.style(ui.Style {
                 bg: .Some(color(t.raised)), corners, radius: bloodlineui.core.INSET_RADIUS,
                 hover_bg: .Some(color(t.accent_soft)),
@@ -151,12 +175,15 @@ priv fn scrub_cell<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, axis_label:
         }
         v.on_drag { ev =>
             if (ev.kind == .Move || ev.kind == .End) && ev.dx.is_finite() {
-                let next = std.f32.clamp((cur + ev.dx * step * 0.5).round(), min_v, max_v)
+                let start_val = scrub_decode_start(ev.rect.w, min_v, max_v, cur)
+                let signed_dx = if rtl { -ev.dx } else { ev.dx }
+                let next = std.f32.clamp((start_val + signed_dx * step * 0.5).round(), min_v, max_v)
                 .Some(on_set(next))
             } else { .None }
         }
-        v.on_key(.Right, ui.Mods {}, on_set(std.f32.clamp(cur + step, min_v, max_v)))
-        v.on_key(.Left, ui.Mods {}, on_set(std.f32.clamp(cur - step, min_v, max_v)))
+        let right_step = if rtl { -step } else { step }
+        v.on_key(.Right, ui.Mods {}, on_set(std.f32.clamp(cur + right_step, min_v, max_v)))
+        v.on_key(.Left, ui.Mods {}, on_set(std.f32.clamp(cur - right_step, min_v, max_v)))
         v.describe_range(cur, min_v, max_v)
         number(mut v, "val", "${cur.round().to_i64()}", bloodlineui.core.META_SIZE, t.text, .Fill)
         if !unit.is_empty() {
