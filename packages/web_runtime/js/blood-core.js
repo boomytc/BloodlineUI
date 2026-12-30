@@ -351,7 +351,16 @@ export function mountIsland(root, runtime, islandId, partName, propBytes = EMPTY
     const pl = encodeDomPayload(evCode, e, el);
     const msg = new Writer(32 + pl.byteLength).u8(1).u32(epoch).u8(evCode).u64(id).bytes(pl).done();
     const patch = rt.call(ABI.EVENT, islandId, msg, `EVENT:${name}`);
-    if (patch.byteLength) applyPatch(patch, `event:${name}`);
+    if (patch.byteLength) {
+      applyPatch(patch, `event:${name}`);
+      // Reconcile controlled text inputs when WASM keeps the prior value and emits a 0-op BWOP frame.
+      if (evCode === 12 && patch.byteLength >= 24) {
+        const t = e.target || el;
+        if (t && t._bwVal !== undefined && !t._bwComposing && !e.isComposing && t.value !== t._bwVal) {
+          t.value = t._bwVal;
+        }
+      }
+    }
   }
 
   function fireOn(cur, evCode, name, e) {
@@ -657,6 +666,7 @@ export function mountIsland(root, runtime, islandId, partName, propBytes = EMPTY
           const el = nodes[r.u32()], name = r.str();
           let val = r.str();
           if (el && name === "value") {
+            el._bwVal = val;
             // Writing now would break the composition, but WASM won't resend it: hold it for `compositionend`.
             el._bwHeld = el._bwComposing ? val : null;
             if (el._bwComposing) break;
@@ -702,6 +712,10 @@ export function mountIsland(root, runtime, islandId, partName, propBytes = EMPTY
           if (el && el.nodeType === 1 && el.tagName.toLowerCase() === tag.toLowerCase()) {
             trackNode(h, el);
             if (keyId !== 0n) setKey(el, keyId);
+            if (FORM_VAL_RE.test(el.tagName || "") && el.hasAttribute?.("value") &&
+                !/^(checkbox|radio|button|submit|reset)$/i.test(el.type || "")) {
+              el._bwVal = el.getAttribute("value");
+            }
             adopted++;
           } else {
             mismatch = true;

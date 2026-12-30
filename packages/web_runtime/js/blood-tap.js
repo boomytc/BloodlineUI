@@ -26,6 +26,8 @@ function activateTab(doc, win, el) {
 }
 
 function isRtlDir(doc, win, el) {
+  const dirHost = el?.closest?.("[dir]");
+  if (dirHost) return dirHost.getAttribute("dir") === "rtl";
   if (doc?.documentElement?.dir === "rtl") return true;
   if (typeof win?.getComputedStyle === "function" && el) {
     try { return win.getComputedStyle(el).direction === "rtl"; } catch {}
@@ -178,6 +180,18 @@ export function attachTap(doc, win = globalThis) {
   win.addEventListener?.("scroll", onScroll, { passive: true });
   win.addEventListener?.("resize", onScroll, { passive: true });
 
+  const scrollTargets = [];
+  for (const bar of doc.querySelectorAll?.("[data-bw-progress]") || []) {
+    const targetId = bar.getAttribute("data-bw-progress");
+    if (targetId && targetId !== "1" && targetId !== "true") {
+      const sc = doc.getElementById(targetId);
+      if (sc && typeof sc.addEventListener === "function" && !scrollTargets.includes(sc)) {
+        sc.addEventListener("scroll", onScroll, { passive: true });
+        scrollTargets.push(sc);
+      }
+    }
+  }
+
   const observers = [];
   if (typeof win.IntersectionObserver === "function") {
     const navs = doc.querySelectorAll?.("[data-bw-scrollspy]") || [];
@@ -202,6 +216,7 @@ export function attachTap(doc, win = globalThis) {
     doc.removeEventListener?.("keydown", onKeyDown);
     win.removeEventListener?.("scroll", onScroll);
     win.removeEventListener?.("resize", onScroll);
+    for (const sc of scrollTargets) sc.removeEventListener?.("scroll", onScroll);
     for (const io of observers) io.disconnect?.();
   };
 }

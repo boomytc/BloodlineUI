@@ -1528,6 +1528,7 @@ import { attachTap } from "./blood-tap.js";
           if (sel === "[data-bw-tap]" && cur.getAttribute("data-bw-tap")) return cur;
           if (sel === '[data-bw-tap="tab"]' && cur.getAttribute("data-bw-tap") === "tab") return cur;
           if (sel === '[role="tablist"]' && cur.getAttribute("role") === "tablist") return cur;
+          if (sel === "[dir]" && cur.getAttribute("dir")) return cur;
           cur = cur.parent;
         }
         return null;
@@ -1563,6 +1564,18 @@ import { attachTap } from "./blood-tap.js";
   progressBar.children.push(fill);
   const progLbl = mkEl("span", { id: "prog-lbl" });
 
+  const innerFill = mkEl("div", { class: "bl-progress-fill" });
+  const innerBar = mkEl("div", { "data-bw-progress": "inner-scroll", "aria-valuenow": "0" });
+  innerBar.children.push(innerFill);
+  const innerScrollListeners = new Map();
+  const innerScroller = Object.assign(mkEl("div", { id: "inner-scroll" }), {
+    scrollHeight: 500,
+    clientHeight: 100,
+    scrollTop: 0,
+    addEventListener(k, fn) { innerScrollListeners.set(k, fn); },
+    removeEventListener(k) { innerScrollListeners.delete(k); },
+  });
+
   const spyNav = mkEl("nav", { "data-bw-scrollspy": "1" });
   const l1 = mkEl("a", { href: "#s1" });
   const l2 = mkEl("a", { href: "#s2" });
@@ -1570,7 +1583,7 @@ import { attachTap } from "./blood-tap.js";
   const s1 = mkEl("section", { id: "s1" }); s1._top = 20;
   const s2 = mkEl("section", { id: "s2" }); s2._top = 400;
 
-  const byId = new Map([["menu-1", togglePanel], ["prog-lbl", progLbl], ["s1", s1], ["s2", s2]]);
+  const byId = new Map([["menu-1", togglePanel], ["prog-lbl", progLbl], ["inner-scroll", innerScroller], ["s1", s1], ["s2", s2]]);
   const listeners = { doc: new Map(), win: new Map() };
   const fakeDoc = {
     documentElement: { dir: "ltr", scrollHeight: 2000, setAttribute() {} },
@@ -1581,7 +1594,7 @@ import { attachTap } from "./blood-tap.js";
       if (sel === '[data-bw-tap="toggle"][aria-expanded="true"]') {
         return toggleBtn.getAttribute("aria-expanded") === "true" ? [toggleBtn] : [];
       }
-      if (sel === "[data-bw-progress]") return [progressBar];
+      if (sel === "[data-bw-progress]") return [progressBar, innerBar];
       if (sel === "[data-bw-scrollspy]") return [spyNav];
       return [];
     },
@@ -1601,8 +1614,16 @@ import { attachTap } from "./blood-tap.js";
     assert.equal(progressBar.getAttribute("aria-valuenow"), "0");
     assert.equal(fill.style.width, "0%");
     assert.equal(progLbl.textContent, "0%");
+    assert.equal(innerBar.getAttribute("aria-valuenow"), "0");
     assert.equal(l1.getAttribute("aria-current"), "location");
     assert.equal(l2.getAttribute("aria-current"), null);
+
+    // Inner scroll container updates its dedicated progress bar on its own scroll event.
+    innerScroller.scrollTop = 200;
+    assert.ok(innerScrollListeners.has("scroll"), "data-bw-progress=<id> must attach scroll listener on container");
+    innerScrollListeners.get("scroll")();
+    assert.equal(innerBar.getAttribute("aria-valuenow"), "50");
+    assert.equal(innerFill.style.width, "50%");
 
     // Scroll halfway -> progress 50%, s2 crossed top -> scrollspy moves to l2
     fakeWin.scrollY = 500;
@@ -1629,10 +1650,16 @@ import { attachTap } from "./blood-tap.js";
     listeners.doc.get("keydown")({ key: "Home", target: t2, preventDefault() {} });
     assert.equal(t0.getAttribute("aria-selected"), "true");
 
-    // RTL: ArrowLeft advances forward (t0 -> t1)
+    // RTL via documentElement.dir: ArrowLeft advances forward (t0 -> t1)
     fakeDoc.documentElement.dir = "rtl";
     listeners.doc.get("keydown")({ key: "ArrowLeft", target: t0, preventDefault() {} });
     assert.equal(t1.getAttribute("aria-selected"), "true");
+
+    // RTL via ancestor [dir="rtl"] inside an LTR document: ArrowLeft advances (t1 -> t2)
+    fakeDoc.documentElement.dir = "ltr";
+    tablist.setAttribute("dir", "rtl");
+    listeners.doc.get("keydown")({ key: "ArrowLeft", target: t1, preventDefault() {} });
+    assert.equal(t2.getAttribute("aria-selected"), "true");
 
     // Toggle open then Escape closes it
     listeners.doc.get("click")({ target: toggleBtn });
@@ -1643,7 +1670,102 @@ import { attachTap } from "./blood-tap.js";
     assert.equal(toggleBtn.getAttribute("aria-expanded"), "false");
   } finally {
     detach();
+    assert.equal(innerScrollListeners.has("scroll"), false, "detach must clean up inner scroll listeners");
   }
 }
 
-console.log("ok: test-v4.mjs (17/17 groups passed)");
+// 18. blood-core: controlled input reconciles DOM value back on 0-op BWOP frame (both ADOPT and SET_PROP_STR).
+{
+  class CtrlEl {
+    constructor(tag, attrs = {}) {
+      this.nodeType = 1;
+      this.tagName = tag.toUpperCase();
+      this.childNodes = [];
+      this.parentNode = null;
+      this.attrs = new Map(Object.entries(attrs));
+      this.value = attrs.value ?? "";
+      this.type = attrs.type ?? "text";
+      this.listeners = new Map();
+    }
+    hasAttribute(k) { return this.attrs.has(k); }
+    getAttribute(k) { return this.attrs.get(k) ?? null; }
+    setAttribute(k, v) { this.attrs.set(k, String(v)); }
+    removeAttribute(k) { this.attrs.delete(k); }
+    appendChild(c) { c.parentNode = this; this.childNodes.push(c); return c; }
+    addEventListener(k, fn) { this.listeners.set(k, fn); }
+    removeEventListener(k) { this.listeners.delete(k); }
+    get firstChild() { return this.childNodes[0] || null; }
+    get nextSibling() {
+      if (!this.parentNode) return null;
+      const i = this.parentNode.childNodes.indexOf(this);
+      return this.parentNode.childNodes[i + 1] || null;
+    }
+  }
+  const root = new CtrlEl("div");
+  const ssrInp = root.appendChild(new CtrlEl("input", { type: "text", value: "4" }));
+
+  const mkFrame = (epoch, count, opsBytes, str = "") => {
+    const sb = new TextEncoder().encode(str);
+    const buf = new Uint8Array(24 + opsBytes.length + sb.length);
+    const dv = new DataView(buf.buffer);
+    dv.setUint32(0, 0x504f5742, true);
+    dv.setUint16(4, 4, true);
+    dv.setUint16(6, 1, true);
+    dv.setUint32(8, epoch, true);
+    dv.setUint32(12, count, true);
+    dv.setUint32(16, opsBytes.length, true);
+    dv.setUint32(20, sb.length, true);
+    buf.set(opsBytes, 24);
+    buf.set(sb, 24 + opsBytes.length);
+    return buf;
+  };
+  const adoptOps = [];
+  const pu8 = (v) => adoptOps.push(v & 255);
+  const pu16 = (v) => { pu8(v); pu8(v >> 8); };
+  const pu32 = (v) => { pu8(v); pu8(v >> 8); pu8(v >> 16); pu8(v >> 24); };
+  const pu64 = (v) => { pu32(v); pu32(0); };
+  // ADOPT_EL(1, parent=0, ci=0, "input", key=1) + SET_HANDLERS(1, 1, INPUT=12, flags=0, id=7)
+  pu8(13); pu32(1); pu32(0); pu32(0); pu8(0); pu8(5); pu64(1);
+  pu8(12); pu32(1); pu16(1); pu8(12); pu8(0); pu64(7);
+  const adoptPatch = mkFrame(1, 2, new Uint8Array(adoptOps), "input");
+  const zeroOpPatch = mkFrame(2, 0, new Uint8Array(0), "");
+  const setNineOps = [];
+  setNineOps.push(10, 1, 0, 0, 0, 0, 5, 5, 1); // SET_PROP_STR(1, "value", "9")
+  const setNinePatch = mkFrame(3, 1, new Uint8Array(setNineOps), "value9");
+
+  let nextPatch = zeroOpPatch;
+  const rt = {
+    wasmBytes: 0,
+    call(op) {
+      if (op === 6) return adoptPatch; // ADOPT
+      if (op === 2) return nextPatch;  // EVENT
+      return new Uint8Array(0);
+    },
+  };
+  const prevDoc = globalThis.document;
+  globalThis.document = { createElement: (t) => new CtrlEl(t) };
+  try {
+    const inst = mountIsland(root, rt, 1n, "otp");
+    // Adopted value "4": typing rejected "a" -> WASM emits 0-op BWOP frame -> DOM resets to "4"
+    ssrInp.value = "4a";
+    root.listeners.get("input")({ target: ssrInp, isComposing: false });
+    assert.equal(ssrInp.value, "4");
+
+    // Accepted update to "9": WASM emits SET_PROP_STR("value", "9") -> DOM updates to "9"
+    nextPatch = setNinePatch;
+    ssrInp.value = "49";
+    root.listeners.get("input")({ target: ssrInp, isComposing: false });
+    assert.equal(ssrInp.value, "9");
+
+    // Duplicate digit "9" -> WASM emits 0-op BWOP frame -> DOM resets to "9"
+    nextPatch = zeroOpPatch;
+    ssrInp.value = "99";
+    root.listeners.get("input")({ target: ssrInp, isComposing: false });
+    assert.equal(ssrInp.value, "9");
+    inst.unmount();
+  } finally {
+    globalThis.document = prevDoc;
+  }
+}
+
+console.log("ok: test-v4.mjs (18/18 groups passed)");
