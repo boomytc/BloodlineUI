@@ -170,6 +170,17 @@ test "diff_viewer renders side-by-side at wide width, toggles/jumps hunks and fa
     let .Some(lcode_r) = scene.rect_of(split.child("srow-2").child("left").child("code")) else { assert false; return }
     assert std.f32.abs(lsign_r.w - 14.0) <= 0.5 && lsign_r.x + lsign_r.w <= lcode_r.x + 0.5
 
+    // Split mode center divider spans full row height and line gutters are 34pt.
+    let .Some(mid_r) = scene.rect_of(split.child("srow-2").child("mid")) else { assert false; return }
+    assert std.f32.abs(mid_r.w - 1.0) <= 0.5 && std.f32.abs(mid_r.h - left_r.h) <= 1.0
+    let .Some(lno_r) = scene.rect_of(split.child("srow-2").child("left").child("no")) else { assert false; return }
+    assert std.f32.abs(lno_r.w - 34.0) <= 0.5
+    // Quiet hunk header uses t.raised fill with 3pt left active bar and no clipping 4-sided border.
+    let .Some(h0_st) = wf_node_style(scene, split.child("hunk-0")) else { assert false; return }
+    assert h0_st.bg == .Some(color(theme(false).raised)) && h0_st.border_w == 0.0
+    let .Some(bar_r) = scene.rect_of(split.child("hunk-0").child("active-bar")) else { assert false; return }
+    assert std.f32.abs(bar_r.w - 3.0) <= 0.5
+
     // Jump to next hunk.
     scene.input(mut m, .Activate { id: dv.child("toolbar").child("controls").child("hunk-nav").child("next-hunk") })
     assert m.active_hunk == 1
@@ -194,8 +205,73 @@ test "diff_viewer renders side-by-side at wide width, toggles/jumps hunks and fa
     let .Some(unew_r) = nscene.rect_of(urow2.child("new")) else { assert false; return }
     let .Some(usign_r) = nscene.rect_of(urow2.child("sign")) else { assert false; return }
     let .Some(ucode_r) = nscene.rect_of(urow2.child("code")) else { assert false; return }
+    assert std.f32.abs(unew_r.w - 34.0) <= 0.5
     assert std.f32.abs(usign_r.w - 14.0) <= 0.5
     assert unew_r.x + unew_r.w <= usign_r.x + 0.5 && usign_r.x + usign_r.w <= ucode_r.x + 0.5
+}
+
+@derive(Copy)
+priv struct DiffReviewProbe {
+    mode: DiffMode = .SideBySide
+    collapsed: bool = false
+    active_hunk: u64 = 0
+    last_action: i64 = -1
+    last_hunk: i64 = -1
+}
+@derive(Copy)
+priv enum DiffReviewProbeMsg { Ev(DiffReviewEvent) }
+
+impl ui.App<DiffReviewProbeMsg> for DiffReviewProbe {
+    fn draw(s: DiffReviewProbe, mut v: ui.View<DiffReviewProbeMsg>) {
+        let patch = "@@ -1000,2 +1000,2 @@\n-let very_long_removed_identifier_for_wrapping_split_diff_rows = old_value_alpha_beta_gamma\n+let very_long_added_identifier_for_wrapping_split_diff_rows = new_value_alpha_beta_gamma_delta"
+        v.col("wrap", ui.Box { pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            diff_viewer_review(mut v, "dvr", DiffDocument { title: "long.blood", content: patch },
+                DiffViewerState { mode: s.mode, active_hunk: s.active_hunk, collapsed: s.collapsed, show_hunk_actions: true },
+                theme(true), { ev => .Ev(ev) }, 680.0)
+        }
+    }
+    fn on(mut s: DiffReviewProbe, msg: DiffReviewProbeMsg, mut _cmds: ui.Cmds<DiffReviewProbeMsg>) {
+        match msg {
+            .Ev(ev) => match ev {
+                .Viewer(.SetMode { mode }) => s.mode = mode
+                .Viewer(.JumpHunk { index }) => s.active_hunk = index
+                .Viewer(.ToggleHunk { .. }) => ()
+                .ToggleFile => s.collapsed = !s.collapsed
+                .HunkAction { index, action } => {
+                    s.last_hunk = index.to_i64()
+                    s.last_action = match action { .Copy => 1, .Accept => 2, .Reject => 3 }
+                }
+            }
+        }
+    }
+}
+
+test "diff_viewer_review keeps full-height split divider on wrapped rows, collapses file and emits hunk actions" {
+    let m = DiffReviewProbe {}
+    let scene = ui.Scene.open<DiffReviewProbeMsg>(512, 720.0, 520.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let dvr = ui.key("wrap").child("dvr")
+    let srow = dvr.child("body").child("split-rows").child("srow-1")
+    let .Some(lr) = scene.rect_of(srow.child("left")) else { assert false; return }
+    let .Some(rr) = scene.rect_of(srow.child("right")) else { assert false; return }
+    let .Some(mr) = scene.rect_of(srow.child("mid")) else { assert false; return }
+    let row_h = std.f32.max(lr.h, rr.h)
+    assert row_h > 24.0 && std.f32.abs(mr.h - row_h) <= 1.0
+
+    let hacts = dvr.child("body").child("split-rows").child("hunk-wrap-0").child("actions")
+    scene.input(mut m, .Activate { id: hacts.child("accept") })
+    assert m.last_hunk == 0 && m.last_action == 2
+    scene.input(mut m, .Activate { id: hacts.child("copy") })
+    assert m.last_action == 1
+    scene.input(mut m, .Activate { id: hacts.child("reject") })
+    assert m.last_action == 3
+
+    scene.input(mut m, .Activate { id: dvr.child("toolbar").child("summary").child("file-toggle") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.collapsed && scene.rect_of(dvr.child("body")).is_none()
 }
 
 @derive(Copy)
@@ -222,6 +298,10 @@ test "rich_notes renders headings, callouts, fenced code, lists, dividers and ta
     let doc = ui.key("wrap").child("notes").child("doc")
     assert scene.rect_of(doc.child("h-0")).is_some()
     assert scene.rect_of(doc.child("callout-3")).is_some()
+    let .Some(c3_st) = wf_node_style(scene, doc.child("callout-3")) else { assert false; return }
+    assert c3_st.border_w == 0.0
+    let .Some(c3_bar) = scene.rect_of(doc.child("callout-3").child("bar")) else { assert false; return }
+    assert std.f32.abs(c3_bar.w - 3.0) <= 0.5 && c3_bar.h > 20.0
     assert scene.rect_of(doc.child("callout-4")).is_some()
     assert scene.rect_of(doc.child("code-5")).is_some()
     assert scene.rect_of(doc.child("ul-6")).is_some()
@@ -275,10 +355,19 @@ test "workspace_bar triggers quick actions, ignores disabled actions and stacks 
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     assert_clean_workflow_frame(scene, 800.0, 220.0)
 
-    let bar = ui.key("wrap").child("wb").child("bar")
+    let wb = ui.key("wrap").child("wb")
+    assert scene.rect_of(wb.child("top-rule")).is_some()
+    let .Some(wb_st) = wf_node_style(scene, wb) else { assert false; return }
+    assert wb_st.border_w == 0.0
+    let bar = wb.child("bar")
     let .Some(lead) = scene.rect_of(bar.child("leading")) else { assert false; return }
     let .Some(trail) = scene.rect_of(bar.child("trailing")) else { assert false; return }
     assert lead.x < trail.x
+    // Zero errors stay muted while non-zero warnings take warning tint.
+    let diag = bar.child("leading").child("diagnostics")
+    let .Some(err_st) = wf_node_style(scene, diag.child("errors")) else { assert false; return }
+    let .Some(warn_st) = wf_node_style(scene, diag.child("warnings")) else { assert false; return }
+    assert err_st.color == .Some(color(theme(false).muted)) && warn_st.color == .Some(color(theme(false).warning))
 
     scene.input(mut m, .Activate { id: bar.child("trailing").child("actions").child("build") })
     assert m.last_action == 0
@@ -298,23 +387,54 @@ test "workspace_bar triggers quick actions, ignores disabled actions and stacks 
 priv struct DialogueProbe {
     draft: str = ""
     streaming: bool = true
+    step_open: bool = false
     copied: i64 = -1
     retried: i64 = -1
     sent: u64 = 0
     stopped: u64 = 0
+    last_step: str = ""
+    last_change: str = ""
+    last_pill: str = ""
+    width: f32 = 640.0
+    glass: bool = false
 }
 priv enum DialogueProbeMsg { Ev(DialogueEvent) }
 
 impl ui.App<DialogueProbeMsg> for DialogueProbe {
     fn draw(s: DialogueProbe, mut v: ui.View<DialogueProbeMsg>) {
+        let t = if s.glass { theme_styled(true, .LiquidGlass) } else { theme(false) }
         let turns = [
-            DialogueTurn { id: 1, speaker: "Mina Park", role: .User, body: "Summarize overlay rules.", timestamp: "10:01" },
-            DialogueTurn { id: 2, speaker: "Assistant", role: .Assistant, body: "Use overlay_backdrop for modals.", timestamp: "10:01", can_retry: true }
+            DialogueTurn {
+                id: 1, speaker: "Mina Park", role: .User,
+                body: "Summarize overlay rules.", timestamp: "10:01",
+                attachments: ["overlay.blood"]
+            },
+            DialogueTurn {
+                id: 2, speaker: "Assistant", role: .Assistant,
+                body: "## Rules\nUse `overlay_backdrop` for modals.\n\n- Keep modals non-nested",
+                timestamp: "10:01", can_retry: true,
+                steps: [DialogueStep {
+                    id: "think-1", label: "Worked 1m", meta: "2 files",
+                    detail: "Checked foundation.blood and feedback.blood",
+                    tone: .Accent, expanded: s.step_open
+                }],
+                changes: [DialogueChange {
+                    path: "packages/kit/workflows.blood", added: 81, removed: 8, action_label: "Review"
+                }]
+            },
+            DialogueTurn { id: 3, speaker: "Tool", role: .Tool, body: "blood test bloodlineui -> ok", timestamp: "10:02" }
+        ]
+        let pills: Vec<DialogueComposerPill> = [
+            DialogueComposerPill { id: "attach", label: "", icon: .Some(.Plus) },
+            DialogueComposerPill { id: "model", label: "Codex", active: true }
         ]
         v.col("wrap", ui.Box { pad: ui.Insets.all(SPACE_MD) }) { mut v =>
             dialogue_stream(mut v, "dlg", "Assistant", turns,
-                DialogueStreamState { draft: s.draft.clone(), streaming: s.streaming },
-                theme(false), { move ev => .Ev(move ev) }, 640.0)
+                DialogueStreamState {
+                    draft: s.draft.clone(), streaming: s.streaming,
+                    composer_pills: move pills, composer_hint: "Cmd+Enter"
+                },
+                t, { move ev => .Ev(move ev) }, s.width)
         }
     }
     fn on(mut s: DialogueProbe, msg: DialogueProbeMsg, mut _cmds: ui.Cmds<DialogueProbeMsg>) {
@@ -325,38 +445,95 @@ impl ui.App<DialogueProbeMsg> for DialogueProbe {
                 .Stop => { s.stopped += 1; s.streaming = false }
                 .Copy { id } => s.copied = id.to_i64()
                 .Retry { id } => s.retried = id.to_i64()
+                .ToggleStep { turn_id, step_id } => {
+                    s.last_step = "$turn_id:$step_id"
+                    s.step_open = !s.step_open
+                }
+                .InspectChange { turn_id, path } => s.last_change = "$turn_id:$path"
+                .ComposerAction { id } => s.last_pill = id.clone()
             }
         }
     }
 }
 
-test "dialogue_stream handles copy, retry, stop streaming and composer send" {
+test "dialogue_stream renders asymmetric hierarchy, steps, changes, composer pills and Send/Stop morph" {
     let m = DialogueProbe {}
-    let scene = ui.Scene.open<DialogueProbeMsg>(512, 680.0, 620.0)
+    let scene = ui.Scene.open<DialogueProbeMsg>(1024, 680.0, 900.0)
     let shell = ui.FakeShell {}
     scene.prefer(.Instant)
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    assert_clean_workflow_frame(scene, 680.0, 620.0)
+    assert_clean_workflow_frame(scene, 680.0, 900.0)
 
     let dlg = ui.key("wrap").child("dlg")
-    scene.input(mut m, .Activate { id: dlg.child("turns").child("turn-1").child("header").child("copy") })
-    scene.input(mut m, .Activate { id: dlg.child("turns").child("turn-2").child("header").child("retry") })
-    scene.input(mut m, .Activate { id: dlg.child("streaming").child("stop") })
-    assert m.copied == 1 && m.retried == 2 && m.stopped == 1 && !m.streaming
+    let turn1 = dlg.child("turns").child("turn-1")
+    let turn2 = dlg.child("turns").child("turn-2")
+    // User bubble is right-aligned and narrower than the stream; attachment chip renders above it.
+    let .Some(t1_r) = scene.rect_of(turn1) else { assert false; return }
+    let .Some(bub_r) = scene.rect_of(turn1.child("bubble-wrap").child("bubble")) else { assert false; return }
+    let .Some(att_r) = scene.rect_of(turn1.child("attachments")) else { assert false; return }
+    assert bub_r.x > t1_r.x + 20.0 && bub_r.w < t1_r.w && att_r.y + att_r.h <= bub_r.y + 1.0
+    // Assistant turn is borderless directly on the canvas and renders markdown blocks.
+    let .Some(t2_st) = wf_node_style(scene, turn2) else { assert false; return }
+    assert t2_st.border_w == 0.0 && t2_st.bg.is_none()
+    assert scene.rect_of(turn2.child("body").child("h-0")).is_some()
+
+    // Collapsible step toggles detail visibility; file change pill emits InspectChange.
+    let step1 = turn2.child("steps").child("step-think-1")
+    assert scene.rect_of(step1.child("detail")).is_none()
+    scene.input(mut m, .Activate { id: step1.child("toggle") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.last_step == "2:think-1" && m.step_open && scene.rect_of(step1.child("detail")).is_some()
+
+    scene.input(mut m, .Activate { id: turn2.child("changes").child("change-0") })
+    assert m.last_change == "2:packages/kit/workflows.blood"
+
+    // Micro-footer copy/retry, composer pill action, and circular Stop -> Send morph.
+    scene.input(mut m, .Activate { id: turn1.child("footer").child("copy") })
+    scene.input(mut m, .Activate { id: turn2.child("footer").child("retry") })
+    let comp = dlg.child("composer")
+    let .Some(in_st) = wf_node_style(scene, comp.child("input")) else { assert false; return }
+    assert in_st.border_w == 0.0
+    scene.input(mut m, .Activate { id: comp.child("toolbar").child("pills").child("pill-attach") })
+    let stop_id = comp.child("toolbar").child("actions").child("stop")
+    let .Some(stop_r) = scene.rect_of(stop_id) else { assert false; return }
+    assert std.f32.abs(stop_r.w - 32.0) <= 0.5 && std.f32.abs(stop_r.h - 32.0) <= 0.5
+    scene.input(mut m, .Activate { id: stop_id })
+    assert m.copied == 1 && m.retried == 2 && m.last_pill == "attach" && m.stopped == 1 && !m.streaming
 
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    scene.input(mut m, .Focus { id: dlg.child("composer").child("input") })
+    scene.input(mut m, .Focus { id: comp.child("input") })
     scene.input(mut m, .Commit { text: "Looks good", composed: false })
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     assert m.draft == "Looks good"
-    scene.input(mut m, .Activate { id: dlg.child("composer").child("send") })
+    let send_id = comp.child("toolbar").child("actions").child("send")
+    let .Some(send_r) = scene.rect_of(send_id) else { assert false; return }
+    assert std.f32.abs(send_r.w - 32.0) <= 0.5 && std.f32.abs(send_r.h - 32.0) <= 0.5
+    scene.input(mut m, .Activate { id: send_id })
     assert m.sent == 1 && m.draft.is_empty()
+
+    // LiquidGlass composer wraps shadow on outer container so glass quad has zero shadow_blur.
+    let gm = DialogueProbe { streaming: false, glass: true, width: 640.0 }
+    let gscene = ui.Scene.open<DialogueProbeMsg>(1024, 680.0, 900.0)
+    gscene.prefer(.Instant)
+    let _ = gscene.step_outline(gm, mut shell, ui.OutlineText {})
+    let gcomp = dlg.child("composer-shadow").child("composer")
+    let .Some(gcomp_st) = wf_node_style(gscene, gcomp) else { assert false; return }
+    assert gcomp_st.glass == .Surface && gcomp_st.shadow_blur == 0.0
+
+    // Narrow 380pt layout passes cleanly without overflow.
+    let nm = DialogueProbe { streaming: false, width: 348.0 }
+    let nscene = ui.Scene.open<DialogueProbeMsg>(1024, 380.0, 960.0)
+    nscene.prefer(.Instant)
+    let _ = nscene.step_outline(nm, mut shell, ui.OutlineText {})
+    assert_clean_workflow_frame(nscene, 380.0, 960.0)
 }
 
 priv struct LogStreamProbe {
     filter: LogFilter = .All
     query: str = ""
     selected: Option<u64> = .None
+    copied: u64 = 0
+    cleared: u64 = 0
     width: f32 = 720.0
 }
 priv enum LogStreamProbeMsg { Ev(LogStreamEvent) }
@@ -380,12 +557,14 @@ impl ui.App<LogStreamProbeMsg> for LogStreamProbe {
                 .SetQuery { query } => s.query = query.clone()
                 .ClearQuery => s.query = ""
                 .Select { id } => s.selected = .Some(id)
+                .Copy => s.copied += 1
+                .Clear => s.cleared += 1
             }
         }
     }
 }
 
-test "log_stream filters by level and search query, selects entries and fits 380pt" {
+test "log_stream aligns control bar heights, renders semantic dots, filters/selects and fits 380pt" {
     let m = LogStreamProbe { width: 720.0 }
     let scene = ui.Scene.open<LogStreamProbeMsg>(512, 720.0, 520.0)
     let shell = ui.FakeShell {}
@@ -394,6 +573,18 @@ test "log_stream filters by level and search query, selects entries and fits 380
     assert_clean_workflow_frame(scene, 720.0, 520.0)
 
     let logs = ui.key("wrap").child("logs")
+    // .Sm segmented control and .Sm search field match exact height with leading Search icon.
+    let .Some(lv_r) = scene.rect_of(logs.child("controls").child("levels")) else { assert false; return }
+    let .Some(sw_r) = scene.rect_of(logs.child("controls").child("search-wrap")) else { assert false; return }
+    assert std.f32.abs(lv_r.h - sw_r.h) <= 1.0
+    assert scene.rect_of(logs.child("controls").child("search-wrap").child("search-ico")).is_some()
+    let .Some(dot_r) = scene.rect_of(logs.child("rows").child("row-1").child("dot")) else { assert false; return }
+    assert std.f32.abs(dot_r.w - 6.0) <= 0.5 && std.f32.abs(dot_r.h - 6.0) <= 0.5
+
+    scene.input(mut m, .Activate { id: logs.child("header").child("copy") })
+    scene.input(mut m, .Activate { id: logs.child("header").child("clear") })
+    assert m.copied == 1 && m.cleared == 1
+
     scene.input(mut m, .Activate { id: logs.child("controls").child("levels").child("error") })
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     assert m.filter == .Error
@@ -423,9 +614,13 @@ test "log_stream filters by level and search query, selects entries and fits 380
 priv struct TerminalProbe {
     command: str = ""
     has_lines: bool = true
+    running: bool = false
     last_exit: Option<i32> = .Some(0i32)
     ran: u64 = 0
     cleared: u64 = 0
+    copied: u64 = 0
+    rerun: u64 = 0
+    stopped: u64 = 0
     width: f32 = 640.0
 }
 priv enum TerminalProbeMsg { Ev(TerminalConsoleEvent) }
@@ -440,7 +635,10 @@ impl ui.App<TerminalProbeMsg> for TerminalProbe {
         }
         v.col("wrap", ui.Box { pad: ui.Insets.all(SPACE_MD) }) { mut v =>
             terminal_console(mut v, "term", "Console", lines.view_of(),
-                TerminalConsoleState { command: s.command.clone(), last_exit: s.last_exit },
+                TerminalConsoleState {
+                    command: s.command.clone(), last_exit: s.last_exit,
+                    running: s.running, duration: "1.2s"
+                },
                 theme(false), { move ev => .Ev(move ev) }, s.width)
         }
     }
@@ -450,12 +648,15 @@ impl ui.App<TerminalProbeMsg> for TerminalProbe {
                 .EditCommand { value } => s.command = value.clone()
                 .Run => { s.ran += 1; s.command = ""; s.last_exit = .Some(0i32); s.has_lines = true }
                 .Clear => { s.cleared += 1; s.has_lines = false }
+                .Stop => { s.stopped += 1; s.running = false }
+                .Copy => s.copied += 1
+                .Rerun => s.rerun += 1
             }
         }
     }
 }
 
-test "terminal_console renders history and exit status, runs commands, clears output and fits 380pt" {
+test "terminal_console renders unified card with duration, copy/rerun/stop/clear, borderless prompt and fits 380pt" {
     let m = TerminalProbe { width: 640.0 }
     let scene = ui.Scene.open<TerminalProbeMsg>(512, 640.0, 480.0)
     let shell = ui.FakeShell {}
@@ -464,16 +665,36 @@ test "terminal_console renders history and exit status, runs commands, clears ou
     assert_clean_workflow_frame(scene, 640.0, 480.0)
 
     let term = ui.key("wrap").child("term")
+    let .Some(card_st) = wf_node_style(scene, term) else { assert false; return }
+    assert card_st.border_w == 1.0
+    assert scene.rect_of(term.child("hdr-rule")).is_some()
+    assert scene.rect_of(term.child("in-rule")).is_some()
     assert scene.rect_of(term.child("header").child("exit")).is_some()
+    assert scene.rect_of(term.child("header").child("duration")).is_some()
     assert scene.rect_of(term.child("output").child("line-1")).is_some()
+    let .Some(out_st) = wf_node_style(scene, term.child("output")) else { assert false; return }
+    assert out_st.bg == .Some(color(theme(false).page))
+
+    scene.input(mut m, .Activate { id: term.child("header").child("copy") })
+    scene.input(mut m, .Activate { id: term.child("header").child("rerun") })
+    assert m.copied == 1 && m.rerun == 1
 
     let cmd = term.child("input-bar").child("cmd-wrap").child("command")
+    let .Some(cmd_st) = wf_node_style(scene, cmd) else { assert false; return }
+    assert cmd_st.border_w == 0.0
     scene.input(mut m, .Focus { id: cmd })
     scene.input(mut m, .Commit { text: "blood lint", composed: false })
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     assert m.command == "blood lint"
     scene.input(mut m, .Activate { id: term.child("input-bar").child("run") })
     assert m.ran == 1 && m.command.is_empty()
+
+    m.running = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: term.child("input-bar").child("stop") })
+    assert m.stopped == 1 && !m.running
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
 
     scene.input(mut m, .Activate { id: term.child("header").child("clear") })
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
@@ -578,4 +799,38 @@ test "workflow Dialogue and Terminal align composer inline on wide layouts, stac
     let .Some(nce_r) = narrow.rect_of(chat_bar.child("edit")) else { assert false; return }
     let .Some(ncb_r) = narrow.rect_of(chat_bar.child("confirm")) else { assert false; return }
     assert nce_r.y + nce_r.h <= ncb_r.y + 1.0
+}
+
+@derive(Copy)
+priv struct FlowRowThemeProbe {
+    high_contrast: bool = false
+}
+@derive(Copy)
+priv enum FlowRowThemeMsg { Noop }
+
+impl ui.App<FlowRowThemeMsg> for FlowRowThemeProbe {
+    fn draw(s: FlowRowThemeProbe, mut v: ui.View<FlowRowThemeMsg>) {
+        let t = if s.high_contrast { theme_high_contrast(false) } else { theme(false) }
+        let items: Vec<FlowItem> = [FlowItem { id: 0, label: "Active" }, FlowItem { id: 1, label: "Idle" }]
+        v.col("wrap", ui.Box { pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            workflow(mut v, "q", .Queue, FlowSpec { title: "Queue", items: move items }, FlowView { selected: 0 }, t, { move _ => .Noop })
+        }
+    }
+    fn on(mut _s: FlowRowThemeProbe, _msg: FlowRowThemeMsg, mut _cmds: ui.Cmds<FlowRowThemeMsg>) {}
+}
+
+test "legacy flow_row active selection is borderless in Standard and outlined in High Contrast AAA" {
+    let shell = ui.FakeShell {}
+    let std_scene = ui.Scene.open<FlowRowThemeMsg>(256, 480.0, 320.0)
+    std_scene.prefer(.Instant)
+    let _ = std_scene.step_outline(FlowRowThemeProbe { high_contrast: false }, mut shell, ui.OutlineText {})
+    let row0 = ui.key("wrap").child("q").child("job-0").child("entry").child("choose")
+    let .Some(std_st) = wf_node_style(std_scene, row0) else { assert false; return }
+    assert std_st.border_w == 0.0 && std_st.bg == .Some(color(theme(false).accent_soft))
+
+    let hc_scene = ui.Scene.open<FlowRowThemeMsg>(256, 480.0, 320.0)
+    hc_scene.prefer(.Instant)
+    let _ = hc_scene.step_outline(FlowRowThemeProbe { high_contrast: true }, mut shell, ui.OutlineText {})
+    let .Some(hc_st) = wf_node_style(hc_scene, row0) else { assert false; return }
+    assert hc_st.border_w == 1.0 && hc_st.border == .Some(color(theme_high_contrast(false).accent))
 }

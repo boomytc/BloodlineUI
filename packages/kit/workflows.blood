@@ -229,8 +229,11 @@ priv fn flow_row<Msg>(mut v: ui.View<Msg>, key: str, item: FlowItem, selected: b
     let active = selected && !item.blocked
     let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
     let use_glass = active && t.is_glass()
+    let outlined = active && !check && (t.is_high_contrast() || t.effective_style() == .Editorial)
+    let has_border = outlined || use_glass
     let style = v.style(ui.Style { focus_for: v.scope_id().child(key), corners: preset_corners(t), radius: ctrl_r,
-        border_w: 1.0, border: .Some(if active && !check { color(t.accent) } else if use_glass { color(t.accent).with_alpha(0.32) } else { ui.Color.clear() }),
+        border_w: if has_border { 1.0 } else { 0.0 },
+        border: if outlined { .Some(color(t.accent)) } else if use_glass { .Some(color(t.accent).with_alpha(0.32)) } else { .None },
         bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if active { color(t.accent_soft) } else { ui.Color.clear() }),
         glass: if use_glass { .Surface } else { .Flat },
         glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
@@ -543,6 +546,38 @@ priv fn wf_bordered_surface<Msg>(mut v: ui.View<Msg>, t: Theme) -> ui.StyleId {
     v.style(ui.Style { clip_children: true, ..v.lookup_style(base) })
 }
 
+priv fn wf_soft_surface<Msg>(mut v: ui.View<Msg>, t: Theme) -> ui.StyleId {
+    let base = wf_bordered_surface(mut v, t)
+    if t.is_high_contrast() || t.is_glass() || t.effective_style() == .Editorial {
+        return base
+    }
+    let st = v.lookup_style(base)
+    v.style(ui.Style { border: .Some(color(t.border).with_alpha(0.65)), ..st })
+}
+
+priv fn wf_status_dot<Msg>(mut v: ui.View<Msg>, key: str, ink: u32, size: f32 = 6.0) {
+    v.rect(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size },
+        style: v.style(ui.Style { bg: .Some(color(ink)), radius: size * 0.5 }) })
+    v.decorative()
+}
+
+priv fn wf_micro_icon<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, label: str, t: Theme, disabled: bool, move msg: Msg) {
+    let st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear()),
+        corners: preset_corners(t),
+        radius: 6.0,
+        hover_bg: .Some(if disabled { ui.Color.clear() } else { color(t.raised) }),
+        pressed_bg: .Some(if disabled { ui.Color.clear() } else { color(t.accent_soft) }),
+        focus_for: if disabled { ui.Id.none() } else { v.scope_id().child(key) }
+    })
+    v.row(key, ui.Box { w: .Fixed { pt: 26.0 }, h: .Fixed { pt: 26.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+        icon(mut v, "glyph", glyph, 13.0, if disabled { t.border } else { t.muted })
+    }
+    if !disabled { v.on_click(move msg) }
+    v.describe(if disabled { ui.DISABLED } else { 0u8 }, label)
+    v.describe_click_label(label)
+}
+
 priv fn diff_split_prefix(line: str) -> (str, str) {
     if line.is_empty() { return ("", "") }
     if line.starts_with("+") { return ("+", line[1..line.len()].clone()) }
@@ -592,13 +627,13 @@ priv fn flow_diff_block<Msg>(mut v: ui.View<Msg>, key: str, content: str, t: The
         let row_g = v.open_row_ix(i, ui.Box { min_h: 24.0, gap: SPACE_XS, align: .Start, pad: ui.Insets.xy(SPACE_SM, 3.0),
             style: v.style(ui.Style { bg: .Some(bg) }) })
         if kind != .Hunk {
-            number(mut v, "old", left_no, 12.0, t.muted, .Fixed { pt: 22.0 })
-            number(mut v, "new", right_no, 12.0, t.muted, .Fixed { pt: 22.0 })
+            number(mut v, "old", left_no, 12.0, t.muted, .Fixed { pt: 34.0 })
+            number(mut v, "new", right_no, 12.0, t.muted, .Fixed { pt: 34.0 })
             let (sign, body) = diff_split_prefix(line)
             diff_sign_cell(mut v, sign, ink)
-            text(mut v, "code", body, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(ink) })
+            text(mut v, "code", body, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(t.text) })
         } else {
-            text(mut v, "code", line, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(ink) })
+            text(mut v, "code", line, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(t.muted) })
         }
         v.end(move row_g)
     }
@@ -783,6 +818,34 @@ pub enum DiffViewerEvent {
     JumpHunk { index: u64 }
 }
 
+/// Hunk-level review action emitted by `diff_viewer_review`.
+@derive(Copy, Eq)
+pub enum DiffHunkAction { Copy, Accept, Reject }
+
+/// Document title and unified diff payload for `diff_viewer_review`.
+pub struct DiffDocument {
+    pub title: str = ""
+    pub content: str
+}
+
+/// Caller-owned presentation and collapse state for `diff_viewer_review`.
+pub struct DiffViewerState {
+    pub mode: DiffMode = .Unified
+    pub collapsed_hunks: Vec<u64> = []
+    pub active_hunk: u64 = 0u64
+    pub collapsed: bool = false
+    pub show_hunk_actions: bool = false
+}
+
+/// Extended events emitted by `diff_viewer_review`, wrapping `DiffViewerEvent`
+/// with file-level collapse and per-hunk review actions.
+@derive(Copy, Eq)
+pub enum DiffReviewEvent {
+    Viewer(DiffViewerEvent)
+    ToggleFile
+    HunkAction { index: u64, action: DiffHunkAction }
+}
+
 priv struct DiffHalfLine {
     line_no: u64
     text: str
@@ -899,64 +962,118 @@ pub fn diff_side_by_side_rows(content: str) -> Vec<DiffSplitRow> {
 }
 
 priv fn diff_tone(kind: DiffLineKind, t: Theme) -> (ui.Color, u32) {
+    let wash_alpha: f32 = if t.is_high_contrast() { 1.0 } else if t.dark { 0.58 } else { 0.78 }
     match kind {
-        .Added => (color(t.success_soft), t.success)
-        .Removed => (color(t.danger_soft), t.danger)
-        .Hunk => (color(t.accent_soft), t.accent)
+        .Added => (color(t.success_soft).with_alpha(wash_alpha), t.success)
+        .Removed => (color(t.danger_soft).with_alpha(wash_alpha), t.danger)
+        .Hunk => (color(t.raised), t.muted)
         .Context => (ui.Color.clear(), t.text)
     }
 }
 
-priv fn diff_hunk_header<Msg>(mut v: ui.View<Msg>, hunk_idx: u64, header: str, collapsed_hunks: [u64], active_hunk: u64, t: Theme, emit: (DiffViewerEvent) -> Msg) {
+priv fn diff_hunk_header<Msg>(mut v: ui.View<Msg>, hunk_idx: u64, header: str, collapsed_hunks: [u64], active_hunk: u64,
+    show_actions: bool, first_hunk: bool, t: Theme, emit: (DiffReviewEvent) -> Msg) {
     let collapsed = id_set_contains(collapsed_hunks, hunk_idx)
     let active = hunk_idx == active_hunk
-    let st = v.style(ui.Style {
-        bg: .Some(color(t.accent_soft)),
-        hover_bg: .Some(color(t.accent_soft).mix_srgb(color(t.accent), 0.1)),
-        border: .Some(if active { color(t.accent) } else { ui.Color.clear() }),
-        border_w: 1.0,
-        focus_for: v.scope_id().child("hunk-$hunk_idx")
-    })
+    let hc = t.is_high_contrast()
     let collapsed_glyph: IconGlyph = if t.is_rtl() { .ChevronLeft } else { .ChevronRight }
-    v.row("hunk-$hunk_idx", ui.Box { min_h: 28.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, 3.0), style: st }) { mut v =>
-        icon(mut v, "chev", if collapsed { collapsed_glyph } else { .ChevronDown }, 14.0, t.accent)
-        text(mut v, "hdr", header, t, Text { fill: true, mono: true, size: META_SIZE, strong: active, ink: .Some(t.accent) })
-        text(mut v, "state", if collapsed { tr(t, "Expand", "展开") } else { tr(t, "Collapse", "折叠") }, t, Text { size: 12.0, ink: .Some(t.accent) })
+    let row_bg = if hc && active { color(t.accent_soft) } else { color(t.raised) }
+    let hover_bg = if hc && active { color(t.accent_soft) } else { color(t.raised).mix_srgb(color(t.text), 0.05) }
+    if !first_hunk {
+        divider(mut v, "hunk-top-$hunk_idx", t, false)
     }
-    v.on_click(emit(.ToggleHunk { index: hunk_idx }))
-    v.describe(if collapsed { 0u8 } else { ui.EXPANDED }, header)
+    if show_actions {
+        let wrap_g = v.open_row("hunk-wrap-$hunk_idx", ui.Box {
+            min_h: 28.0, gap: 0.0, align: .Center,
+            style: v.style(ui.Style { bg: .Some(row_bg) })
+        })
+        v.rect("active-bar", ui.Box { w: .Fixed { pt: 3.0 }, h: .Fill,
+            style: v.style(ui.Style { bg: .Some(if active { color(t.accent) } else { ui.Color.clear() }) }) })
+        v.decorative()
+        let toggle_st = v.style(ui.Style {
+            bg: .Some(ui.Color.clear()),
+            hover_bg: .Some(hover_bg),
+            focus_for: v.scope_id().child("hunk-$hunk_idx")
+        })
+        v.row("hunk-$hunk_idx", ui.Box { w: .Fill, min_h: 28.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, 3.0), style: toggle_st }) { mut v =>
+            icon(mut v, "chev", if collapsed { collapsed_glyph } else { .ChevronDown }, 13.0, if active { t.accent } else { t.muted })
+            text(mut v, "hdr", header, t, Text { fill: true, mono: true, size: META_SIZE, strong: active, ink: .Some(if active { t.text } else { t.muted }) })
+            text(mut v, "state", if collapsed { tr(t, "Expand", "展开") } else { tr(t, "Collapse", "折叠") }, t, Text { size: 12.0, muted: true })
+        }
+        v.on_click(emit(.Viewer(.ToggleHunk { index: hunk_idx })))
+        v.describe(if collapsed { 0u8 } else { ui.EXPANDED }, header)
+        v.row("actions", ui.Box { w: .Hug, gap: 2.0, align: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v =>
+            wf_micro_icon(mut v, "copy", .Copy, tr(t, "Copy hunk", "复制变更块"), t, false, emit(.HunkAction { index: hunk_idx, action: .Copy }))
+            wf_micro_icon(mut v, "accept", .Check, tr(t, "Accept hunk", "接受变更块"), t, false, emit(.HunkAction { index: hunk_idx, action: .Accept }))
+            wf_micro_icon(mut v, "reject", .Close, tr(t, "Reject hunk", "拒绝变更块"), t, false, emit(.HunkAction { index: hunk_idx, action: .Reject }))
+        }
+        v.end(move wrap_g)
+    } else {
+        let st = v.style(ui.Style {
+            bg: .Some(row_bg),
+            hover_bg: .Some(hover_bg),
+            focus_for: v.scope_id().child("hunk-$hunk_idx")
+        })
+        v.row("hunk-$hunk_idx", ui.Box { min_h: 28.0, gap: 0.0, align: .Center, style: st }) { mut v =>
+            v.rect("active-bar", ui.Box { w: .Fixed { pt: 3.0 }, h: .Fill,
+                style: v.style(ui.Style { bg: .Some(if active { color(t.accent) } else { ui.Color.clear() }) }) })
+            v.decorative()
+            v.row("inner", ui.Box { w: .Fill, min_h: 28.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, 3.0) }) { mut v =>
+                icon(mut v, "chev", if collapsed { collapsed_glyph } else { .ChevronDown }, 13.0, if active { t.accent } else { t.muted })
+                text(mut v, "hdr", header, t, Text { fill: true, mono: true, size: META_SIZE, strong: active, ink: .Some(if active { t.text } else { t.muted }) })
+                text(mut v, "state", if collapsed { tr(t, "Expand", "展开") } else { tr(t, "Collapse", "折叠") }, t, Text { size: 12.0, muted: true })
+            }
+        }
+        v.on_click(emit(.Viewer(.ToggleHunk { index: hunk_idx })))
+        v.describe(if collapsed { 0u8 } else { ui.EXPANDED }, header)
+    }
+    divider(mut v, "hunk-bot-$hunk_idx", t, false)
 }
 
-/// Standalone unified / side-by-side diff viewer with line numbers, semantic tones, hunk jump/collapse
-/// and automatic fallback to unified mode below 640pt.
-pub fn diff_viewer<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str, mode: DiffMode,
-    collapsed_hunks: [u64], active_hunk: u64, t: Theme, emit: (DiffViewerEvent) -> Msg, available: f32 = 0.0) {
+@derive(Copy, Eq)
+priv struct DiffRenderConfig {
+    file_collapsible: bool = false
+    file_collapsed: bool = false
+    show_hunk_actions: bool = false
+}
+
+priv fn diff_viewer_render<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str, mode: DiffMode,
+    collapsed_hunks: [u64], active_hunk: u64, cfg: DiffRenderConfig, t: Theme, emit: (DiffReviewEvent) -> Msg, available: f32) {
     let width = wf_avail(v, available)
     let effective_mode = if mode == .SideBySide && width >= 640.0 { DiffMode.SideBySide } else { DiffMode.Unified }
     let (added, removed) = diff_counts(content)
     let hunk_count = diff_hunks(content).len()
     let compact = width < 520.0
+    let hc = t.is_high_contrast()
     let root = v.open_col(key, ui.Box { gap: SPACE_SM })
     defer v.end(move root)
     let bar_box = ui.Box { gap: SPACE_SM, align: if compact { .Start } else { .Center } }
     let bar = if compact { v.open_col("toolbar", bar_box) } else { v.open_row("toolbar", bar_box) }
     let sum_g = v.open_row("summary", ui.Box { w: if compact { .Fill } else { .Hug }, gap: SPACE_SM, align: .Center })
+    if cfg.file_collapsible {
+        let f_glyph: IconGlyph = if cfg.file_collapsed {
+            if t.is_rtl() { .ChevronLeft } else { .ChevronRight }
+        } else { .ChevronDown }
+        wf_micro_icon(mut v, "file-toggle", f_glyph,
+            if cfg.file_collapsed { tr(t, "Expand file", "展开文件") } else { tr(t, "Collapse file", "折叠文件") },
+            t, false, emit(.ToggleFile))
+    }
     if !title.is_empty() { text(mut v, "title", title, t, Text { strong: true, mono: true }) }
     badge(mut v, "added", "+$added", .Success, t)
     badge(mut v, "removed", "−$removed", .Danger, t)
     v.end(move sum_g)
     if !compact { v.spacer("push", .Fill, .Hug) }
     let ctrl_g = v.open_row("controls", ui.Box { w: .Hug, gap: SPACE_SM, align: .Center })
-    if hunk_count > 1u64 {
+    if hunk_count > 1u64 && !cfg.file_collapsed {
         let cur = std.num.min(active_hunk, hunk_count - 1u64)
         let nav_g = v.open_row("hunk-nav", ui.Box { w: .Hug, gap: SPACE_XS, align: .Center })
         icon_button(mut v, "prev-hunk", .ChevronUp, tr(t, "Previous hunk", "上一变更块"), t,
             Action { kind: .Ghost, size: .Sm, disabled: cur == 0u64 },
-            emit(.JumpHunk { index: if cur > 0u64 { cur - 1u64 } else { 0u64 } }))
+            emit(.Viewer(.JumpHunk { index: if cur > 0u64 { cur - 1u64 } else { 0u64 } })))
         text(mut v, "hunk-pos", "${cur + 1}/$hunk_count", t, Text { size: META_SIZE, mono: true, muted: true })
         icon_button(mut v, "next-hunk", .ChevronDown, tr(t, "Next hunk", "下一变更块"), t,
             Action { kind: .Ghost, size: .Sm, disabled: cur + 1u64 >= hunk_count },
-            emit(.JumpHunk { index: std.num.min(hunk_count - 1u64, cur + 1u64) }))
+            emit(.Viewer(.JumpHunk { index: std.num.min(hunk_count - 1u64, cur + 1u64) })))
         v.end(move nav_g)
     }
     let modes = [
@@ -964,12 +1081,14 @@ pub fn diff_viewer<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str,
         SegmentItem { key: "split", label: tr(t, "Split", "分栏") }
     ]
     segmented_control(mut v, "mode", modes, if mode == .SideBySide { 1u64 } else { 0u64 }, t,
-        { i => emit(.SetMode { mode: if i == 1u64 { .SideBySide } else { .Unified } }) }, .Sm, false, width)
+        { i => emit(.Viewer(.SetMode { mode: if i == 1u64 { .SideBySide } else { .Unified } })) }, .Sm, false, width)
     v.end(move ctrl_g)
     v.end(move bar)
 
+    if cfg.file_collapsed { return }
+
     let body_base = wf_bordered_surface(mut v, t)
-    let body_g = v.open_col("body", ui.Box { pad: ui.Insets.xy(0.0, 2.0),
+    let body_g = v.open_col("body", ui.Box { pad: ui.Insets.xy(0.0, 0.0),
         style: v.style(ui.Style { direction: .LeftToRight, ..v.lookup_style(body_base) }) })
     defer v.end(move body_g)
     if content.is_empty() {
@@ -979,16 +1098,18 @@ pub fn diff_viewer<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str,
         v.end(move emp_g)
         return
     }
+    let mid_hairline = color(t.border).with_alpha(if hc { 1.0 } else { 0.75 })
     if effective_mode == .SideBySide {
         let rows = diff_side_by_side_rows(content)
-        let cols: [ui.GridTrack; 2] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
+        let cols: [ui.GridTrack; 3] = [.Fr { n: 1.0 }, .Fixed { pt: 1.0 }, .Fr { n: 1.0 }]
         let split_g = v.open_col("split-rows", ui.Box { style: v.style(ui.Style { direction: .LeftToRight }) })
         defer v.end(move split_g)
         for i in 0..rows.len() {
             let row = rows[i]
             let collapsed = row.has_hunk && id_set_contains(collapsed_hunks, row.hunk_index)
             if row.kind == .Hunk {
-                diff_hunk_header(mut v, row.hunk_index, row.left_text, collapsed_hunks, active_hunk, t, emit)
+                diff_hunk_header(mut v, row.hunk_index, row.left_text, collapsed_hunks, active_hunk,
+                    cfg.show_hunk_actions, i == 0u64, t, emit)
                 if collapsed {
                     let col_g = v.open_row("collapsed-${row.hunk_index}", ui.Box { min_h: 24.0, align: .Center, pad: ui.Insets.xy(SPACE_MD, 3.0),
                         style: v.style(ui.Style { bg: .Some(color(t.raised)) }) })
@@ -1003,20 +1124,20 @@ pub fn diff_viewer<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str,
                 let (l_sign, l_body) = diff_split_prefix(row.left_text)
                 let (r_sign, r_body) = diff_split_prefix(row.right_text)
                 let grid_g = v.open_grid("srow-$i", ui.Box { w: .Fill }, cols)
-                let left_g = v.open_row("left", ui.Box { min_h: 24.0, gap: SPACE_XS, align: .Start, pad: ui.Insets.xy(SPACE_SM, 3.0),
+                let left_g = v.open_row("left", ui.Box { h: .Fill, min_h: 24.0, gap: SPACE_XS, align: .Start, pad: ui.Insets.xy(SPACE_SM, 3.0),
                     style: v.style(ui.Style { bg: .Some(l_bg) }) })
-                number(mut v, "no", l_no, 12.0, t.muted, .Fixed { pt: 26.0 })
+                number(mut v, "no", l_no, 12.0, t.muted, .Fixed { pt: 34.0 })
                 diff_sign_cell(mut v, l_sign, l_ink)
-                text(mut v, "code", l_body, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(l_ink) })
+                text(mut v, "code", l_body, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(t.text) })
                 v.end(move left_g)
-                let right_g = v.open_row("right", ui.Box { min_h: 24.0, gap: SPACE_XS, align: .Start, pad: ui.Insets.xy(SPACE_SM, 3.0),
-                    style: v.style(ui.Style { bg: .Some(r_bg) }) })
-                v.rect("mid", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: 16.0 },
-                    style: v.style(ui.Style { bg: .Some(color(t.border)) }) })
+                v.rect("mid", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fill,
+                    style: v.style(ui.Style { bg: .Some(mid_hairline) }) })
                 v.decorative()
-                number(mut v, "no", r_no, 12.0, t.muted, .Fixed { pt: 26.0 })
+                let right_g = v.open_row("right", ui.Box { h: .Fill, min_h: 24.0, gap: SPACE_XS, align: .Start, pad: ui.Insets.xy(SPACE_SM, 3.0),
+                    style: v.style(ui.Style { bg: .Some(r_bg) }) })
+                number(mut v, "no", r_no, 12.0, t.muted, .Fixed { pt: 34.0 })
                 diff_sign_cell(mut v, r_sign, r_ink)
-                text(mut v, "code", r_body, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(r_ink) })
+                text(mut v, "code", r_body, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(t.text) })
                 v.end(move right_g)
                 v.end(move grid_g)
             }
@@ -1037,7 +1158,8 @@ pub fn diff_viewer<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str,
                 seen_hunk = true
                 if diff_hunk_starts(line) is .Some((a, b)) { old_n = a; new_n = b }
                 let collapsed = id_set_contains(collapsed_hunks, hunk_idx)
-                diff_hunk_header(mut v, hunk_idx, line, collapsed_hunks, active_hunk, t, emit)
+                diff_hunk_header(mut v, hunk_idx, line, collapsed_hunks, active_hunk,
+                    cfg.show_hunk_actions, i == 0u64, t, emit)
                 if collapsed {
                     let col_g = v.open_row("collapsed-$hunk_idx", ui.Box { min_h: 24.0, align: .Center, pad: ui.Insets.xy(SPACE_MD, 3.0),
                         style: v.style(ui.Style { bg: .Some(color(t.raised)) }) })
@@ -1054,15 +1176,39 @@ pub fn diff_viewer<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str,
                     let (sign, body) = diff_split_prefix(line)
                     let row_g = v.open_row("urow-$i", ui.Box { min_h: 24.0, gap: SPACE_XS, align: .Start, pad: ui.Insets.xy(SPACE_SM, 3.0),
                         style: v.style(ui.Style { bg: .Some(bg) }) })
-                    number(mut v, "old", left_no, 12.0, t.muted, .Fixed { pt: 24.0 })
-                    number(mut v, "new", right_no, 12.0, t.muted, .Fixed { pt: 24.0 })
+                    number(mut v, "old", left_no, 12.0, t.muted, .Fixed { pt: 34.0 })
+                    number(mut v, "new", right_no, 12.0, t.muted, .Fixed { pt: 34.0 })
                     diff_sign_cell(mut v, sign, ink)
-                    text(mut v, "code", body, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(ink) })
+                    text(mut v, "code", body, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(t.text) })
                     v.end(move row_g)
                 }
             }
         }
     }
+}
+
+/// Standalone unified / side-by-side diff viewer with line numbers, quiet hunk chrome, hunk jump/collapse
+/// and automatic fallback to unified mode below 640pt.
+pub fn diff_viewer<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str, mode: DiffMode,
+    collapsed_hunks: [u64], active_hunk: u64, t: Theme, emit: (DiffViewerEvent) -> Msg, available: f32 = 0.0) {
+    diff_viewer_render(mut v, key, title, content, mode, collapsed_hunks, active_hunk,
+        DiffRenderConfig {}, t, { ev =>
+            match ev {
+                .Viewer(inner) => emit(inner)
+                _ => emit(.JumpHunk { index: 0u64 })
+            }
+        }, available)
+}
+
+/// Review-grade diff viewer with file-level collapse toggle and optional per-hunk Copy/Accept/Reject actions.
+pub fn diff_viewer_review<Msg>(mut v: ui.View<Msg>, key: str, doc: DiffDocument, state: DiffViewerState,
+    t: Theme, emit: (DiffReviewEvent) -> Msg, available: f32 = 0.0) {
+    diff_viewer_render(mut v, key, doc.title, doc.content, state.mode, state.collapsed_hunks.view_of(),
+        state.active_hunk, DiffRenderConfig {
+            file_collapsible: true,
+            file_collapsed: state.collapsed,
+            show_hunk_actions: state.show_hunk_actions
+        }, t, emit, available)
 }
 
 /// Semantic tone for blockquotes and GitHub-style Markdown callouts.
@@ -1332,9 +1478,20 @@ priv fn rich_notes_blocks<Msg>(mut v: ui.View<Msg>, content: str, t: Theme) {
                     .Warning => (t.warning_soft, t.warning, .Warning, tr(t, "Warning", "注意"))
                     .Caution => (t.danger_soft, t.danger, .Error, tr(t, "Caution", "警示"))
                 }
+                let hc = t.is_high_contrast()
                 let call_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
-                let call_g = v.open_col("callout-$b_idx", ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM),
-                    style: v.style(ui.Style { bg: .Some(color(bg)), border: .Some(color(if kind == .Quote { t.border } else { ink })), border_w: 1.0, corners: preset_corners(t), radius: call_r }) })
+                let bar_ink = if kind == .Quote { t.muted } else { ink }
+                let call_g = v.open_row("callout-$b_idx", ui.Box { gap: 0.0,
+                    style: v.style(ui.Style {
+                        bg: .Some(color(bg)),
+                        border: if hc { .Some(color(bar_ink)) } else { .None },
+                        border_w: if hc { 1.0 } else { 0.0 },
+                        corners: preset_corners(t), radius: call_r, clip_children: true
+                    }) })
+                v.rect("bar", ui.Box { w: .Fixed { pt: 3.0 }, h: .Fill,
+                    style: v.style(ui.Style { bg: .Some(color(bar_ink)) }) })
+                v.decorative()
+                let content_g = v.open_col("content", ui.Box { w: .Fill, gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) })
                 if !label.is_empty() {
                     let hdr_g = v.open_row("hdr", ui.Box { gap: SPACE_XS, align: .Center })
                     icon(mut v, "ico", glyph, 15.0, ink)
@@ -1344,12 +1501,15 @@ priv fn rich_notes_blocks<Msg>(mut v: ui.View<Msg>, content: str, t: Theme) {
                 if !body_txt.is_empty() {
                     text(mut v, "copy", body_txt, t, Text { fill: true })
                 }
+                v.end(move content_g)
                 v.end(move call_g)
             }
             .CodeBlock { lang, code } => {
+                let hc = t.is_high_contrast()
                 let code_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+                let code_border = if hc { color(t.border) } else { color(t.border).with_alpha(0.65) }
                 let code_g = v.open_col("code-$b_idx", ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM),
-                    style: v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, corners: preset_corners(t), radius: code_r, direction: .LeftToRight }) })
+                    style: v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(code_border), border_w: 1.0, corners: preset_corners(t), radius: code_r, direction: .LeftToRight }) })
                 if !lang.is_empty() {
                     text(mut v, "lang", lang, t, Text { size: 12.0, mono: true, muted: true })
                 }
@@ -1387,7 +1547,7 @@ priv fn rich_notes_blocks<Msg>(mut v: ui.View<Msg>, content: str, t: Theme) {
                 if !headers.is_empty() {
                     let tracks: Vec<ui.GridTrack> = []
                     for _ in 0..headers.len() { tracks.push(.Fr { n: 1.0 }) }
-                    let tbl_g = v.open_col("tbl-$b_idx", ui.Box { pad: ui.Insets.xy(0.0, 2.0), style: wf_bordered_surface(mut v, t) })
+                    let tbl_g = v.open_col("tbl-$b_idx", ui.Box { pad: ui.Insets.xy(0.0, 2.0), style: wf_soft_surface(mut v, t) })
                     let hdr_g = v.open_grid("header", ui.Box { w: .Fill, gap: SPACE_SM, pad: ui.Insets.xy(SPACE_SM, 6.0),
                         style: v.style(ui.Style { bg: .Some(color(t.raised)) }) }, tracks.view_of())
                     for c in 0..headers.len() {
@@ -1458,34 +1618,57 @@ pub fn workspace_bar<Msg>(mut v: ui.View<Msg>, key: str, spec: WorkspaceBarSpec,
     on_action: (u64) -> Msg, available: f32 = 0.0) {
     let width = wf_avail(v, available)
     let compact = width < 600.0
-    let (sync_label, sync_tone): (str, BadgeTone) = match spec.sync {
-        .Clean => (tr(t, "Synced", "已同步"), .Success)
-        .Dirty => (tr(t, "Modified", "有修改"), .Warning)
-        .Syncing => (tr(t, "Syncing", "同步中"), .Accent)
-        .Offline => (tr(t, "Offline", "离线"), .Danger)
+    let (sync_label, sync_ink, sync_muted): (str, u32, bool) = match spec.sync {
+        .Clean => (tr(t, "Synced", "已同步"), t.success, true)
+        .Dirty => (tr(t, "Modified", "有修改"), t.warning, false)
+        .Syncing => (tr(t, "Syncing", "同步中"), t.accent, false)
+        .Offline => (tr(t, "Offline", "离线"), t.danger, false)
     }
-    let root = v.open_col(key, ui.Box { gap: SPACE_SM, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM), style: wf_bordered_surface(mut v, t) })
+    let root = v.open_col(key, ui.Box { w: .Fill, gap: 0.0, style: status_bar_style(mut v, t, StatusBarSpec { quiet: true }) })
     defer v.end(move root)
-    let bar_box = ui.Box { gap: SPACE_SM, align: if compact { .Start } else { .Center } }
+    divider(mut v, "top-rule", t, false)
+    let bar_box = ui.Box {
+        w: .Fill, min_h: 34.0, gap: SPACE_SM,
+        align: if compact { .Start } else { .Center },
+        pad: ui.Insets.xy(CONTROL_INSET, if compact { SPACE_SM } else { SPACE_XS }),
+        style: v.style(ui.Style { direction: theme_direction(t) })
+    }
     let bar = if compact { v.open_col("bar", bar_box) } else { v.open_row("bar", bar_box) }
     defer v.end(move bar)
-    let lead_g = v.open_row("leading", ui.Box { w: if compact { .Fill } else { .Hug }, gap: SPACE_SM, align: .Center })
-    icon(mut v, "branch-ico", .Code, 15.0, t.accent)
-    text(mut v, "branch", spec.branch, t, Text { size: META_SIZE, mono: true, strong: true })
-    if spec.sync == .Syncing && !t.is_reduced_motion() {
-        spinner(mut v, "sync-spin", 14.0, t.accent)
+    let lead_g = v.open_row("leading", ui.Box { w: if compact { .Fill } else { .Hug }, gap: SPACE_MD, align: .Center })
+    v.row("branch-wrap", ui.Box { w: .Hug, gap: SPACE_XS, align: .Center }) { mut v =>
+        icon(mut v, "branch-ico", .Code, 14.0, t.muted)
+        text(mut v, "branch", spec.branch, t, Text { size: META_SIZE, mono: true, strong: true })
     }
-    badge(mut v, "sync", sync_label, sync_tone, t)
-    badge(mut v, "errors", tr(t, "${spec.errors}E", "${spec.errors} 错"), if spec.errors > 0u64 { .Danger } else { .Neutral }, t)
-    badge(mut v, "warnings", tr(t, "${spec.warnings}W", "${spec.warnings} 警"), if spec.warnings > 0u64 { .Warning } else { .Neutral }, t)
+    v.row("sync", ui.Box { w: .Hug, gap: 5.0, align: .Center }) { mut v =>
+        if spec.sync == .Syncing && !t.is_reduced_motion() {
+            spinner(mut v, "sync-spin", 12.0, t.accent)
+        } else {
+            wf_status_dot(mut v, "sync-dot", sync_ink, 6.0)
+        }
+        text(mut v, "sync-label", sync_label, t, Text {
+            size: 12.0,
+            ink: .Some(if sync_muted { t.muted } else { sync_ink })
+        })
+    }
+    v.row("diagnostics", ui.Box { w: .Hug, gap: SPACE_SM, align: .Center }) { mut v =>
+        text(mut v, "errors", tr(t, "${spec.errors}E", "${spec.errors} 错"), t, Text {
+            size: 12.0, mono: true, strong: spec.errors > 0u64,
+            ink: .Some(if spec.errors > 0u64 { t.danger } else { t.muted })
+        })
+        text(mut v, "warnings", tr(t, "${spec.warnings}W", "${spec.warnings} 警"), t, Text {
+            size: 12.0, mono: true, strong: spec.warnings > 0u64,
+            ink: .Some(if spec.warnings > 0u64 { t.warning } else { t.muted })
+        })
+    }
     v.end(move lead_g)
     if !compact { v.spacer("gap", .Fill, .Hug) }
     let trail_g = v.open_row("trailing", ui.Box { w: if compact { .Fill } else { .Hug }, gap: SPACE_SM, align: .Center })
     if !spec.language.is_empty() {
-        text(mut v, "lang", spec.language, t, Text { size: META_SIZE, mono: true, muted: true })
+        text(mut v, "lang", spec.language, t, Text { size: 12.0, mono: true, muted: true })
     }
     if !spec.mode.is_empty() {
-        badge(mut v, "mode", spec.mode, .Neutral, t)
+        text(mut v, "mode", spec.mode, t, Text { size: 12.0, muted: true })
     }
     if !spec.shortcut_hint.is_empty() && !compact {
         kbd(mut v, "shortcut", spec.shortcut_hint, t)
@@ -1495,7 +1678,7 @@ pub fn workspace_bar<Msg>(mut v: ui.View<Msg>, key: str, spec: WorkspaceBarSpec,
         for i in 0..spec.actions.len() {
             let act = spec.actions[i]
             action(mut v, act.id, act.label, t, Action {
-                kind: if act.primary { .Primary } else { .Outline },
+                kind: if act.primary { .Primary } else { .Ghost },
                 size: .Sm, disabled: act.disabled
             }, on_action(i))
         }
@@ -1508,6 +1691,33 @@ pub fn workspace_bar<Msg>(mut v: ui.View<Msg>, key: str, spec: WorkspaceBarSpec,
 @derive(Copy, Eq)
 pub enum DialogueRole { User, Assistant, System, Tool }
 
+/// Collapsible thinking or tool-call step displayed above assistant prose.
+pub struct DialogueStep {
+    pub id: str
+    pub label: str
+    pub detail: str = ""
+    pub meta: str = ""
+    pub tone: BadgeTone = .Neutral
+    pub expanded: bool = false
+}
+
+/// Slim file-change summary pill displayed below assistant prose.
+pub struct DialogueChange {
+    pub path: str
+    pub added: i32 = 0i32
+    pub removed: i32 = 0i32
+    pub action_label: str = ""
+}
+
+/// Quiet ghost pill inside the unified floating composer toolbar.
+pub struct DialogueComposerPill {
+    pub id: str
+    pub label: str
+    pub icon: Option<IconGlyph> = .None
+    pub active: bool = false
+    pub disabled: bool = false
+}
+
 /// One conversation turn owned by the caller.
 pub struct DialogueTurn {
     pub id: u64
@@ -1516,6 +1726,10 @@ pub struct DialogueTurn {
     pub body: str
     pub timestamp: str = ""
     pub can_retry: bool = false
+    pub markdown: bool = true
+    pub attachments: Vec<str> = []
+    pub steps: Vec<DialogueStep> = []
+    pub changes: Vec<DialogueChange> = []
 }
 
 /// Caller-owned composer and streaming status for `dialogue_stream`.
@@ -1524,6 +1738,8 @@ pub struct DialogueStreamState {
     pub streaming: bool = false
     pub status: str = ""
     pub placeholder: str = ""
+    pub composer_pills: Vec<DialogueComposerPill> = []
+    pub composer_hint: str = ""
 }
 
 /// Typed events emitted by `dialogue_stream`.
@@ -1533,77 +1749,352 @@ pub enum DialogueEvent {
     Stop
     Copy { id: u64 }
     Retry { id: u64 }
+    ToggleStep { turn_id: str, step_id: str }
+    InspectChange { turn_id: str, path: str }
+    ComposerAction { id: str }
 }
 
-/// Strongly-typed AI / multi-speaker conversation stream with speaker avatars, role badges,
-/// streaming spinner, copy/retry/stop controls and message composer.
-pub fn dialogue_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, turns: [DialogueTurn], state: DialogueStreamState,
-    t: Theme, emit: (move DialogueEvent) -> Msg from {}, available: f32 = 0.0) -> () from {} {
-    let width = wf_avail(v, available)
+priv fn dialogue_step_ink(tone: BadgeTone, t: Theme) -> u32 {
+    match tone {
+        .Neutral => t.muted
+        .Accent => t.accent
+        .Success => t.success
+        .Warning => t.warning
+        .Danger => t.danger
+    }
+}
+
+priv fn dialogue_composer_inner<Msg>(mut v: ui.View<Msg>, state: DialogueStreamState, can_send: bool,
+    width: f32, t: Theme, emit: (move DialogueEvent) -> Msg from {}) -> () from {} {
     let narrow = width < 480.0
-    let can_send = !state.streaming && !state.draft.trim().is_empty()
-    let root = v.open_col(key, ui.Box { gap: SPACE_MD })
-    defer v.end(move root)
-    if !title.is_empty() { heading(mut v, "title", title, t, SECTION_SIZE) }
-    let turns_g = v.open_col("turns", ui.Box { gap: SPACE_SM })
-    if turns.is_empty() {
-        text(mut v, "empty", tr(t, "No messages yet", "暂无对话记录"), t, Text { muted: true })
-    }
-    for i in 0..turns.len() {
-        let turn = turns[i]
-        let (role_label, role_tone): (str, BadgeTone) = match turn.role {
-            .User => (tr(t, "User", "用户"), .Neutral)
-            .Assistant => (tr(t, "Assistant", "助手"), .Accent)
-            .System => (tr(t, "System", "系统"), .Warning)
-            .Tool => (tr(t, "Tool", "工具"), .Success)
-        }
-        let card_g = v.open_col("turn-${turn.id}", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: wf_bordered_surface(mut v, t) })
-        let hdr_g = v.open_row("header", ui.Box { gap: SPACE_SM, align: .Center })
-        avatar(mut v, "avatar", avatar_initials(turn.speaker), 26.0, t, turn.role == .Assistant)
-        text(mut v, "speaker", turn.speaker, t, Text { strong: true })
-        badge(mut v, "role", role_label, role_tone, t)
-        v.spacer("push", .Fill, .Hug)
-        if !turn.timestamp.is_empty() && !narrow {
-            text(mut v, "ts", turn.timestamp, t, Text { size: 12.0, mono: true, muted: true })
-        }
-        icon_button(mut v, "copy", .Copy, tr(t, "Copy message", "复制消息"), t, Action { kind: .Ghost, size: .Sm }, emit(.Copy { id: turn.id }))
-        if turn.can_retry {
-            icon_button(mut v, "retry", .Refresh, tr(t, "Retry turn", "重试回复"), t, Action { kind: .Ghost, size: .Sm }, emit(.Retry { id: turn.id }))
-        }
-        v.end(move hdr_g)
-        text(mut v, "body", turn.body, t, Text { fill: true, mono: turn.role == .Tool })
-        v.end(move card_g)
-    }
-    v.end(move turns_g)
-    if state.streaming {
-        let st_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
-        let stream_g = v.open_row("streaming", ui.Box { gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM),
-            style: v.style(ui.Style { bg: .Some(color(t.accent_soft)), corners: preset_corners(t), radius: st_r }) })
-        if t.is_reduced_motion() {
-            icon(mut v, "spin", .Refresh, 16.0, t.accent)
-        } else {
-            spinner(mut v, "spin", 16.0, t.accent)
-        }
-        let live_copy = if state.status.is_empty() { tr(t, "Generating reply…", "正在生成回复…") } else { state.status.clone() }
-        text(mut v, "label", live_copy, t, Text { size: META_SIZE, fill: true, ink: .Some(t.accent) })
-        v.describe_live_polite()
-        action(mut v, "stop", tr(t, "Stop", "停止"), t, Action { kind: .Outline, size: .Sm }, emit(.Stop))
-        v.end(move stream_g)
-    }
-    let narrow_comp = width < 440.0
-    let comp_box = ui.Box { gap: SPACE_SM, align: if narrow_comp { .Start } else { .Center }, style: v.style(ui.Style { direction: theme_direction(t) }) }
-    let comp = if narrow_comp { v.open_col("composer", comp_box) } else { v.open_row("composer", comp_box) }
     let ph = if state.placeholder.is_empty() { tr(t, "Write a message…", "输入消息…") } else { state.placeholder.clone() }
     v.field("input", ph, state.draft, ui.FieldSpec {
         w: .Fill,
-        style: field_style_sized(mut v, t, FieldStyleSpec { empty: state.draft.is_empty() }),
+        style: field_style_sized(mut v, t, FieldStyleSpec { empty: state.draft.is_empty(), borderless: true }),
         h: .Fixed { pt: field_height(t) }
     }) { move value =>
         emit(.Draft { value: move value })
     }
     if can_send { v.on_key(.Enter, ui.Mods { cmd: true }, emit(.Send)) }
-    action(mut v, "send", tr(t, "Send", "发送"), t, Action { kind: .Primary, disabled: !can_send, full: narrow_comp }, emit(.Send))
-    v.end(move comp)
+    let tb_g = v.open_row("toolbar", ui.Box {
+        w: .Fill, gap: SPACE_SM, align: .Center,
+        style: v.style(ui.Style { direction: theme_direction(t) })
+    })
+    if !state.composer_pills.is_empty() {
+        let pills_g = v.open_row("pills", ui.Box { w: .Hug, gap: SPACE_XS, align: .Center })
+        let max_pills = if narrow { std.num.min(2u64, state.composer_pills.len()) } else { state.composer_pills.len() }
+        for p_idx in 0..max_pills {
+            let pill = state.composer_pills[p_idx]
+            let p_ink = if pill.disabled { t.muted } else if pill.active { t.accent } else { t.muted }
+            let p_bg = if pill.active { color(t.accent_soft) } else { ui.Color.clear() }
+            let p_st = v.style(ui.Style {
+                bg: .Some(p_bg),
+                corners: .Capsule,
+                border: if pill.active && t.is_high_contrast() { .Some(color(t.accent)) } else { .None },
+                border_w: if pill.active && t.is_high_contrast() { 1.0 } else { 0.0 },
+                hover_bg: .Some(if pill.disabled { p_bg } else if pill.active { color(t.accent_soft) } else { color(t.raised) }),
+                pressed_bg: .Some(if pill.disabled { p_bg } else { color(t.accent_soft) }),
+                focus_for: if pill.disabled { ui.Id.none() } else { v.scope_id().child("pill-${pill.id}") }
+            })
+            v.row("pill-${pill.id}", ui.Box {
+                w: .Hug, h: .Fixed { pt: 26.0 }, gap: SPACE_XS, align: .Center,
+                pad: ui.Insets.xy(SPACE_SM, 0.0), style: p_st
+            }) { mut v =>
+                if pill.icon is .Some(g) { icon(mut v, "ico", g, 13.0, p_ink) }
+                if !pill.label.is_empty() {
+                    text(mut v, "lbl", pill.label, t, Text { size: 12.0, strong: pill.active, ink: .Some(p_ink) })
+                }
+            }
+            if !pill.disabled { v.on_click(emit(.ComposerAction { id: pill.id.clone() })) }
+            v.describe((if pill.disabled { ui.DISABLED } else { 0u8 }) | (if pill.active { ui.SELECTABLE | ui.SELECTED } else { 0u8 }),
+                if pill.label.is_empty() { pill.id.clone() } else { pill.label.clone() })
+        }
+        v.end(move pills_g)
+    }
+    v.spacer("push", .Fill, .Hug)
+    let act_g = v.open_row("actions", ui.Box { w: .Hug, gap: SPACE_SM, align: .Center })
+    if state.streaming {
+        let st_g = v.open_row("streaming", ui.Box { w: .Hug, gap: 6.0, align: .Center })
+        if t.is_reduced_motion() {
+            icon(mut v, "spin", .Refresh, 13.0, t.accent)
+        } else {
+            spinner(mut v, "spin", 13.0, t.accent)
+        }
+        if width >= 380.0 {
+            let live_copy = if state.status.is_empty() { tr(t, "Generating…", "正在生成…") } else { state.status.clone() }
+            text(mut v, "label", live_copy, t, Text { size: 12.0, muted: true })
+        }
+        v.describe_live_polite()
+        v.end(move st_g)
+        let stop_bg = color(t.accent)
+        let stop_st = v.style(ui.Style {
+            bg: .Some(stop_bg),
+            corners: .Capsule,
+            hover_bg: .Some(stop_bg.mix_srgb(color(t.text), 0.10)),
+            pressed_bg: .Some(stop_bg.mix_srgb(color(t.text), 0.18)),
+            focus_for: v.scope_id().child("stop")
+        })
+        v.row("stop", ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 }, align: .Center, justify: .Center, style: stop_st }) { mut v =>
+            v.rect("glyph", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: 10.0 },
+                style: v.style(ui.Style { bg: .Some(color(t.on_accent)), radius: 2.0 }) })
+            v.decorative()
+        }
+        v.on_click(emit(.Stop))
+        v.describe(0u8, tr(t, "Stop generating", "停止生成"))
+        v.describe_click_label(tr(t, "Stop", "停止"))
+    } else {
+        let hint = if !state.composer_hint.is_empty() { state.composer_hint.clone() } else { state.status.clone() }
+        if !hint.is_empty() && !narrow {
+            text(mut v, "hint", hint, t, Text { size: 12.0, muted: true })
+        }
+        let send_bg = if can_send { color(t.accent) } else { color(t.raised) }
+        let send_ink = if can_send { t.on_accent } else { t.muted }
+        let send_st = v.style(ui.Style {
+            bg: .Some(send_bg),
+            corners: .Capsule,
+            hover_bg: .Some(if can_send { send_bg.mix_srgb(color(t.text), 0.10) } else { send_bg }),
+            pressed_bg: .Some(if can_send { send_bg.mix_srgb(color(t.text), 0.18) } else { send_bg }),
+            focus_for: if can_send { v.scope_id().child("send") } else { ui.Id.none() }
+        })
+        v.row("send", ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 }, align: .Center, justify: .Center, style: send_st }) { mut v =>
+            icon(mut v, "glyph", .SortAsc, 15.0, send_ink)
+        }
+        if can_send { v.on_click(emit(.Send)) }
+        v.describe(if can_send { 0u8 } else { ui.DISABLED }, tr(t, "Send message", "发送消息"))
+        v.describe_click_label(tr(t, "Send", "发送"))
+    }
+    v.end(move act_g)
+    v.end(move tb_g)
+}
+
+/// Strongly-typed AI / agentic conversation stream with asymmetric speaker hierarchy (right-aligned
+/// tinted user pills, borderless markdown-capable assistant prose), collapsible thinking/tool steps,
+/// slim file-change summary pills and a unified floating composer card with circular Send/Stop morph.
+pub fn dialogue_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, turns: [DialogueTurn], state: DialogueStreamState,
+    t: Theme, emit: (move DialogueEvent) -> Msg from {}, available: f32 = 0.0) -> () from {} {
+    let width = wf_avail(v, available)
+    let narrow = width < 480.0
+    let hc = t.is_high_contrast()
+    let editorial = t.effective_style() == .Editorial
+    let can_send = !state.streaming && !state.draft.trim().is_empty()
+    let collapsed_chev: IconGlyph = if t.is_rtl() { .ChevronLeft } else { .ChevronRight }
+    let root = v.open_col(key, ui.Box { gap: SPACE_MD })
+    defer v.end(move root)
+    if !title.is_empty() { heading(mut v, "title", title, t, SECTION_SIZE) }
+    let turns_g = v.open_col("turns", ui.Box { gap: SPACE_MD })
+    if turns.is_empty() {
+        text(mut v, "empty", tr(t, "No messages yet", "暂无对话记录"), t, Text { muted: true })
+    }
+    for i in 0..turns.len() {
+        let turn = turns[i]
+        let turn_id_str = "${turn.id}"
+        match turn.role {
+            .User => {
+                let user_g = v.open_col("turn-${turn.id}", ui.Box { w: .Fill, gap: SPACE_XS, align: .End })
+                if !turn.attachments.is_empty() {
+                    let att_g = v.open_row("attachments", ui.Box { w: .Hug, gap: SPACE_XS, align: .Center })
+                    for a_idx in 0..turn.attachments.len() {
+                        let att_border = if hc { color(t.border) } else { color(t.border).with_alpha(0.65) }
+                        v.row("att-$a_idx", ui.Box {
+                            w: .Hug, h: .Fixed { pt: 24.0 }, gap: SPACE_XS, align: .Center,
+                            pad: ui.Insets.xy(SPACE_SM, 0.0),
+                            style: v.style(ui.Style {
+                                bg: .Some(color(t.raised)), border: .Some(att_border), border_w: 1.0,
+                                corners: preset_corners(t), radius: if editorial { 2.0 } else { 8.0 }
+                            })
+                        }) { mut v =>
+                            icon(mut v, "ico", .File, 12.0, t.muted)
+                            text(mut v, "name", turn.attachments[a_idx], t, Text { size: 12.0, mono: true, muted: true })
+                        }
+                    }
+                    v.end(move att_g)
+                }
+                let bubble_max = if narrow { width - 24.0 } else { std.f32.max(240.0, width * 0.74) }
+                let bubble_bg = if hc { color(t.raised) }
+                    else if t.is_glass() { color(t.accent_soft).with_alpha(if t.dark { 0.76 } else { 0.84 }) }
+                    else if t.dark { color(t.raised).mix_srgb(color(t.accent_soft), 0.35) }
+                    else { color(t.accent_soft) }
+                let bubble_r: f32 = if editorial { 2.0 } else { 16.0 }
+                let need_edge = hc || editorial
+                let bwrap_g = v.open_row("bubble-wrap", ui.Box { w: .Fill, justify: .End })
+                let bub_g = v.open_col("bubble", ui.Box {
+                    w: .Hug, max_w: bubble_max, gap: SPACE_XS,
+                    pad: ui.Insets.xy(SPACE_MD, 10.0),
+                    style: v.style(ui.Style {
+                        bg: .Some(bubble_bg),
+                        border: if need_edge { .Some(color(t.border)) } else { .None },
+                        border_w: if need_edge { 1.0 } else { 0.0 },
+                        corners: preset_corners(t), radius: bubble_r
+                    })
+                })
+                text(mut v, "body", turn.body, t, Text { fill: false })
+                v.end(move bub_g)
+                v.end(move bwrap_g)
+                let ftr_g = v.open_row("footer", ui.Box { w: .Hug, gap: SPACE_XS, align: .Center })
+                if !turn.timestamp.is_empty() && !narrow {
+                    text(mut v, "ts", turn.timestamp, t, Text { size: 12.0, mono: true, muted: true })
+                }
+                wf_micro_icon(mut v, "copy", .Copy, tr(t, "Copy message", "复制消息"), t, false, emit(.Copy { id: turn.id }))
+                v.end(move ftr_g)
+                v.end(move user_g)
+            }
+            .Assistant => {
+                let asst_g = v.open_col("turn-${turn.id}", ui.Box { w: .Fill, gap: SPACE_SM, pad: ui.Insets.xy(SPACE_XS, 2.0) })
+                if !turn.steps.is_empty() {
+                    let steps_g = v.open_col("steps", ui.Box { w: .Fill, gap: 4.0 })
+                    for s_idx in 0..turn.steps.len() {
+                        let step = turn.steps[s_idx]
+                        let s_ink = dialogue_step_ink(step.tone, t)
+                        let step_g = v.open_col("step-${step.id}", ui.Box { w: .Fill, gap: 4.0 })
+                        let st_btn = v.style(ui.Style {
+                            bg: .Some(ui.Color.clear()),
+                            hover_bg: .Some(color(t.raised)),
+                            corners: preset_corners(t), radius: if editorial { 2.0 } else { 6.0 },
+                            focus_for: v.scope_id().child("toggle")
+                        })
+                        v.row("toggle", ui.Box {
+                            w: .Hug, min_h: 26.0, gap: 6.0, align: .Center,
+                            pad: ui.Insets.xy(SPACE_XS, 2.0), style: st_btn
+                        }) { mut v =>
+                            if step.tone != .Neutral { wf_status_dot(mut v, "dot", s_ink, 6.0) }
+                            text(mut v, "label", step.label, t, Text { size: META_SIZE, muted: step.tone == .Neutral, ink: if step.tone == .Neutral { .None } else { .Some(s_ink) } })
+                            if !step.meta.is_empty() {
+                                text(mut v, "meta", step.meta, t, Text { size: 12.0, mono: true, muted: true })
+                            }
+                            icon(mut v, "chev", if step.expanded { .ChevronDown } else { collapsed_chev }, 12.0, t.muted)
+                        }
+                        v.on_click(emit(.ToggleStep { turn_id: turn_id_str.clone(), step_id: step.id.clone() }))
+                        v.describe(if step.expanded { ui.EXPANDED } else { 0u8 }, step.label)
+                        if step.expanded && !step.detail.is_empty() {
+                            v.row("detail", ui.Box {
+                                w: .Fill, gap: SPACE_SM, pad: ui.Insets { left: SPACE_SM, right: SPACE_SM, top: 2.0, bottom: 4.0 }
+                            }) { mut v =>
+                                v.rect("rule", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fill,
+                                    style: v.style(ui.Style { bg: .Some(color(if step.tone == .Neutral { t.border } else { s_ink })), radius: 1.0 }) })
+                                v.decorative()
+                                text(mut v, "copy", step.detail, t, Text { fill: true, mono: true, size: 12.0, muted: true })
+                            }
+                        }
+                        v.end(move step_g)
+                    }
+                    v.end(move steps_g)
+                }
+                let body_g = v.open_col("body", ui.Box { w: .Fill, gap: SPACE_SM })
+                if turn.markdown {
+                    rich_notes_blocks(mut v, turn.body, t)
+                } else {
+                    text(mut v, "text", turn.body, t, Text { fill: true })
+                }
+                v.end(move body_g)
+                if !turn.changes.is_empty() {
+                    let ch_g = v.open_col("changes", ui.Box { w: .Fill, gap: SPACE_XS })
+                    for c_idx in 0..turn.changes.len() {
+                        let ch = turn.changes[c_idx]
+                        let ch_border = if hc { color(t.border) } else { color(t.border).with_alpha(0.72) }
+                        let ch_r: f32 = if editorial { 2.0 } else { 10.0 }
+                        let ch_st = v.style(ui.Style {
+                            bg: .Some(color(t.panel)),
+                            border: .Some(ch_border), border_w: 1.0,
+                            corners: preset_corners(t), radius: ch_r,
+                            hover_bg: .Some(color(t.raised)),
+                            pressed_bg: .Some(color(t.accent_soft)),
+                            focus_for: v.scope_id().child("change-$c_idx")
+                        })
+                        v.row("change-$c_idx", ui.Box {
+                            w: .Fill, min_h: 34.0, gap: SPACE_SM, align: .Center,
+                            pad: ui.Insets.xy(SPACE_MD, 5.0), style: ch_st
+                        }) { mut v =>
+                            icon(mut v, "ico", .File, 14.0, t.muted)
+                            text(mut v, "path", ch.path, t, Text { fill: true, mono: true, size: META_SIZE, strong: true })
+                            if ch.added > 0i32 {
+                                text(mut v, "add", "+${ch.added}", t, Text { size: 12.0, mono: true, strong: true, ink: .Some(t.success) })
+                            }
+                            if ch.removed > 0i32 {
+                                text(mut v, "del", "−${ch.removed}", t, Text { size: 12.0, mono: true, strong: true, ink: .Some(t.danger) })
+                            }
+                            let act_lbl = if ch.action_label.is_empty() { tr(t, "Review", "审阅") } else { ch.action_label.clone() }
+                            text(mut v, "act", act_lbl, t, Text { size: 12.0, muted: true })
+                            icon(mut v, "chev", collapsed_chev, 12.0, t.muted)
+                        }
+                        v.on_click(emit(.InspectChange { turn_id: turn_id_str.clone(), path: ch.path.clone() }))
+                        v.describe(0u8, "${ch.path} +${ch.added} -${ch.removed}")
+                    }
+                    v.end(move ch_g)
+                }
+                let ftr_g = v.open_row("footer", ui.Box { w: .Hug, gap: SPACE_XS, align: .Center })
+                wf_micro_icon(mut v, "copy", .Copy, tr(t, "Copy message", "复制消息"), t, false, emit(.Copy { id: turn.id }))
+                if turn.can_retry {
+                    wf_micro_icon(mut v, "retry", .Refresh, tr(t, "Retry turn", "重试回复"), t, false, emit(.Retry { id: turn.id }))
+                }
+                if !turn.timestamp.is_empty() && !narrow {
+                    text(mut v, "ts", turn.timestamp, t, Text { size: 12.0, mono: true, muted: true })
+                }
+                v.end(move ftr_g)
+                v.end(move asst_g)
+            }
+            .System | .Tool => {
+                let is_tool = turn.role == .Tool
+                let strip_bg = if hc { color(t.raised) } else { color(t.raised).with_alpha(if t.dark { 0.58 } else { 0.72 }) }
+                let strip_border = if hc { color(t.border) } else { color(t.border).with_alpha(0.60) }
+                let strip_r: f32 = if editorial { 2.0 } else { 10.0 }
+                let strip_g = v.open_col("turn-${turn.id}", ui.Box {
+                    w: .Fill, gap: SPACE_XS, pad: ui.Insets.xy(SPACE_MD, SPACE_SM),
+                    style: v.style(ui.Style {
+                        bg: .Some(strip_bg), border: .Some(strip_border), border_w: 1.0,
+                        corners: preset_corners(t), radius: strip_r
+                    })
+                })
+                let hdr_g = v.open_row("header", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center })
+                icon(mut v, "ico", if is_tool { .Terminal } else { .Info }, 13.0, t.muted)
+                let label = if turn.speaker.is_empty() {
+                    if is_tool { tr(t, "Tool", "工具") } else { tr(t, "System", "系统") }
+                } else { turn.speaker.clone() }
+                text(mut v, "speaker", label, t, Text { size: 12.0, strong: true, muted: true })
+                v.spacer("push", .Fill, .Hug)
+                if !turn.timestamp.is_empty() && !narrow {
+                    text(mut v, "ts", turn.timestamp, t, Text { size: 12.0, mono: true, muted: true })
+                }
+                wf_micro_icon(mut v, "copy", .Copy, tr(t, "Copy message", "复制消息"), t, false, emit(.Copy { id: turn.id }))
+                v.end(move hdr_g)
+                text(mut v, "body", turn.body, t, Text { fill: true, mono: is_tool, size: META_SIZE, muted: !is_tool })
+                v.end(move strip_g)
+            }
+        }
+    }
+    v.end(move turns_g)
+
+    // Unified floating composer card (outer shadow wrapper for LiquidGlass so QUAD_GLASS never mixes shadow lanes).
+    let comp_r: f32 = if editorial { 2.0 } else { 16.0 }
+    if t.is_glass() {
+        let shadow_st = v.style(ui.Style {
+            bg: .Some(ui.Color.clear()), corners: .Squircle, radius: comp_r,
+            shadow_blur: if t.dark { 20.0 } else { 16.0 }, shadow_dy: 6.0,
+            shadow_alpha: if t.dark { 0.42 } else { 0.14 }
+        })
+        let sh_g = v.open_col("composer-shadow", ui.Box { w: .Fill, style: shadow_st })
+        let card_st = glass_surface_style(mut v, t, GlassSurfaceSpec { radius: comp_r })
+        let comp_g = v.open_col("composer", ui.Box {
+            w: .Fill, gap: SPACE_SM, pad: ui.Insets.xy(SPACE_MD, SPACE_SM), style: card_st
+        })
+        dialogue_composer_inner(mut v, state, can_send, width, t, emit)
+        v.end(move comp_g)
+        v.end(move sh_g)
+    } else {
+        let comp_border = if hc || editorial { color(t.border) } else { color(t.border).with_alpha(0.82) }
+        let comp_st = v.style(ui.Style {
+            bg: .Some(color(t.panel)),
+            border: .Some(comp_border), border_w: 1.0,
+            corners: preset_corners(t), radius: comp_r,
+            shadow_blur: if editorial || hc { 0.0 } else if t.dark { 18.0 } else { 14.0 },
+            shadow_dy: if editorial || hc { 0.0 } else { 4.0 },
+            shadow_alpha: if editorial || hc { 0.0 } else if t.dark { 0.34 } else { 0.09 }
+        })
+        let comp_g = v.open_col("composer", ui.Box {
+            w: .Fill, gap: SPACE_SM, pad: ui.Insets.xy(SPACE_MD, SPACE_SM), style: comp_st
+        })
+        dialogue_composer_inner(mut v, state, can_send, width, t, emit)
+        v.end(move comp_g)
+    }
 }
 
 /// Severity level for structured log rows.
@@ -1629,6 +2120,8 @@ pub enum LogStreamEvent {
     SetQuery { query: str }
     ClearQuery
     Select { id: u64 }
+    Copy
+    Clear
 }
 
 /// Pure filter predicate matching a log entry against severity level and case-insensitive search query.
@@ -1645,12 +2138,14 @@ pub fn log_entry_matches(entry: LogEntry, filter: LogFilter, query: str) -> bool
     wf_fold(entry.message).contains(q) || wf_fold(entry.source).contains(q) || wf_fold(entry.timestamp).contains(q)
 }
 
-/// Strongly-typed structured log viewer with severity filter, live search query and monospace rows.
+/// Strongly-typed structured log viewer with height-aligned `.Sm` severity filter + search bar,
+/// compact semantic status dots and crisp monospace columns.
 pub fn log_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, entries: [LogEntry], filter: LogFilter,
     query: str, selected: Option<u64>, t: Theme, emit: (move LogStreamEvent) -> Msg from {}, available: f32 = 0.0) -> () from {} {
     let width = wf_avail(v, available)
     let narrow_bar = width < 560.0
     let narrow_row = width < 480.0
+    let sm_m = control_metrics_for(.Sm, t.density)
     let matched: Vec<u64> = []
     for i in 0..entries.len() {
         if log_entry_matches(entries[i], filter, query) { matched.push(i) }
@@ -1659,7 +2154,10 @@ pub fn log_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, entries: [LogE
     defer v.end(move root)
     let hdr_g = v.open_row("header", ui.Box { gap: SPACE_SM, align: .Center })
     if !title.is_empty() { heading(mut v, "title", title, t, SECTION_SIZE) }
-    badge(mut v, "count", "${matched.len()}/${entries.len()}", .Neutral, t)
+    text(mut v, "count", "${matched.len()}/${entries.len()}", t, Text { size: 12.0, mono: true, muted: true })
+    v.spacer("push", .Fill, .Hug)
+    wf_micro_icon(mut v, "copy", .Copy, tr(t, "Copy visible logs", "复制日志"), t, matched.is_empty(), emit(.Copy))
+    wf_micro_icon(mut v, "clear", .Trash, tr(t, "Clear logs", "清空日志"), t, entries.is_empty(), emit(.Clear))
     v.end(move hdr_g)
     let bar_box = ui.Box { gap: SPACE_SM, align: if narrow_bar { .Start } else { .Center } }
     let bar = if narrow_bar { v.open_col("controls", bar_box) } else { v.open_row("controls", bar_box) }
@@ -1684,16 +2182,28 @@ pub fn log_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, entries: [LogE
         }
         emit(.SetFilter { filter: next })
     }, .Sm, narrow_bar, width)
-    let sw_g = v.open_row("search-wrap", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center })
+    let search_border = color(t.muted).mix_srgb(color(t.panel), 0.22)
+    let sw_st = v.style(ui.Style {
+        bg: .Some(color(t.panel)),
+        border: .Some(search_border), border_w: 1.0,
+        corners: preset_corners(t), radius: preset_control_radius(t, sm_m),
+        direction: theme_direction(t)
+    })
+    let sw_g = v.open_row("search-wrap", ui.Box {
+        w: .Fill, h: .Fixed { pt: sm_m.height }, gap: SPACE_XS, align: .Center,
+        pad: ui.Insets.xy(SPACE_SM, 0.0), style: sw_st
+    })
+    icon(mut v, "search-ico", .Search, 13.0, t.muted)
     v.field("query", tr(t, "Filter logs…", "搜索日志…"), query, ui.FieldSpec {
-        style: field_style_sized(mut v, t, FieldStyleSpec { empty: query.is_empty() }),
-        h: .Fixed { pt: field_height(t) }
+        w: .Fill,
+        style: field_style_sized(mut v, t, FieldStyleSpec { empty: query.is_empty(), size: .Sm, borderless: true }),
+        h: .Fixed { pt: sm_m.height - 2.0 }
     }) { move value =>
         emit(.SetQuery { query: move value })
     }
     if !query.is_empty() {
         v.on_key(.Escape, ui.Mods {}, emit(.ClearQuery))
-        icon_button(mut v, "clear", .Close, tr(t, "Clear search", "清除搜索"), t, Action { kind: .Ghost, size: .Sm }, emit(.ClearQuery))
+        wf_micro_icon(mut v, "clear", .Close, tr(t, "Clear search", "清除搜索"), t, false, emit(.ClearQuery))
     }
     v.end(move sw_g)
     v.end(move bar)
@@ -1709,10 +2219,10 @@ pub fn log_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, entries: [LogE
     for k in 0..matched.len() {
         let entry = entries[matched[k]]
         let is_sel = selected == .Some(entry.id)
-        let (lvl_text, lvl_tone): (str, BadgeTone) = match entry.level {
-            .Info => ("INFO", .Accent)
-            .Warn => ("WARN", .Warning)
-            .Error => ("ERROR", .Danger)
+        let (lvl_text, lvl_ink): (str, u32) = match entry.level {
+            .Info => ("INFO", t.accent)
+            .Warn => ("WARN", t.warning)
+            .Error => ("ERR", t.danger)
         }
         if k > 0u64 { divider(mut v, "sep-${entry.id}", t, false) }
         let row_st = v.style(ui.Style {
@@ -1723,8 +2233,9 @@ pub fn log_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, entries: [LogE
         if narrow_row {
             let r_g = v.open_col("row-${entry.id}", ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(SPACE_SM, SPACE_SM), style: row_st })
             let m_g = v.open_row("meta", ui.Box { gap: SPACE_SM, align: .Center })
+            wf_status_dot(mut v, "dot", lvl_ink, 6.0)
+            text(mut v, "lvl", lvl_text, t, Text { size: 12.0, mono: true, strong: true, ink: .Some(lvl_ink) })
             text(mut v, "ts", entry.timestamp, t, Text { size: 12.0, mono: true, muted: true })
-            badge(mut v, "lvl", lvl_text, lvl_tone, t)
             if !entry.source.is_empty() {
                 text(mut v, "src", entry.source, t, Text { size: 12.0, mono: true, muted: true })
             }
@@ -1732,9 +2243,12 @@ pub fn log_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, entries: [LogE
             text(mut v, "msg", entry.message, t, Text { fill: true, mono: true, size: META_SIZE })
             v.end(move r_g)
         } else {
-            let r_g = v.open_row("row-${entry.id}", ui.Box { min_h: 34.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, 5.0), style: row_st })
+            let r_g = v.open_row("row-${entry.id}", ui.Box { min_h: 32.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, 4.0), style: row_st })
+            wf_status_dot(mut v, "dot", lvl_ink, 6.0)
+            v.text_box("lvl", lvl_text, .Fixed { pt: 34.0 }, .Hug, v.style(ui.Style {
+                color: .Some(color(lvl_ink)), font: ui.Font { size_pt: 12.0, face: ui.FACE_MONO }
+            }))
             text(mut v, "ts", entry.timestamp, t, Text { size: 12.0, mono: true, muted: true })
-            badge(mut v, "lvl", lvl_text, lvl_tone, t)
             if !entry.source.is_empty() {
                 text(mut v, "src", entry.source, t, Text { size: 12.0, mono: true, muted: true })
             }
@@ -1757,12 +2271,13 @@ pub struct TerminalLine {
     pub text: str
 }
 
-/// Caller-owned command draft, running flag and last exit status for `terminal_console`.
+/// Caller-owned command draft, running flag, duration and last exit status for `terminal_console`.
 pub struct TerminalConsoleState {
     pub command: str = ""
     pub last_exit: Option<i32> = .None
     pub running: bool = false
     pub prompt: str = "$"
+    pub duration: str = ""
 }
 
 /// Typed events emitted by `terminal_console`.
@@ -1770,32 +2285,60 @@ pub enum TerminalConsoleEvent {
     EditCommand { value: str }
     Run
     Clear
+    Stop
+    Copy
+    Rerun
 }
 
-/// Strongly-typed interactive command console with history lines, exit status badge and run/clear bar.
+/// Strongly-typed unified framed command console with compact status header, recessed monospace output
+/// surface and integrated `$ prompt` input strip.
 pub fn terminal_console<Msg>(mut v: ui.View<Msg>, key: str, title: str, lines: [TerminalLine], state: TerminalConsoleState,
     t: Theme, emit: (move TerminalConsoleEvent) -> Msg from {}, available: f32 = 0.0) -> () from {} {
     let width = wf_avail(v, available)
+    let narrow = width < 440.0
     let can_run = !state.running && !state.command.trim().is_empty()
     let prompt = if state.prompt.is_empty() { "$" } else { state.prompt.clone() }
-    let root = v.open_col(key, ui.Box { gap: SPACE_SM })
+    let sm_h = field_height(t, .Sm)
+    let hdr_bg = if t.is_high_contrast() { color(t.raised) } else { color(t.raised).with_alpha(if t.dark { 0.45 } else { 0.65 }) }
+    let out_bg = if t.is_glass() { color(t.page).with_alpha(if t.dark { 0.55 } else { 0.62 }) } else { color(t.page) }
+
+    let root = v.open_col(key, ui.Box { gap: 0.0, style: wf_bordered_surface(mut v, t) })
     defer v.end(move root)
-    let hdr_g = v.open_row("header", ui.Box { gap: SPACE_SM, align: .Center })
-    icon(mut v, "ico", .Terminal, 16.0, t.accent)
-    if !title.is_empty() { heading(mut v, "title", title, t, SECTION_SIZE) }
+
+    let hdr_g = v.open_row("header", ui.Box {
+        w: .Fill, min_h: 36.0, gap: SPACE_SM, align: .Center,
+        pad: ui.Insets.xy(SPACE_MD, 5.0),
+        style: v.style(ui.Style { bg: .Some(hdr_bg), direction: theme_direction(t) })
+    })
+    icon(mut v, "ico", .Terminal, 15.0, if state.running { t.accent } else { t.muted })
+    if !title.is_empty() {
+        text(mut v, "title", title, t, Text { size: META_SIZE, strong: true, mono: true })
+    }
     if state.running {
-        if !t.is_reduced_motion() { spinner(mut v, "spin", 14.0, t.accent) }
+        if !t.is_reduced_motion() { spinner(mut v, "spin", 13.0, t.accent) }
+        else { wf_status_dot(mut v, "dot", t.accent, 6.0) }
         badge(mut v, "status", tr(t, "Running", "运行中"), .Accent, t)
         v.describe_live_polite()
     } else if state.last_exit is .Some(code) {
+        wf_status_dot(mut v, "dot", if code == 0i32 { t.success } else { t.danger }, 6.0)
         let exit_label = if code == 0i32 { tr(t, "Exit 0", "退出 0") } else { tr(t, "Exit $code", "退出 $code") }
         badge(mut v, "exit", exit_label, if code == 0i32 { .Success } else { .Danger }, t)
     }
+    if !state.duration.is_empty() && !narrow {
+        text(mut v, "duration", state.duration, t, Text { size: 12.0, mono: true, muted: true })
+    }
+    v.spacer("push", .Fill, .Hug)
+    wf_micro_icon(mut v, "copy", .Copy, tr(t, "Copy output", "复制输出"), t, lines.is_empty(), emit(.Copy))
+    wf_micro_icon(mut v, "rerun", .Refresh, tr(t, "Rerun command", "重新运行"), t, state.running || lines.is_empty(), emit(.Rerun))
     action(mut v, "clear", tr(t, "Clear", "清空"), t, Action { kind: .Ghost, size: .Sm, disabled: lines.is_empty() }, emit(.Clear))
     v.end(move hdr_g)
-    let out_base = wf_bordered_surface(mut v, t)
-    let out_g = v.open_col("output", ui.Box { gap: SPACE_XS, pad: ui.Insets.all(SPACE_MD), min_h: 96.0,
-        style: v.style(ui.Style { direction: .LeftToRight, ..v.lookup_style(out_base) }) })
+
+    divider(mut v, "hdr-rule", t, false)
+
+    let out_g = v.open_col("output", ui.Box {
+        w: .Fill, gap: SPACE_XS, pad: ui.Insets.all(SPACE_MD), min_h: 96.0,
+        style: v.style(ui.Style { bg: .Some(out_bg), direction: .LeftToRight })
+    })
     if lines.is_empty() {
         text(mut v, "empty", tr(t, "Ready for command", "等待输入命令"), t, Text { mono: true, size: META_SIZE, muted: true })
     } else {
@@ -1810,21 +2353,32 @@ pub fn terminal_console<Msg>(mut v: ui.View<Msg>, key: str, title: str, lines: [
         }
     }
     v.end(move out_g)
-    let narrow_bar = width < 440.0
-    let bar_box = ui.Box { gap: SPACE_SM, align: if narrow_bar { .Start } else { .Center }, style: v.style(ui.Style { direction: theme_direction(t) }) }
-    let bar = if narrow_bar { v.open_col("input-bar", bar_box) } else { v.open_row("input-bar", bar_box) }
-    let cmd_g = v.open_row("cmd-wrap", ui.Box { w: .Fill, gap: SPACE_SM, align: .Center,
-        style: v.style(ui.Style { direction: .LeftToRight }) })
+
+    divider(mut v, "in-rule", t, false)
+
+    let bar_g = v.open_row("input-bar", ui.Box {
+        w: .Fill, gap: SPACE_SM, align: .Center,
+        pad: ui.Insets.xy(SPACE_MD, SPACE_XS),
+        style: v.style(ui.Style { direction: theme_direction(t) })
+    })
+    let cmd_g = v.open_row("cmd-wrap", ui.Box {
+        w: .Fill, gap: SPACE_SM, align: .Center,
+        style: v.style(ui.Style { direction: .LeftToRight })
+    })
     text(mut v, "prompt", prompt, t, Text { mono: true, strong: true, ink: .Some(t.accent) })
     v.field("command", tr(t, "Run command…", "输入命令…"), state.command, ui.FieldSpec {
         w: .Fill,
-        style: field_style_sized(mut v, t, FieldStyleSpec { empty: state.command.is_empty() }),
-        h: .Fixed { pt: field_height(t) }
+        style: field_style_sized(mut v, t, FieldStyleSpec { empty: state.command.is_empty(), size: .Sm, borderless: true }),
+        h: .Fixed { pt: sm_h }
     }) { move value =>
         emit(.EditCommand { value: move value })
     }
     if can_run { v.on_key(.Enter, ui.Mods {}, emit(.Run)) }
     v.end(move cmd_g)
-    action(mut v, "run", tr(t, "Run", "运行"), t, Action { kind: .Primary, disabled: !can_run, full: narrow_bar }, emit(.Run))
-    v.end(move bar)
+    if state.running {
+        action(mut v, "stop", tr(t, "Stop", "停止"), t, Action { kind: .Danger, size: .Sm }, emit(.Stop))
+    } else {
+        action(mut v, "run", tr(t, "Run", "运行"), t, Action { kind: .Primary, size: .Sm, disabled: !can_run }, emit(.Run))
+    }
+    v.end(move bar_g)
 }
