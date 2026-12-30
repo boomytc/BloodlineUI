@@ -1,5 +1,46 @@
 # 本地原生验收
 
+## 全套风格预设、液态玻璃、虚拟化与全量组件验收（2026-12-30，Blood 0.0.26）
+
+在 macOS arm64、Blood 0.0.26（`.blood/toolchains/0.0.26/`）上，基于当前主分支提交 `b95c209` 完成全量回归与原生视觉验收。本阶段在 `a0a0a76` 基线之上依次落地：真浮层与键盘漫游（`roving.blood`、`overlay_backdrop`/`overlay_floating`、四向抽屉、右键菜单、级联子菜单、多栏分栏、Dock 工作区）、富输入与数据虚拟化（`form_textarea`、`form_number_input`、`form_multi_combobox`、`form_date_range`/`form_time_picker`、`form_color_picker`、`data_table_pro`、原生 `v.list` 驱动的 `virtual_list`/`virtual_table`/`virtual_tree`、`sortable_list`、`chart_view`）、全套主题化基础原语、独立强类型工作流组件（`diff_viewer`、`rich_notes`、`workspace_bar`、`dialogue_stream`、`log_stream`、`terminal_console`）、复合行同心圆角与 RTL 对齐统一（`ad11d2f`），以及四套统一 `StylePreset`（`Standard`、`LiquidGlass`、`Editorial`、`Elevated`）与产品级 Apple 液态玻璃原语体系（`b95c209`）。全程仅使用官方 Blood 0.0.26 标准 UI API，无新增外部依赖，组件包 `caps: []`，绘制保持无状态。
+
+### 场景覆盖
+
+| 类别 | 场景族 | 设计数 |
+|---|---:|---:|
+| 导航与布局（Navigation） | 7 | 23 |
+| 表单与控件（Forms） | 7 | 29 |
+| 数据与内容（Data） | 7 | 23 |
+| 反馈与打断（Feedback） | 7 | 27 |
+| 专业工作流（Workflows） | 6 | 18 |
+| 合计 | 34 | 120 |
+
+### 实测结果
+
+| 项目 | 结果 |
+|---|---|
+| `python3 scripts/catalog.py --check` | 通过（34 类场景、120 种设计，目录与 Studio 注册表零漂移） |
+| `python3 scripts/contrast.py` | 4 套调色板 × 32 组 = **128 组** WCAG 对比度全部通过：浅色标准最低 **4.70∶1**（`success`/`accent_soft`）、深色标准最低 **5.46∶1**（`muted`/`accent_soft`）、高对比浅色 AAA 最低 **7.52∶1**（`success`/`accent_soft`）、高对比深色 AAA 最低 **7.67∶1**（`danger`/`accent_soft`） |
+| `blood lint packages/kit gallery` | 通过（**0 条**提示 / 0 lint findings） |
+| `blood test bloodlineui` | **80 / 80** 通过（0 失败、0 跳过、0 拒绝） |
+| `blood test studio` | **14 / 14** 通过（0 失败、0 跳过、0 拒绝）；无头单元测试合计 **94 / 94** 通过 |
+| `./start.sh --build-only` | 通过（`build/bloodlineui-studio` 2,780,495 字节） |
+| `python3 scripts/interactions.py` | **87 / 87** 原生交互探针全部通过（`artifacts/interactions/report.json`，覆盖全部新场景族、双语切换、高对比/密度/RTL/减动效、四套 `StylePreset` 切换、AAA 强制降级实体面与窄窗设置浮层） |
+| `python3 scripts/verify.py` | **276 / 276** 张有效无头 Metal PNG 截图（`artifacts/verification/report.json`：1200×800 浅色目录与 120 种设计共 121 张、1200×800 深色目录与 120 种设计共 121 张、640×800 场景族代表窄窗 34 张） |
+| 风格预设与复合行视觉核验 | 另行核验全部 4 套 `StylePreset`（`Standard`、`LiquidGlass`、`Editorial`、`Elevated`）渲染截图，以及重构后的 `sidebar_group` 在中文（`zh`）、RTL 与深色外观下的统一行轮廓与同心圆角视觉效果 |
+
+### 验证边界与平台约束
+
+- **已验证环境**：macOS arm64 无头 Metal 离屏渲染与 `ui.Scene` 原生事件注入。
+- **尚未验证范围**：前台物理键鼠输入、系统实时输入法（IME）候选窗口、VoiceOver 读屏、代码签名分发与安装包、Linux / Windows 宿主平台一致性；以及本轮文档提交之后的独立外部 Git 消费构建（需在提交进入 Git 历史后按新 `HEAD` 复验）。
+- **Blood 0.0.26 上游限制**：
+  - 原生浮层仅提供 2 层 z-order（常规内容层与 `overlay: true` 浮层），不支持任意多层嵌套 z-index 堆叠；
+  - `draw` 阶段不提供组件绝对坐标 `rect_of` 查询（锚定菜单/浮层定位由调用方布局或状态参数驱动）；
+  - 实时背景模糊 `frost` 为 macOS 专属特性且受 `MAX_FROSTED = 8` 每帧硬件槽位上限约束（因此本库仅在真浮层启用 `frost`，常规玻璃面使用无预算限制的 `QUAD_GLASS`）；
+  - 原生 `v.scroll` 与 `v.list` 当前仅支持纵向滚动。
+
+---
+
 ## 桌面组件扩展与矢量原语验收（2026-12-29，Blood 0.0.26）
 
 在 macOS arm64、Blood 0.0.26（`.blood/toolchains/0.0.26/`）上，于 `a0a0a76` 基线之上扩展统一控件尺寸阶梯（`ControlSize`）、语义软底色令牌、23 种画布绘制矢量图标、桌面原语、5 个新场景族（18 种新设计）以及 Studio `Cmd+K` 快速跳转面板。全程使用官方 Blood 0.0.26 标准 UI API，无新增外部依赖，组件绘制保持无状态。

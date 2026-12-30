@@ -4,49 +4,92 @@
 
 同一个对象可以对应多种任务。先判断这次操作会改变什么、结果能否撤回，以及哪些上下文需要保留，再选择布局和交互。
 
-- **导航**　频繁切换的目的地常驻，临时命令靠近对象。切换工作模式时保留定位线索；命令面板、锚定菜单、可调分栏和侧边抽屉按任务层级浮出或展开。
-- **表单**　标签常驻，错误和修正方法放在对应字段附近。区分即时设置和需要明确提交的草稿；筛选下拉、日历、分段验证码与快捷键录制各自匹配真实输入约束。
-- **数据**　用行浏览记录，用对齐的列比较属性，用排序表头、分页窗口和折叠区块组织较大集合。查看详情时保留当前选择。
-- **反馈**　有可靠总量时显示进度。等待时间未知时给出当前动作和可用出口，已知骨架布局时使用真实加载占位；非阻塞通知堆叠呈现，确认弹窗保持单层且不嵌套。
-- **工作流**　按任务安排工具。时间定位靠近媒体，批量操作靠近选择范围，代码差异、结构化笔记与状态栏服务持续编辑，危险操作在执行前显示影响对象。
+- **导航**　频繁切换的目的地常驻，临时命令靠近对象。切换工作模式时保留定位线索；命令面板、锚定菜单、右键菜单、级联子菜单、可调多栏分栏、四向抽屉与 Dock 工作区按任务层级浮出或展开。
+- **表单**　标签常驻，错误和修正方法放在对应字段附近。区分即时设置和需要明确提交的草稿；筛选单选/多选标签下拉、日历与日期区间、24 小时时间、分段验证码、快捷键录制、多行编辑器、数值步进与 HSV 拾色器各自匹配真实输入约束。
+- **数据**　用行浏览记录，用对齐的列比较属性，用可筛选/可调宽/可展开表格、分页窗口、折叠区块、原生 `v.list` 虚拟化列表/树、拖拽重排列表与多序列交互图表组织中大型集合。查看详情时保留当前选择。
+- **反馈**　有可靠总量时显示进度。等待时间未知时给出当前动作和可用出口，使用 GPU 驱动的不确定进度条或真实加载骨架而不伪造百分比；非阻塞通知堆叠呈现并按上限收敛溢出计数，确认弹窗保持单层且不嵌套。
+- **工作流**　按任务安排工具。时间定位靠近媒体，批量操作靠近选择范围，代码差异、结构化笔记、工作区状态栏、对话流、事件日志与运行终端各自具备强类型数据与事件契约，危险操作在执行前显示影响对象。
+
+## 统一主题轴与 StylePreset 风格体系
+
+`foundation.blood` 将主题状态收敛在一个 `Copy` 且 <= 64 字节的 `Theme` 结构体中：通过 `flags` 位标志紧凑编码四套全局视觉预设 `StylePreset`、布局方向（`THEME_RTL`）、动态效果偏好（`THEME_REDUCED_MOTION`）与高对比度开关（`THEME_HIGH_CONTRAST`），配合 `dark`、`locale`（`En` / `Zh`）和 `density`（`Compact` / `Default` / `Comfortable`）统一驱动全库 120 个设计。
+
+| 维度 | 枚举 / 构造器 | 行为规则 |
+|---|---|---|
+| 视觉风格预设 | `StylePreset`：`Standard` / `LiquidGlass` / `Editorial` / `Elevated`（`theme_styled` / `Theme.with_style`） | 由 `surface_style`、`preset_corners`、`preset_surface_radius`、`preset_popup_radius`、`preset_control_radius` 中心化解析。`Standard` 为克制的 10pt/7pt 圆角实体面；`LiquidGlass` 采用连续超椭圆 `.Squircle`、校准高光描边与浮层雾化玻璃；`Editorial` 采用 3pt 锐利圆角与 1pt 结构细线、零投影；`Elevated` 采用 `.Squircle` 与柔和多层投影。 |
+| 控件密度 | `Density`：`Compact` / `Default` / `Comfortable`（`Theme.with_density`） | `control_metrics_for(size, density)` 将 `Sm` / `Md` / `Lg` 与三档密度组合步进高度、水平内距、字号、图标尺寸、间距与圆角（如 `Md` 依次为 30 / 36 / 40 点）。 |
+| 布局方向 | `Theme.with_rtl` / `theme_direction` | 向原生 `ui.Style.direction` 传递 `.RightToLeft`，同步翻转侧栏缩进、折叠箭头方向、键盘左右漫游（`roving_horizontal`）与行内图标顺序。 |
+| 减少动态效果 | `Theme.with_reduced_motion` / `motion_pref` | 映射为 `ui.MotionPref.Reduced`，关闭弹层位移/淡入、抑制弹簧过渡，并将 `progress_indeterminate` 降级为静止状态条。 |
+| 高对比度 AAA | `theme_high_contrast`（>= 7.0∶1） | `Theme.effective_style()` 在 `is_high_contrast()` 为真时**强制降级为不透明 `Standard` 实体面**，自动关闭 `LiquidGlass` 半透明填充、`frost` 模糊与 `window_glass_knobs`，保证文本与语义色对比度不被底图稀释。 |
+
+## Apple Liquid Glass 产品级材质准则
+
+BloodlineUI 在 Blood 0.0.26 原生 Metal 光学管线上提供产品级液态玻璃原语，分为两种渲染路径并遵循严格的层次边界：
+
+1. **光学原语与宿主接线**：
+   - `glass_surface` / `glass_surface_style`（配置 `GlassSurfaceSpec`）：基础液态玻璃容器，依据明暗外观通过 `glass_rim_for` 分别校准线性 sRGB 高光、边缘光晕与折射参数。
+   - `glass_bar`：导航栏或工具栏；挂载在浮层（`overlay: true`）时自动启用 `frosted: true`。
+   - `glass_pill`：胶囊切换器、浮动状态簇或模式指示器（`.Capsule` + `.Pill`）。
+   - `glass_sheet`：居中模态玻璃面板；因 Blood `QUAD_GLASS` 着色器复用四元投影通道绘制高光边缘，由外层透明 `.Squircle` 容器独立承担投影，内层负责 `frosted` 玻璃与 `Escape`/遮罩关闭。
+   - `ActionStyle.Glass`：显式玻璃按钮变体，在高对比度模式下自动退化为描边实体按钮。
+   - `window_glass_knobs(t, corner_radius, clear)`：供宿主调用 `Window.set_glass` 配置整窗原生材质；非 `LiquidGlass` 或高对比度下自动返回 `ui.GlassKnobs.off()`。
+2. **`QUAD_GLASS` 与硬件 `frost` 预算分工**：
+   - 常规面板、工具栏、胶囊与按钮仅使用 `QUAD_GLASS`（高光描边 + 半透明着色），不消耗硬件模糊槽位。
+   - 实时背景模糊 `frost`（受 Blood 0.0.26 macOS-only `MAX_FROSTED = 8` 每帧上限约束）**仅允许在真浮层（`overlay: true && frosted: true`）启用**，覆盖命令面板、弹窗、抽屉、浮栏等瞬态顶层表面。
+3. **禁止用于高密度正文与数据行**：
+   - 液态玻璃仅用于结构性浮层、主导航栏、浮动胶囊与选中强调，**绝不施加在数据表格单元格、长列表正文行、代码差异行或密集表单字段背景上**，避免折射边缘与背景噪点干扰扫描效率。
 
 ## 基础控件与桌面原语
 
-同一视图只突出一个主操作。确认危险动作时，`Danger` 占用这个位置。其他命令按使用频率与边界需求选用 `Secondary`、`Outline` 或 `Ghost`。用组内间距和组间留白表达关系，只在结构边界使用分隔线。
+同一视图只突出一个主操作。确认危险动作时，`Danger` 占用这个位置。其他命令按使用频率与边界需求选用 `Secondary`、`Outline`、`Ghost` 或 `Glass`。用组内间距和组间留白表达关系，只在结构边界使用分隔线。
 
 | 选择 | 使用方式 |
 |---|---|
-| 固定标题的动作 | `action` 与 `icon_button` 遵循同一 `ControlSize`（`Sm` 28 / `Md` 36 / `Lg` 42 点），用同一几何边界表达正常、选中和禁用。选中时增加轮廓，禁用时保留可读的文字或图标。 |
+| 固定标题的动作 | `action` 与 `icon_button` 遵循同一 `ControlSize`（`Sm` / `Md` / `Lg`）与 `Density`，用同一几何边界表达正常、选中和禁用。选中时增加轮廓，禁用时保留可读的文字或图标。 |
 | 两种标题的动作 | `action_pair` 按较宽的标题预留位置。保存期间由调用方同时传入等待标题和禁用状态。播放与暂停可以共用位置并保持可操作。 |
-| 矢量图标与原语 | `icon` 直接在原生画布绘制 23 种 `IconGlyph`，避免不同系统字体的符号基线漂移。`badge`、`kbd`、`avatar` / `avatar_group`、`spinner`、`skeleton` / `skeleton_rows`、`toggle_group`（同样按 `ControlSize` 对齐高度）与 `status_line` 供各场景复用。 |
-| 输入与校验 | `field_style` 保持边框宽度一致。焦点由原生控件呈现，错误保留异常色并由宿主给出具体说明。 |
-| 可计量进度与等待 | `progress` 接收实际比例，向原生语义树提供只读范围。未知总量时使用 `spinner` 或 `loading_skeleton`，不伪造百分比。 |
-| 浮层与弹窗 | `popup_surface_style` 为命令面板、动作菜单、气泡面板、通知堆叠与模态框提供统一的背景、1 点边框、10 点圆角与阴影。弹层支持 `Escape` 关闭，`modal_dialog` 配合 `ModalSpec` 使用且不嵌套。 |
+| 矢量图标与媒体 | `icon` 直接在原生画布绘制 44 种 `IconGlyph`，避免系统字体符号基线漂移；另提供 `system_icon` 与 `media_image`。 |
+| 主题化交互原语 | 完整提供 `checkbox`（三态 `CheckState`）、`switch`、`radio_group`（含键盘漫游）、`slider`、`range_slider`、`segmented_control`、`toggle_group`、`badge`、`tag`（可移除胶囊）、`kbd`、`link`、`alert_banner`、`card` / `card_with_footer`、`empty_state`、`tooltip_box`、`hover_card`、`avatar` / `avatar_image` / `avatar_group`、`spinner`、`skeleton` / `skeleton_rows` 与 `status_line`。 |
+| 输入与校验 | `field_style` 保持 1 点边框宽度一致。焦点由原生控件呈现，错误仅切换异常色并由宿主给出具体说明。 |
+| 可计量进度与等待 | `progress` 接收实际比例并向语义树提供只读范围。未知总量时使用 `progress_indeterminate`（GPU `Drift.Slide` / `Drift.Breathe`，减动效时退化为静止条）、`spinner` 或 `loading_skeleton`，绝不伪造百分比。 |
+| 真浮层与弹窗 | `overlay_backdrop`（阻塞遮罩 + 点击遮罩与 `Escape` 关闭 + 前景吸收点击）与 `overlay_floating`（非阻塞浮层）配合 `overlay_surface_style` / `popup_surface_style` 服务命令面板、动作菜单、右键菜单、级联子菜单、气泡面板、通知堆叠、四向抽屉与单层模态框（`modal_dialog` / `modal_dialog_overlay`），模态框不嵌套。 |
 
-`foundation.blood` 中的正文为 14 点，常规控件（`ControlSize.Md`）高 36 点，水平内距 12 点，圆角 7 点；`control_metrics` 同步步进 `Sm` / `Md` / `Lg` 的高度、内距、字号、图标尺寸、间距与圆角。主题来自 `bloodlineui.Theme`，包含 `accent_soft`、`success_soft`、`warning_soft`、`danger_soft` 软底色令牌，`StyleId` 只在当前帧使用。
+## 复合行视觉对齐与同心圆角纪律
+
+当一行内同时承载主选择目标与次级图标操作（展开箭头、关闭按钮、行操作菜单、移除按钮）时，遵循统一几何规范：
+
+- **单一外轮廓 + 同心内嵌目标**：外层复合行使用统一高度（如 `ROW_HEIGHT` 40 点）、统一背景/悬停与外圆角 `outer`，内嵌图标目标通过共享私有原语 `inset_icon_target` 绘制，尺寸收窄至 `outer_h - 2 * inset`，内圆角由 `preset_inset_radius(t, outer, inset)` 计算，消除按钮外挂灰块与基线高低差。
+- **全库一致落点**：`sidebar_group`、`file_row`（`document_strip` 与 `document_index`）、`hierarchy_index`、`dock_area` 标签栏、`tag` 移除按钮、`form_multi_combobox` 标签芯片、`data_table_pro` 展开/行菜单按钮、`virtual_tree`、`alert_banner` 与 `sortable_list` 均按此规范统一对齐、悬停色阶与 RTL 方向镜像。
+
+## 无头状态机、虚拟化与独立工作流组件
+
+- **纯无头状态机与几何辅助（`roving.blood`）**：不依赖 `ui.View`，可供调用方与单元测试直接复验：
+  - 键盘漫游：`roving_first`、`roving_last`、`roving_next`、`roving_prev`、`roving_horizontal`（自动感知 RTL）、`roving_grid_step`（二维网格跳过禁用项）。
+  - 菜单与集合辅助：`safe_triangle_contains`（级联子菜单对角悬停安全区）、`toast_visible_count` / `toast_overflow_count`、`id_set_contains` / `id_set_toggle` / `id_set_toggle_exclusive`（无 64 位位掩码上限的开放集合）、`reorder_move_index`。
+- **原生 `v.list` 虚拟化与缓存（`data.blood`）**：`virtual_list`、`virtual_table`、`virtual_tree` 直接构建于 Blood 原生 `v.list` 窗口化原语（`vlist_from_count`、`vlist_from_rows`）及 `memo_col` 子树缓存之上，稳定承载数百至上千行记录与树节点，配合粘性分组头与键盘漫游。
+- **独立强类型工作流组件（`workflows.blood`）**：在保留通用 `workflow(FlowDesign, ...)` 入口的同时，提供独立语义化结构与事件枚举的专项组件：`diff_viewer`（统一/双栏对比、hunk 跳转与折叠）、`rich_notes`（Markdown 标题、引用/提示块、有序/无序列表、围栏代码块与管道表格）、`workspace_bar`、`dialogue_stream`、`log_stream`、`terminal_console`。
 
 ## Studio 中的浏览与试用
 
-宽窗侧栏将打开目录与展开分组分成两个焦点目标。将焦点移到箭头按钮后，按右箭头展开、左箭头收起。收起当前分组时，父级保留当前位置提示。点击这个高亮父项会重新显示当前位置并保留草稿。切换到窄窗后使用顶部大类导航。目录按场景分组，卡片标题以中性 `badge` 标示设计数量，整行打开设计。目录根据空间排成一至三列。侧栏列表与主内容滚动区在顶部呈现 12 点淡出边缘（`scroll_fade_top`），提示上方仍有内容。预览按标题实测宽度排列变体，窄窗为长标题留出换行空间。当前项用下划线标记，切换时仅改变标记的不透明度。原生弹簧可中断，在减少动效或即时模式下直接到达目标。
+宽窗（>= 960 点）侧栏将打开目录与展开分组拆分为共享同一 40 点轮廓的两个独立键盘焦点目标。将焦点移到内嵌箭头按钮后，LTR 下按右箭头展开、左箭头收起（RTL 下自动镜像）。收起当前分组时，父级保留高亮提示，点击可重新展开并保留演示草稿。窄窗（< 960 点）切换为顶部大类导航与设置浮层。目录按场景族排成一至三列，滚动区顶部呈现 12 点淡出边缘（`scroll_fade_top`）。
 
-按 `Cmd+K` 或点击侧栏/顶栏的 **Jump to pattern** 入口可打开基于 `command_palette` 的快速跳转面板并自动聚焦搜索框，按设计标题、场景族或大类实时筛选并直接跳转，按 `Escape`、再次按 `Cmd+K` 或点击遮罩均可关闭。用 Tab 和 Shift+Tab 移动键盘焦点，按空格或回车激活按钮。重复选择当前项或切换明暗外观会保留演示输入。选择另一种设计会初始化该示例。用 **Browse** 返回当前大类，用 **Reset demo** 重新开始当前示例。
+- **快速跳转**：按 `Cmd+K` 或点击侧栏/顶栏的 **Jump to pattern / 快速跳转设计** 打开基于 `command_palette` 的真浮层搜索面板，支持按中英文设计名、场景族或大类实时筛选，按 `Escape`、再次按 `Cmd+K` 或点击遮罩关闭。
+- **外观与无障碍面板**：宽窗侧栏底部与窄窗顶栏齿轮浮层均提供四套 `StylePreset`（标准 / 液态玻璃 / 极简 / 高程）、三档 `Density`（紧凑 / 标准 / 舒展）、`AAA` 高对比度、`RTL` 镜像、`Calm` 减动效、深浅外观与中英双语切换；切换这些选项保留当前演示输入。
+- **命令行直达与无头截图**：Studio 支持 `--style`、`--high-contrast`、`--density`、`--rtl`、`--reduced-motion`、`--lang`、`--dark`、`--scene`、`--list-scenes`、`--width` / `--height`、`--snap`、`--activate` / `--click` / `--input` / `--then`，既可交互试用，也可确定性地生成原生 Metal 截图。
 
 ## 可复用的布局约束
 
 | 使用场景 | 公开接口与尺寸（逻辑点） |
 |---|---|
 | 相关控件、工具条、内容区 | `SPACE_XS / SM / MD / LG / XL` 依次为 4、8、12、16、24。相邻操作用 4 或 8，区块间用 16 或 24。 |
-| 文字层级 | `META_SIZE` 13、`BODY_SIZE` 14、`SECTION_SIZE` 17、`TITLE_SIZE` 24、`METRIC_SIZE` 28。选中时保持字重和列宽不变。 |
-| 控件密度与圆角 | `ControlSize`（`Sm` 28、`Md` 36、`Lg` 42）由 `control_metrics` 统一驱动；内嵌徽标/键帽用 `INSET_RADIUS` 4，控件用 `CONTROL_RADIUS` 7，卡片与浮层用 `SURFACE_RADIUS` / `POPUP_RADIUS` 10。 |
-| 记录和卡片 | `ROW_HEIGHT` 40 作为单行最小高度，`CONTROL_INSET` 12 用于表头与各行，`SURFACE_RADIUS` 10 用于独立内容面。 |
-| 浮层与桌面组合 | `popup_surface_style` 统一命令面板、动作菜单、气泡面板、通知堆叠与单层模态框表面；`resizable_split`、`drawer_sheet`、`data_table`、`pagination` 与工作区差异/笔记/状态栏在窄窗下自动切换紧凑布局。 |
-| 多级导航 | 宿主传入 `SidebarGroup { current, expanded }`，由 `sidebar_group` 分发打开和折叠消息，用 `sidebar_item` 表示可换行子项。展开指示使用原生绘制箭头，分组图标由宿主提供。 |
-| 读数与状态 | `number` 使用等宽数字和右对齐。比较多行时传同一固定宽度或同宽填充列。普通描述用正文。核验成功、待处理风险、冲突分别使用 `success`、`warning`、`danger`（及对应 `*_soft` 底色）并保留状态文字。 |
-
-组合预览时，先扣掉侧栏、竖线、外边距和内容内距，再把剩余宽度交给 `records`、`compare`、`history`、`command_header`、`batch_command_bar` 或 `FlowSpec.available`。省略可用宽度时，比较分数条和历史条形图仍根据容器剩余空间伸缩。属性矩阵、折线图和工具条的宽度判断默认使用窗口宽度。队列和批量场景可同时提供 `FlowSpec.metric`、`status` 和 `FlowView.fraction`，从同一份任务数据计算读数和进度。没有可靠读数时让 `metric` 保持空串。
+| 文字层级 | `META_SIZE` 13、`BODY_SIZE` 14、`SECTION_SIZE` 17、`TITLE_SIZE` 24、`METRIC_SIZE` 28。选中时保持字重和列宽不变；比例字体截断使用字素安全的 `text_fit`。 |
+| 控件密度与预设圆角 | `ControlSize` × `Density` 由 `control_metrics_for` 统一驱动；外圆角与同心内圆角由 `preset_surface_radius`、`preset_popup_radius`、`preset_control_radius`、`preset_inset_radius` 统一解析。 |
+| 记录和卡片 | `ROW_HEIGHT` 40 作为单行最小高度，`CONTROL_INSET` 12 用于表头与各行，`surface` / `surface_style` 用于独立内容面。 |
+| 浮层与桌面组合 | `overlay_backdrop` / `overlay_floating` / `glass_sheet` / `popup_surface_style` 统一真浮层表面；`resizable_split`、`resizable_multi_split`、`dock_area`、`drawer_sheet`、`data_table` / `data_table_pro` 与工作流组件在窄窗下自动切换紧凑布局。 |
+| 多级导航 | 宿主传入 `SidebarGroup { current, expanded }`，由 `sidebar_group` 分发打开和折叠消息，用 `sidebar_item` 表示可换行子项，展开箭头与缩进自动适配 RTL。 |
+| 读数与状态 | `number` 使用等宽数字和右对齐。核验成功、待处理风险、冲突分别使用 `success`、`warning`、`danger`（及对应 `*_soft` 底色）并保留状态文字。 |
 
 ## 状态与场景索引
 
-组件在绘制时读取调用方提供的状态，通过稳定 ID 和语义消息交互。宿主负责异步任务、授权、持久化和真实错误。Studio 只改变本地演示状态，不执行文件删除、模型调用或外部命令。
+组件在绘制时读取调用方提供的状态，通过稳定 ID 和语义消息交互，组件包 `caps` 为空。宿主负责异步任务、授权、持久化和真实错误。Studio 只改变本地演示状态，不执行文件删除、模型调用或外部命令。
 
-场景清单位于 `docs/patterns/*.json`（共 30 类场景、103 种设计）。`scripts/catalog.py` 检查 ID 和变体数量，生成目录及原生工作室入口。每类保留 3–5 种有明确使用条件、布局或行为差异的设计，并以可运行示例和实际操作验证。
+场景清单位于 `docs/patterns/*.json`（共 **34 类场景、120 种设计**）。`scripts/catalog.py` 校验唯一 ID、公开 API 存在性、示例文件与每类 3–5 种有明确使用条件或行为差异的设计，并生成 `docs/catalog.md`、`docs/catalog.json` 与 `gallery/catalog.blood`。
