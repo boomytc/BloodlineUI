@@ -162,7 +162,7 @@ bun packages/web_runtime/js/test-v4.mjs           # 18 / 18 groups pass
 bun packages/web_runtime/js/test-worker.mjs       # 4 / 4 groups (.js + .min.js) pass
 bun packages/web_runtime/js/test.mjs
 ./start_web.sh --build-only                       # 42-island studio-web.wasm + 154 SSG routes
-node scripts/web_qa/verify_web.mjs                # 154 routes, 20 live probes, 4-preset/AAA/OS/RTL/ZH/390px matrix, 12 PNGs
+node scripts/web_qa/verify_web.mjs                # 154 routes, 22 live probes, 4-preset/AAA/OS/RTL/ZH/390px matrix, 12 PNGs
 ```
 
 ## 文档索引

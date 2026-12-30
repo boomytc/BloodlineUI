@@ -322,13 +322,18 @@ async function runInteractionProbes(page, baseUrl, selectedSlugs) {
     results.push("T2:booking-blocked:commerce-booking-dates");
   }
 
-  // 8. Tier 2 M10: social_composer CJK grapheme count
+  // 8. Tier 2 M10: social_composer CJK grapheme count + controlled textarea 280-char 0-op BWOP clamping
   if (has("commerce-social-composer")) {
     await page.goto(`${baseUrl}/preview/commerce-social-composer/`, { waitUntil: "networkidle" });
     await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
-    await page.locator("textarea").fill("你好世界测试");
+    const ta = page.locator("textarea");
+    await ta.fill("你好世界测试");
     const txt = await page.locator("[data-bw-island]").innerText();
     assert.ok(txt.includes("6/280") && !txt.includes("18/280"), `CJK grapheme count must be 6/280, got: ${txt}`);
+    await ta.fill("a".repeat(280));
+    assert.equal((await ta.inputValue()).length, 280, "textarea must accept 280 chars");
+    await ta.press("b");
+    assert.equal(await ta.inputValue(), "a".repeat(280), "281st char triggering 0-op BWOP frame must reconcile textarea back to 280 chars");
     results.push("T2:grapheme-count:commerce-social-composer");
   }
 
@@ -546,6 +551,35 @@ async function runDesignSystemMatrix(browser, baseUrl) {
     });
     assert.ok(shellGeom && shellGeom.diffY <= 2, `app-shell-sidebar .bl-badge must be vertically centered in .bl-row within 2px: ${JSON.stringify(shellGeom)}`);
     assert.notEqual(shellGeom.avatarOverflow, "hidden", `app-shell-sidebar .bl-avatar overflow must not be hidden (clips .bl-avatar-dot): ${JSON.stringify(shellGeom)}`);
+    // Verify image-backed .bl-avatar img clips circularly via border-radius: inherit + object-fit: cover while leaving .bl-avatar-dot unclipped
+    const imgAvatarCheck = await page.evaluate(() => {
+      const av = document.createElement("span");
+      av.className = "bl-avatar";
+      const img = document.createElement("img");
+      img.src = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#d9480f"/></svg>');
+      const dot = document.createElement("span");
+      dot.className = "bl-avatar-dot";
+      av.append(img, dot);
+      document.body.appendChild(av);
+      const avCs = getComputedStyle(av);
+      const imgCs = getComputedStyle(img);
+      const avRect = av.getBoundingClientRect();
+      const imgRect = img.getBoundingClientRect();
+      const res = {
+        avOverflow: avCs.overflow,
+        avRadius: avCs.borderRadius,
+        imgRadius: imgCs.borderRadius,
+        imgFit: imgCs.objectFit,
+        imgDisplay: imgCs.display,
+        insetOk: imgRect.width === avRect.width - 2 && imgRect.height === avRect.height - 2,
+      };
+      av.remove();
+      return res;
+    });
+    assert.notEqual(imgAvatarCheck.avOverflow, "hidden", `image .bl-avatar overflow must not clip dot: ${JSON.stringify(imgAvatarCheck)}`);
+    assert.equal(imgAvatarCheck.imgRadius, imgAvatarCheck.avRadius, `.bl-avatar img must inherit pill radius: ${JSON.stringify(imgAvatarCheck)}`);
+    assert.equal(imgAvatarCheck.imgFit, "cover", `.bl-avatar img must use object-fit: cover: ${JSON.stringify(imgAvatarCheck)}`);
+    assert.equal(imgAvatarCheck.insetOk, true, `.bl-avatar img must fill 100% of inner content box: ${JSON.stringify(imgAvatarCheck)}`);
 
     const snapshots = {};
     for (const style of ["standard", "liquid-glass", "editorial", "elevated"]) {
@@ -600,13 +634,19 @@ async function runDesignSystemMatrix(browser, baseUrl) {
     const glassFloatBlur = await page.evaluate(() => getComputedStyle(document.querySelector(".bl-surface-floating")).backdropFilter);
     assert.ok(glassFloatBlur.includes("blur("), `LiquidGlass .bl-surface-floating must apply blur, got ${glassFloatBlur}`);
 
-    // OS prefers-reduced-transparency: reduce must force opaque none even on LiquidGlass
+    // OS prefers-reduced-transparency: reduce must force opaque none even on LiquidGlass (both modal and .bl-studio-bar via .bl-surface-bar)
     await cdp.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
     });
     await page.goto(`${baseUrl}/commerce/commerce-cart-drawer/?style=liquid-glass&theme=light&contrast=normal`, { waitUntil: "networkidle" });
-    const rtBlur = await page.evaluate(() => getComputedStyle(document.querySelector(".bl-surface-modal")).backdropFilter);
-    assert.equal(rtBlur, "none", `prefers-reduced-transparency: reduce must disable LiquidGlass blur, got ${rtBlur}`);
+    const rtCheck = await page.evaluate(() => ({
+      modalBlur: getComputedStyle(document.querySelector(".bl-surface-modal")).backdropFilter,
+      barBlur: getComputedStyle(document.querySelector(".bl-studio-bar")).backdropFilter,
+      barBg: getComputedStyle(document.querySelector(".bl-studio-bar")).backgroundColor,
+    }));
+    assert.equal(rtCheck.modalBlur, "none", `prefers-reduced-transparency: reduce must disable LiquidGlass modal blur, got ${rtCheck.modalBlur}`);
+    assert.equal(rtCheck.barBlur, "none", `prefers-reduced-transparency: reduce must disable LiquidGlass .bl-studio-bar blur via .bl-surface-bar, got ${rtCheck.barBlur}`);
+    assert.ok(!rtCheck.barBg.startsWith("rgba("), `prefers-reduced-transparency: reduce must render opaque .bl-studio-bar background, got ${rtCheck.barBg}`);
 
     // OS prefers-contrast: more must force AAA palette & disable blur under contrast=auto
     await cdp.send("Emulation.setEmulatedMedia", {
