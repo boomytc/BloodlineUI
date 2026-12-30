@@ -1,6 +1,6 @@
 # BloodlineUI
 
-An independent dual-client design system written in Blood 0.0.26 for **native Desktop** (`bloodlineui.desktop` — 6 groups, 39 interaction families, 136 native designs) and **Web** (`bloodlineui.web` — 3 product categories, 21 families, 76 web designs across 3-tier Islands), sharing a zero-dependency pure core (`bloodlineui.core`) with 4 unified visual style presets (including Apple Liquid Glass), 10 WCAG-verified AA/AAA palettes (320 contrast pairs), density/RTL/reduced-motion controls, and bilingual (`en`/`zh`) copy. MIT licensed.
+An independent dual-client design system written in Blood 0.0.26 for **native Desktop** (`bloodlineui.desktop` — 6 groups, 39 interaction families, 136 native designs) and **Web** (`bloodlineui.web` — 3 product categories, 21 families, 76 web designs across 3-tier Islands), sharing a zero-dependency pure core (`bloodlineui.core`) with 4 unified visual style presets (including Apple Liquid Glass), 10 WCAG-verified AA/AAA palettes (330 contrast pairs), density/RTL/reduced-motion controls, and bilingual (`en`/`zh`) copy. MIT licensed.
 
 BloodlineUI 是面向桌面端与网页端的原创 Blood 双端设计系统：桌面端基于 Blood 0.0.26 官方标准 `ui` 原生 API 构建（零 WebView），网页端基于仓库内自实现的 `web_runtime`（DOM + CSS / SSR / SSG / 三层 Islands WASM 运行时）构建，零外部 UI 框架依赖。
 
@@ -46,11 +46,12 @@ Prerequisites: Blood 0.0.26, `wasm-ld` (e.g. `brew install lld` on macOS, auto-d
 
 ```sh
 ./start_web.sh                 # 构建 42-island studio-web.wasm + 154 个 SSG 路由并在本地预览
+./start_web.sh --dev           # 以 --dev 模式构建 WASM 并启动带实时开发标记的本地预览服务
 ./start_web.sh --build-only    # 仅输出静态站点至 apps/studio_web/dist/
 ./start_web.sh --port 4173     # 指定本地预览端口
 ```
 
-网页工作室按真实产品场景组织为 3 大类别（App/SaaS、Content/Marketing/Docs、Commerce/Consumer），支持实时切换 `Style`、`Theme`（Auto/Light/Dark）、`Contrast`（Auto/Normal/AAA）、`Density`、`RTL`、`Motion`、`EN/中文` 与 `Mobile/Tablet/Desktop` 视口预览。独立的 `/preview/<route_slug>/` 路由严格按分层交付脚本：Tier 0（15 项，0B JS / 0B WASM）、Tier 1（19 项，`blood-tap.min.js` 1.4 KB / 0B WASM）、Tier 2（42 项，`blood-boot.min.js` + 零导入 `studio-web.wasm`）。
+网页工作室按真实产品场景组织为 3 大类别（App/SaaS、Content/Marketing/Docs、Commerce/Consumer），支持实时切换 `Style`、`Theme`（Auto/Light/Dark）、`Contrast`（Auto/AA/AAA）、`Density`、`Motion`（Auto/Full/Reduced）、`RTL`、`EN/中文` 与 `Mobile/Tablet/Desktop` 视口预览。独立的 `/preview/<route_slug>/` 路由严格按分层交付脚本：Tier 0（15 项，0B JS / 0B WASM）、Tier 1（19 项，`blood-tap.min.js` ~1.9 KB gz / 0B WASM）、Tier 2（42 项，`blood-boot.min.js` + 零导入 `studio-web.wasm`）。
 
 启动脚本均从 `workspace.blood` 读取 Blood 版本，优先使用显式 `BLOOD=/absolute/path/blood`，其次查找 `.blood/toolchains/0.0.26/blood`，再查找 `~/.local/share/blood-toolchains/0.0.26/blood`，并将缓存与 store 隔离于 `${XDG_CACHE_HOME:-$HOME/.cache}/bloodlineui-{native,web}-0.0.26/`（桌面与网页分开隔离，不污染工作区）。
 
@@ -69,11 +70,12 @@ Prerequisites: Blood 0.0.26, `wasm-ld` (e.g. `brew install lld` on macOS, auto-d
 
 ### 1. 桌面端（`bloodlineui.core` + `bloodlineui.desktop`）
 
-使用 `scripts/manifest.py` 生成独立应用清单（默认指向本地 Git URI 与当前 `HEAD`；已推送后可加 `--public`）：
+使用 `scripts/manifest.py` 生成独立应用清单（默认指向本地 `file://` Git URI 与当前 `HEAD`，本地 URI 需设置 `BLOOD_PKG_ALLOW_LOCAL=1`；推送后使用 `--public` 生成的 HTTPS URI 无需该环境变量）：
 
 ```sh
 unset BLOOD_TOOLCHAIN BLOOD_STD_STORE BLOOD_OBJ_CACHE BLOOD_PKG_CACHE
 export BLOOD=/absolute/path/to/0.0.26/blood
+export BLOOD_PKG_ALLOW_LOCAL=1   # 仅本地 file:// URI 需要；使用 --public 时可省略
 python3 /absolute/path/BloodlineUI/scripts/manifest.py sample > package.blood
 state="$(mktemp -d)"
 export BLOOD_DB="$state/store" BLOOD_CACHE_DIR="$state/cache"
@@ -109,6 +111,18 @@ pub fn main() -> u8 {
 
 ### 2. 网页端（`bloodlineui.core` + `bloodlineui.web` + `web_runtime`）
 
+使用 `scripts/manifest.py --web`（或 `--target web`）生成网页端独立应用清单（依赖 `bloodlineui.core`、`web_runtime` 与 `bloodlineui.web`）：
+
+```sh
+unset BLOOD_TOOLCHAIN BLOOD_STD_STORE BLOOD_OBJ_CACHE BLOOD_PKG_CACHE
+export BLOOD=/absolute/path/to/0.0.26/blood
+export BLOOD_PKG_ALLOW_LOCAL=1   # 仅本地 file:// URI 需要；使用 --public 时可省略
+python3 /absolute/path/BloodlineUI/scripts/manifest.py site --web > package.blood
+state="$(mktemp -d)"
+export BLOOD_DB="$state/store" BLOOD_CACHE_DIR="$state/cache"
+"$BLOOD" pkg lock && "$BLOOD" check
+```
+
 ```blood
 namespace site
 
@@ -121,7 +135,7 @@ pub fn render_header<M: std.Storable>(mut v: web_runtime.View<M>) {
 }
 ```
 
-样式表通过 `bloodlineui.web.bloodline_stylesheet()` 确定性生成，直接以 `bloodlineui.core` 的 10 套色板（320 组 WCAG 色对）与 4 套风格预设为唯一真源，自动响应 `prefers-color-scheme`、`prefers-contrast`、`prefers-reduced-motion` 与 `prefers-reduced-transparency`，并全量采用 CSS 逻辑属性支持 RTL。
+样式表通过 `bloodlineui.web.bloodline_stylesheet()` 确定性生成，直接以 `bloodlineui.core` 的 10 套色板（330 组 WCAG 色对）与 4 套风格预设为唯一真源，自动响应 `prefers-color-scheme`、`prefers-contrast`、`prefers-reduced-motion` 与 `prefers-reduced-transparency`，并全量采用 CSS 逻辑属性支持 RTL。
 
 ## 验证命令 / Verification
 
@@ -131,17 +145,12 @@ pub fn render_header<M: std.Storable>(mut v: web_runtime.View<M>) {
 # 1. 目录与色彩对比度核验（双端共享真源）
 python3 scripts/catalog.py --check                # Desktop: 39 scenarios, 136 distinct designs
 python3 scripts/web_catalog.py --check            # Web: 3 categories, 21 families, 76 designs (T0=15, T1=19, T2=42)
-python3 scripts/contrast.py                       # 10 palettes × 32 pairs = 320 WCAG pairs pass
+python3 scripts/contrast.py                       # 10 palettes × 33 pairs = 330 WCAG pairs pass
 
-# 2. Blood 静态检查与原生无头单元测试
+# 2. Blood 静态检查、全工作区零告警 lint 与原生无头单元测试（12 个工作区成员）
 blood check
-blood lint packages/core packages/desktop packages/web apps/studio_desktop apps/studio_web apps/studio_web/wasm apps/studio_web/build
-blood test bloodlineui.core                       # 6 passed, 0 failed
-blood test bloodlineui.desktop                    # 105 passed, 0 failed
-blood test studio                                 # 18 passed, 0 failed
-blood test bloodlineui.web --engine native        # 8 passed, 0 failed
-blood test studio_web --engine native             # 3 passed, 0 failed
-blood test web_runtime web_runtime.slots web_runtime.http web_runtime.dev web_runtime.build --engine native  # 99 passed, 0 failed
+blood lint                                        # ok: 0 lint findings（全部 12 个工作区成员）
+blood test --engine native                        # 244 / 244 passed, 0 failed（core 7 + desktop 104 + studio 18 + web 13 + studio_web 3 + web_runtime* 99）
 
 # 3. 桌面端原生 Metal 构建、交互探针与截图核验
 ./start.sh --build-only                           # build/bloodlineui-studio
@@ -149,11 +158,11 @@ python3 scripts/interactions.py                   # 120 / 120 native interaction
 python3 scripts/verify.py                         # 313 / 313 headless Metal PNG captures pass
 
 # 4. 网页端 JS 运行时单测、SSG+WASM 构建与 Playwright 实机浏览器验收
-bun packages/web_runtime/js/test-v4.mjs           # 16 / 16 groups pass
+bun packages/web_runtime/js/test-v4.mjs           # 17 / 17 groups pass
 bun packages/web_runtime/js/test-worker.mjs       # 4 / 4 groups (.js + .min.js) pass
 bun packages/web_runtime/js/test.mjs
 ./start_web.sh --build-only                       # 42-island studio-web.wasm + 154 SSG routes
-node scripts/web_qa/verify_web.mjs                # 77 routes, 16 live probes, 4-preset/AAA/OS/RTL/ZH/390px matrix
+node scripts/web_qa/verify_web.mjs                # 154 routes, 14 live probes, 4-preset/AAA/OS/RTL/ZH/390px matrix, 12 PNGs
 ```
 
 ## 文档索引

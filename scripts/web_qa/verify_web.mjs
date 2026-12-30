@@ -1,9 +1,10 @@
 // Development-only Playwright verification suite for BloodlineUI Web (`apps/studio_web/dist`).
 // Covers:
-// 1. Zero-error smoke across `/` and all 76 `/preview/<route_slug>/` routes
-// 2. Islands Tier 0 / Tier 1 / Tier 2 script & WASM network budget assertions
-// 3. Live Tier 1 (blood-tap) & Tier 2 (hydrated WASM island) interaction probes
-// 4. Design system token matrix (4 presets x Light/Dark/AAA, OS prefers-*, LiquidGlass blur vs AAA fallback, RTL, ZH, responsive 390/1280, keyboard/ARIA)
+// 1. Zero-error audit across all 154 routes (`/`, `/404.html`, 76 `/<category>/<slug>/`, 76 `/preview/<slug>/`)
+// 2. Islands Tier 0 / Tier 1 / Tier 2 script & WASM network budget assertions + 0 nested <main> + 0 invalid role="grid"
+// 3. Targeted Tier 1 (blood-tap) & Tier 2 (hydrated WASM island) regression probes
+// 4. Design system token matrix (4 presets x Light/Dark/AAA, Standard backdropFilter=none, LiquidGlass blur on floating/modal/bar,
+//    OS prefers-color-scheme / prefers-reduced-motion / prefers-contrast / prefers-reduced-transparency, RTL, ZH, Studio bar controls, 390/1280)
 // 5. Deterministic PNG visual captures to `artifacts/web/`
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -36,7 +37,6 @@ function parseArgs(argv) {
 }
 
 async function startLocalStaticServer(distDir) {
-  // Prefer Bun serve.mjs if running under Bun; fallback to Node built-in HTTP server so both `node` and `bun` work.
   if (typeof globalThis.Bun !== "undefined") {
     const { startServer } = await import(join(ROOT, "packages", "web_runtime", "js", "serve.mjs"));
     const srv = startServer(distDir, 0);
@@ -89,7 +89,8 @@ async function startLocalStaticServer(distDir) {
   };
 }
 
-async function auditRoute(page, baseUrl, path, expectedTier) {
+async function auditRoute(page, baseUrl, path, expectedTier, opts = {}) {
+  const { isPreview = false } = opts;
   const consoleErrors = [];
   const pageErrors = [];
   const httpErrors = [];
@@ -138,37 +139,37 @@ async function auditRoute(page, baseUrl, path, expectedTier) {
       const textLen = (document.body.innerText || "").trim().length;
       const islands = document.querySelectorAll("[data-bw-island]").length;
       const hydrated = document.querySelectorAll("[data-bw-island][data-bw-hydrated]").length;
-      const tapCount = document.querySelectorAll("[data-bw-tap]").length;
-      return { execScripts, textLen, islands, hydrated, tapCount };
+      const nestedMain = document.querySelectorAll("main main").length;
+      const invalidGrid = [...document.querySelectorAll('[role="grid"]')]
+        .filter((g) => !g.querySelector('[role="row"]')).length;
+      return { execScripts, textLen, islands, hydrated, nestedMain, invalidGrid };
     });
 
     assert.ok(inspect.textLen > 0, `${path}: empty body text`);
+    assert.equal(inspect.nestedMain, 0, `${path}: found ${inspect.nestedMain} nested <main> landmarks`);
+    assert.equal(inspect.invalidGrid, 0, `${path}: found ${inspect.invalidGrid} invalid role="grid" elements without role="row"`);
     assert.deepEqual(consoleErrors, [], `${path}: console errors: ${consoleErrors.join("; ")}`);
     assert.deepEqual(pageErrors, [], `${path}: page errors: ${pageErrors.join("; ")}`);
     assert.deepEqual(httpErrors, [], `${path}: HTTP errors: ${httpErrors.join("; ")}`);
 
-    if (expectedTier === 0) {
-      assert.equal(inspect.execScripts.length, 0, `${path}: Tier 0 must emit 0 <script> tags, got ${JSON.stringify(inspect.execScripts)}`);
-      assert.equal(jsUrls.length, 0, `${path}: Tier 0 must load 0 JS files, got ${JSON.stringify(jsUrls)}`);
-      assert.equal(wasmUrls.length, 0, `${path}: Tier 0 must load 0 WASM files, got ${JSON.stringify(wasmUrls)}`);
-    } else if (expectedTier === 1) {
-      assert.ok(
-        jsUrls.some((u) => /blood-tap/.test(u)),
-        `${path}: Tier 1 must load blood-tap runtime, got ${JSON.stringify(jsUrls)}`,
-      );
-      assert.ok(
-        !jsUrls.some((u) => /blood-boot/.test(u)),
-        `${path}: Tier 1 must NOT load Tier 2 blood-boot runtime, got ${JSON.stringify(jsUrls)}`,
-      );
-      assert.equal(wasmUrls.length, 0, `${path}: Tier 1 must load 0 WASM files, got ${JSON.stringify(wasmUrls)}`);
+    if (isPreview) {
+      if (expectedTier === 0) {
+        assert.equal(inspect.execScripts.length, 0, `${path}: Tier 0 must emit 0 <script> tags, got ${JSON.stringify(inspect.execScripts)}`);
+        assert.equal(jsUrls.length, 0, `${path}: Tier 0 must load 0 JS files, got ${JSON.stringify(jsUrls)}`);
+        assert.equal(wasmUrls.length, 0, `${path}: Tier 0 must load 0 WASM files, got ${JSON.stringify(wasmUrls)}`);
+      } else if (expectedTier === 1) {
+        assert.ok(jsUrls.some((u) => /blood-tap/.test(u)), `${path}: Tier 1 must load blood-tap runtime, got ${JSON.stringify(jsUrls)}`);
+        assert.ok(!jsUrls.some((u) => /blood-boot/.test(u)), `${path}: Tier 1 must NOT load Tier 2 blood-boot runtime, got ${JSON.stringify(jsUrls)}`);
+        assert.equal(wasmUrls.length, 0, `${path}: Tier 1 must load 0 WASM files, got ${JSON.stringify(wasmUrls)}`);
+      } else if (expectedTier === 2) {
+        assert.ok(jsUrls.some((u) => /blood-boot/.test(u)), `${path}: Tier 2 must load blood-boot runtime, got ${JSON.stringify(jsUrls)}`);
+        assert.ok(wasmUrls.length >= 1, `${path}: Tier 2 must load >=1 WASM module`);
+        assert.ok(inspect.islands >= 1 && inspect.hydrated === inspect.islands, `${path}: expected all islands hydrated (${inspect.hydrated}/${inspect.islands})`);
+      }
     } else if (expectedTier === 2) {
-      assert.ok(
-        jsUrls.some((u) => /blood-boot/.test(u)),
-        `${path}: Tier 2 must load blood-boot runtime, got ${JSON.stringify(jsUrls)}`,
-      );
-      assert.ok(wasmUrls.length >= 1, `${path}: Tier 2 must load >=1 WASM module`);
-      assert.ok(inspect.islands >= 1 && inspect.hydrated === inspect.islands, `${path}: expected all islands hydrated (${inspect.hydrated}/${inspect.islands})`);
+      assert.ok(inspect.islands >= 1 && inspect.hydrated === inspect.islands, `${path}: detail route island not hydrated (${inspect.hydrated}/${inspect.islands})`);
     }
+
     return { path, tier: expectedTier, jsCount: jsUrls.length, wasmCount: wasmUrls.length, hydrated: inspect.hydrated };
   } finally {
     page.off("console", onConsole);
@@ -181,92 +182,175 @@ async function runInteractionProbes(page, baseUrl, selectedSlugs) {
   const results = [];
   const has = (slug) => !selectedSlugs || selectedSlugs.has(slug);
 
-  // Tier 1 probe: tab switching (pricing tiers or docs code block)
-  for (const slug of ["content-pricing-tiers", "content-docs-code", "commerce-pdp-specs"]) {
-    if (!has(slug)) continue;
-    await page.goto(`${baseUrl}/preview/${slug}/`, { waitUntil: "networkidle" });
+  // 1. Tier 1 blood-tap: tabs + keyboard ArrowRight/End roving + per-panel Copy in docs_code_block
+  if (has("content-pricing-tiers")) {
+    await page.goto(`${baseUrl}/preview/content-pricing-tiers/`, { waitUntil: "networkidle" });
     const tabs = page.locator('[data-bw-tap="tab"]');
-    const count = await tabs.count();
-    if (count >= 2) {
-      const target = tabs.nth(1);
-      await target.click();
-      assert.equal(await target.getAttribute("aria-selected"), "true", `${slug}: clicked tab should become aria-selected=true`);
-      results.push(`T1:tab:${slug}`);
-    }
+    await tabs.nth(1).click();
+    assert.equal(await tabs.nth(1).getAttribute("aria-selected"), "true");
+    results.push("T1:tab:content-pricing-tiers");
   }
 
-  // Tier 1 probe: toggle / accordion
-  for (const slug of ["content-faq-accordion", "app-shell-sidebar", "content-nav-megamenu"]) {
-    if (!has(slug)) continue;
-    await page.goto(`${baseUrl}/preview/${slug}/`, { waitUntil: "networkidle" });
-    const toggles = page.locator('[data-bw-tap="toggle"]');
-    if ((await toggles.count()) >= 1) {
-      const first = toggles.first();
-      const before = await first.getAttribute("aria-expanded");
-      await first.click();
-      const after = await first.getAttribute("aria-expanded");
-      assert.notEqual(before, after, `${slug}: toggle click should flip aria-expanded (${before} -> ${after})`);
-      results.push(`T1:toggle:${slug}`);
-    }
+  if (has("commerce-pdp-gallery")) {
+    await page.goto(`${baseUrl}/preview/commerce-pdp-gallery/`, { waitUntil: "networkidle" });
+    const tabs = page.locator('[data-bw-tap="tab"]');
+    await tabs.nth(0).focus();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await tabs.nth(1).getAttribute("aria-selected"), "true", "pdp_gallery ArrowRight must activate tab 1");
+    await page.keyboard.press("End");
+    assert.equal(await tabs.nth(2).getAttribute("aria-selected"), "true", "pdp_gallery End must activate tab 2");
+    results.push("T1:tab-keys:commerce-pdp-gallery");
   }
 
-  // Tier 2 probes: live WASM island state transitions across App, Content, and Commerce
-  const tier2Targets = [
-    "app-auth-mfa",
-    "app-table-paginated",
-    "app-notice-toasts",
-    "content-pricing-calc",
-    "content-faq-search",
-    "commerce-catalog-grid",
-    "commerce-cart-drawer",
-    "commerce-checkout-steps",
-    "commerce-booking-dates",
-    "commerce-social-thread",
-  ];
-  for (const slug of tier2Targets) {
-    if (!has(slug)) continue;
-    const errors = [];
-    const onErr = (e) => errors.push(String(e));
-    page.on("pageerror", onErr);
-    try {
-      await page.goto(`${baseUrl}/preview/${slug}/`, { waitUntil: "networkidle" });
-      await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
-      const island = page.locator("[data-bw-island]").first();
-      const beforeHtml = await island.innerHTML();
-      const clickable = island.locator("button:not([disabled])");
-      const btnCount = await clickable.count();
-      let mutated = false;
-      for (let i = 0; i < Math.min(btnCount, 4); i++) {
-        await clickable.nth(i).click();
-        const afterHtml = await island.innerHTML();
-        if (afterHtml !== beforeHtml) {
-          mutated = true;
-          break;
-        }
-      }
-      if (!mutated) {
-        const inputs = island.locator("input:not([disabled]):not([type=hidden])");
-        if ((await inputs.count()) > 0) {
-          const inp = inputs.first();
-          const type = (await inp.getAttribute("type")) || "text";
-          if (type === "range") {
-            await inp.evaluate((el) => {
-              el.value = String(Number(el.value || 0) + 1);
-              el.dispatchEvent(new Event("input", { bubbles: true }));
-            });
-          } else {
-            await inp.fill("123456");
-          }
-          const afterHtml = await island.innerHTML();
-          mutated = afterHtml !== beforeHtml;
-        }
-      }
-      assert.deepEqual(errors, [], `${slug}: pageerror during Tier 2 interaction: ${errors.join("; ")}`);
-      assert.ok(mutated, `${slug}: expected Tier 2 WASM island DOM mutation after user interaction`);
-      results.push(`T2:live:${slug}`);
-    } finally {
-      page.off("pageerror", onErr);
-    }
+  if (has("content-docs-code")) {
+    await page.goto(`${baseUrl}/preview/content-docs-code/`, { waitUntil: "networkidle" });
+    const cliTab = page.locator('[data-bw-tap="tab"][data-bw-panel="cli"]');
+    await cliTab.click();
+    assert.equal(await cliTab.getAttribute("aria-selected"), "true");
+    const visibleCopy = page.locator('[data-bw-panel-id="cli"] [data-bw-tap="copy"]');
+    const copiedText = await visibleCopy.getAttribute("data-bw-copy");
+    assert.ok(copiedText && copiedText.includes("blood test packages/web"), `docs_code_block CLI tab must copy CLI command, got: ${copiedText}`);
+    results.push("T1:code-copy:content-docs-code");
+  }
+
+  // 2. Tier 1 blood-tap: toggle + Escape dismissal
+  if (has("content-faq-accordion")) {
+    await page.goto(`${baseUrl}/preview/content-faq-accordion/`, { waitUntil: "networkidle" });
+    const second = page.locator('[data-bw-tap="toggle"]').nth(1);
+    assert.equal(await second.getAttribute("aria-expanded"), "false", "FAQ item 1 should start collapsed");
+    await second.click();
+    assert.equal(await second.getAttribute("aria-expanded"), "true", "FAQ toggle should expand");
+    await page.keyboard.press("Escape");
+    assert.equal(await second.getAttribute("aria-expanded"), "false", "Escape should close open blood-tap toggle");
+    results.push("T1:toggle-esc:content-faq-accordion");
+  }
+
+  // 3. Tier 2 C4: catalog_facets Clear all resets live DOM checkbox.checked to false
+  if (has("commerce-catalog-facets")) {
+    await page.goto(`${baseUrl}/preview/commerce-catalog-facets/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    const boxes = page.locator('input[type="checkbox"]');
+    // Toggle second checkbox on via real user click, then click Clear all.
+    await boxes.nth(1).click();
+    assert.equal(await boxes.nth(1).isChecked(), true, "checkbox 1 should check on click");
+    await page.getByRole("button", { name: "Clear all" }).click();
+    assert.equal(await boxes.nth(0).isChecked(), false, "Clear all must uncheck Audio checkbox in live DOM");
+    assert.equal(await boxes.nth(1).isChecked(), false, "Clear all must uncheck Desk checkbox in live DOM");
+    results.push("T2:checkbox-reset:commerce-catalog-facets");
+  }
+
+  // 4. Tier 2 C5: table_paginated global sorting across columns + aria-sort
+  if (has("app-table-paginated")) {
+    await page.goto(`${baseUrl}/preview/app-table-paginated/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    await page.getByRole("button", { name: /p95/i }).click();
+    const ascFirst = await page.locator("tbody tr").first().innerText();
+    assert.ok(ascFirst.includes("billing-api") && ascFirst.includes("18ms"), `latency asc first row should be billing-api (18ms), got: ${ascFirst}`);
+    assert.equal(await page.locator("thead th").nth(2).getAttribute("aria-sort"), "ascending");
+    await page.getByRole("button", { name: /p95/i }).click();
+    const descFirst = await page.locator("tbody tr").first().innerText();
+    assert.ok(descFirst.includes("search-index") && descFirst.includes("76ms"), `latency desc first row should be search-index (76ms), got: ${descFirst}`);
+    assert.equal(await page.locator("thead th").nth(2).getAttribute("aria-sort"), "descending");
+    results.push("T2:sort:app-table-paginated");
+  }
+
+  // 5. Tier 2 M6: table_filtered visible-only Select All + Bulk Archive
+  if (has("app-table-filtered")) {
+    await page.goto(`${baseUrl}/preview/app-table-filtered/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    await page.getByRole("radio", { name: "Needs review" }).click();
+    await page.getByLabel("Select all").click();
+    const bulkText = await page.locator('[role="region"][aria-label="Bulk actions"]').innerText();
+    assert.ok(bulkText.includes("2 selected"), `Needs review Select all must select 2 visible rows, got: ${bulkText}`);
+    await page.getByRole("button", { name: "Archive selected" }).click();
+    await page.getByRole("radio", { name: "All" }).click();
+    const bodyText = await page.locator("tbody").innerText();
+    assert.ok(bodyText.includes("INV-2042") && !bodyText.includes("INV-2041"), `Hidden row INV-2042 must survive filtered bulk archive: ${bodyText}`);
+    results.push("T2:filtered-bulk:app-table-filtered");
+  }
+
+  // 6. Tier 2 M7: otp_input paste "482910" then overwrite cell 0 with "9" -> "982910"
+  if (has("app-auth-mfa")) {
+    await page.goto(`${baseUrl}/preview/app-auth-mfa/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    const cells = page.locator("input.bl-otp-cell");
+    await cells.nth(0).fill("482910");
+    const vals1 = await cells.evaluateAll((els) => els.map((e) => e.value));
+    assert.deepEqual(vals1, ["4", "8", "2", "9", "1", "0"], `OTP paste failed: ${JSON.stringify(vals1)}`);
+    await cells.nth(0).focus();
+    await page.keyboard.type("9");
+    const vals2 = await cells.evaluateAll((els) => els.map((e) => e.value));
+    assert.deepEqual(vals2, ["9", "8", "2", "9", "1", "0"], `OTP occupied-cell overwrite failed: ${JSON.stringify(vals2)}`);
+    results.push("T2:otp-overwrite:app-auth-mfa");
+  }
+
+  // 7. Tier 2 M9: booking_date_range blocked-day rejection + weekday headers + valid ARIA
+  if (has("commerce-booking-dates")) {
+    await page.goto(`${baseUrl}/preview/commerce-booking-dates/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    assert.equal(await page.locator('[role="grid"]').count(), 0, "booking_date_range must not emit invalid role=grid");
+    const gridText = await page.locator(".bl-calendar-grid").innerText();
+    assert.ok(gridText.includes("Su") && gridText.includes("Sa"), "booking_date_range must include weekday headers");
+    await page.getByRole("button", { name: "12", exact: true }).click();
+    await page.getByRole("button", { name: "18", exact: true }).click();
+    const badgeText = await page.locator(".bl-badge").innerText();
+    assert.ok(badgeText.includes("1 nights"), `crossing blocked 15-16 must reset to 1-night anchor, got: ${badgeText}`);
+    results.push("T2:booking-blocked:commerce-booking-dates");
+  }
+
+  // 8. Tier 2 M10: social_composer CJK grapheme count
+  if (has("commerce-social-composer")) {
+    await page.goto(`${baseUrl}/preview/commerce-social-composer/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    await page.locator("textarea").fill("你好世界测试");
+    const txt = await page.locator("[data-bw-island]").innerText();
+    assert.ok(txt.includes("6/280") && !txt.includes("18/280"), `CJK grapheme count must be 6/280, got: ${txt}`);
+    results.push("T2:grapheme-count:commerce-social-composer");
+  }
+
+  // 9. Tier 2 M3: modal_dialog click isolation + Escape + backdrop click, and app_shell_command Ctrl+K / Escape
+  if (has("app-notice-confirm")) {
+    await page.goto(`${baseUrl}/preview/app-notice-confirm/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    await page.locator('[role="dialog"] h3').click();
+    assert.equal(await page.locator('[role="dialog"]').count(), 1, "clicking inside dialog must NOT dismiss modal");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator('[role="dialog"]').count(), 0, "Escape must dismiss modal_dialog");
+    await page.getByRole("button", { name: /Delete|Trigger/i }).first().click();
+    assert.equal(await page.locator('[role="dialog"]').count(), 1, "modal should reopen");
+    await page.locator(".bl-dialog-backdrop").click({ position: { x: 4, y: 4 } });
+    assert.equal(await page.locator('[role="dialog"]').count(), 0, "clicking modal backdrop must dismiss dialog");
+    results.push("T2:modal-dismiss:app-notice-confirm");
+  }
+
+  if (has("app-shell-command")) {
+    await page.goto(`${baseUrl}/preview/app-shell-command/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    await page.keyboard.press("Control+k");
+    assert.equal(await page.locator('[role="dialog"]').count(), 1, "Control+k must open command palette");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator('[role="dialog"]').count(), 0, "Escape must close command palette");
+    results.push("T2:cmd-k:app-shell-command");
+  }
+
+  // 10. Tier 2 m7 & m8: cart_page moved item & catalog_grid per-card swatch
+  if (has("commerce-cart-page")) {
+    await page.goto(`${baseUrl}/preview/commerce-cart-page/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    await page.getByRole("button", { name: "Move to cart" }).click();
+    const txt = await page.locator("[data-bw-island]").innerText();
+    assert.ok(txt.includes("Keycap Puller") && txt.includes("$205"), `MoveSavedToCart must render Keycap Puller and $205: ${txt}`);
+    results.push("T2:cart-moved:commerce-cart-page");
+  }
+
+  if (has("commerce-catalog-grid")) {
+    await page.goto(`${baseUrl}/preview/commerce-catalog-grid/`, { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-bw-island][data-bw-hydrated]", { timeout: 8000 });
+    const silverBtns = page.getByRole("button", { name: "Silver" });
+    await silverBtns.nth(0).click();
+    assert.equal(await silverBtns.nth(0).getAttribute("aria-pressed"), "true", "card 0 Silver should be pressed");
+    assert.equal(await silverBtns.nth(1).getAttribute("aria-pressed"), "false", "card 1 Silver must remain unpressed");
+    results.push("T2:swatch-isolated:commerce-catalog-grid");
   }
 
   return results;
@@ -275,17 +359,19 @@ async function runInteractionProbes(page, baseUrl, selectedSlugs) {
 async function runDesignSystemMatrix(browser, baseUrl) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
+  const cdp = await ctx.newCDPSession(page);
   const readTokens = () =>
     page.evaluate(() => {
       const root = document.documentElement;
       const cs = getComputedStyle(root);
       const get = (name) => cs.getPropertyValue(name).trim();
-      const glassEl = document.querySelector(".bl-glass, [data-bl-surface='bar'], [data-bl-surface='floating'], header");
+      const glassEl = document.querySelector(".bl-studio-bar, .bl-surface-modal, .bl-surface-floating, .bl-glass");
       const glassCs = glassEl ? getComputedStyle(glassEl) : null;
       return {
         style: root.getAttribute("data-bl-style"),
         theme: root.getAttribute("data-bl-theme"),
         contrast: root.getAttribute("data-bl-contrast"),
+        motion: root.getAttribute("data-bl-motion"),
         dir: root.getAttribute("dir") || "ltr",
         lang: root.getAttribute("lang") || "",
         page: get("--bl-page"),
@@ -300,6 +386,13 @@ async function runDesignSystemMatrix(browser, baseUrl) {
     });
 
   try {
+    // Verify Studio bar initial Auto contrast & Motion controls
+    await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
+    assert.equal(await page.locator('[data-studio-set="contrast"][data-studio-val="auto"]').getAttribute("aria-pressed"), "true", "Contrast Auto must be initially pressed");
+    assert.equal(await page.locator('[data-studio-set="motion"][data-studio-val="auto"]').getAttribute("aria-pressed"), "true", "Motion Auto must be initially pressed");
+    await page.locator('[data-studio-set="motion"][data-studio-val="reduced"]').click();
+    assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-bl-motion")), "reduced");
+
     const snapshots = {};
     for (const style of ["standard", "liquid-glass", "editorial", "elevated"]) {
       for (const mode of [
@@ -320,16 +413,44 @@ async function runDesignSystemMatrix(browser, baseUrl) {
     assert.notEqual(snapshots["editorial:light"].accent, snapshots["elevated:light"].accent, "editorial vs elevated accent must differ");
     assert.notEqual(snapshots["standard:light"].accent, snapshots["standard:aaa"].accent, "normal vs AAA accent must differ");
 
-    // LiquidGlass optics in normal mode vs opaque AAA fallback
-    assert.ok(
-      snapshots["liquid-glass:light"].backdropFilter.includes("blur("),
-      `LiquidGlass normal mode must apply backdrop-filter blur, got ${snapshots["liquid-glass:light"].backdropFilter}`,
-    );
-    assert.equal(
-      snapshots["liquid-glass:aaa"].backdropFilter,
-      "none",
-      `LiquidGlass AAA mode must disable backdrop-filter, got ${snapshots["liquid-glass:aaa"].backdropFilter}`,
-    );
+    // Standard / Editorial / Elevated must NEVER apply backdrop-filter blur (strictly "none")
+    assert.equal(snapshots["standard:light"].backdropFilter, "none", `Standard must have backdropFilter === "none", got ${snapshots["standard:light"].backdropFilter}`);
+    assert.equal(snapshots["editorial:light"].backdropFilter, "none", `Editorial must have backdropFilter === "none", got ${snapshots["editorial:light"].backdropFilter}`);
+    assert.equal(snapshots["elevated:light"].backdropFilter, "none", `Elevated must have backdropFilter === "none", got ${snapshots["elevated:light"].backdropFilter}`);
+
+    // LiquidGlass optics in normal mode vs opaque AAA fallback (bar + modal/floating surfaces)
+    assert.ok(snapshots["liquid-glass:light"].backdropFilter.includes("blur("), `LiquidGlass normal mode must apply blur, got ${snapshots["liquid-glass:light"].backdropFilter}`);
+    assert.equal(snapshots["liquid-glass:aaa"].backdropFilter, "none", `LiquidGlass AAA mode must disable blur, got ${snapshots["liquid-glass:aaa"].backdropFilter}`);
+
+    // Verify LiquidGlass runtime switching on .bl-surface-modal & .bl-surface-floating
+    await page.goto(`${baseUrl}/commerce/commerce-cart-drawer/?style=standard&theme=light`, { waitUntil: "networkidle" });
+    const stdSheetBlur = await page.evaluate(() => getComputedStyle(document.querySelector(".bl-surface-modal")).backdropFilter);
+    assert.equal(stdSheetBlur, "none", `Standard .bl-surface-modal must have backdropFilter=none, got ${stdSheetBlur}`);
+    await page.goto(`${baseUrl}/commerce/commerce-cart-drawer/?style=liquid-glass&theme=light`, { waitUntil: "networkidle" });
+    const glassSheetBlur = await page.evaluate(() => getComputedStyle(document.querySelector(".bl-surface-modal")).backdropFilter);
+    assert.ok(glassSheetBlur.includes("blur("), `LiquidGlass .bl-surface-modal must apply blur, got ${glassSheetBlur}`);
+
+    await page.goto(`${baseUrl}/commerce/commerce-cart-mini/?style=liquid-glass&theme=light`, { waitUntil: "networkidle" });
+    const glassFloatBlur = await page.evaluate(() => getComputedStyle(document.querySelector(".bl-surface-floating")).backdropFilter);
+    assert.ok(glassFloatBlur.includes("blur("), `LiquidGlass .bl-surface-floating must apply blur, got ${glassFloatBlur}`);
+
+    // OS prefers-reduced-transparency: reduce must force opaque none even on LiquidGlass
+    await cdp.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+    });
+    await page.goto(`${baseUrl}/commerce/commerce-cart-drawer/?style=liquid-glass&theme=light&contrast=normal`, { waitUntil: "networkidle" });
+    const rtBlur = await page.evaluate(() => getComputedStyle(document.querySelector(".bl-surface-modal")).backdropFilter);
+    assert.equal(rtBlur, "none", `prefers-reduced-transparency: reduce must disable LiquidGlass blur, got ${rtBlur}`);
+
+    // OS prefers-contrast: more must force AAA palette & disable blur under contrast=auto
+    await cdp.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-contrast", value: "more" }],
+    });
+    await page.goto(`${baseUrl}/?style=liquid-glass&theme=light&contrast=auto`, { waitUntil: "networkidle" });
+    const pcAuto = await readTokens();
+    assert.equal(pcAuto.accent, snapshots["standard:aaa"].accent, `prefers-contrast: more with contrast=auto must apply AAA accent`);
+    assert.equal(pcAuto.backdropFilter, "none", `prefers-contrast: more with contrast=auto must disable blur`);
+    await cdp.send("Emulation.setEmulatedMedia", { features: [] });
 
     // OS prefers-color-scheme: dark & prefers-reduced-motion: reduce under auto
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
@@ -339,12 +460,16 @@ async function runDesignSystemMatrix(browser, baseUrl) {
     assert.ok(osAuto.durBase === "0ms" || osAuto.durBase === "0s", `motion=auto must zero --bl-dur-base under reducedMotion, got ${osAuto.durBase}`);
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
 
-    // RTL + ZH check
+    // RTL + ZH check (including translated Studio index controls & placeholder)
     await page.goto(`${baseUrl}/?rtl=1&lang=zh`, { waitUntil: "networkidle" });
     const rtlZh = await readTokens();
     assert.equal(rtlZh.dir, "rtl", "?rtl=1 must set dir='rtl'");
     assert.ok(rtlZh.lang.toLowerCase().startsWith("zh"), `?lang=zh must set lang starting with zh, got ${rtlZh.lang}`);
     assert.ok(rtlZh.overflow <= 2, `RTL+ZH desktop overflow (${rtlZh.overflow}px)`);
+    const zhPh = await page.locator("#studio-search-input").getAttribute("placeholder");
+    assert.ok(zhPh && zhPh.includes("搜索"), `?lang=zh must localize search placeholder, got: ${zhPh}`);
+    const zhFilterText = await page.locator('[data-filter-cat="all"]').innerText();
+    assert.ok(zhFilterText.includes("全部"), `?lang=zh must localize index filter buttons, got: ${zhFilterText}`);
 
     // Keyboard Tab focus check
     await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
@@ -414,15 +539,23 @@ async function main() {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
 
-    // 1. Audit `/` index + all preview routes + tier budgets
-    await auditRoute(page, baseUrl, "/", null);
+    // 1. Audit `/` index, `/404.html`, all 76 `/<category>/<slug>/` detail routes, and all 76 `/preview/<slug>/` routes (154 routes total)
+    let auditedRoutes = 0;
+    await auditRoute(page, baseUrl, "/", null, { isPreview: false });
+    auditedRoutes++;
+    await auditRoute(page, baseUrl, "/404.html", 0, { isPreview: true });
+    auditedRoutes++;
+
     const tierStats = { 0: 0, 1: 0, 2: 0 };
     for (const p of patterns) {
-      await auditRoute(page, baseUrl, `/preview/${p.route_slug}/`, p.tier);
+      await auditRoute(page, baseUrl, `/${p.category}/${p.route_slug}/`, p.tier, { isPreview: false });
+      auditedRoutes++;
+      await auditRoute(page, baseUrl, `/preview/${p.route_slug}/`, p.tier, { isPreview: true });
+      auditedRoutes++;
       tierStats[p.tier]++;
     }
 
-    // 2. Live Tier 1 & Tier 2 interaction probes
+    // 2. Targeted Tier 1 & Tier 2 live interaction & regression probes
     const probes = await runInteractionProbes(page, baseUrl, opts.only);
     await ctx.close();
 
@@ -435,12 +568,12 @@ async function main() {
       shotCount = await captureScreenshots(browser, baseUrl, opts.out);
       writeFileSync(
         join(opts.out, "report.json"),
-        JSON.stringify({ verified_routes: patterns.length + 1, tier_stats: tierStats, probes, screenshots: shotCount }, null, 2) + "\n",
+        JSON.stringify({ verified_routes: auditedRoutes, tier_stats: tierStats, probes, screenshots: shotCount }, null, 2) + "\n",
       );
     }
 
     console.log(
-      `PASS verify_web: ${patterns.length + 1} routes verified (T0=${tierStats[0]}, T1=${tierStats[1]}, T2=${tierStats[2]}), ` +
+      `PASS verify_web: ${auditedRoutes} routes verified (T0=${tierStats[0]}, T1=${tierStats[1]}, T2=${tierStats[2]}), ` +
       `${probes.length} live probes, full 4-preset/AAA/OS/RTL/ZH/390px matrix, ${shotCount} screenshots`,
     );
   } finally {

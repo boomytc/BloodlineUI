@@ -21,19 +21,20 @@
 6. **Commit 6 — 重写 `AGENTS.md` 与双端架构/目录/验收文档同步**：
    - 重写根目录 `AGENTS.md`，明确 `bloodlineui.core` / `bloodlineui.desktop` / `web_runtime` / `bloodlineui.web` 与双端 Studio 边界、原创与依赖守则（MIT `anomalyco/blood-web` 仅限 `packages/web_runtime/`、Playwright 仅限 `scripts/web_qa/`）及双端验证闸门；同步更新 `README.md`、`docs/design.md`、`docs/llms.txt` 与本验收记录。
 
-### 实测结果（双端当前基线）
+### 实测结果（双端当前基线，含全量深度审计修复闭环）
 
 | 验证项 | 结果 |
 |---|---|
 | `python3 scripts/catalog.py --check` | 通过（桌面端 **6 组、39 类场景、136 种设计**） |
 | `python3 scripts/web_catalog.py --check` | 通过（网页端 **3 类别、21 类场景、76 种设计**，T0=15 / T1=19 / T2=42） |
-| `python3 scripts/contrast.py` | 10 套调色板 × 32 组 = **320 组** WCAG AA/AAA 色对全部通过（真源 `packages/core/theme.blood`） |
+| `python3 scripts/contrast.py` | 10 套调色板 × 33 组（含 `on_accent` / `danger`）= **330 组** WCAG AA/AAA 色对全部通过（真源 `packages/core/theme.blood`） |
 | `blood pkg fetch --offline` | 通过（21 个已锁定验证依赖，离线可复现） |
-| `blood check` & `blood lint` | 全工作区 `ok: check`；`packages/{core,desktop,web}` 与 `apps/{studio_desktop,studio_web*}` **0 lint findings** |
-| Blood 原生无头单测 | `bloodlineui.core` **6/6**、`bloodlineui.desktop` **105/105**、`studio` **18/18**、`bloodlineui.web` **8/8**、`studio_web` **3/3**、`web_runtime*` **99/99**（合计 **239/239** 通过，0 失败） |
-| 桌面端 `./start.sh --build-only` + 探针 + Metal 截图 | `build/bloodlineui-studio` 构建通过；`scripts/interactions.py` **120 / 120** 通过；`scripts/verify.py` **313 / 313** 张有效 Metal PNG 截图通过并完成关键新增场景目视核验 |
-| 网页端 JS 运行时单测（`bun`） | `test-v4.mjs` **16/16**、`test-worker.mjs` **4/4**（`.js` + `.min.js`）、`test.mjs` 全部通过 |
-| 网页端 `./start_web.sh --build-only` + Playwright 验收 | `studio-web.wasm`（0 imports，361 KB gz）+ 154 个 SSG 路由；`node scripts/web_qa/verify_web.mjs` **77/77** 路由严格通过 T0/T1/T2 脚本文本预算、**16/16** 实时交互探针（含 Tier 1 `blood-tap` 与 Tier 2 WASM 水合）、4 风格 × 明/暗/AAA/OS `prefers-*`/RTL/ZH/390px 矩阵全绿，12 张 Chromium PNG 完成目视核验 |
+| `blood check` & `blood lint` | 全工作区 12 个成员 `ok: check` & **0 lint findings**（清零 `web_runtime` 28 项建议） |
+| Blood 原生无头单测（`blood test --engine native`） | `bloodlineui.core` **7/7**、`bloodlineui.desktop` **104/104**、`studio` **18/18**、`bloodlineui.web` **13/13**、`studio_web` **3/3**、`web_runtime*` **99/99**（合计 **244/244** 通过，0 失败） |
+| 桌面端 `./start.sh --build-only` + 探针 + Metal 截图 | `build/bloodlineui-studio` 构建通过；`scripts/interactions.py` **120 / 120** 通过；`scripts/verify.py` **313 / 313** 张有效 Metal PNG 截图通过，并目视核验 `desk-scrub-matrix`、`desk-menubar`、`desk-floating-palette` |
+| 网页端 JS 运行时单测（`bun`） | `test-v4.mjs` **17/17**、`test-worker.mjs` **4/4**（`.js` + `.min.js`）、`test.mjs`（含 `studio-web.wasm` 与 `apps/studio_web/dist` 不变量）全部通过 |
+| 网页端 `./start_web.sh --build-only` & `--dev` + Playwright 验收 | `studio-web.wasm`（0 imports，376 KB gz）+ 154 个 SSG 路由；`./start_web.sh --dev` 实测 HTTP 200 正常响应并优雅退出；`node scripts/web_qa/verify_web.mjs` **154/154** 路由（含全部 76 个详情页、76 个预览页、`/` 与 `/404.html`，0 嵌套 `<main>`、0 非法 `role="grid"`）严格通过 T0/T1/T2 预算、**14/14** 定向交互回归探针、4 风格（含 `Standard` `backdropFilter==="none"`、`LiquidGlass` 浮层/弹层模糊、AAA/`prefers-contrast: more`/`prefers-reduced-transparency: reduce` 实体兜底）/OS/RTL/ZH/390px 矩阵全绿，12 张 Chromium PNG 完成目视核验 |
+| 外部独立清单消费验证（`/tmp` 隔离目录） | `scripts/manifest.py` 桌面默认清单（13 依赖）与 `--web` 网页清单（4 依赖）在 `BLOOD_PKG_ALLOW_LOCAL=1` 下均通过 `blood pkg lock && blood check` |
 
 ---
 

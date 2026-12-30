@@ -38,7 +38,7 @@ for fn_name, body in fn_blocks:
         colors["white"] = "ffffff"
         pairs = [(fg, bg) for fg in ("text", "muted", "accent", "success", "warning", "danger")
                  for bg in ("panel", "page", "raised", "accent_soft")]
-        pairs += [("on_accent", "accent"), ("page" if mode == "true" else "white", "danger"),
+        pairs += [("on_accent", "accent"), ("on_accent", "danger"), ("page" if mode == "true" else "white", "danger"),
                   ("success", "success_soft"), ("warning", "warning_soft"), ("danger", "danger_soft"),
                   ("text", "success_soft"), ("text", "warning_soft"), ("text", "danger_soft")]
         threshold = 7.0 if hc else 4.5

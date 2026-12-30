@@ -1,6 +1,6 @@
 # BloodlineUI
 
-> Independent, original dual-client UI design system written in Blood 0.0.26 for **native Desktop** (`bloodlineui.desktop`, 6 groups / 39 families / 136 designs) and **Web** (`bloodlineui.web`, 3 product categories / 21 families / 76 designs across 3-tier Islands), sharing a zero-dependency pure core (`bloodlineui.core`), 4 unified style presets (including Apple Liquid Glass), 10 WCAG-verified AA/AAA palettes (320 contrast pairs), density/RTL/reduced-motion controls, and bilingual (`en`/`zh`) copy. MIT licensed.
+> Independent, original dual-client UI design system written in Blood 0.0.26 for **native Desktop** (`bloodlineui.desktop`, 6 groups / 39 families / 136 designs) and **Web** (`bloodlineui.web`, 3 product categories / 21 families / 76 designs across 3-tier Islands), sharing a zero-dependency pure core (`bloodlineui.core`), 4 unified style presets (including Apple Liquid Glass), 10 WCAG-verified AA/AAA palettes (330 contrast pairs), density/RTL/reduced-motion controls, and bilingual (`en`/`zh`) copy. MIT licensed.
 
 ## Architecture & Toolchain
 
@@ -16,12 +16,12 @@
 
 `bloodlineui.core.Theme` is a `Copy` struct (64 bytes) storing sRGB tokens (`page`, `panel`, `raised`, `text`, `muted`, `border`, `accent`, `on_accent`, `accent_soft`, `success`/`warning`/`danger` + `*_soft`), `dark`, `locale` (`En`/`Zh`), `density` (`Compact`/`Default`/`Comfortable`), and packed `flags` (`THEME_RTL`, `THEME_REDUCED_MOTION`, `THEME_HIGH_CONTRAST`, `StylePreset`).
 
-- **4 Differentiated StylePresets** + **10 WCAG-verified palettes / 320 pairs** (single source of truth in `packages/core/theme.blood`, verified by `scripts/contrast.py`):
+- **4 Differentiated StylePresets** + **10 WCAG-verified palettes / 330 pairs** (single source of truth in `packages/core/theme.blood`, verified by `scripts/contrast.py`):
   - `Standard`: Calm cool-slate 10pt/7pt rounded opaque surfaces (`min 4.70:1` light, `5.46:1` dark).
-  - `LiquidGlass`: Glacial cool-tint palette (`min 4.93:1` light, `6.17:1` dark); Desktop uses `page_backdrop_style`, 16pt/18pt `.Squircle`, `.Capsule`, calibrated `GlassRim`, overlay-only `frost` (within `MAX_FROSTED = 8`/frame); Web uses `backdrop-filter: blur() saturate()` + specular rim.
+  - `LiquidGlass`: Glacial cool-tint palette (`min 4.93:1` light, `6.17:1` dark); Desktop uses `page_backdrop_style`, 16pt/18pt `.Squircle`, `.Capsule`, calibrated `GlassRim`, overlay-only `frost` (within `MAX_FROSTED = 8`/frame); Web uses `[data-bl-style="liquid-glass"]`-scoped `backdrop-filter: blur() saturate()` + specular rim.
   - `Editorial`: Warm archival paper / dark espresso with terracotta accent (`min 5.27:1` light, `6.74:1` dark), crisp 2pt corners, structural hairline borders, zero drop shadows.
   - `Elevated`: Recessed cool canvas with lifted pure cards and indigo-violet accent (`min 4.75:1` light, `6.22:1` dark), 14pt/16pt `.Squircle`, multi-level shadows.
-- **WCAG AAA & Reduced Transparency automatic degradation**: `theme_high_contrast` achieves >= 7.0:1 across all 32 pairs (`7.52:1` light, `7.67:1` dark). Desktop `Theme.effective_style()` forces opaque `Standard`; Web enforces opaque `backdrop-filter: none !important` under `[data-bl-contrast="high"]`, `@media (prefers-contrast: more)`, `(forced-colors: active)`, and `(prefers-reduced-transparency: reduce)`.
+- **WCAG AAA & Reduced Transparency automatic degradation**: `theme_high_contrast` achieves >= 7.0:1 across all 33 pairs (`7.52:1` light, `7.67:1` dark). Desktop `Theme.effective_style()` forces opaque `Standard`; Web enforces opaque `backdrop-filter: none !important` under `[data-bl-contrast="high"]`, `@media (prefers-contrast: more)`, `(forced-colors: active)`, and `(prefers-reduced-transparency: reduce)`.
 - **OS Media Queries & RTL**: Web aligns with `prefers-color-scheme`, `prefers-contrast`, `prefers-reduced-motion`, and `prefers-reduced-transparency` with explicit `data-bl-*` overrides, and uses 100% CSS logical properties (`margin-inline`, `padding-inline`, `inset-inline`, `border-inline-start`) under `dir="rtl"`.
 
 ## Public API by Package
@@ -33,7 +33,7 @@
 - **`logic.blood`**: `PageSlot`, `pagination_slots`, `AccordionMode`, `accordion_toggle_ids`, `table_clamp_width`, `table_toggle_column_visible`, `TaskCount`, `exact_approval`, `ToastLevel`, `ToastAnchor`, `ToastTimerState`, `toast_*`, `SplitAxis`, `resizable_clamp`, `multi_split_*`, `context_menu_position`, `SubmenuState`, `SubmenuEvent`, `submenu_*`, `Diff*`, `diff_*`, `NoteCalloutKind`, `MarkdownBlock`, `parse_markdown_blocks`, `LogLevel`, `LogFilter`, `LogEntry`, `log_entry_matches`.
 
 ### `packages/desktop` (namespace `bloodlineui.desktop`) — 6 Groups, 39 Families, 136 Designs
-- **`foundation.blood`, `primitives.blood`, `sidebar.blood`**: Native theme adapters (`theme_direction`, `motion_pref`, `color`, `CONTROL_FONT`), surfaces & glass (`page_backdrop_style`, `preset_corners`, `glass_rim_for`, `window_glass_knobs`, `glass_surface*`, `glass_bar`, `glass_pill`, `glass_sheet`, `surface_style`, `overlay_*`), 46-glyph `IconGlyph`, `action`/`action_pair`/`icon_button`, `checkbox`/`switch`/`radio_group`/`slider`/`range_slider`/`segmented_control`/`toggle_group`, `badge`/`tag`/`kbd`/`avatar*`/`spinner`/`skeleton*`/`alert_banner`/`card*`/`empty_state`/`tooltip_box`/`hover_card`/`status_line*`, `sidebar_*`.
+- **`foundation.blood`, `primitives.blood`, `sidebar.blood`**: Native theme adapters (`theme_direction`, `motion_pref`, `color`, `CONTROL_FONT`), surfaces & glass (`page_backdrop_style`, `preset_corners`, `glass_rim_for`, `window_glass_knobs`, `glass_surface*`, `glass_bar`, `glass_pill`, `glass_sheet`, `surface_style`, `overlay_*`), 46-glyph `IconGlyph`, `action`/`action_pair`/`icon_button`, `checkbox`/`switch`/`radio_group`/`slider`/`range_slider`/`segmented_control`/`toggle_group`, `badge`/`tag`/`kbd`/`avatar*`/`spinner`/`alert_banner`/`card*`/`empty_state`/`tooltip_box`/`hover_card`/`status_line*`, `sidebar_*`.
 - **Navigation (7 families, 23 designs)**: `route_rail`, `route_index`, `mode_header`, `folding_sidebar`, `context_pane`, `record_browser`, `document_strip`, `document_index`, `comparison_workspace`, `location_chain`, `hierarchy_index`, `level_browser`, `command_header`, `batch_command_bar`, `expandable_commands`, `command_palette`, `action_menu`, `resizable_split`, `drawer_sheet`, `context_menu`, `cascading_submenu`, `resizable_multi_split`, `dock_area`.
 - **Forms (7 families, 29 designs)**: `form_quick`, `form_pair`, `form_wizard`, `form_review`, `form_segments`, `form_option_list`, `form_checklist`, `form_transfer`, `form_live_search`, `form_scoped_search`, `form_advanced_search`, `form_history_search`, `form_stepper`, `form_slider_presets`, `form_interval`, `form_schedule`, `form_preferences`, `form_permissions`, `form_policy`, `form_guarded_setting`, `form_combobox`, `form_calendar`, `form_path_picker`, `form_shortcut`, `form_textarea`, `form_number_input`, `form_multi_combobox`, `form_date_range`/`form_time_picker`, `form_color_picker`.
 - **Data (7 families, 22 designs)**: `records` (3), `assets` (3), `details` (3), `compare` (3), `history` (3), `data_table`, `accordion_list`, `member_list`, `data_table_pro`, `virtual_list`/`virtual_table`/`virtual_tree`, `sortable_list`, `chart_view`.
@@ -54,21 +54,17 @@
 ./start.sh
 ./start.sh --list-scenes
 ./start_web.sh --port 4173
+./start_web.sh --dev --port 4173
 
 # Ground-truth dual-client verification suite (Blood 0.0.26 pinned)
 python3 scripts/catalog.py --check          # Desktop: 39 families, 136 designs
 python3 scripts/web_catalog.py --check      # Web: 3 categories, 21 families, 76 designs (T0=15, T1=19, T2=42)
-python3 scripts/contrast.py                 # 10 palettes x 32 = 320 WCAG pairs
+python3 scripts/contrast.py                 # 10 palettes x 33 = 330 WCAG pairs
 blood check
-blood lint packages/core packages/desktop packages/web apps/studio_desktop apps/studio_web apps/studio_web/wasm apps/studio_web/build
-blood test bloodlineui.core                 # 6 passed, 0 failed
-blood test bloodlineui.desktop              # 105 passed, 0 failed
-blood test studio                           # 18 passed, 0 failed
-blood test bloodlineui.web --engine native  # 8 passed, 0 failed
-blood test studio_web --engine native       # 3 passed, 0 failed
-blood test web_runtime web_runtime.slots web_runtime.http web_runtime.dev web_runtime.build --engine native  # 99 passed
+blood lint                                  # ok: 0 lint findings (all 12 workspace members)
+blood test --engine native                  # 244 / 244 passed (core 7, desktop 104, studio 18, web 13, studio_web 3, web_runtime* 99)
 ./start.sh --build-only && python3 scripts/interactions.py && python3 scripts/verify.py   # 120 probes, 313 PNGs
-./start_web.sh --build-only && node scripts/web_qa/verify_web.mjs                         # 77 routes, 16 probes, 12 PNGs
+./start_web.sh --build-only && node scripts/web_qa/verify_web.mjs                         # 154 routes, 14 probes, 12 PNGs
 ```
 
 ## Documentation Map

@@ -5,7 +5,6 @@
   "type": "module",
   "description": "Development-only Playwright verification harness for BloodlineUI web packages and Studio Web.",
   "scripts": {
-    "smoke": "node smoke.mjs",
     "verify": "node verify_web.mjs"
   },
   "devDependencies": {
