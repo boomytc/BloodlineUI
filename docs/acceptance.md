@@ -1,4 +1,41 @@
-# 本地原生验收
+# 本地原生与网页双端验收
+
+## 双端拆分、桌面重构与全量网页实现验收（2026-12-30，Blood 0.0.26）
+
+在 macOS arm64、Blood 0.0.26（`.blood/toolchains/0.0.26/`）、Homebrew `lld 23.1.8`（`wasm-ld`）与 Playwright Chromium `161.0.8219.4` 上，按 6 个原子提交完成 BloodlineUI 双端拆分与全量落地：
+
+1. **Commit 1（`4bb7f3b`）— 抽离零依赖核心包与桌面重命名**：
+   - 新增 `packages/core`（`bloodlineui.core`，`caps: []`，`deps: []`），抽离主题令牌、10 套色板与纯 WCAG 对比度函数、控件度量与圆角计算、本地化、漫游焦点与几何、表单校验/日历/时间/数值/HSV 颜色、分页/手风琴/表格/Toast/分栏/Diff/Markdown/日志纯逻辑，实测原生与 `wasm32-unknown-unknown` 均可零导入编译（8,019 B）。
+   - 将 `packages/kit` 破坏性重命名为 `packages/desktop`（`bloodlineui.desktop`），将 `gallery` 迁至 `apps/studio_desktop`。
+2. **Commit 2（`013680a`）— 自实现 `web_runtime` 网页运行时与 Playwright 验收基础**：
+   - 在 `packages/web_runtime/` 内自实现 5 个 Blood 包（`web_runtime`、`web_runtime.slots`、`web_runtime.http`、`web_runtime.dev`、`web_runtime.build`，`web_runtime`/`slots` 保持 `caps: []` 与 0 `unsafe`）及无外部依赖的 JS 运行时（`blood-tap.min.js`、`blood-boot.min.js`、`blood-motion.min.js`、`blood-net.min.js`、`serve.mjs` 与 SVG `createElementNS` 支持），在 `packages/web_runtime/NOTICE` 及文件头完整保留 MIT 声明与 `anomalyco/blood-web` 参考提交号 `7455e0ebf55a8fe4691380ed100dc1eef2054687`，零外部包依赖。
+   - 在 `scripts/web_qa/` 隔离安装开发期 Playwright 验收工具（不进入任何 Blood 包或构建产物）。
+3. **Commit 3（`214fe98`）— 桌面组件库全面审计重构与 5 类桌面专属场景**：
+   - 移除 4 项偏网页的桌面设计（`form_otp`、`pagination`、`walkthrough`、`loading_skeleton`，纯算法保留于 `bloodlineui.core`），原位替换为 2 项桌面原生设计（`form_path_picker`、`hud_bezel`）。
+   - 新增第 6 大类 `desktop`（5 类场景、18 项设计：`desktop_chrome.blood`、`desktop_io.blood`、`desktop_inspector.blood`），全部基于 Blood 0.0.26 `pkg.sig` 实存能力，保持 `caps: []` 与无状态绘制；桌面目录更新为 **6 组、39 类场景、136 种设计**。
+4. **Commit 4（`e5e6f5b`）— `packages/web`（`bloodlineui.web`）全量 76 项网页产品设计**：
+   - 从零按网页产品场景实现 App/SaaS（7 类 / 26 项）、Content/Marketing/Docs（8 类 / 28 项）、Commerce/Consumer（6 类 / 22 项），共 **21 类场景、76 种设计**（Tier 0：15 · Tier 1：19 · Tier 2：42），`caps: []`、0 `unsafe`。
+   - `tokens_css.blood` 从 `bloodlineui.core` 确定性生成 `--bl-*` CSS 变量与 4 套风格预设，覆盖 `prefers-color-scheme`、`prefers-contrast`、`forced-colors`、`prefers-reduced-motion` 与高优先级 `prefers-reduced-transparency` 实体降级，100% 逻辑属性支持 RTL。
+5. **Commit 5（`8e85b79`）— `apps/studio_web` 静态站点、42-Island WASM 与 Playwright 全量验收**：
+   - 实现 `studio_web`、`studio_web.wasm`（42 个 Tier 2 孤岛零导入 `wasm32` cdylib，1.40 MB raw / 361 KB gz）与 `studio_web.build`（`web_runtime.build.Site` 生成 154 个 SSG 路由、哈希资源、sitemap、robots 与 manifest），以及 `./start_web.sh`、`scripts/web_catalog.py` 与 `scripts/web_qa/verify_web.mjs`。
+6. **Commit 6 — 重写 `AGENTS.md` 与双端架构/目录/验收文档同步**：
+   - 重写根目录 `AGENTS.md`，明确 `bloodlineui.core` / `bloodlineui.desktop` / `web_runtime` / `bloodlineui.web` 与双端 Studio 边界、原创与依赖守则（MIT `anomalyco/blood-web` 仅限 `packages/web_runtime/`、Playwright 仅限 `scripts/web_qa/`）及双端验证闸门；同步更新 `README.md`、`docs/design.md`、`docs/llms.txt` 与本验收记录。
+
+### 实测结果（双端当前基线）
+
+| 验证项 | 结果 |
+|---|---|
+| `python3 scripts/catalog.py --check` | 通过（桌面端 **6 组、39 类场景、136 种设计**） |
+| `python3 scripts/web_catalog.py --check` | 通过（网页端 **3 类别、21 类场景、76 种设计**，T0=15 / T1=19 / T2=42） |
+| `python3 scripts/contrast.py` | 10 套调色板 × 32 组 = **320 组** WCAG AA/AAA 色对全部通过（真源 `packages/core/theme.blood`） |
+| `blood pkg fetch --offline` | 通过（21 个已锁定验证依赖，离线可复现） |
+| `blood check` & `blood lint` | 全工作区 `ok: check`；`packages/{core,desktop,web}` 与 `apps/{studio_desktop,studio_web*}` **0 lint findings** |
+| Blood 原生无头单测 | `bloodlineui.core` **6/6**、`bloodlineui.desktop` **105/105**、`studio` **18/18**、`bloodlineui.web` **8/8**、`studio_web` **3/3**、`web_runtime*` **99/99**（合计 **239/239** 通过，0 失败） |
+| 桌面端 `./start.sh --build-only` + 探针 + Metal 截图 | `build/bloodlineui-studio` 构建通过；`scripts/interactions.py` **120 / 120** 通过；`scripts/verify.py` **313 / 313** 张有效 Metal PNG 截图通过并完成关键新增场景目视核验 |
+| 网页端 JS 运行时单测（`bun`） | `test-v4.mjs` **16/16**、`test-worker.mjs` **4/4**（`.js` + `.min.js`）、`test.mjs` 全部通过 |
+| 网页端 `./start_web.sh --build-only` + Playwright 验收 | `studio-web.wasm`（0 imports，361 KB gz）+ 154 个 SSG 路由；`node scripts/web_qa/verify_web.mjs` **77/77** 路由严格通过 T0/T1/T2 脚本文本预算、**16/16** 实时交互探针（含 Tier 1 `blood-tap` 与 Tier 2 WASM 水合）、4 风格 × 明/暗/AAA/OS `prefers-*`/RTL/ZH/390px 矩阵全绿，12 张 Chromium PNG 完成目视核验 |
+
+---
 
 ## AI-IDE 级桌面工作流、静谧铬与 Studio 壳层升级验收（2026-12-30，Blood 0.0.26）
 
