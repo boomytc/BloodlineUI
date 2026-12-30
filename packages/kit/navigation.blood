@@ -20,10 +20,11 @@ priv fn route_target<Msg>(mut v: ui.View<Msg>, key: str, title: str, label: str,
     let base = if active { color(t.accent_soft) } else { ui.Color.clear() }
     let st = v.style(ui.Style {
         focus_for: if blocked { ui.Id.none() } else { v.scope_id().child(key) },
-        radius: CONTROL_RADIUS, animate: true, bg: .Some(base),
+        radius: CONTROL_RADIUS, animate: !t.is_reduced_motion(), bg: .Some(base),
         border_w: 1.0, border: .Some(if active && centered { color(t.accent) } else { ui.Color.clear() }),
         hover_bg: .Some(if blocked || active { base } else { color(t.raised) }),
-        pressed_bg: .Some(if blocked { base } else { color(t.accent_soft) })
+        pressed_bg: .Some(if blocked { base } else { color(t.accent_soft) }),
+        direction: theme_direction(t)
     })
     v.row(key, ui.Box { w: width, min_h: ROW_HEIGHT, gap: SPACE_SM, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st,
         justify: if centered { .Center } else { .Start }, align: .Center }) { mut v =>
@@ -32,7 +33,7 @@ priv fn route_target<Msg>(mut v: ui.View<Msg>, key: str, title: str, label: str,
             // Reserve the mark column so a change of selection cannot reflow the label.
             v.row("indicator", ui.Box { w: .Fixed { pt: SPACE_LG }, h: .Fixed { pt: SPACE_LG }, align: .Center, justify: .Center }) { mut v =>
                 if active || blocked || kind == .Drill {
-                    let glyph: IconGlyph = if active { .Check } else if blocked { .Minus } else { .ChevronRight }
+                    let glyph: IconGlyph = if active { .Check } else if blocked { .Minus } else if t.is_rtl() { .ChevronLeft } else { .ChevronRight }
                     icon(mut v, "mark", glyph, 14.0, if active && !blocked { t.accent } else { t.muted })
                 }
             }
@@ -42,84 +43,133 @@ priv fn route_target<Msg>(mut v: ui.View<Msg>, key: str, title: str, label: str,
     v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }) | (if blocked { ui.DISABLED } else { 0u8 }), title)
 }
 
-/// Narrow persistent destination column with compact and accessible labels.
+priv fn attach_vertical_roving<Msg>(mut v: ui.View<Msg>, index: u64, disabled: [bool], first_idx: Option<u64>, last_idx: Option<u64>, choose: (u64) -> Msg) {
+    if roving_prev(index, disabled, true) is .Some(prev_i) {
+        v.on_key(.Up, ui.Mods {}, choose(prev_i))
+    }
+    if roving_next(index, disabled, true) is .Some(next_i) {
+        v.on_key(.Down, ui.Mods {}, choose(next_i))
+    }
+    if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, choose(fi)) }
+    if last_idx is .Some(li) { v.on_key(.End, ui.Mods {}, choose(li)) }
+}
+
+priv fn attach_horizontal_roving<Msg>(mut v: ui.View<Msg>, index: u64, dir: ui.Direction, disabled: [bool], first_idx: Option<u64>, last_idx: Option<u64>, choose: (u64) -> Msg) {
+    if roving_horizontal(index, .Left, dir, disabled, true) is .Some(left_i) {
+        v.on_key(.Left, ui.Mods {}, choose(left_i))
+    }
+    if roving_horizontal(index, .Right, dir, disabled, true) is .Some(right_i) {
+        v.on_key(.Right, ui.Mods {}, choose(right_i))
+    }
+    if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, choose(fi)) }
+    if last_idx is .Some(li) { v.on_key(.End, ui.Mods {}, choose(li)) }
+}
+
+/// Narrow persistent destination column with compact, accessible labels and roving keyboard navigation.
 pub fn route_rail<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, routes: [Destination], selected: str, t: Theme, choose: (u64) -> Msg) {
     if routes.is_empty() { return }
     let narrow = true
     let width: f32 = 76.0
+    let disabled: Vec<bool> = []
     for d in routes {
+        disabled.push(d.unavailable)
         if d.compact.is_empty() { narrow = false }
         width = std.f32.max(width, action_width(mut v, d.compact))
     }
     if width > 120.0 { narrow = false }
-    v.col(key, ui.Box { w: .Fixed { pt: if narrow { width } else { 160.0 } }, gap: SPACE_XS }) { mut v =>
+    let first_idx = roving_first(disabled.view_of())
+    let last_idx = roving_last(disabled.view_of())
+    v.col(key, ui.Box { w: .Fixed { pt: if narrow { width } else { 160.0 } }, gap: SPACE_XS,
+        style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
         for i in 0..routes.len() {
             let d = routes[i]
             route_target(mut v, d.id, d.title, if narrow { d.compact } else { d.title }, d.id == selected, d.unavailable, .Fill, if narrow { .Centered } else { .List }, t, choose(i))
+            if !d.unavailable {
+                attach_vertical_roving(mut v, i, disabled.view_of(), first_idx, last_idx, choose)
+            }
         }
     }
 }
 
-/// Full-width destination list with readable names and one selectable target per row.
+/// Full-width destination list with readable names, one selectable target per row, and roving keyboard navigation.
 pub fn route_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, routes: [Destination], selected: str, t: Theme, choose: (u64) -> Msg) {
-    v.col(key, ui.Box { gap: SPACE_XS }) { mut v =>
+    let disabled: Vec<bool> = []
+    for d in routes { disabled.push(d.unavailable) }
+    let first_idx = roving_first(disabled.view_of())
+    let last_idx = roving_last(disabled.view_of())
+    v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
         if routes.is_empty() { text(mut v, "empty", tr(t, "No items", "暂无项目"), t, Text { muted: true }) }
         for i in 0..routes.len() {
             let d = routes[i]
             route_target(mut v, d.id, d.title, d.title, d.id == selected, d.unavailable, .Fill, .List, t, choose(i))
+            if !d.unavailable {
+                attach_vertical_roving(mut v, i, disabled.view_of(), first_idx, last_idx, choose)
+            }
         }
     }
 }
 
 /// Horizontal mode navigation keeps the workspace below it. Narrow layouts use named rows.
 pub fn mode_header<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, routes: [Destination], selected: str, t: Theme, choose: (u64) -> Msg) {
-    mode_group(mut v, key, routes, selected, v.width() - 56.0, t, choose)
+    mode_group(mut v, key, routes, selected, v.vp().w - 56.0, t, choose)
 }
 
 priv fn mode_group<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, routes: [Destination], selected: str, available: f32, t: Theme, choose: (u64) -> Msg) {
     let required: f32 = 0.0
-    for d in routes { required += action_width(mut v, d.title) + SPACE_XS }
+    let disabled: Vec<bool> = []
+    for d in routes {
+        disabled.push(d.unavailable)
+        required += action_width(mut v, d.title) + SPACE_XS
+    }
     if required > available || routes.is_empty() { route_index(mut v, key, routes, selected, t, choose); return }
-    v.row(key, ui.Box { align: .Center, gap: SPACE_XS }) { mut v =>
+    let dir = theme_direction(t)
+    let first_idx = roving_first(disabled.view_of())
+    let last_idx = roving_last(disabled.view_of())
+    v.row(key, ui.Box { align: .Center, gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         for i in 0..routes.len() {
             let d = routes[i]
             route_target(mut v, d.id, d.title, d.title, d.id == selected, d.unavailable, .Hug, .Centered, t, choose(i))
+            if !d.unavailable {
+                attach_horizontal_roving(mut v, i, dir, disabled.view_of(), first_idx, last_idx, choose)
+            }
         }
     }
 }
 
 /// Flow split with a caller-owned left panel. Compact view places the panel above the reading area.
 pub fn folding_sidebar<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, opened: bool, width: f32, t: Theme, move toggle: Msg, index: (mut ui.View<Msg>) -> (), content: (mut ui.View<Msg>) -> ()) {
-    let compact = v.width() < width + 350.0
+    let compact = v.vp().w < width + 350.0
+    let anim = !t.is_reduced_motion()
     v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
         action_pair(mut v, "sidebar-toggle", [tr(t, "Show sidebar", "显示侧栏"), tr(t, "Hide sidebar", "隐藏侧栏")], opened, t, Action { kind: .Ghost }, toggle.clone())
         v.describe(if opened { ui.EXPANDED } else { 0u8 }, tr(t, "Sidebar", "侧栏"))
         if opened { v.on_key(.Escape, ui.Mods {}, move toggle) }
         // Keep the document under the same scope when the panel folds or a split stacks.
-        let split = if compact { v.open_col("split", ui.Box { gap: SPACE_MD }) } else { v.open_row("split", ui.Box { gap: SPACE_LG }) }
+        let split = if compact { v.open_col("split", ui.Box { gap: SPACE_MD }) } else { v.open_row("split", ui.Box { gap: SPACE_LG, style: v.style(ui.Style { direction: theme_direction(t) }) }) }
         if opened {
-            v.col("index", ui.Box { w: if compact { .Fill } else { .Fixed { pt: width } }, gap: SPACE_XS, style: v.style(ui.Style { fade_enter: true }) }) { mut v => index(mut v) }
+            v.col("index", ui.Box { w: if compact { .Fill } else { .Fixed { pt: width } }, gap: SPACE_XS, style: v.style(ui.Style { fade_enter: anim }) }) { mut v => index(mut v) }
             divider(mut v, "boundary", t, !compact)
         }
-        v.col("work", ui.Box { gap: SPACE_MD, style: v.style(ui.Style { animate: true }) }) { mut v => content(mut v) }
+        v.col("work", ui.Box { gap: SPACE_MD, style: v.style(ui.Style { animate: anim }) }) { mut v => content(mut v) }
         v.end(move split)
     }
 }
 
 /// Keep the document mounted when its adjacent inspector is hidden.
 pub fn context_pane<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, visible: bool, width: f32, title: str, t: Theme, move toggle: Msg, document: (mut ui.View<Msg>) -> (), details: (mut ui.View<Msg>) -> ()) {
-    let compact = v.width() < width + 350.0
+    let compact = v.vp().w < width + 350.0
+    let anim = !t.is_reduced_motion()
     v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
         v.row("tools", ui.Box { justify: .End }) { mut v =>
             action_pair(mut v, "inspector-toggle", [tr(t, "Inspect", "显示检查器"), tr(t, "Hide inspector", "隐藏检查器")], visible, t, Action { kind: .Ghost }, toggle.clone())
             v.describe(if visible { ui.EXPANDED } else { 0u8 }, title)
             if visible { v.on_key(.Escape, ui.Mods {}, toggle.clone()) }
         }
-        let split = if compact { v.open_col("split", ui.Box { gap: SPACE_MD }) } else { v.open_row("split", ui.Box { gap: SPACE_LG }) }
+        let split = if compact { v.open_col("split", ui.Box { gap: SPACE_MD }) } else { v.open_row("split", ui.Box { gap: SPACE_LG, style: v.style(ui.Style { direction: theme_direction(t) }) }) }
         v.col("document", ui.Box { gap: SPACE_MD }) { mut v => document(mut v) }
         if visible {
             divider(mut v, "boundary", t, !compact)
-            v.col("details", ui.Box { w: if compact { .Fill } else { .Fixed { pt: width } }, gap: SPACE_MD, style: v.style(ui.Style { fade_enter: true }) }) { mut v =>
+            v.col("details", ui.Box { w: if compact { .Fill } else { .Fixed { pt: width } }, gap: SPACE_MD, style: v.style(ui.Style { fade_enter: anim }) }) { mut v =>
                 heading(mut v, "title", title, t, SECTION_SIZE)
                 details(mut v)
             }
@@ -131,13 +181,20 @@ pub fn context_pane<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, visible: bool
 /// A record index and detail working together: the owner's selected record changes the detail slot.
 pub fn record_browser<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, entries: [Destination], selected: str, width: f32, t: Theme, choose: (u64) -> Msg, detail: (mut ui.View<Msg>) -> ()) {
     if entries.is_empty() { route_index(mut v, key, entries, selected, t, choose); return }
-    if v.width() < width + 340.0 {
+    if v.vp().w < width + 340.0 {
+        let disabled: Vec<bool> = []
+        for d in entries { disabled.push(d.unavailable) }
+        let first_idx = roving_first(disabled.view_of())
+        let last_idx = roving_last(disabled.view_of())
         v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
             v.col("index", ui.Box { gap: SPACE_XS }) { mut v =>
                 v.col("records", ui.Box { gap: SPACE_XS }) { mut v =>
                     for i in 0..entries.len() {
                         let d = entries[i]
                         route_target(mut v, d.id, d.title, d.title, d.id == selected, d.unavailable, .Fill, .List, t, choose(i))
+                        if !d.unavailable {
+                            attach_vertical_roving(mut v, i, disabled.view_of(), first_idx, last_idx, choose)
+                        }
                         if d.id == selected {
                             v.col("detail-${d.id}", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD) }) { mut v => detail(mut v) }
                         }
@@ -146,7 +203,7 @@ pub fn record_browser<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, entries:
             }
         }
     } else {
-        v.row(key, ui.Box { gap: SPACE_LG }) { mut v =>
+        v.row(key, ui.Box { gap: SPACE_LG, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
             v.col("index", ui.Box { w: .Fixed { pt: width }, gap: SPACE_SM }) { mut v => route_index(mut v, "records", entries, selected, t, choose) }
             divider(mut v, "boundary", t, true)
             v.col("detail", ui.Box { gap: SPACE_MD }) { mut v => detail(mut v) }
@@ -172,10 +229,16 @@ pub fn active_file(files: [OpenFile], current: str) -> Option<u64> {
     if files.len() == 0 { .None } else { .Some(0) }
 }
 
-priv fn file_row<Msg>(mut v: ui.View<Msg>, file: OpenFile, current: str, full: bool, t: Theme, move select: Msg, move close: Msg) {
+priv fn file_row<Msg>(mut v: ui.View<Msg>, file: OpenFile, index: u64, disabled: [bool], first_idx: Option<u64>, last_idx: Option<u64>, current: str, full: bool, t: Theme, select: (u64) -> Msg, move close: Msg) {
     let width: ui.Sizing = if full { .Fill } else { .Hug }
-    v.row(file.id, ui.Box { w: width, align: .Center, gap: SPACE_XS }) { mut v =>
-        route_target(mut v, "file", file.title, file.title, file.id == current, false, width, if full { .List } else { .Centered }, t, move select)
+    let dir = theme_direction(t)
+    v.row(file.id, ui.Box { w: width, align: .Center, gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        route_target(mut v, "file", file.title, file.title, file.id == current, false, width, if full { .List } else { .Centered }, t, select(index))
+        if full {
+            attach_vertical_roving(mut v, index, disabled, first_idx, last_idx, select)
+        } else {
+            attach_horizontal_roving(mut v, index, dir, disabled, first_idx, last_idx, select)
+        }
         if !file.protected {
             let close_label = if file.close_title.is_empty() { tr(t, "Close document", "关闭文档") } else { file.close_title.clone() }
             icon_button(mut v, "close-file", .Close, close_label, t, Action { kind: .Ghost, size: .Sm }, move close)
@@ -187,28 +250,42 @@ priv fn file_row<Msg>(mut v: ui.View<Msg>, file: OpenFile, current: str, full: b
 pub fn document_strip<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, files: [OpenFile], current: str, t: Theme, select: (u64) -> Msg, close: (u64) -> Msg) {
     let widest: f32 = 0.0
     for file in files { widest = std.f32.max(widest, action_width(mut v, file.title) + 52.0) }
-    if files.is_empty() || widest * files.len().to_f32() > v.width() - 56.0 || files.len() > 3 { document_index(mut v, key, files, current, t, select, close) }
-    else {
-        v.row(key, ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
-            for i in 0..files.len() { file_row(mut v, files[i], current, false, t, select(i), close(i)) }
+    if files.is_empty() || widest * files.len().to_f32() > v.vp().w - 56.0 || files.len() > 3 {
+        document_index(mut v, key, files, current, t, select, close)
+    } else {
+        let disabled: Vec<bool> = []
+        for _ in 0..files.len() { disabled.push(false) }
+        let first_idx = roving_first(disabled.view_of())
+        let last_idx = roving_last(disabled.view_of())
+        v.row(key, ui.Box { align: .Center, gap: SPACE_SM, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
+            for i in 0..files.len() {
+                file_row(mut v, files[i], i, disabled.view_of(), first_idx, last_idx, current, false, t, select, close(i))
+            }
         }
     }
 }
 
 /// Open documents as rows, for long file names or when the index must remain visible.
 pub fn document_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, files: [OpenFile], current: str, t: Theme, select: (u64) -> Msg, close: (u64) -> Msg) {
-    v.col(key, ui.Box { gap: SPACE_XS }) { mut v =>
+    let disabled: Vec<bool> = []
+    for _ in 0..files.len() { disabled.push(false) }
+    let first_idx = roving_first(disabled.view_of())
+    let last_idx = roving_last(disabled.view_of())
+    v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
         if files.is_empty() { text(mut v, "empty", tr(t, "No open documents", "暂无打开的文档"), t, Text { muted: true }) }
-        for i in 0..files.len() { file_row(mut v, files[i], current, true, t, select(i), close(i)) }
+        for i in 0..files.len() {
+            file_row(mut v, files[i], i, disabled.view_of(), first_idx, last_idx, current, true, t, select, close(i))
+        }
     }
 }
 
 /// Two independent document panes, each with its own selection. No hidden synchronized scroll.
 pub fn comparison_workspace<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, files: [Destination], a: str, b: str, t: Theme, choose_a: (u64) -> Msg, choose_b: (u64) -> Msg, left: (mut ui.View<Msg>) -> (), right: (mut ui.View<Msg>) -> ()) {
     if files.is_empty() { text(mut v, key, tr(t, "No open documents", "暂无打开的文档"), t, Text { muted: true }); return }
-    let compact = v.width() < 680.0
-    let width = if compact { v.width() - 56.0 } else { (v.width() - 89.0) / 2.0 }
-    let split = if compact { v.open_col(key, ui.Box { gap: SPACE_LG }) } else { v.open_row(key, ui.Box { gap: SPACE_LG }) }
+    let vp_w = v.vp().w
+    let compact = vp_w < 680.0
+    let width = if compact { vp_w - 56.0 } else { (vp_w - 89.0) / 2.0 }
+    let split = if compact { v.open_col(key, ui.Box { gap: SPACE_LG }) } else { v.open_row(key, ui.Box { gap: SPACE_LG, style: v.style(ui.Style { direction: theme_direction(t) }) }) }
     v.col("first", ui.Box { gap: SPACE_MD }) { mut v =>
         mode_group(mut v, "choose", files, a, width, t, choose_a)
         left(mut v)
@@ -226,13 +303,14 @@ pub fn location_chain<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, ancestor
     if ancestors.is_empty() { return }
     let required: f32 = 0.0
     for entry in ancestors { required += action_width(mut v, entry.title) + 16.0 }
-    let wrap = required > v.width() - 56.0
-    let path = if wrap { v.open_col(key, ui.Box { gap: SPACE_XS }) } else { v.open_row(key, ui.Box { align: .Center, gap: SPACE_XS }) }
+    let wrap = required > v.vp().w - 56.0
+    let dir = theme_direction(t)
+    let path = if wrap { v.open_col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) } else { v.open_row(key, ui.Box { align: .Center, gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) }
     for i in 0..ancestors.len() {
         let entry = ancestors[i]
-        v.row(entry.id, ui.Box { w: if wrap { .Fill } else { .Hug }, align: .Center, gap: SPACE_XS, min_h: CONTROL_HEIGHT }) { mut v =>
+        v.row(entry.id, ui.Box { w: if wrap { .Fill } else { .Hug }, align: .Center, gap: SPACE_XS, min_h: CONTROL_HEIGHT, style: v.style(ui.Style { direction: dir }) }) { mut v =>
             if i > 0 {
-                icon(mut v, "separator", .ChevronRight, 13.0, t.muted)
+                icon(mut v, "separator", if t.is_rtl() { .ChevronLeft } else { .ChevronRight }, 13.0, t.muted)
             }
             if i + 1 == ancestors.len() {
                 text(mut v, "current", entry.title, t, Text { strong: true, fill: wrap })
@@ -261,24 +339,37 @@ pub struct TreeEntry {
     pub disclosure_title: str = ""
 }
 
-/// Expand/collapse and select are independent operations, not a double-click convention.
+/// Expand/collapse and select are independent operations, with roving Up/Down/Home/End and RTL-aware Left/Right disclosure keys.
 pub fn hierarchy_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, entries: [TreeEntry], selected: str, t: Theme, select: (u64) -> Msg, toggle: (u64) -> Msg) {
-    v.col(key, ui.Box { gap: SPACE_XS }) { mut v =>
+    let disabled: Vec<bool> = []
+    for _ in 0..entries.len() { disabled.push(false) }
+    let first_idx = roving_first(disabled.view_of())
+    let last_idx = roving_last(disabled.view_of())
+    let rtl = t.is_rtl()
+    let dir = theme_direction(t)
+    let collapse_key: ui.KeyIn = if rtl { .Right } else { .Left }
+    let expand_key: ui.KeyIn = if rtl { .Left } else { .Right }
+    v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         if entries.is_empty() { text(mut v, "empty", tr(t, "No items", "暂无项目"), t, Text { muted: true }) }
-        let indent: f32 = control_metrics(.Sm).height
+        let indent: f32 = control_metrics_for(.Sm, t.density).height
         for i in 0..entries.len() {
             let d = entries[i]
-            v.row(d.id, ui.Box { align: .Center, gap: SPACE_XS, pad: ui.Insets { left: std.num.min(d.level, 4u64).to_f32() * SPACE_LG } }) { mut v =>
+            let depth_pad = std.num.min(d.level, 4u64).to_f32() * SPACE_LG
+            let row_pad = if rtl { ui.Insets { right: depth_pad } } else { ui.Insets { left: depth_pad } }
+            v.row(d.id, ui.Box { align: .Center, gap: SPACE_XS, pad: row_pad, style: v.style(ui.Style { direction: dir }) }) { mut v =>
                 if d.folder {
                     let disc = if d.disclosure_title.is_empty() { tr(t, "Expand or collapse folder", "展开或收起文件夹") } else { d.disclosure_title.clone() }
-                    icon_button(mut v, "disclosure", if d.expanded { .ChevronDown } else { .ChevronRight },
+                    let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
+                    icon_button(mut v, "disclosure", if d.expanded { .ChevronDown } else { collapsed_glyph },
                         if d.expanded { tr(t, "Collapse ${d.title}", "收起 ${d.title}") } else { tr(t, "Expand ${d.title}", "展开 ${d.title}") }, t,
                         Action { kind: .Ghost, size: .Sm }, toggle(i))
                     v.describe(if d.expanded { ui.EXPANDED } else { 0u8 }, disc)
-                    v.on_key(if d.expanded { .Left } else { .Right }, ui.Mods {}, toggle(i))
+                    v.on_key(if d.expanded { collapse_key } else { expand_key }, ui.Mods {}, toggle(i))
+                    attach_vertical_roving(mut v, i, disabled.view_of(), first_idx, last_idx, select)
                 } else { v.spacer("indent", .Fixed { pt: indent }, .Fixed { pt: indent }) }
                 route_target(mut v, "select", d.title, d.title, selected == d.id, false, .Fill, if d.folder { .Branch } else { .List }, t, select(i))
-                if d.folder { v.on_key(if d.expanded { .Left } else { .Right }, ui.Mods {}, toggle(i)) }
+                attach_vertical_roving(mut v, i, disabled.view_of(), first_idx, last_idx, select)
+                if d.folder { v.on_key(if d.expanded { collapse_key } else { expand_key }, ui.Mods {}, toggle(i)) }
             }
         }
     }
@@ -286,8 +377,11 @@ pub fn hierarchy_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, entries
 
 /// A level-at-a-time navigator for deep paths or small windows, with a bounded back target.
 pub fn level_browser<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, location: str, at_top: bool, children: [Destination], t: Theme, move back: Msg, enter: (u64) -> Msg) {
+    let rtl = t.is_rtl()
+    let back_key: ui.KeyIn = if rtl { .Right } else { .Left }
+    let enter_key: ui.KeyIn = if rtl { .Left } else { .Right }
     v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
-        v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
+        v.row("header", ui.Box { align: .Center, gap: SPACE_SM, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
             action(mut v, "parent", tr(t, "Back", "返回"), t, Action { kind: .Ghost, disabled: at_top }, back.clone())
             heading(mut v, "location", location, t, SECTION_SIZE)
         }
@@ -295,8 +389,8 @@ pub fn level_browser<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: st
             for i in 0..children.len() {
                 let d = children[i]
                 route_target(mut v, d.id, d.title, d.title, false, d.unavailable, .Fill, .Drill, t, enter(i))
-                if !at_top { v.on_key(.Left, ui.Mods {}, back.clone()) }
-                if !d.unavailable { v.on_key(.Right, ui.Mods {}, enter(i)) }
+                if !at_top { v.on_key(back_key, ui.Mods {}, back.clone()) }
+                if !d.unavailable { v.on_key(enter_key, ui.Mods {}, enter(i)) }
             }
         }
     }
@@ -334,14 +428,14 @@ priv fn command_span<Msg>(mut v: ui.View<Msg>, commands: [CommandEntry]) -> f32 
     span
 }
 
-// Prefer an explicit content width for toolbars embedded in a split.
-priv fn toolbar_width<Msg>(mut v: ui.View<Msg>, available: f32) -> f32 {
-    if available.is_finite() && available > 0.0 { available } else { v.width() - 56.0 }
+// Prefer an explicit content width for toolbars embedded in a split without reading viewport layout flag.
+priv fn toolbar_width<Msg>(v: ui.View<Msg>, available: f32) -> f32 {
+    if available.is_finite() && available > 0.0 { available } else { std.f32.max(120.0, v.vp().w - 56.0) }
 }
 
 /// Primary command paired with always-available secondary actions.
 pub fn command_header<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, commands: [CommandEntry], primary: CommandEntry, t: Theme, selected: (u64) -> Msg, move submit: Msg, available: f32 = 0.0) {
-    let width = toolbar_width(mut v, available)
+    let width = toolbar_width(v, available)
     let span = command_span(mut v, commands)
     let stack = span + command_width(mut v, primary) + SPACE_SM > width
     let bar = if stack { v.open_col(key, ui.Box { gap: SPACE_SM }) } else { v.open_row(key, ui.Box { gap: SPACE_SM, align: .Center }) }
@@ -357,14 +451,14 @@ pub fn command_header<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, commands
 /// Contextual batch action bar. Caller supplies a concise selected-count label.
 pub fn batch_command_bar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, visible: bool, selection_label: str, commands: [CommandEntry], t: Theme, selected: (u64) -> Msg, move clear: Msg, available: f32 = 0.0) {
     if !visible { return }
-    let width = toolbar_width(mut v, available) - 2.0 * SPACE_XS
+    let width = toolbar_width(v, available) - 2.0 * SPACE_XS
     let span = command_span(mut v, commands)
     let label = v.measure_text(selection_label, ui.Font { size_pt: BODY_SIZE, face: ui.FACE_SEMIBOLD }).ceil()
     let clear_label = tr(t, "Clear selection", "清除选择")
     let tools = label + CONTROL_INSET + SPACE_SM + action_width(mut v, clear_label)
     let inline = tools + SPACE_XS + span <= width
     let box = ui.Box { gap: SPACE_XS, pad: ui.Insets.all(SPACE_XS),
-        style: v.style(ui.Style { bg: .Some(color(t.panel)), radius: SURFACE_RADIUS, fade_enter: true }) }
+        style: v.style(ui.Style { bg: .Some(color(t.panel)), radius: SURFACE_RADIUS, fade_enter: !t.is_reduced_motion() }) }
     let bar = if inline { v.open_row(key, box) } else { v.open_col(key, box) }
     v.row("selection", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
         v.col("count", ui.Box { pad: ui.Insets { left: CONTROL_INSET } }) { mut v => text(mut v, "selected", selection_label, t, Text { strong: true, fill: true }) }
@@ -383,10 +477,11 @@ pub fn batch_command_bar<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key
 
 /// Secondary actions stay behind disclosure and expand in the flow near their trigger.
 pub fn expandable_commands<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, opened: bool, options: [CommandEntry], primary: CommandEntry, t: Theme, move toggle: Msg, move commit: Msg, selected: (u64) -> Msg) {
+    let anim = !t.is_reduced_motion()
     v.col(key, ui.Box { gap: SPACE_SM }) { mut v =>
         let more_label = tr(t, "More actions", "更多操作")
         let fewer_label = tr(t, "Fewer actions", "收起操作")
-        let stack = command_width(mut v, primary) + std.f32.max(action_width(mut v, more_label), action_width(mut v, fewer_label)) + SPACE_SM > v.width() - 56.0
+        let stack = command_width(mut v, primary) + std.f32.max(action_width(mut v, more_label), action_width(mut v, fewer_label)) + SPACE_SM > v.vp().w - 56.0
         let bar = if stack { v.open_col("toolbar", ui.Box { gap: SPACE_SM }) } else { v.open_row("toolbar", ui.Box { gap: SPACE_SM }) }
         command_entry(mut v, primary, .Primary, move commit, t)
         if !options.is_empty() {
@@ -396,7 +491,7 @@ pub fn expandable_commands<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k
         }
         v.end(move bar)
         if opened && !options.is_empty() {
-            v.col("commands", ui.Box { gap: SPACE_XS, style: v.style(ui.Style { fade_enter: true }) }) { mut v =>
+            v.col("commands", ui.Box { gap: SPACE_XS, style: v.style(ui.Style { fade_enter: anim }) }) { mut v =>
                 for i in 0..options.len() {
                     command_entry(mut v, options[i], .Ghost, selected(i), t, true)
                     v.on_key(.Escape, ui.Mods {}, toggle.clone())
@@ -427,93 +522,112 @@ pub fn palette_match(cmd: PaletteCommand, query: str) -> bool {
     q.is_empty() || nav_fold(cmd.title).contains(q) || nav_fold(cmd.group).contains(q) || nav_fold(cmd.shortcut).contains(q)
 }
 
-priv fn palette_enabled_pos(commands: [PaletteCommand], matched: Vec<u64>, target: u64) -> Option<u64> {
-    if matched.is_empty() { return .None }
-    let clamped = std.num.min(target, matched.len() - 1)
-    if !commands[matched[clamped]].unavailable { return .Some(clamped) }
-    for step in 1..matched.len() {
-        let forward = (clamped + step) % matched.len()
-        if !commands[matched[forward]].unavailable { return .Some(forward) }
-    }
-    .None
+priv fn palette_enabled_pos(disabled: [bool], target: u64) -> Option<u64> {
+    if disabled.is_empty() { return .None }
+    let clamped = std.num.min(target, disabled.len() - 1)
+    if !disabled[clamped] { return .Some(clamped) }
+    roving_next(clamped, disabled, true)
 }
 
-priv fn palette_step_enabled(commands: [PaletteCommand], matched: Vec<u64>, current: u64, forward: bool) -> u64 {
-    let n = matched.len()
-    if n <= 1 { return 0u64 }
-    for step in 1..n {
-        let pos = if forward { (current + step) % n } else { (current + n - step) % n }
-        if !commands[matched[pos]].unavailable { return pos }
-    }
-    current
-}
-
-/// Keyboard-first command palette with grouped results, shortcut caps, and Escape dismissal.
-pub fn command_palette<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, query: str, commands: [PaletteCommand], highlighted: u64, t: Theme,
+priv fn command_palette_body<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, query: str, commands: [PaletteCommand], highlighted: u64, t: Theme,
     edit: (move str) -> Msg, highlight: (u64) -> Msg, run: (u64) -> Msg, move close: Msg) {
     let matched: Vec<u64> = []
+    let disabled: Vec<bool> = []
     for i in 0..commands.len() {
-        if palette_match(commands[i], query) { matched.push(i) }
-    }
-    let active_opt = palette_enabled_pos(commands, matched, highlighted)
-    let active_pos = active_opt ?? 0u64
-    let prev_pos = if active_opt.is_some() { palette_step_enabled(commands, matched, active_pos, false) } else { 0u64 }
-    let next_pos = if active_opt.is_some() { palette_step_enabled(commands, matched, active_pos, true) } else { 0u64 }
-    v.col(key, ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: popup_surface_style(mut v, t) }) { mut v =>
-        v.row("search", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
-            icon(mut v, "icon", .Search, 16.0, t.muted)
-            v.field("query", tr(t, "Type a command or search", "输入命令或搜索"), query,
-                ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL_HEIGHT }, style: field_style(mut v, t, false) }, edit)
-            v.on_key(.Escape, ui.Mods {}, close.clone())
-            if active_opt is .Some(pos) {
-                v.on_key(.Up, ui.Mods {}, highlight(prev_pos))
-                v.on_key(.Down, ui.Mods {}, highlight(next_pos))
-                v.on_key(.Enter, ui.Mods {}, run(matched[pos]))
-            }
-            if !query.is_empty() {
-                icon_button(mut v, "clear", .Close, tr(t, "Clear search", "清除搜索"), t, Action { kind: .Ghost, size: .Sm }, edit(""))
-            }
-            kbd(mut v, "esc", "Esc", t)
+        if palette_match(commands[i], query) {
+            matched.push(i)
+            disabled.push(commands[i].unavailable)
         }
-        divider(mut v, "rule", t, false)
-        if matched.is_empty() {
-            v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
-                text(mut v, "note", tr(t, "No matching commands", "无匹配命令"), t, Text { muted: true, fill: true })
-                v.describe_live_polite()
+    }
+    let active_opt = palette_enabled_pos(disabled.view_of(), highlighted)
+    let first_idx = roving_first(disabled.view_of())
+    let last_idx = roving_last(disabled.view_of())
+    v.row("search", ui.Box { gap: SPACE_SM, align: .Center, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
+        icon(mut v, "icon", .Search, 16.0, t.muted)
+        v.field("query", tr(t, "Type a command or search", "输入命令或搜索"), query,
+            ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL_HEIGHT }, style: field_style(mut v, t, false) }, edit)
+        v.on_key(.Escape, ui.Mods {}, close.clone())
+        if active_opt is .Some(pos) {
+            if roving_prev(pos, disabled.view_of(), true) is .Some(prev_pos) {
+                v.on_key(.Up, ui.Mods {}, highlight(prev_pos))
             }
-        } else {
-            v.scroll("results", ui.Box { max_h: 280.0, gap: 2.0, style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
-                let last_group = ""
-                for pos in 0..matched.len() {
-                    let idx = matched[pos]
-                    let cmd = commands[idx]
-                    if !cmd.group.is_empty() && cmd.group != last_group {
-                        if !last_group.is_empty() { divider(mut v, "gsep-$pos", t, false) }
-                        v.row("group-$pos", ui.Box { pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS) }) { mut v =>
-                            text(mut v, "name", cmd.group, t, Text { size: META_SIZE, muted: true, strong: true })
-                        }
-                        last_group = cmd.group.clone()
+            if roving_next(pos, disabled.view_of(), true) is .Some(next_pos) {
+                v.on_key(.Down, ui.Mods {}, highlight(next_pos))
+            }
+            if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, highlight(fi)) }
+            if last_idx is .Some(li) { v.on_key(.End, ui.Mods {}, highlight(li)) }
+            v.on_key(.Enter, ui.Mods {}, run(matched[pos]))
+        }
+        if !query.is_empty() {
+            icon_button(mut v, "clear", .Close, tr(t, "Clear search", "清除搜索"), t, Action { kind: .Ghost, size: .Sm }, edit(""))
+        }
+        kbd(mut v, "esc", "Esc", t)
+    }
+    divider(mut v, "rule", t, false)
+    if matched.is_empty() {
+        v.row("empty", ui.Box { min_h: ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM) }) { mut v =>
+            text(mut v, "note", tr(t, "No matching commands", "无匹配命令"), t, Text { muted: true, fill: true })
+            v.describe_live_polite()
+        }
+    } else {
+        v.scroll("results", ui.Box { max_h: 280.0, gap: 2.0, style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
+            let last_group = ""
+            for pos in 0..matched.len() {
+                let idx = matched[pos]
+                let cmd = commands[idx]
+                if !cmd.group.is_empty() && cmd.group != last_group {
+                    if !last_group.is_empty() { divider(mut v, "gsep-$pos", t, false) }
+                    v.row("group-$pos", ui.Box { pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS) }) { mut v =>
+                        text(mut v, "name", cmd.group, t, Text { size: META_SIZE, muted: true, strong: true })
                     }
-                    let selected = active_opt == .Some(pos)
-                    let st = v.style(ui.Style {
-                        radius: CONTROL_RADIUS, focus_for: if cmd.unavailable { ui.Id.none() } else { v.scope_id().child(cmd.id) },
-                        bg: .Some(if selected && !cmd.unavailable { color(t.accent_soft) } else { ui.Color.clear() }),
-                        hover_bg: .Some(if cmd.unavailable { ui.Color.clear() } else if selected { color(t.accent_soft) } else { color(t.raised) }),
-                        pressed_bg: .Some(if cmd.unavailable { ui.Color.clear() } else { color(t.accent_soft) })
-                    })
-                    v.row(cmd.id, ui.Box { min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st }) { mut v =>
-                        text(mut v, "title", cmd.title, t, Text { fill: true, muted: cmd.unavailable, ink: if selected && !cmd.unavailable { .Some(t.accent) } else { .None } })
-                        if !cmd.shortcut.is_empty() { kbd(mut v, "shortcut", cmd.shortcut, t) }
-                    }
-                    if !cmd.unavailable {
-                        v.on_click(run(idx))
-                        v.on_key(.Up, ui.Mods {}, highlight(palette_step_enabled(commands, matched, pos, false)))
-                        v.on_key(.Down, ui.Mods {}, highlight(palette_step_enabled(commands, matched, pos, true)))
-                        v.on_key(.Escape, ui.Mods {}, close.clone())
-                    }
-                    v.describe(ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }) | (if cmd.unavailable { ui.DISABLED } else { 0u8 }), cmd.title)
+                    last_group = cmd.group.clone()
                 }
+                let selected = active_opt == .Some(pos)
+                let st = v.style(ui.Style {
+                    radius: CONTROL_RADIUS, focus_for: if cmd.unavailable { ui.Id.none() } else { v.scope_id().child(cmd.id) },
+                    bg: .Some(if selected && !cmd.unavailable { color(t.accent_soft) } else { ui.Color.clear() }),
+                    hover_bg: .Some(if cmd.unavailable { ui.Color.clear() } else if selected { color(t.accent_soft) } else { color(t.raised) }),
+                    pressed_bg: .Some(if cmd.unavailable { ui.Color.clear() } else { color(t.accent_soft) }),
+                    direction: theme_direction(t)
+                })
+                v.row(cmd.id, ui.Box { min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st }) { mut v =>
+                    text(mut v, "title", cmd.title, t, Text { fill: true, muted: cmd.unavailable, ink: if selected && !cmd.unavailable { .Some(t.accent) } else { .None } })
+                    if !cmd.shortcut.is_empty() { kbd(mut v, "shortcut", cmd.shortcut, t) }
+                }
+                if !cmd.unavailable {
+                    v.on_click(run(idx))
+                    v.on_key(.Enter, ui.Mods {}, run(idx))
+                    if roving_prev(pos, disabled.view_of(), true) is .Some(prev_pos) {
+                        v.on_key(.Up, ui.Mods {}, highlight(prev_pos))
+                    }
+                    if roving_next(pos, disabled.view_of(), true) is .Some(next_pos) {
+                        v.on_key(.Down, ui.Mods {}, highlight(next_pos))
+                    }
+                    if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, highlight(fi)) }
+                    if last_idx is .Some(li) { v.on_key(.End, ui.Mods {}, highlight(li)) }
+                    v.on_key(.Escape, ui.Mods {}, close.clone())
+                }
+                v.describe(ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }) | (if cmd.unavailable { ui.DISABLED } else { 0u8 }), cmd.title)
             }
+        }
+    }
+}
+
+/// Keyboard-first command palette with grouped results, shortcut caps, and optional blocking root overlay.
+pub fn command_palette<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, query: str, commands: [PaletteCommand], highlighted: u64, t: Theme,
+    edit: (move str) -> Msg, highlight: (u64) -> Msg, run: (u64) -> Msg, move close: Msg, overlay: bool = false) {
+    if overlay {
+        let panel_w = std.f32.min(560.0, std.f32.max(280.0, v.vp().w - 32.0))
+        overlay_backdrop(mut v, key, t, close.clone()) { mut v =>
+            v.col("panel", ui.Box { w: .Fixed { pt: panel_w }, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD),
+                style: overlay_surface_style(mut v, t, true) }) { mut v =>
+                command_palette_body(mut v, query, commands, highlighted, t, edit, highlight, run, close.clone())
+            }
+            v.describe_dialog()
+        }
+    } else {
+        v.col(key, ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: popup_surface_style(mut v, t) }) { mut v =>
+            command_palette_body(mut v, query, commands, highlighted, t, edit, highlight, run, move close)
         }
     }
 }
@@ -529,9 +643,87 @@ pub struct MenuAction {
     pub unavailable: bool = false
 }
 
-/// Anchored action menu with persistent trigger state, fixed checkmark lane, and shared popup surface.
+/// Presentation layer for menus: inline in layout flow or native blocking overlay.
+@derive(Copy, Eq)
+pub enum MenuLayer { Inline, Overlay }
+
+/// Optional presentation and keyboard-highlight configuration for `action_menu`.
+@derive(Copy, Eq)
+pub struct MenuOptions {
+    pub overlay: bool = false
+    pub highlighted: Option<u64> = .None
+}
+
+/// Compute the next roving menu index for Up, Down, Home or End while skipping unavailable actions.
+pub fn menu_roving_index(items: [MenuAction], current: u64, key: ui.KeyIn) -> Option<u64> {
+    let disabled: Vec<bool> = []
+    for item in items { disabled.push(item.unavailable) }
+    match key {
+        .Down => roving_next(current, disabled.view_of(), true)
+        .Up => roving_prev(current, disabled.view_of(), true)
+        .Home => roving_first(disabled.view_of())
+        .End => roving_last(disabled.view_of())
+        _ => .None
+    }
+}
+
+priv fn menu_disabled_flags(items: [MenuAction]) -> Vec<bool> {
+    let disabled: Vec<bool> = []
+    for item in items { disabled.push(item.unavailable) }
+    move disabled
+}
+
+priv fn menu_resolve_active(items: [MenuAction], disabled: [bool], highlighted: Option<u64>) -> Option<u64> {
+    match highlighted {
+        .Some(h) => {
+            if h < items.len() && !items[h].unavailable { .Some(h) }
+            else { roving_first(disabled) }
+        }
+        .None => .None
+    }
+}
+
+priv fn menu_row<Msg: std.Clone>(mut v: ui.View<Msg>, item: MenuAction, selected: bool, t: Theme) {
+    let ink = if item.unavailable { t.muted } else if item.danger { t.danger } else if selected { t.accent } else { t.text }
+    let bg = if selected && !item.unavailable {
+        if item.danger { color(t.danger_soft) } else { color(t.accent_soft) }
+    } else { ui.Color.clear() }
+    let st = v.style(ui.Style {
+        radius: INSET_RADIUS + 2.0, focus_for: if item.unavailable { ui.Id.none() } else { v.scope_id().child(item.id) },
+        bg: .Some(bg),
+        hover_bg: .Some(if item.unavailable { ui.Color.clear() } else if item.danger { color(t.danger_soft) } else if selected { color(t.accent_soft) } else { color(t.raised) }),
+        pressed_bg: .Some(if item.unavailable { ui.Color.clear() } else if item.danger { color(t.danger_soft) } else { color(t.accent_soft) }),
+        direction: theme_direction(t)
+    })
+    v.row(item.id, ui.Box { min_h: 34.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, SPACE_XS), style: st }) { mut v =>
+        v.row("check-lane", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center }) { mut v =>
+            if item.checked { icon(mut v, "mark", .Check, 14.0, if item.unavailable { t.muted } else { t.accent }) }
+        }
+        text(mut v, "title", item.title, t, Text { fill: true, ink: .Some(ink) })
+        if !item.shortcut.is_empty() { kbd(mut v, "shortcut", item.shortcut, t) }
+    }
+}
+
+priv fn menu_section_header<Msg>(mut v: ui.View<Msg>, items: [MenuAction], i: u64, last_section: str, t: Theme) -> str {
+    let item = items[i]
+    if !item.section.is_empty() && item.section != last_section {
+        if i > 0 { divider(mut v, "sep-$i", t, false) }
+        v.row("sec-$i", ui.Box { pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS) }) { mut v =>
+            text(mut v, "name", item.section, t, Text { size: 12.0, muted: true, strong: true })
+        }
+        return item.section.clone()
+    }
+    if i > 0 && item.danger && !items[i - 1].danger {
+        divider(mut v, "dsep-$i", t, false)
+    }
+    last_section.clone()
+}
+
+/// Anchored action menu with persistent trigger state, fixed checkmark lane, and optional blocking overlay surface.
 pub fn action_menu<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, trigger_label: str, opened: bool, items: [MenuAction], t: Theme,
-    move toggle: Msg, choose: (u64) -> Msg, move close: Msg) {
+    move toggle: Msg, choose: (u64) -> Msg, move close: Msg, opts: MenuOptions = MenuOptions {}) {
+    let disabled = menu_disabled_flags(items)
+    let active_opt = menu_resolve_active(items, disabled.view_of(), opts.highlighted)
     v.col(key, ui.Box { gap: SPACE_XS, align: .Start }) { mut v =>
         v.row("trigger", ui.Box { w: .Hug, min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center,
             pad: ui.Insets.xy(CONTROL_INSET, 0.0),
@@ -540,7 +732,8 @@ pub fn action_menu<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str,
                 border: .Some(color(if opened { t.accent } else { t.border })), border_w: 1.0, radius: CONTROL_RADIUS,
                 hover_bg: .Some(color(if opened { t.accent_soft } else { t.raised })),
                 pressed_bg: .Some(color(t.accent_soft)),
-                focus_for: v.scope_id().child("trigger")
+                focus_for: v.scope_id().child("trigger"),
+                direction: theme_direction(t)
             }) }) { mut v =>
             text(mut v, "label", trigger_label, t, Text { strong: true, ink: if opened { .Some(t.accent) } else { .None } })
             icon(mut v, "chevron", if opened { .ChevronUp } else { .ChevronDown }, 14.0, if opened { t.accent } else { t.muted })
@@ -549,44 +742,366 @@ pub fn action_menu<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str,
         v.describe(if opened { ui.EXPANDED } else { 0u8 }, trigger_label)
         if opened { v.on_key(.Escape, ui.Mods {}, close.clone()) }
         if opened && !items.is_empty() {
-            v.col("popup", ui.Box { min_w: 220.0, max_w: 320.0, gap: 2.0, pad: ui.Insets.all(SPACE_XS), style: popup_surface_style(mut v, t) }) { mut v =>
+            let surf = if opts.overlay { overlay_surface_style(mut v, t, true) } else { popup_surface_style(mut v, t) }
+            v.col("popup", ui.Box { min_w: 220.0, max_w: 320.0, gap: 2.0, pad: ui.Insets.all(SPACE_XS), style: surf }) { mut v =>
+                if opts.overlay { v.key(.Escape, ui.Mods {}, close.clone()) }
                 let last_section = ""
                 for i in 0..items.len() {
                     let item = items[i]
-                    if !item.section.is_empty() && item.section != last_section {
-                        if i > 0 { divider(mut v, "sep-$i", t, false) }
-                        v.row("sec-$i", ui.Box { pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS) }) { mut v =>
-                            text(mut v, "name", item.section, t, Text { size: 12.0, muted: true, strong: true })
-                        }
-                        last_section = item.section.clone()
-                    } else if i > 0 && item.danger && !items[i - 1].danger {
-                        divider(mut v, "dsep-$i", t, false)
-                    }
-                    let ink = if item.unavailable { t.muted } else if item.danger { t.danger } else { t.text }
-                    let st = v.style(ui.Style {
-                        radius: INSET_RADIUS + 2.0, focus_for: if item.unavailable { ui.Id.none() } else { v.scope_id().child(item.id) },
-                        bg: .Some(ui.Color.clear()),
-                        hover_bg: .Some(if item.unavailable { ui.Color.clear() } else if item.danger { color(t.danger_soft) } else { color(t.raised) }),
-                        pressed_bg: .Some(if item.unavailable { ui.Color.clear() } else if item.danger { color(t.danger_soft) } else { color(t.accent_soft) })
-                    })
-                    v.row(item.id, ui.Box { min_h: 34.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, SPACE_XS), style: st }) { mut v =>
-                        v.row("check-lane", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center }) { mut v =>
-                            if item.checked { icon(mut v, "mark", .Check, 14.0, if item.unavailable { t.muted } else { t.accent }) }
-                        }
-                        text(mut v, "title", item.title, t, Text { fill: true, ink: .Some(ink) })
-                        if !item.shortcut.is_empty() { kbd(mut v, "shortcut", item.shortcut, t) }
-                    }
+                    last_section = menu_section_header(mut v, items, i, last_section, t)
+                    let selected = active_opt == .Some(i)
+                    menu_row(mut v, item, selected, t)
                     if !item.unavailable {
                         v.on_click(choose(i))
+                        v.on_key(.Enter, ui.Mods {}, choose(i))
+                        v.on_key(.Space, ui.Mods {}, choose(i))
                         v.on_key(.Escape, ui.Mods {}, close.clone())
                     }
-                    v.describe((if item.unavailable { ui.DISABLED } else { 0u8 }) | (if item.checked { ui.CHECKED } else { 0u8 }), item.title)
+                    v.describe((if item.unavailable { ui.DISABLED } else { 0u8 }) | (if item.checked { ui.CHECKED } else { 0u8 }) | (if selected { ui.SELECTABLE | ui.SELECTED } else { 0u8 }), item.title)
                 }
             }
             v.on_key(.Escape, ui.Mods {}, move close)
         }
     }
 }
+
+/// Action menu with explicit roving keyboard highlight (Up/Down/Home/End skipping disabled items, Enter, Escape) and overlay support.
+pub fn action_menu_overlay<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, trigger_label: str, opened: bool, items: [MenuAction],
+    highlighted: u64, t: Theme, move toggle: Msg, on_highlight: (u64) -> Msg, choose: (u64) -> Msg, move close: Msg,
+    layer: MenuLayer = .Overlay) {
+    let disabled = menu_disabled_flags(items)
+    let active_opt = menu_resolve_active(items, disabled.view_of(), .Some(highlighted))
+    let first_idx = roving_first(disabled.view_of())
+    let last_idx = roving_last(disabled.view_of())
+    let is_overlay = layer == .Overlay
+    v.col(key, ui.Box { gap: SPACE_XS, align: .Start }) { mut v =>
+        v.row("trigger", ui.Box { w: .Hug, min_h: CONTROL_HEIGHT, gap: SPACE_SM, align: .Center,
+            pad: ui.Insets.xy(CONTROL_INSET, 0.0),
+            style: v.style(ui.Style {
+                bg: .Some(if opened { color(t.accent_soft) } else { ui.Color.clear() }),
+                border: .Some(color(if opened { t.accent } else { t.border })), border_w: 1.0, radius: CONTROL_RADIUS,
+                hover_bg: .Some(color(if opened { t.accent_soft } else { t.raised })),
+                pressed_bg: .Some(color(t.accent_soft)),
+                focus_for: v.scope_id().child("trigger"),
+                direction: theme_direction(t)
+            }) }) { mut v =>
+            text(mut v, "label", trigger_label, t, Text { strong: true, ink: if opened { .Some(t.accent) } else { .None } })
+            icon(mut v, "chevron", if opened { .ChevronUp } else { .ChevronDown }, 14.0, if opened { t.accent } else { t.muted })
+        }
+        v.on_click(toggle.clone())
+        v.describe(if opened { ui.EXPANDED } else { 0u8 }, trigger_label)
+        if opened {
+            v.on_key(.Escape, ui.Mods {}, close.clone())
+            if active_opt is .Some(cur) {
+                if roving_prev(cur, disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_highlight(pi)) }
+                if roving_next(cur, disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_highlight(ni)) }
+                if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_highlight(fi)) }
+                if last_idx is .Some(li) { v.on_key(.End, ui.Mods {}, on_highlight(li)) }
+                v.on_key(.Enter, ui.Mods {}, choose(cur))
+            }
+        }
+        if opened && !items.is_empty() {
+            let surf = if is_overlay { overlay_surface_style(mut v, t, true) } else { popup_surface_style(mut v, t) }
+            v.col("popup", ui.Box { min_w: 220.0, max_w: 320.0, gap: 2.0, pad: ui.Insets.all(SPACE_XS), style: surf }) { mut v =>
+                if is_overlay {
+                    v.key(.Escape, ui.Mods {}, close.clone())
+                    if active_opt is .Some(cur) {
+                        if roving_prev(cur, disabled.view_of(), true) is .Some(pi) { v.key(.Up, ui.Mods {}, on_highlight(pi)) }
+                        if roving_next(cur, disabled.view_of(), true) is .Some(ni) { v.key(.Down, ui.Mods {}, on_highlight(ni)) }
+                        if first_idx is .Some(fi) { v.key(.Home, ui.Mods {}, on_highlight(fi)) }
+                        if last_idx is .Some(li) { v.key(.End, ui.Mods {}, on_highlight(li)) }
+                        v.key(.Enter, ui.Mods {}, choose(cur))
+                    }
+                }
+                let last_section = ""
+                for i in 0..items.len() {
+                    let item = items[i]
+                    last_section = menu_section_header(mut v, items, i, last_section, t)
+                    let selected = active_opt == .Some(i)
+                    menu_row(mut v, item, selected, t)
+                    if !item.unavailable {
+                        v.on_click(choose(i))
+                        v.on_key(.Enter, ui.Mods {}, choose(i))
+                        v.on_key(.Space, ui.Mods {}, choose(i))
+                        if roving_prev(i, disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_highlight(pi)) }
+                        if roving_next(i, disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_highlight(ni)) }
+                        if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_highlight(fi)) }
+                        if last_idx is .Some(li) { v.on_key(.End, ui.Mods {}, on_highlight(li)) }
+                        v.on_key(.Escape, ui.Mods {}, close.clone())
+                    }
+                    v.describe((if item.unavailable { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }) | (if item.checked { ui.CHECKED } else { 0u8 }), item.title)
+                }
+            }
+            v.on_key(.Escape, ui.Mods {}, move close)
+        }
+    }
+}
+
+/// Caller-owned state snapshot for a pointer-positioned context menu.
+@derive(Copy, Eq)
+pub struct ContextMenuState {
+    pub open: bool = false
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub highlighted: u64 = 0
+}
+
+/// Clamp a floating menu origin so a menu of `(menu_w, menu_h)` stays inside `(stage_w, stage_h)`.
+pub fn context_menu_position(anchor_x: f32, anchor_y: f32, menu_w: f32, menu_h: f32, stage_w: f32, stage_h: f32) -> Point {
+    let sw = if stage_w.is_finite() && stage_w > 0.0 { stage_w } else { menu_w }
+    let sh = if stage_h.is_finite() && stage_h > 0.0 { stage_h } else { menu_h }
+    let mw = if menu_w.is_finite() && menu_w > 0.0 { menu_w } else { 0.0 }
+    let mh = if menu_h.is_finite() && menu_h > 0.0 { menu_h } else { 0.0 }
+    let ax = if anchor_x.is_finite() { anchor_x } else { 0.0 }
+    let ay = if anchor_y.is_finite() { anchor_y } else { 0.0 }
+    Point {
+        x: std.f32.clamp(ax, 0.0, std.f32.max(0.0, sw - mw)),
+        y: std.f32.clamp(ay, 0.0, std.f32.max(0.0, sh - mh))
+    }
+}
+
+/// Right-click trigger wrapper with a pointer-positioned blocking root-overlay menu, scrim click dismiss, and roving keyboard navigation.
+pub fn context_menu<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, state: ContextMenuState, items: [MenuAction], t: Theme,
+    on_open: (f32, f32) -> Msg, on_highlight: (u64) -> Msg, choose: (u64) -> Msg, move close: Msg,
+    target: (mut ui.View<Msg>) -> ()) {
+    let vp = v.vp()
+    v.stack(key, ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        v.col("target", ui.Box { w: .Fill, h: .Fill }) { mut v => target(mut v) }
+        v.on_input_masked(ui.InputMask.of(.Down), |move ev| match ev.kind {
+            .Down { button, .. } => if button == .Right { ui.Reply.Send(on_open(ev.x, ev.y)) } else { ui.Reply.Pass }
+            _ => ui.Reply.Pass
+        })
+        if state.open && !items.is_empty() {
+            let disabled = menu_disabled_flags(items)
+            let active_opt = menu_resolve_active(items, disabled.view_of(), .Some(state.highlighted))
+            let first_idx = roving_first(disabled.view_of())
+            let last_idx = roving_last(disabled.view_of())
+            let menu_w = std.f32.min(240.0, std.f32.max(180.0, vp.w - 16.0))
+            let est_h = std.f32.min(vp.h, items.len().to_f32() * 38.0 + 16.0)
+            let pos = context_menu_position(state.x, state.y, menu_w, est_h, vp.w, vp.h)
+            v.stack("overlay", ui.Box { w: .Fill, h: .Fill,
+                style: v.style(ui.Style { overlay: true, blocks_input: true }) }) { mut v =>
+                v.rect("scrim", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.clear()), overlay: true, blocks_input: true }) })
+                v.on_click(close.clone())
+                v.describe(0u8, tr(t, "Dismiss context menu", "关闭右键菜单"))
+                v.col("anchor", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: pos.x, top: pos.y },
+                    style: v.style(ui.Style { overlay: true, blocks_input: false, direction: .LeftToRight }) }) { mut v =>
+                    v.col("popup", ui.Box { w: .Fixed { pt: menu_w }, gap: 2.0, pad: ui.Insets.all(SPACE_XS),
+                        style: overlay_surface_style(mut v, t, true) }) { mut v =>
+                        v.key(.Escape, ui.Mods {}, close.clone())
+                        if active_opt is .Some(cur) {
+                            if roving_prev(cur, disabled.view_of(), true) is .Some(pi) { v.key(.Up, ui.Mods {}, on_highlight(pi)) }
+                            if roving_next(cur, disabled.view_of(), true) is .Some(ni) { v.key(.Down, ui.Mods {}, on_highlight(ni)) }
+                            if first_idx is .Some(fi) { v.key(.Home, ui.Mods {}, on_highlight(fi)) }
+                            if last_idx is .Some(li) { v.key(.End, ui.Mods {}, on_highlight(li)) }
+                            v.key(.Enter, ui.Mods {}, choose(cur))
+                        }
+                        let last_section = ""
+                        for i in 0..items.len() {
+                            let item = items[i]
+                            last_section = menu_section_header(mut v, items, i, last_section, t)
+                            let selected = active_opt == .Some(i)
+                            menu_row(mut v, item, selected, t)
+                            if !item.unavailable {
+                                v.on_click(choose(i))
+                                v.on_key(.Enter, ui.Mods {}, choose(i))
+                                v.on_key(.Space, ui.Mods {}, choose(i))
+                                if roving_prev(i, disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_highlight(pi)) }
+                                if roving_next(i, disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_highlight(ni)) }
+                                if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_highlight(fi)) }
+                                if last_idx is .Some(li) { v.on_key(.End, ui.Mods {}, on_highlight(li)) }
+                                v.on_key(.Escape, ui.Mods {}, close.clone())
+                            }
+                            v.describe((if item.unavailable { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }) | (if item.checked { ui.CHECKED } else { 0u8 }), item.title)
+                        }
+                    }
+                    v.describe_dialog()
+                }
+            }
+        }
+    }
+}
+
+/// One top-level entry in a cascading submenu; non-empty `children` opens a nested submenu panel.
+pub struct SubmenuEntry {
+    pub id: str
+    pub title: str
+    pub shortcut: str = ""
+    pub unavailable: bool = false
+    pub children: Vec<MenuAction> = []
+}
+
+/// Caller-owned state for a cascading submenu with safe-triangle pointer corridor tracking.
+@derive(Copy, Eq)
+pub struct SubmenuState {
+    pub parent_index: u64 = 0
+    pub open_parent: Option<u64> = .None
+    pub child_index: u64 = 0
+    pub hover_x: f32 = 0.0
+    pub hover_y: f32 = 0.0
+    pub has_hover: bool = false
+}
+
+/// Interaction events emitted by `cascading_submenu`.
+@derive(Copy, Eq)
+pub enum SubmenuEvent {
+    HighlightParent(u64)
+    OpenSubmenu { index: u64, x: f32, y: f32, from_pointer: bool }
+    HighlightChild(u64)
+    CloseSubmenu
+    SelectParent(u64)
+    SelectChild { parent: u64, child: u64 }
+    Dismiss
+}
+
+/// Return true when pointer movement from the recorded submenu trigger hover stays inside the safe-triangle corridor toward `submenu_rect`.
+pub fn submenu_hover_safe(state: SubmenuState, cur: Point, submenu_rect: Rect, pad: f32 = 6.0) -> bool {
+    if state.open_parent.is_none() || !state.has_hover { return false }
+    safe_triangle_contains(Point { x: state.hover_x, y: state.hover_y }, cur, submenu_rect, pad)
+}
+
+/// Pure stateless reducer applying one `SubmenuEvent` to `SubmenuState`.
+pub fn submenu_reduce(state: SubmenuState, ev: SubmenuEvent) -> SubmenuState {
+    match ev {
+        .HighlightParent(i) => SubmenuState { parent_index: i, ..state }
+        .OpenSubmenu { index, x, y, from_pointer } => SubmenuState {
+            parent_index: index, open_parent: .Some(index), child_index: 0,
+            hover_x: if from_pointer { x } else { state.hover_x },
+            hover_y: if from_pointer { y } else { state.hover_y },
+            has_hover: from_pointer
+        }
+        .HighlightChild(c) => SubmenuState { child_index: c, ..state }
+        .CloseSubmenu => SubmenuState { open_parent: .None, child_index: 0, has_hover: false, ..state }
+        .SelectParent(i) => SubmenuState { parent_index: i, open_parent: .None, has_hover: false, ..state }
+        .SelectChild { parent, child } => SubmenuState { parent_index: parent, open_parent: .None, child_index: child, has_hover: false, ..state }
+        .Dismiss => SubmenuState { open_parent: .None, child_index: 0, has_hover: false, ..state }
+    }
+}
+
+/// Nested cascading submenu with safe-triangle diagonal hover corridor and RTL-aware Right/Left/Up/Down/Home/End/Escape keyboard navigation.
+pub fn cascading_submenu<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, entries: [SubmenuEntry], state: SubmenuState, t: Theme,
+    on_event: (SubmenuEvent) -> Msg, overlay: bool = false) {
+    if entries.is_empty() { return }
+    let rtl = t.is_rtl()
+    let dir = theme_direction(t)
+    let open_key: ui.KeyIn = if rtl { .Left } else { .Right }
+    let close_key: ui.KeyIn = if rtl { .Right } else { .Left }
+    let parent_w: f32 = 220.0
+    let child_w: f32 = 220.0
+    let row_step: f32 = 36.0
+    let p_disabled: Vec<bool> = []
+    for e in entries { p_disabled.push(e.unavailable) }
+    let p_first = roving_first(p_disabled.view_of())
+    let p_last = roving_last(p_disabled.view_of())
+    let p_active: Option<u64> = if state.parent_index < entries.len() && !entries[state.parent_index].unavailable {
+        .Some(state.parent_index)
+    } else { p_first }
+    let open_idx: Option<u64> = match state.open_parent {
+        .Some(pi) => if pi < entries.len() && !entries[pi].unavailable && !entries[pi].children.is_empty() { .Some(pi) } else { .None }
+        .None => .None
+    }
+    let sub_h: f32 = match open_idx {
+        .Some(pi) => std.f32.max(row_step, entries[pi].children.len().to_f32() * row_step + 2.0 * SPACE_XS)
+        .None => 0.0
+    }
+    let sub_rect = Rect {
+        x: if rtl { -(child_w + SPACE_XS) } else { parent_w + SPACE_XS },
+        y: 0.0,
+        w: child_w,
+        h: sub_h
+    }
+    let surf = if overlay { overlay_surface_style(mut v, t, true) } else { popup_surface_style(mut v, t) }
+    v.row(key, ui.Box { w: .Hug, align: .Start, gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        v.col("parent", ui.Box { w: .Fixed { pt: parent_w }, gap: 2.0, pad: ui.Insets.all(SPACE_XS), style: surf }) { mut v =>
+            for i in 0..entries.len() {
+                let entry = entries[i]
+                let has_sub = !entry.children.is_empty()
+                let is_open = open_idx == .Some(i)
+                let selected = p_active == .Some(i) || is_open
+                let row_y = SPACE_XS + i.to_f32() * row_step
+                let ink = if entry.unavailable { t.muted } else if selected { t.accent } else { t.text }
+                let st = v.style(ui.Style {
+                    radius: INSET_RADIUS + 2.0, focus_for: if entry.unavailable { ui.Id.none() } else { v.scope_id().child(entry.id) },
+                    bg: .Some(if selected && !entry.unavailable { color(t.accent_soft) } else { ui.Color.clear() }),
+                    hover_bg: .Some(if entry.unavailable { ui.Color.clear() } else if selected { color(t.accent_soft) } else { color(t.raised) }),
+                    pressed_bg: .Some(if entry.unavailable { ui.Color.clear() } else { color(t.accent_soft) }),
+                    direction: dir
+                })
+                v.row(entry.id, ui.Box { min_h: 34.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, SPACE_XS), style: st }) { mut v =>
+                    text(mut v, "title", entry.title, t, Text { fill: true, ink: .Some(ink) })
+                    if has_sub {
+                        icon(mut v, "sub", if rtl { .ChevronLeft } else { .ChevronRight }, 14.0, ink)
+                    } else if !entry.shortcut.is_empty() {
+                        kbd(mut v, "shortcut", entry.shortcut, t)
+                    }
+                }
+                if !entry.unavailable {
+                    if has_sub {
+                        v.on_click(on_event(.OpenSubmenu { index: i, x: 0.0, y: 0.0, from_pointer: false }))
+                        v.on_key(.Enter, ui.Mods {}, on_event(.OpenSubmenu { index: i, x: 0.0, y: 0.0, from_pointer: false }))
+                        v.on_key(open_key, ui.Mods {}, on_event(.OpenSubmenu { index: i, x: 0.0, y: 0.0, from_pointer: false }))
+                    } else {
+                        v.on_click(on_event(.SelectParent(i)))
+                        v.on_key(.Enter, ui.Mods {}, on_event(.SelectParent(i)))
+                    }
+                    if roving_prev(i, p_disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_event(.HighlightParent(pi))) }
+                    if roving_next(i, p_disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_event(.HighlightParent(ni))) }
+                    if p_first is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_event(.HighlightParent(fi))) }
+                    if p_last is .Some(li) { v.on_key(.End, ui.Mods {}, on_event(.HighlightParent(li))) }
+                    if is_open { v.on_key(close_key, ui.Mods {}, on_event(.CloseSubmenu)) }
+                    v.on_key(.Escape, ui.Mods {}, on_event(.Dismiss))
+                    v.on_input_masked(ui.InputMask.of(.Move), |move ev| {
+                        let cur = Point { x: SPACE_XS + ev.x, y: row_y + ev.y }
+                        if open_idx == .Some(i) {
+                            ui.Reply.Pass
+                        } else if open_idx.is_some() && submenu_hover_safe(state, cur, sub_rect, 6.0) {
+                            ui.Reply.Take
+                        } else if has_sub {
+                            ui.Reply.Send(on_event(.OpenSubmenu { index: i, x: cur.x, y: cur.y, from_pointer: true }))
+                        } else if open_idx.is_some() {
+                            ui.Reply.Send(on_event(.CloseSubmenu))
+                        } else {
+                            ui.Reply.Pass
+                        }
+                    })
+                }
+                v.describe((if entry.unavailable { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }) | (if is_open { ui.EXPANDED } else { 0u8 }), entry.title)
+            }
+        }
+        if open_idx is .Some(pi) {
+            let children = entries[pi].children.view_of()
+            let c_disabled = menu_disabled_flags(children)
+            let c_active = menu_resolve_active(children, c_disabled.view_of(), .Some(state.child_index))
+            let c_first = roving_first(c_disabled.view_of())
+            let c_last = roving_last(c_disabled.view_of())
+            v.col("submenu", ui.Box { w: .Fixed { pt: child_w }, gap: 2.0, pad: ui.Insets.all(SPACE_XS), style: surf }) { mut v =>
+                let last_section = ""
+                for ci in 0..children.len() {
+                    let child = children[ci]
+                    last_section = menu_section_header(mut v, children, ci, last_section, t)
+                    let selected = c_active == .Some(ci)
+                    menu_row(mut v, child, selected, t)
+                    if !child.unavailable {
+                        v.on_click(on_event(.SelectChild { parent: pi, child: ci }))
+                        v.on_key(.Enter, ui.Mods {}, on_event(.SelectChild { parent: pi, child: ci }))
+                        v.on_key(.Space, ui.Mods {}, on_event(.SelectChild { parent: pi, child: ci }))
+                        if roving_prev(ci, c_disabled.view_of(), true) is .Some(prev_c) { v.on_key(.Up, ui.Mods {}, on_event(.HighlightChild(prev_c))) }
+                        if roving_next(ci, c_disabled.view_of(), true) is .Some(next_c) { v.on_key(.Down, ui.Mods {}, on_event(.HighlightChild(next_c))) }
+                        if c_first is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_event(.HighlightChild(fi))) }
+                        if c_last is .Some(li) { v.on_key(.End, ui.Mods {}, on_event(.HighlightChild(li))) }
+                        v.on_key(close_key, ui.Mods {}, on_event(.CloseSubmenu))
+                        v.on_key(.Escape, ui.Mods {}, on_event(.Dismiss))
+                    }
+                    v.describe((if child.unavailable { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }) | (if child.checked { ui.CHECKED } else { 0u8 }), child.title)
+                }
+            }
+        }
+    }
+}
+
+/// Orientation axis for resizable split panes and dock layouts.
+@derive(Copy, Eq)
+pub enum SplitAxis { Horizontal, Vertical }
 
 /// Clamp split ratios to valid caller bounds without inverting panes.
 pub fn resizable_clamp(ratio: f32, min_ratio: f32, max_ratio: f32) -> f32 {
@@ -596,13 +1111,49 @@ pub fn resizable_clamp(ratio: f32, min_ratio: f32, max_ratio: f32) -> f32 {
     std.f32.clamp(r, lo, hi)
 }
 
-/// Two panes separated by a draggable and keyboard-adjustable resize handle. Stacks on narrow widths.
+/// Two panes separated by a draggable and keyboard-adjustable resize handle along either axis.
 pub fn resizable_split<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, ratio: f32, min_ratio: f32, max_ratio: f32, t: Theme,
-    resize: (f32) -> Msg, first: (mut ui.View<Msg>) -> (), second: (mut ui.View<Msg>) -> (), available: f32 = 0.0) {
-    let width = toolbar_width(mut v, available)
+    resize: (f32) -> Msg, first: (mut ui.View<Msg>) -> (), second: (mut ui.View<Msg>) -> (), available: f32 = 0.0,
+    axis: SplitAxis = .Horizontal) {
     let r = resizable_clamp(ratio, min_ratio, max_ratio)
     let lo = resizable_clamp(min_ratio, 0.15, 0.85)
     let hi = resizable_clamp(max_ratio, lo, 0.85)
+    let dir = theme_direction(t)
+    let rtl = t.is_rtl()
+    if axis == .Vertical {
+        let height = if available.is_finite() && available > 0.0 { available } else { std.f32.max(240.0, v.vp().h - 56.0) }
+        let usable = std.f32.max(120.0, height - 12.0)
+        let first_h = (usable * r).round()
+        let second_h = std.f32.max(40.0, usable - first_h)
+        let root = v.open_col(key, ui.Box { w: .Fill, h: .Fixed { pt: height }, gap: 0.0 })
+        defer v.end(move root)
+        v.col("first", ui.Box { w: .Fill, h: .Fixed { pt: first_h }, gap: SPACE_SM, pad: ui.Insets { bottom: SPACE_SM },
+            style: v.style(ui.Style { clip_children: true }) }) { mut v => first(mut v) }
+        v.row("handle", ui.Box { w: .Fill, h: .Fixed { pt: 12.0 }, align: .Center, justify: .Center,
+            style: v.style(ui.Style {
+                radius: INSET_RADIUS, focus_for: v.scope_id().child("handle"),
+                hover_bg: .Some(color(t.raised)), pressed_bg: .Some(color(t.accent_soft))
+            }) }) { mut v =>
+            v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 2.0 },
+                style: v.style(ui.Style { bg: .Some(color(t.border)), radius: 1.0 }) })
+            v.decorative()
+        }
+        v.describe(0u8, tr(t, "Resize vertical split (${(r * 100.0).round().to_u64()}%)", "调整上下分栏比例（${(r * 100.0).round().to_u64()}%）"))
+        v.describe_range(r, lo, hi, true, true)
+        v.on_drag { ev =>
+            if ev.kind == .End && std.f32.abs(ev.dy) > 0.0 {
+                .Some(resize(resizable_clamp(r + ev.dy / usable, lo, hi)))
+            } else { .None }
+        }
+        v.on_key(.Up, ui.Mods {}, resize(resizable_clamp(r - 0.05, lo, hi)))
+        v.on_key(.Down, ui.Mods {}, resize(resizable_clamp(r + 0.05, lo, hi)))
+        v.on_key(.Home, ui.Mods {}, resize(lo))
+        v.on_key(.End, ui.Mods {}, resize(hi))
+        v.col("second", ui.Box { w: .Fill, h: .Fixed { pt: second_h }, gap: SPACE_SM, pad: ui.Insets { top: SPACE_SM },
+            style: v.style(ui.Style { clip_children: true }) }) { mut v => second(mut v) }
+        return
+    }
+    let width = toolbar_width(v, available)
     if width < 560.0 {
         v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
             v.col("first", ui.Box { gap: SPACE_SM }) { mut v => first(mut v) }
@@ -613,7 +1164,7 @@ pub fn resizable_split<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: 
     }
     let tracks: [ui.GridTrack; 3] = [.Fr { n: r }, .Fixed { pt: 12.0 }, .Fr { n: 1.0 - r }]
     let total = std.f32.max(120.0, width - 12.0)
-    let g = v.open_grid(key, ui.Box { gap: 0.0 }, tracks)
+    let g = v.open_grid(key, ui.Box { gap: 0.0, style: v.style(ui.Style { direction: dir }) }, tracks)
     defer v.end(move g)
     v.col("first", ui.Box { gap: SPACE_SM, pad: ui.Insets { right: SPACE_SM } }) { mut v => first(mut v) }
     v.col("handle", ui.Box { w: .Fixed { pt: 12.0 }, h: .Fill, align: .Center, justify: .Center,
@@ -628,47 +1179,501 @@ pub fn resizable_split<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: 
     v.describe(0u8, tr(t, "Resize split panes (${(r * 100.0).round().to_u64()}%)", "调整分栏比例（${(r * 100.0).round().to_u64()}%）"))
     v.describe_range(r, lo, hi, true, true)
     v.on_drag { ev =>
-        if ev.kind == .Cancel { .None }
-        else { .Some(resize(resizable_clamp(r + ev.dx / total, lo, hi))) }
+        if ev.kind == .End && std.f32.abs(ev.dx) > 0.0 {
+            let signed_dx = if rtl { -ev.dx } else { ev.dx }
+            .Some(resize(resizable_clamp(r + signed_dx / total, lo, hi)))
+        } else { .None }
     }
-    v.on_key(.Left, ui.Mods {}, resize(resizable_clamp(r - 0.05, lo, hi)))
-    v.on_key(.Right, ui.Mods {}, resize(resizable_clamp(r + 0.05, lo, hi)))
+    v.on_key(.Left, ui.Mods {}, resize(resizable_clamp(r + (if rtl { 0.05 } else { -0.05 }), lo, hi)))
+    v.on_key(.Right, ui.Mods {}, resize(resizable_clamp(r + (if rtl { -0.05 } else { 0.05 }), lo, hi)))
     v.on_key(.Home, ui.Mods {}, resize(lo))
     v.on_key(.End, ui.Mods {}, resize(hi))
     v.col("second", ui.Box { gap: SPACE_SM, pad: ui.Insets { left: SPACE_SM } }) { mut v => second(mut v) }
 }
 
-/// Non-nested edge sheet anchored beside or above the main surface, dismissed via Escape or scrim.
+/// Normalize `count` pane fractions so every pane is >= `min_fraction` and their sum equals 1.0.
+pub fn multi_split_normalize(fractions: [f32], count: u64, min_fraction: f32 = 0.1) -> Vec<f32> {
+    let out: Vec<f32> = []
+    if count == 0 { return move out }
+    if count == 1 { out.push(1.0); return move out }
+    let n_f = count.to_f32()
+    let min_f = std.f32.clamp(if min_fraction.is_finite() { min_fraction } else { 0.1 }, 0.05, 0.9 / n_f)
+    let fallback = 1.0 / n_f
+    let sum: f32 = 0.0
+    for i in 0..count {
+        let v_i = if i < fractions.len() && fractions[i].is_finite() && fractions[i] > 0.0 { fractions[i] } else { fallback }
+        out.push(v_i)
+        sum += v_i
+    }
+    if sum <= 0.0 {
+        for i in 0..count { out[i] = fallback }
+        return move out
+    }
+    for i in 0..count { out[i] = out[i] / sum }
+    // Clamp undersized panes to min_f and redistribute the remaining slack proportionally.
+    for _pass in 0..3 {
+        let deficit: f32 = 0.0
+        let slack: f32 = 0.0
+        for i in 0..count {
+            if out[i] < min_f {
+                deficit += min_f - out[i]
+                out[i] = min_f
+            } else {
+                slack += out[i] - min_f
+            }
+        }
+        if deficit <= 1e-6 || slack <= 1e-6 { break }
+        let take = std.f32.min(1.0, deficit / slack)
+        for i in 0..count {
+            if out[i] > min_f {
+                out[i] -= (out[i] - min_f) * take
+            }
+        }
+    }
+    move out
+}
+
+/// Adjust adjacent panes `handle` and `handle + 1` by `delta`, honoring `min_fraction` and preserving total sum 1.0.
+pub fn multi_split_adjust(fractions: [f32], handle: u64, delta: f32, min_fraction: f32 = 0.1) -> Vec<f32> {
+    let count = fractions.len()
+    let out = multi_split_normalize(fractions, count, min_fraction)
+    if count < 2 || handle + 1 >= count || !delta.is_finite() { return move out }
+    let min_f = std.f32.clamp(if min_fraction.is_finite() { min_fraction } else { 0.1 }, 0.05, 0.9 / count.to_f32())
+    let pair = out[handle] + out[handle + 1]
+    let max_a = std.f32.max(min_f, pair - min_f)
+    let next_a = std.f32.clamp(out[handle] + delta, min_f, max_a)
+    out[handle] = next_a
+    out[handle + 1] = pair - next_a
+    move out
+}
+
+/// Multi-pane (>= 2 panes) resizable split container with drag handles, min-fraction clamping, and keyboard stepping.
+pub fn resizable_multi_split<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, pane_count: u64, fractions: [f32],
+    min_fraction: f32, t: Theme, on_resize: (move Vec<f32>) -> Msg, pane: (mut ui.View<Msg>, u64) -> (),
+    available: f32 = 0.0, axis: SplitAxis = .Horizontal) {
+    if pane_count == 0 { return }
+    let norm = multi_split_normalize(fractions, pane_count, min_fraction)
+    if pane_count == 1 {
+        v.col(key, ui.Box { w: .Fill, gap: SPACE_SM }) { mut v =>
+            v.col("pane-0", ui.Box { w: .Fill, gap: SPACE_SM }) { mut v => pane(mut v, 0) }
+        }
+        return
+    }
+    let min_f = std.f32.clamp(if min_fraction.is_finite() { min_fraction } else { 0.1 }, 0.05, 0.9 / pane_count.to_f32())
+    let handles = pane_count - 1
+    let dir = theme_direction(t)
+    let rtl = t.is_rtl()
+    if axis == .Vertical {
+        let height = if available.is_finite() && available > 0.0 { available } else { std.f32.max(240.0, v.vp().h - 56.0) }
+        let usable = std.f32.max(120.0, height - handles.to_f32() * 12.0)
+        let root = v.open_col(key, ui.Box { w: .Fill, h: .Fixed { pt: height }, gap: 0.0 })
+        defer v.end(move root)
+        let used_h: f32 = 0.0
+        for i in 0..pane_count {
+            let ph = if i + 1 == pane_count { std.f32.max(40.0, usable - used_h) } else { (usable * norm[i]).round() }
+            used_h += ph
+            v.col("pane-$i", ui.Box { w: .Fill, h: .Fixed { pt: ph }, gap: SPACE_SM, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+                pane(mut v, i)
+            }
+            if i < handles {
+                let h = i
+                let pair = norm[h] + norm[h + 1]
+                let hi_a = std.f32.max(min_f, pair - min_f)
+                v.row("handle-$h", ui.Box { w: .Fill, h: .Fixed { pt: 12.0 }, align: .Center, justify: .Center,
+                    style: v.style(ui.Style {
+                        radius: INSET_RADIUS, focus_for: v.scope_id().child("handle-$h"),
+                        hover_bg: .Some(color(t.raised)), pressed_bg: .Some(color(t.accent_soft))
+                    }) }) { mut v =>
+                    v.rect("grip", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 2.0 },
+                        style: v.style(ui.Style { bg: .Some(color(t.border)), radius: 1.0 }) })
+                    v.decorative()
+                }
+                v.describe(0u8, tr(t, "Resize pane ${h + 1} (${(norm[h] * 100.0).round().to_u64()}%)", "调整面板 ${h + 1} 比例（${(norm[h] * 100.0).round().to_u64()}%）"))
+                v.describe_range(norm[h], min_f, hi_a, true, true)
+                v.on_drag { ev =>
+                    if ev.kind == .End && std.f32.abs(ev.dy) > 0.0 {
+                        let base = multi_split_normalize(fractions, pane_count, min_f)
+                        .Some(on_resize(multi_split_adjust(base.view_of(), h, ev.dy / usable, min_f)))
+                    } else { .None }
+                }
+                v.on_key(.Up, ui.Mods {}, on_resize(multi_split_adjust(norm.view_of(), h, -0.05, min_f)))
+                v.on_key(.Down, ui.Mods {}, on_resize(multi_split_adjust(norm.view_of(), h, 0.05, min_f)))
+                v.on_key(.Home, ui.Mods {}, on_resize(multi_split_adjust(norm.view_of(), h, min_f - norm[h], min_f)))
+                v.on_key(.End, ui.Mods {}, on_resize(multi_split_adjust(norm.view_of(), h, hi_a - norm[h], min_f)))
+            }
+        }
+        return
+    }
+    let width = toolbar_width(v, available)
+    if width < pane_count.to_f32() * 180.0 {
+        v.col(key, ui.Box { w: .Fill, gap: SPACE_MD }) { mut v =>
+            for i in 0..pane_count {
+                if i > 0 { divider(mut v, "rule-$i", t, false) }
+                v.col("pane-$i", ui.Box { w: .Fill, gap: SPACE_SM }) { mut v => pane(mut v, i) }
+            }
+        }
+        return
+    }
+    let tracks: Vec<ui.GridTrack> = []
+    for i in 0..pane_count {
+        tracks.push(.Fr { n: norm[i] })
+        if i < handles { tracks.push(.Fixed { pt: 12.0 }) }
+    }
+    let usable = std.f32.max(120.0, width - handles.to_f32() * 12.0)
+    let g = v.open_grid(key, ui.Box { gap: 0.0, style: v.style(ui.Style { direction: dir }) }, tracks.view_of())
+    defer v.end(move g)
+    for i in 0..pane_count {
+        v.col("pane-$i", ui.Box { gap: SPACE_SM, pad: ui.Insets.xy(SPACE_XS, 0.0) }) { mut v => pane(mut v, i) }
+        if i < handles {
+            let h = i
+            let pair = norm[h] + norm[h + 1]
+            let hi_a = std.f32.max(min_f, pair - min_f)
+            v.col("handle-$h", ui.Box { w: .Fixed { pt: 12.0 }, h: .Fill, align: .Center, justify: .Center,
+                style: v.style(ui.Style {
+                    radius: INSET_RADIUS, focus_for: v.scope_id().child("handle-$h"),
+                    hover_bg: .Some(color(t.raised)), pressed_bg: .Some(color(t.accent_soft))
+                }) }) { mut v =>
+                v.rect("grip", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fixed { pt: 36.0 },
+                    style: v.style(ui.Style { bg: .Some(color(t.border)), radius: 1.0 }) })
+                v.decorative()
+            }
+            v.describe(0u8, tr(t, "Resize pane ${h + 1} (${(norm[h] * 100.0).round().to_u64()}%)", "调整面板 ${h + 1} 比例（${(norm[h] * 100.0).round().to_u64()}%）"))
+            v.describe_range(norm[h], min_f, hi_a, true, true)
+            v.on_drag { ev =>
+                if ev.kind == .End && std.f32.abs(ev.dx) > 0.0 {
+                    let signed_dx = if rtl { -ev.dx } else { ev.dx }
+                    let base = multi_split_normalize(fractions, pane_count, min_f)
+                    .Some(on_resize(multi_split_adjust(base.view_of(), h, signed_dx / usable, min_f)))
+                } else { .None }
+            }
+            v.on_key(.Left, ui.Mods {}, on_resize(multi_split_adjust(norm.view_of(), h, if rtl { 0.05 } else { -0.05 }, min_f)))
+            v.on_key(.Right, ui.Mods {}, on_resize(multi_split_adjust(norm.view_of(), h, if rtl { -0.05 } else { 0.05 }, min_f)))
+            v.on_key(.Home, ui.Mods {}, on_resize(multi_split_adjust(norm.view_of(), h, min_f - norm[h], min_f)))
+            v.on_key(.End, ui.Mods {}, on_resize(multi_split_adjust(norm.view_of(), h, hi_a - norm[h], min_f)))
+        }
+    }
+}
+
+/// Edge to which a `drawer_sheet` anchors inside its host stage.
+@derive(Copy, Eq)
+pub enum DrawerEdge { Left, Right, Top, Bottom }
+
+/// Non-nested 4-edge blocking overlay sheet anchored over the main surface, dismissed via Escape or scrim click.
 pub fn drawer_sheet<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, title: str, width: f32, t: Theme,
-    move close: Msg, main: (mut ui.View<Msg>) -> (), sheet: (mut ui.View<Msg>) -> (), available: f32 = 0.0) {
-    let stage = toolbar_width(mut v, available)
-    let sheet_w = std.f32.min(std.f32.max(240.0, width), std.f32.max(240.0, stage - 32.0))
-    let full_sheet = stage < sheet_w + 120.0
-    v.stack(key, ui.Box { min_h: 260.0 }) { mut v =>
+    move close: Msg, main: (mut ui.View<Msg>) -> (), sheet: (mut ui.View<Msg>) -> (), available: f32 = 0.0,
+    edge: DrawerEdge = .Right) {
+    let stage_w = if available.is_finite() && available > 0.0 { available } else { std.f32.max(240.0, v.vp().w) }
+    let stage_h = std.f32.max(260.0, v.vp().h)
+    let horizontal = edge == .Left || edge == .Right
+    let sheet_w = std.f32.min(std.f32.max(240.0, width), std.f32.max(240.0, stage_w - 32.0))
+    let sheet_h = std.f32.min(std.f32.max(180.0, width), std.f32.max(180.0, stage_h - 64.0))
+    let full_sheet = if horizontal { stage_w < sheet_w + 120.0 } else { stage_h < sheet_h + 96.0 }
+    let scrim_first = edge == .Right || edge == .Bottom
+    let stack_min_h = if horizontal {
+        260.0
+    } else {
+        std.f32.min(stage_h, std.f32.max(260.0, sheet_h + (if full_sheet { 0.0 } else { 96.0 })))
+    }
+    v.stack(key, ui.Box { min_h: stack_min_h }) { mut v =>
         v.col("main", ui.Box { gap: SPACE_MD }) { mut v => main(mut v) }
         if open {
-            v.row("layer", ui.Box { h: .Fill, justify: .End,
-                style: v.style(ui.Style { bg: .Some(color(t.page).with_alpha(if t.dark { 0.62 } else { 0.45 })), radius: SURFACE_RADIUS, fade_enter: true }) }) { mut v =>
-                if !full_sheet {
-                    v.col("scrim", ui.Box { w: .Fill, h: .Fill }) { mut _v => () }
-                    v.on_click(close.clone())
-                    v.describe(0u8, tr(t, "Dismiss $title", "关闭 $title"))
-                }
-                v.col("sheet", ui.Box { w: if full_sheet { .Fill } else { .Fixed { pt: sheet_w } }, h: .Fill, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG),
-                    style: popup_surface_style(mut v, t) }) { mut v =>
-                    v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
-                        heading(mut v, "title", title, t, SECTION_SIZE)
-                        icon_button(mut v, "close", .Close, tr(t, "Close $title", "关闭 $title"), t, Action { kind: .Ghost, size: .Sm }, close.clone())
-                        v.on_key(.Escape, ui.Mods {}, close.clone())
-                    }
-                    divider(mut v, "rule", t, false)
-                    v.scroll("body", ui.Box { h: .Fill, gap: SPACE_SM, style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
-                        sheet(mut v)
-                    }
-                }
-                v.describe_dialog()
-                v.on_key(.Escape, ui.Mods {}, move close)
+            let layer_style = overlay_scrim_style(mut v, t, true)
+            let layer = if horizontal {
+                v.open_row("layer", ui.Box { w: .Fill, h: .Fill, justify: if edge == .Right { .End } else { .Start }, style: layer_style })
+            } else {
+                v.open_col("layer", ui.Box { w: .Fill, h: .Fill, justify: if edge == .Bottom { .End } else { .Start }, style: layer_style })
             }
+            if scrim_first && !full_sheet {
+                v.rect("scrim", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.clear()), overlay: true, blocks_input: true }) })
+                v.on_click(close.clone())
+                v.describe(0u8, tr(t, "Dismiss $title", "关闭 $title"))
+            }
+            let sw: ui.Sizing = if horizontal { if full_sheet { .Fill } else { .Fixed { pt: sheet_w } } } else { .Fill }
+            let sh: ui.Sizing = if horizontal { .Fill } else if full_sheet { .Fill } else { .Fixed { pt: sheet_h } }
+            v.col("sheet", ui.Box { w: sw, h: sh, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG),
+                style: overlay_surface_style(mut v, t, true) }) { mut v =>
+                v.key(.Escape, ui.Mods {}, close.clone())
+                v.row("header", ui.Box { align: .Center, gap: SPACE_SM, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
+                    heading(mut v, "title", title, t, SECTION_SIZE)
+                    icon_button(mut v, "close", .Close, tr(t, "Close $title", "关闭 $title"), t, Action { kind: .Ghost, size: .Sm }, close.clone())
+                    v.on_key(.Escape, ui.Mods {}, close.clone())
+                }
+                divider(mut v, "rule", t, false)
+                v.scroll("body", ui.Box { h: .Fill, gap: SPACE_SM, style: v.style(ui.Style { scroll_fade_top: 12u8 }) }) { mut v =>
+                    sheet(mut v)
+                }
+            }
+            v.describe_dialog()
+            v.on_key(.Escape, ui.Mods {}, close.clone())
+            if !scrim_first && !full_sheet {
+                v.rect("scrim", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.clear()), overlay: true, blocks_input: true }) })
+                v.on_click(move close)
+                v.describe(0u8, tr(t, "Dismiss $title", "关闭 $title"))
+            }
+            v.end(move layer)
+        }
+    }
+}
+
+/// One tab hosted inside a `dock_area` pane.
+pub struct DockTab {
+    pub id: str
+    pub title: str
+    pub closable: bool = true
+}
+
+/// One tiled pane inside a `dock_area`, owning a group of tabs and its active tab index.
+pub struct DockPane {
+    pub id: str
+    pub title: str = ""
+    pub tabs: Vec<DockTab> = []
+    pub active_tab: u64 = 0
+}
+
+/// User interactions emitted by `dock_area` for the caller to apply to workspace state.
+@derive(Copy, Eq)
+pub enum DockAction {
+    SelectTab { pane: u64, tab: u64 }
+    CloseTab { pane: u64, tab: u64 }
+    ReorderTab { pane: u64, from: u64, to: u64 }
+    MoveTab { from_pane: u64, tab: u64, to_pane: u64 }
+    ToggleZoom { pane: u64 }
+}
+
+priv fn clone_dock_tab(tab: DockTab) -> DockTab {
+    DockTab { id: tab.id.clone(), title: tab.title.clone(), closable: tab.closable }
+}
+
+priv fn clone_dock_pane(p: DockPane) -> DockPane {
+    let tabs: Vec<DockTab> = []
+    for i in 0..p.tabs.len() { tabs.push(clone_dock_tab(p.tabs[i])) }
+    DockPane { id: p.id.clone(), title: p.title.clone(), tabs: move tabs, active_tab: p.active_tab }
+}
+
+/// Apply one `DockAction` to a workspace pane list and zoom state, returning the updated `(panes, zoomed)`.
+pub fn dock_apply(panes: [DockPane], zoomed: Option<u64>, act: DockAction) -> (Vec<DockPane>, Option<u64>) {
+    let out: Vec<DockPane> = []
+    for i in 0..panes.len() { out.push(clone_dock_pane(panes[i])) }
+    let next_zoom = zoomed
+    match act {
+        .SelectTab { pane, tab } => {
+            if pane < out.len() && !out[pane].tabs.is_empty() {
+                out[pane].active_tab = std.num.min(tab, out[pane].tabs.len() - 1)
+            }
+        }
+        .CloseTab { pane, tab } => {
+            if pane < out.len() && tab < out[pane].tabs.len() && out[pane].tabs[tab].closable {
+                let kept: Vec<DockTab> = []
+                for i in 0..out[pane].tabs.len() {
+                    if i != tab { kept.push(clone_dock_tab(out[pane].tabs[i])) }
+                }
+                let old_active = out[pane].active_tab
+                out[pane].tabs = move kept
+                if out[pane].tabs.is_empty() {
+                    out[pane].active_tab = 0
+                } else if old_active > tab {
+                    out[pane].active_tab = std.num.min(old_active - 1, out[pane].tabs.len() - 1)
+                } else {
+                    out[pane].active_tab = std.num.min(old_active, out[pane].tabs.len() - 1)
+                }
+            }
+        }
+        .ReorderTab { pane, from, to } => {
+            if pane < out.len() && out[pane].tabs.len() > 1 {
+                let n = out[pane].tabs.len()
+                let (f, dest) = reorder_move_index(n, from, to)
+                if f != dest {
+                    let moved = clone_dock_tab(out[pane].tabs[f])
+                    let without: Vec<DockTab> = []
+                    for i in 0..n {
+                        if i != f { without.push(clone_dock_tab(out[pane].tabs[i])) }
+                    }
+                    let rebuilt: Vec<DockTab> = []
+                    for i in 0..without.len() {
+                        if i == dest { rebuilt.push(clone_dock_tab(moved)) }
+                        rebuilt.push(clone_dock_tab(without[i]))
+                    }
+                    if dest >= without.len() { rebuilt.push(move moved) }
+                    let act_i = out[pane].active_tab
+                    out[pane].tabs = move rebuilt
+                    if act_i == f {
+                        out[pane].active_tab = dest
+                    } else if f < act_i && act_i <= dest {
+                        out[pane].active_tab = act_i - 1
+                    } else if dest <= act_i && act_i < f {
+                        out[pane].active_tab = act_i + 1
+                    }
+                }
+            }
+        }
+        .MoveTab { from_pane, tab, to_pane } => {
+            if from_pane < out.len() && to_pane < out.len() && from_pane != to_pane && tab < out[from_pane].tabs.len() {
+                let moved = clone_dock_tab(out[from_pane].tabs[tab])
+                let kept: Vec<DockTab> = []
+                for i in 0..out[from_pane].tabs.len() {
+                    if i != tab { kept.push(clone_dock_tab(out[from_pane].tabs[i])) }
+                }
+                let old_active = out[from_pane].active_tab
+                out[from_pane].tabs = move kept
+                if out[from_pane].tabs.is_empty() {
+                    out[from_pane].active_tab = 0
+                } else if old_active > tab {
+                    out[from_pane].active_tab = std.num.min(old_active - 1, out[from_pane].tabs.len() - 1)
+                } else {
+                    out[from_pane].active_tab = std.num.min(old_active, out[from_pane].tabs.len() - 1)
+                }
+                out[to_pane].tabs.push(move moved)
+                out[to_pane].active_tab = out[to_pane].tabs.len() - 1
+            }
+        }
+        .ToggleZoom { pane } => {
+            if zoomed == .Some(pane) {
+                next_zoom = .None
+            } else if pane < out.len() {
+                next_zoom = .Some(pane)
+            } else {
+                next_zoom = .None
+            }
+        }
+    }
+    if next_zoom is .Some(zp) && zp >= out.len() { next_zoom = .None }
+    (move out, next_zoom)
+}
+
+priv fn dock_pane_view<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, pane: DockPane, pi: u64, pane_count: u64, is_zoomed: bool,
+    pane_extent: f32, axis: SplitAxis, t: Theme, on_action: (DockAction) -> Msg, render_tab: (mut ui.View<Msg>, u64, u64, str) -> ()) {
+    let dir = theme_direction(t)
+    let rtl = t.is_rtl()
+    let tab_count = pane.tabs.len()
+    let active_ti = if tab_count == 0 { 0u64 } else { std.num.min(pane.active_tab, tab_count - 1) }
+    let disabled: Vec<bool> = []
+    for _ in 0..tab_count { disabled.push(false) }
+    let first_tab = roving_first(disabled.view_of())
+    let last_tab = roving_last(disabled.view_of())
+    let zoom_label = if is_zoomed { tr(t, "Restore pane", "还原面板") } else { tr(t, "Zoom pane", "最大化面板") }
+    surface(mut v, pane.id, t, ui.Box { w: .Fill, h: .Fill, min_h: 180.0, gap: 0.0 }, true) { mut v =>
+        v.row("tabbar", ui.Box { w: .Fill, min_h: ROW_HEIGHT, align: .Center, gap: SPACE_XS,
+            pad: ui.Insets.xy(SPACE_SM, SPACE_XS), style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            v.row("tabs", ui.Box { w: .Fill, align: .Center, gap: SPACE_XS, style: v.style(ui.Style { clip_children: true, direction: dir }) }) { mut v =>
+                if tab_count == 0 {
+                    let fallback = if pane.title.is_empty() { tr(t, "Empty pane", "空面板") } else { pane.title.clone() }
+                    text(mut v, "pane-title", fallback, t, Text { size: META_SIZE, muted: true })
+                } else {
+                    for ti in 0..tab_count {
+                        let tab = pane.tabs[ti]
+                        let active = ti == active_ti
+                        let tab_bg = if active { color(t.accent_soft) } else { ui.Color.clear() }
+                        let tab_edge = if active { color(t.accent) } else { color(t.border) }
+                        let tab_st = v.style(ui.Style {
+                            bg: .Some(tab_bg), border: .Some(tab_edge), border_w: 1.0, radius: CONTROL_RADIUS,
+                            pad: ui.Insets.xy(6.0, 2.0), direction: dir
+                        })
+                        v.row(tab.id, ui.Box { w: .Hug, min_h: 28.0, align: .Center, gap: SPACE_XS, style: tab_st }) { mut v =>
+                            let sel_st = v.style(ui.Style {
+                                radius: INSET_RADIUS, pad: ui.Insets.xy(SPACE_XS, 2.0),
+                                hover_bg: .Some(if active { color(t.accent_soft) } else { color(t.raised) }),
+                                focus_for: v.scope_id().child("select")
+                            })
+                            v.row("select", ui.Box { w: .Hug, min_h: 24.0, align: .Center, style: sel_st }) { mut v =>
+                                text(mut v, "label", tab.title, t, Text { size: META_SIZE, strong: active, ink: if active { .Some(t.accent) } else { .None } })
+                            }
+                            v.on_click(on_action(.SelectTab { pane: pi, tab: ti }))
+                            v.on_key(.Enter, ui.Mods {}, on_action(.SelectTab { pane: pi, tab: ti }))
+                            v.on_key(.Space, ui.Mods {}, on_action(.SelectTab { pane: pi, tab: ti }))
+                            if roving_horizontal(ti, .Left, dir, disabled.view_of(), true) is .Some(lt) {
+                                v.on_key(.Left, ui.Mods {}, on_action(.SelectTab { pane: pi, tab: lt }))
+                            }
+                            if roving_horizontal(ti, .Right, dir, disabled.view_of(), true) is .Some(rt) {
+                                v.on_key(.Right, ui.Mods {}, on_action(.SelectTab { pane: pi, tab: rt }))
+                            }
+                            if first_tab is .Some(ft) { v.on_key(.Home, ui.Mods {}, on_action(.SelectTab { pane: pi, tab: ft })) }
+                            if last_tab is .Some(lt) { v.on_key(.End, ui.Mods {}, on_action(.SelectTab { pane: pi, tab: lt })) }
+                            if tab_count > 1 {
+                                let shift = ui.Mods { shift: true }
+                                if ti > 0 { v.on_key(if rtl { .Right } else { .Left }, shift, on_action(.ReorderTab { pane: pi, from: ti, to: ti - 1 })) }
+                                if ti + 1 < tab_count { v.on_key(if rtl { .Left } else { .Right }, shift, on_action(.ReorderTab { pane: pi, from: ti, to: ti + 1 })) }
+                            }
+                            v.on_drag { ev =>
+                                if ev.kind != .End { return .None }
+                                let tab_w = std.f32.max(48.0, ev.rect.w)
+                                let reparent_thresh = std.f32.max(tab_w * 1.6, pane_extent * 0.45)
+                                let cross_delta = if axis == .Horizontal {
+                                    if rtl { -ev.dx } else { ev.dx }
+                                } else { ev.dy }
+                                if !is_zoomed && pane_count > 1 {
+                                    if cross_delta > reparent_thresh && pi + 1 < pane_count {
+                                        return .Some(on_action(.MoveTab { from_pane: pi, tab: ti, to_pane: pi + 1 }))
+                                    }
+                                    if cross_delta < -reparent_thresh && pi > 0 {
+                                        return .Some(on_action(.MoveTab { from_pane: pi, tab: ti, to_pane: pi - 1 }))
+                                    }
+                                }
+                                let inline_dx = if rtl { -ev.dx } else { ev.dx }
+                                if tab_count > 1 && std.f32.abs(inline_dx) >= tab_w * 0.45 {
+                                    let step = (inline_dx / tab_w).round().to_i64()
+                                    let raw_dest = ti.to_i64() + step
+                                    let clamped_i = if raw_dest < 0 { 0u64 } else { raw_dest.to_u64() }
+                                    let (f, dest) = reorder_move_index(tab_count, ti, clamped_i)
+                                    if f != dest { return .Some(on_action(.ReorderTab { pane: pi, from: f, to: dest })) }
+                                }
+                                .None
+                            }
+                            v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }), tab.title)
+                            if tab.closable {
+                                icon_button(mut v, "close", .Close, tr(t, "Close ${tab.title}", "关闭 ${tab.title}"), t,
+                                    Action { kind: .Ghost, size: .Sm, height: 22.0 }, on_action(.CloseTab { pane: pi, tab: ti }))
+                            }
+                        }
+                    }
+                }
+            }
+            icon_button(mut v, "zoom", if is_zoomed { .Columns } else { .Layers }, zoom_label, t,
+                Action { kind: .Ghost, size: .Sm, selected: is_zoomed }, on_action(.ToggleZoom { pane: pi }))
+            if is_zoomed { v.on_key(.Escape, ui.Mods {}, on_action(.ToggleZoom { pane: pi })) }
+        }
+        divider(mut v, "rule", t, false)
+        v.col("body", ui.Box { w: .Fill, h: .Fill, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            if tab_count == 0 {
+                text(mut v, "empty", tr(t, "No tabs in pane", "面板中无标签页"), t, Text { muted: true, fill: true })
+            } else {
+                render_tab(mut v, pi, active_ti, pane.tabs[active_ti].id)
+            }
+        }
+    }
+}
+
+/// Stateless dockable tiling workspace with per-pane tab groups, close, drag reorder/reparent, pane zoom/restore, and keyboard tab navigation.
+pub fn dock_area<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, panes: [DockPane], zoomed: Option<u64>,
+    t: Theme, on_action: (DockAction) -> Msg, render_tab: (mut ui.View<Msg>, u64, u64, str) -> (),
+    available: f32 = 0.0, axis: SplitAxis = .Horizontal) {
+    if panes.is_empty() {
+        empty_state(mut v, key, .Columns, tr(t, "No open panes", "暂无面板"), tr(t, "Open a tool or document to begin.", "打开工具或文档以开始工作。"), t)
+        return
+    }
+    let stage_w = if available.is_finite() && available > 0.0 { available } else { std.f32.max(240.0, v.vp().w) }
+    let stage_h = std.f32.max(260.0, v.vp().h)
+    if zoomed is .Some(zp) && zp < panes.len() {
+        v.col(key, ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            dock_pane_view(mut v, panes[zp], zp, panes.len(), true, stage_w, axis, t, on_action, render_tab)
+        }
+        return
+    }
+    let stack_vertical = axis == .Vertical || stage_w < panes.len().to_f32() * 240.0
+    if stack_vertical {
+        let pane_h = stage_h / panes.len().to_f32()
+        v.col(key, ui.Box { w: .Fill, h: .Fill, gap: SPACE_SM }) { mut v =>
+            for pi in 0..panes.len() {
+                dock_pane_view(mut v, panes[pi], pi, panes.len(), false, pane_h, .Vertical, t, on_action, render_tab)
+            }
+        }
+    } else {
+        let tracks: Vec<ui.GridTrack> = []
+        for _ in 0..panes.len() { tracks.push(.Fr { n: 1.0 }) }
+        let pane_w = stage_w / panes.len().to_f32()
+        let g = v.open_grid(key, ui.Box { w: .Fill, h: .Fill, gap: SPACE_SM, style: v.style(ui.Style { direction: theme_direction(t) }) }, tracks.view_of())
+        defer v.end(move g)
+        for pi in 0..panes.len() {
+            dock_pane_view(mut v, panes[pi], pi, panes.len(), false, pane_w, .Horizontal, t, on_action, render_tab)
         }
     }
 }
