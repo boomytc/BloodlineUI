@@ -228,11 +228,13 @@ pub fn event_history<Msg>(mut v: ui.View<Msg>, key: str, notices: [EventNotice],
             let item = notices[i]
             let active = item.id == selected
             let ev_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+            let outline_active = active && (t.is_high_contrast() || t.effective_style() == .Editorial)
             let style = v.style(ui.Style {
                 bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
                 hover_bg: .Some(color(if active { t.accent_soft } else { t.raised })),
                 pressed_bg: .Some(color(t.accent_soft)), corners: preset_corners(t), radius: ev_r, animate: !t.is_reduced_motion(),
-                border_w: 1.0, border: .Some(if active { color(t.accent) } else { ui.Color.clear() }),
+                border_w: if outline_active { 1.0 } else { 0.0 },
+                border: if outline_active { .Some(color(t.accent)) } else { .None },
                 focus_for: v.scope_id().child(item.id).child("open"),
                 direction: theme_direction(t)
             })
@@ -471,7 +473,7 @@ priv fn toast_card<Msg: std.Storable>(mut v: ui.View<Msg>, item: ToastEntry, t: 
         .Warning => (.Warning, t.warning)
         .Danger => (.Error, t.danger)
     }
-    let base_card = if overlay { overlay_surface_style(mut v, t, true) } else { popup_surface_style(mut v, t) }
+    let base_card = if overlay { overlay_surface_unfrosted_style(mut v, t, true) } else { popup_surface_style(mut v, t) }
     let card_style = v.style(ui.Style { direction: theme_direction(t), ..v.lookup_style(base_card) })
     v.row_ix(item.id, ui.Box { w: .Fill, gap: SPACE_MD, align: .Center, pad: ui.Insets.all(SPACE_MD), style: card_style }) { mut v =>
         icon(mut v, "tone", glyph, 18.0, ink)

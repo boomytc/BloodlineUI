@@ -876,6 +876,17 @@ pub fn overlay_surface_style<Msg>(mut v: ui.View<Msg>, t: Theme, blocks_input: b
     surface_style(mut v, t, role, true)
 }
 
+/// Translucent non-frosted overlay surface for lightweight ephemeral overlays (toasts, tooltips)
+/// so stacked notifications never starve Blood's 8-frost/frame LiquidGlass budget.
+pub fn overlay_surface_unfrosted_style<Msg>(mut v: ui.View<Msg>, t: Theme, blocks_input: bool = true) -> ui.StyleId {
+    if t.is_glass() {
+        return glass_surface_style(mut v, t, GlassSurfaceSpec {
+            overlay: true, blocks_input, frosted: false, radius: preset_popup_radius(t)
+        })
+    }
+    overlay_surface_style(mut v, t, blocks_input)
+}
+
 /// Translucent scrim style for blocking or passive overlay backdrops.
 pub fn overlay_scrim_style<Msg>(mut v: ui.View<Msg>, t: Theme, blocks_input: bool = true) -> ui.StyleId {
     let alpha: f32 = if t.is_glass() {
@@ -959,17 +970,33 @@ pub struct FieldStyleSpec {
     pub invalid: bool = false
     pub empty: bool = false
     pub size: ControlSize = .Md
+    pub borderless: bool = false
 }
 
 /// Input style with size-aware vertical padding (preventing descender clipping in .Sm fields),
 /// muted placeholder ink when empty, and opaque flat legibility across all style presets.
+/// Set `borderless: true` for flush embedded inputs inside command palettes, composers and prompts.
 pub fn field_style_sized<Msg>(mut v: ui.View<Msg>, t: Theme, spec: FieldStyleSpec = FieldStyleSpec {}) -> ui.StyleId {
     let edge = if spec.invalid { t.danger } else { t.accent }
     let m = control_metrics_for(spec.size, t.density)
     let pad_y = std.f32.max(3.0, (m.height - m.font_pt - 6.0) * 0.5)
+    let ink = if spec.empty { t.muted } else { t.text }
+    if spec.borderless {
+        let hc = t.is_high_contrast()
+        return v.style(ui.Style {
+            bg: .Some(ui.Color.clear()),
+            hover_bg: .Some(ui.Color.clear()),
+            pressed_bg: .Some(ui.Color.clear()),
+            color: .Some(color(ink)), caret_ink: .Some(color(edge)),
+            border: .None, hover_border: .None,
+            pressed_border: if hc { .Some(color(edge)) } else { .None },
+            border_w: 0.0,
+            corners: preset_corners(t), radius: preset_control_radius(t, m),
+            font: ui.Font { size_pt: m.font_pt }, pad: ui.Insets.xy(SPACE_XS, pad_y)
+        })
+    }
     let border = if spec.invalid { color(t.danger) }
         else { color(t.muted).mix_srgb(color(t.panel), 0.22) }
-    let ink = if spec.empty { t.muted } else { t.text }
     v.style(ui.Style {
         bg: .Some(color(t.panel)), color: .Some(color(ink)), caret_ink: .Some(color(t.accent)),
         border: .Some(border),

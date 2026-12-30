@@ -420,3 +420,95 @@ test "LiquidGlass feedback overlays mount outer shadow wrappers and phrase_gate 
     let .Some(typed_st) = feedback_node_style(scene, phrase_id) else { assert false; return }
     assert typed_st.color == .Some(color(t.text))
 }
+
+@derive(Copy)
+priv struct FrostBudgetProbe {
+    preset: StylePreset = .LiquidGlass
+    hc: bool = false
+    modal_open: bool = true
+}
+
+impl ui.App<FeedbackGlassMsg> for FrostBudgetProbe {
+    fn draw(s: FrostBudgetProbe, mut v: ui.View<FeedbackGlassMsg>) {
+        let base = if s.hc { theme_high_contrast(false).with_style(s.preset) } else { theme_styled(false, s.preset) }
+        let toasts = [
+            ToastEntry { id: 1, title: "Saved 1", level: .Success },
+            ToastEntry { id: 2, title: "Saved 2", level: .Info },
+            ToastEntry { id: 3, title: "Saved 3", level: .Warning },
+            ToastEntry { id: 4, title: "Saved 4", level: .Danger }
+        ]
+        let notices = [
+            EventNotice { id: "ev-1", title: "Build passed", detail: "All checks green", unread: true },
+            EventNotice { id: "ev-2", title: "Deploy queued", detail: "Waiting for approval" }
+        ]
+        v.stack("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.col("base", ui.Box { w: .Fill, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG) }) { mut v =>
+                event_history(mut v, "hist", notices, "ev-1", base, { _ => .Noop })
+            }
+            tooltip_box(mut v, "tip", "Quick hint", base, "Cmd+K")
+            toast_stack(mut v, "toasts", toasts, base, { _ => .Noop }, { _ => .Noop }, .BottomRight, 4u64)
+            if s.modal_open {
+                modal_dialog_overlay(mut v, "dlg", true, ModalSpec {
+                    title: "Confirm deploy", confirm_label: "Deploy"
+                }, base, .Noop, .Noop) { mut v =>
+                    text(mut v, "copy", "Ship release candidate.", base, Text { fill: true })
+                }
+            }
+        }
+    }
+    fn on(mut _s: FrostBudgetProbe, _msg: FeedbackGlassMsg, mut _cmds: ui.Cmds<FeedbackGlassMsg>) {}
+}
+
+test "LiquidGlass toast_stack and tooltip_box stay non-frosted while modal keeps frost, and event_history de-outlines active rows" {
+    let shell = ui.FakeShell {}
+    let m = FrostBudgetProbe { preset: .LiquidGlass, hc: false, modal_open: true }
+    let scene = ui.Scene.open<FeedbackGlassMsg>(512, 800.0, 760.0)
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert_clean_feedback_frame(scene, 800.0, 760.0)
+
+    let stage = ui.key("stage")
+    let list = stage.child("toasts").child("floating").child("list")
+    for id in 1u64..5u64 {
+        let card_id = list.child("glass-shadow-$id").index(id)
+        let .Some(card_st) = feedback_node_style(scene, card_id) else { assert false; return }
+        assert card_st.frost == 0.0 && card_st.glass == .Surface && card_st.overlay && card_st.blocks_input
+    }
+
+    let .Some(tip_st) = feedback_node_style(scene, stage.child("tip").child("surface")) else { assert false; return }
+    assert tip_st.frost == 0.0 && tip_st.glass == .Surface && tip_st.overlay && !tip_st.blocks_input
+
+    let dlg_id = stage.child("dlg").child("center").child("content").child("dialog")
+    let .Some(dlg_st) = feedback_node_style(scene, dlg_id) else { assert false; return }
+    assert dlg_st.frost > 0.0 && dlg_st.glass == .Surface && dlg_st.overlay && dlg_st.blocks_input
+
+    // Active event_history row is borderless soft fill in LiquidGlass and Standard.
+    let ev_open = stage.child("base").child("hist").child("ev-1").child("open")
+    let lg_t = theme_styled(false, .LiquidGlass)
+    let .Some(ev_lg) = feedback_node_style(scene, ev_open) else { assert false; return }
+    assert ev_lg.bg == .Some(color(lg_t.accent_soft)) && ev_lg.border.is_none() && ev_lg.border_w == 0.0
+
+    m.preset = .Standard
+    m.modal_open = false
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let std_t = theme_styled(false, .Standard)
+    let .Some(ev_std) = feedback_node_style(scene, ev_open) else { assert false; return }
+    assert ev_std.bg == .Some(color(std_t.accent_soft)) && ev_std.border.is_none() && ev_std.border_w == 0.0
+
+    // Editorial and High Contrast AAA preserve the active row outline.
+    m.preset = .Editorial
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let ed_t = theme_styled(false, .Editorial)
+    let .Some(ev_ed) = feedback_node_style(scene, ev_open) else { assert false; return }
+    assert ev_ed.border == .Some(color(ed_t.accent)) && ev_ed.border_w == 1.0
+
+    m.preset = .Standard
+    m.hc = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let hc_t = theme_high_contrast(false)
+    let .Some(ev_hc) = feedback_node_style(scene, ev_open) else { assert false; return }
+    assert ev_hc.border == .Some(color(hc_t.accent)) && ev_hc.border_w == 1.0
+}

@@ -743,3 +743,87 @@ test "field_style_sized, page_backdrop_style, Editorial zero-shadow 1.5pt overla
     }
     assert hc_no_gradient
 }
+
+@derive(Copy)
+priv struct QuietChromeProbe {
+    preset: StylePreset = .Standard
+    hc: bool = false
+}
+
+impl ui.App<StyleGlassMsg> for QuietChromeProbe {
+    fn draw(s: QuietChromeProbe, mut v: ui.View<StyleGlassMsg>) {
+        let base = if s.hc { theme_high_contrast(false).with_style(s.preset) } else { theme_styled(false, s.preset) }
+        v.col("wrap", ui.Box { w: .Fill, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            v.field("fld-borderless", "Command", "", ui.FieldSpec {
+                h: .Fixed { pt: field_height(base) },
+                style: field_style_sized(mut v, base, FieldStyleSpec { empty: true, borderless: true })
+            }, { move _ => .Click })
+            v.field("fld-bordered", "Name", "Ada", ui.FieldSpec {
+                h: .Fixed { pt: field_height(base) },
+                style: field_style_sized(mut v, base, FieldStyleSpec { empty: false })
+            }, { move _ => .Click })
+            alert_banner(mut v, "banner", .Warning, "Quota low", "Upgrade soon", base)
+            status_line_quiet(mut v, "quiet-bar", ["main", "clean"], ["0E 0W"], base, 640.0)
+            status_line(mut v, "framed-bar", ["main"], ["Ready"], base, 640.0)
+        }
+    }
+    fn on(mut _s: QuietChromeProbe, _msg: StyleGlassMsg, mut _cmds: ui.Cmds<StyleGlassMsg>) {}
+}
+
+priv fn foundation_node_style<Msg>(scene: ui.Scene<Msg>, target: ui.Id) -> Option<ui.Style> {
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == target {
+            return .Some(scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()])
+        }
+    }
+    .None
+}
+
+test "FieldStyleSpec borderless, quiet alert_banner border and status_line_quiet keep Theme == 64B" {
+    assert std.mem.size_of<Theme>() == 64u64
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<StyleGlassMsg>(256, 680.0, 460.0)
+    scene.prefer(.Instant)
+
+    let m = QuietChromeProbe { preset: .Standard, hc: false }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let cfg = ui.LayoutLintConfig {
+        viewport: ui.Rect.new(0.0, 0.0, 680.0, 460.0),
+        theme: .Light,
+        check_viewport_read: true,
+        check_text_below_6pt: true
+    }
+    assert ui.lint_layout(scene, cfg).is_empty()
+
+    let t = theme_styled(false, .Standard)
+    let wrap = ui.key("wrap")
+    let .Some(bl_st) = foundation_node_style(scene, wrap.child("fld-borderless")) else { assert false; return }
+    assert bl_st.bg == .Some(ui.Color.clear()) && bl_st.hover_bg == .Some(ui.Color.clear()) && bl_st.pressed_bg == .Some(ui.Color.clear())
+    assert bl_st.border.is_none() && bl_st.hover_border.is_none()
+    assert bl_st.border_w == 0.0 && bl_st.caret_ink == .Some(color(t.accent))
+    assert bl_st.color == .Some(color(t.muted))
+
+    let .Some(bd_st) = foundation_node_style(scene, wrap.child("fld-bordered")) else { assert false; return }
+    assert bd_st.bg == .Some(color(t.panel)) && bd_st.border.is_some() && bd_st.border_w == 1.0
+
+    let .Some(al_st) = foundation_node_style(scene, wrap.child("banner")) else { assert false; return }
+    assert al_st.border == .Some(color(t.warning).with_alpha(0.32)) && al_st.border_w == 1.0
+
+    let .Some(qb_st) = foundation_node_style(scene, wrap.child("quiet-bar")) else { assert false; return }
+    assert qb_st.border.is_none() && qb_st.border_w == 0.0 && qb_st.radius == 0.0
+    let .Some(rule_r) = scene.rect_of(wrap.child("quiet-bar").child("top-rule")) else { assert false; return }
+    assert rule_r.h == 1.0
+
+    let .Some(fb_st) = foundation_node_style(scene, wrap.child("framed-bar")) else { assert false; return }
+    assert fb_st.border.is_some() && fb_st.border_w == 1.0
+
+    // High Contrast AAA keeps alert_banner border full ink and borderless field focus/press crisp.
+    m.hc = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let hc_t = theme_high_contrast(false)
+    let .Some(hc_bl) = foundation_node_style(scene, wrap.child("fld-borderless")) else { assert false; return }
+    assert hc_bl.bg == .Some(ui.Color.clear()) && hc_bl.border_w == 0.0 && hc_bl.pressed_border == .Some(color(hc_t.accent))
+    let .Some(hc_al) = foundation_node_style(scene, wrap.child("banner")) else { assert false; return }
+    assert hc_al.border == .Some(color(hc_t.warning))
+}

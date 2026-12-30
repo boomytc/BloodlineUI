@@ -1247,7 +1247,9 @@ pub fn alert_banner<Msg>(mut v: ui.View<Msg>, key: str, tone: AlertTone, title: 
     let use_glass = t.is_glass()
     let outer_r = preset_surface_radius(t)
     let inner_r = preset_inset_radius(t, outer_r, 3.0)
-    let edge = if use_glass { color(ink).with_alpha(if t.dark { 0.38 } else { 0.32 }) } else { color(ink) }
+    let edge = if t.is_high_contrast() { color(ink) }
+        else if use_glass { color(ink).with_alpha(if t.dark { 0.38 } else { 0.32 }) }
+        else { color(ink).with_alpha(0.32) }
     v.row(key, ui.Box { w: .Fill, align: .Center, gap: SPACE_MD, pad: ui.Insets.all(SPACE_MD),
         style: v.style(ui.Style {
             bg: .Some(if use_glass { color(bg).with_alpha(if t.dark { 0.80 } else { 0.84 }) } else { color(bg) }),
@@ -1440,7 +1442,7 @@ pub fn tooltip_box<Msg>(mut v: ui.View<Msg>, key: str, text_value: str, t: Theme
         style: overlay_glass_shadow_style(mut v, t, 0.0, false) })
     defer v.end(move outer)
     let surf = v.open_row("surface", ui.Box { w: .Hug, max_w: 280.0, align: .Center, gap: SPACE_SM,
-        pad: ui.Insets.xy(SPACE_SM, 6.0), style: overlay_surface_style(mut v, t, false) })
+        pad: ui.Insets.xy(SPACE_SM, 6.0), style: overlay_surface_unfrosted_style(mut v, t, false) })
     defer v.end(move surf)
     text(mut v, "label", text_value, t, Text { size: META_SIZE })
     if !shortcut.is_empty() { kbd(mut v, "kbd", shortcut, t) }
@@ -1462,18 +1464,33 @@ pub fn hover_card<Msg>(mut v: ui.View<Msg>, key: str, title: str, t: Theme, max_
     body(mut v)
 }
 
-/// Compact desktop workspace status bar separating leading context and trailing indicators.
-pub fn status_line<Msg>(mut v: ui.View<Msg>, key: str, leading: [str], trailing: [str], t: Theme, available: f32 = 0.0) {
-    let width = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
-    let compact = width < 520.0
-    let box = ui.Box {
-        min_h: 32.0, gap: if compact { SPACE_XS } else { SPACE_MD },
-        align: if compact { .Start } else { .Center },
-        pad: ui.Insets.xy(CONTROL_INSET, if compact { SPACE_SM } else { SPACE_XS }),
-        style: surface_style(mut v, t, .Bar, true)
+/// Framing options for desktop workspace status bars.
+@derive(Copy, Eq)
+pub struct StatusBarSpec {
+    pub quiet: bool = false
+}
+
+/// Surface style for desktop status bars: framed `.Bar` chrome by default, or borderless ground
+/// when `spec.quiet` is true (pair with a single top hairline `divider` for flush workspace chrome).
+pub fn status_bar_style<Msg>(mut v: ui.View<Msg>, t: Theme, spec: StatusBarSpec = StatusBarSpec {}) -> ui.StyleId {
+    if !spec.quiet {
+        return surface_style(mut v, t, .Bar, true)
     }
-    let root = if compact { v.open_col(key, box) } else { v.open_row(key, box) }
-    defer v.end(move root)
+    let dir = theme_direction(t)
+    if t.is_glass() {
+        return v.style(ui.Style {
+            bg: .Some(glass_fill_color(t, .None, if t.dark { 0.72 } else { 0.78 })),
+            border: .None, border_w: 0.0, corners: .Sharp, radius: 0.0, direction: dir
+        })
+    }
+    v.style(ui.Style {
+        bg: .Some(color(t.panel)),
+        border: .None, border_w: 0.0, corners: .Sharp, radius: 0.0, direction: dir
+    })
+}
+
+priv fn status_line_segments<Msg>(mut v: ui.View<Msg>, leading: [str], trailing: [str], t: Theme, width: f32) {
+    let compact = width < 520.0
     v.row("leading", ui.Box { w: if compact { .Fill } else { .Hug }, gap: SPACE_SM, align: .Center }) { mut v =>
         for i in 0..leading.len() {
             if i > 0 { divider(mut v, "lsep-$i", t, true) }
@@ -1486,5 +1503,40 @@ pub fn status_line<Msg>(mut v: ui.View<Msg>, key: str, leading: [str], trailing:
             if i > 0 { divider(mut v, "tsep-$i", t, true) }
             text(mut v, "t-$i", trailing[i], t, Text { size: META_SIZE, mono: true, muted: true })
         }
+    }
+}
+
+/// Compact desktop workspace status bar separating leading context and trailing indicators.
+pub fn status_line<Msg>(mut v: ui.View<Msg>, key: str, leading: [str], trailing: [str], t: Theme, available: f32 = 0.0) {
+    let width = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
+    let compact = width < 520.0
+    let box = ui.Box {
+        min_h: 32.0, gap: if compact { SPACE_XS } else { SPACE_MD },
+        align: if compact { .Start } else { .Center },
+        pad: ui.Insets.xy(CONTROL_INSET, if compact { SPACE_SM } else { SPACE_XS }),
+        style: status_bar_style(mut v, t)
+    }
+    let root = if compact { v.open_col(key, box) } else { v.open_row(key, box) }
+    defer v.end(move root)
+    status_line_segments(mut v, leading, trailing, t, width)
+}
+
+/// Quiet flush desktop status bar with a single top hairline and borderless ground.
+pub fn status_line_quiet<Msg>(mut v: ui.View<Msg>, key: str, leading: [str], trailing: [str], t: Theme, available: f32 = 0.0) {
+    let width = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
+    let compact = width < 520.0
+    let st = status_bar_style(mut v, t, StatusBarSpec { quiet: true })
+    v.col(key, ui.Box { w: .Fill, gap: 0.0, style: st }) { mut v =>
+        divider(mut v, "top-rule", t, false)
+        let box = ui.Box {
+            w: .Fill,
+            min_h: 30.0, gap: if compact { SPACE_XS } else { SPACE_MD },
+            align: if compact { .Start } else { .Center },
+            pad: ui.Insets.xy(CONTROL_INSET, if compact { SPACE_SM } else { SPACE_XS }),
+            style: v.style(ui.Style { direction: theme_direction(t) })
+        }
+        let inner = if compact { v.open_col("bar", box) } else { v.open_row("bar", box) }
+        defer v.end(move inner)
+        status_line_segments(mut v, leading, trailing, t, width)
     }
 }
