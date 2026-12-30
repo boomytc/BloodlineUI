@@ -1,0 +1,301 @@
+// Adapted from anomalyco/blood-web (MIT, commit 7455e0e).
+/// Tests for `Site.clean`, `Site.header`, hashed lazy chunks, honest `Report` byte counts,
+/// `Head.validate` warnings, and registration-time tier tracking.
+namespace web_runtime.build
+
+test "is_safe_clean_dir_in refuses empty, roots, dot, and parent traversal" {
+    let bad_posix: [str; 12] = [
+        "",
+        "   ",
+        "/",
+        "//",
+        "///",
+        "/foo/..",
+        ".",
+        "./",
+        "..",
+        "../",
+        "../dist",
+        "a/../../dist",
+    ]
+    for i in 0..bad_posix.len() {
+        assert !is_safe_clean_dir_in(.Posix, bad_posix[i])
+    }
+    assert is_safe_clean_dir_in(.Posix, "dist")
+    assert is_safe_clean_dir_in(.Posix, "target/landing-dist")
+    assert is_safe_clean_dir_in(.Posix, "/tmp/my-site/dist/")
+    assert is_safe_clean_dir_in(.Posix, "a/b/../dist")
+
+    let bad_win: [str; 10] = [
+        "",
+        " ",
+        ".",
+        "..",
+        "..\\dist",
+        "C:",
+        "C:\\",
+        "C:/",
+        "C:\\foo\\..",
+        "\\\\server\\share\\dist",
+    ]
+    for i in 0..bad_win.len() {
+        assert !is_safe_clean_dir_in(.Windows, bad_win[i])
+    }
+    assert is_safe_clean_dir_in(.Windows, "dist")
+    assert is_safe_clean_dir_in(.Windows, "C:\\work\\dist")
+}
+
+test "Site.clean removes stale files via sibling staging and refuses unsafe targets" {
+    provide { std.sys.MemFs } {
+        // Refuses unsafe paths before touching anything.
+        let unsafe_dirs: [str; 5] = ["", "/", ".", "..", "../escape"]
+        for i in 0..unsafe_dirs.len() {
+            let s = Site.new(unsafe_dirs[i])
+            s.clean = true
+            let res = try { s.build()? }
+            assert res.is_err()
+        }
+
+        // Refuses cleaning a directory that equals or contains public_dir.
+        std.sys.Fs.make_dir_all("site/public")?
+        std.sys.write_text("site/public/keep.txt", "keep")?
+        let overlap = Site.new("site")
+        overlap.clean = true
+        overlap.public_dir = "site/public"
+        assert (try { overlap.build()? }).is_err()
+        assert std.sys.Fs.read_text("site/public/keep.txt")? == "keep"
+
+        // Refuses replacing an existing regular file.
+        std.sys.write_text("not-a-dir", "plain")?
+        let file_site = Site.new("not-a-dir")
+        file_site.clean = true
+        assert (try { file_site.build()? }).is_err()
+        assert std.sys.Fs.read_text("not-a-dir")? == "plain"
+
+        // Replaces stale files cleanly on rebuild while leaving sibling files untouched.
+        std.sys.Fs.make_dir_all("out/dist/old")?
+        std.sys.write_text("out/dist/old/stale.txt", "gone")?
+        std.sys.write_text("out/sibling.txt", "stay")?
+
+        let s = Site.new("out/dist")
+        s.clean = true
+        s.add_page("/", web_runtime.Head { title: "Fresh" }) { v => v.h1 { v => v.text("Fresh") } }
+        let rep = s.build()?
+        assert rep.out_dir == "out/dist"
+        assert std.sys.Fs.exists("out/dist/index.html")?
+        assert !std.sys.Fs.exists("out/dist/old/stale.txt")?
+        assert !std.sys.Fs.exists("out/dist/old")?
+        assert std.sys.Fs.read_text("out/sibling.txt")? == "stay"
+
+        // No leftover staging or backup directories in `out/`.
+        let entries = std.sys.Fs.list("out")?
+        for i in 0..entries.len() {
+            assert !entries[i].name.contains(".bw-stage-")
+            assert !entries[i].name.contains(".bw-old-")
+        }
+    }
+}
+
+test "Site.clean works on real host filesystem and refuses symlink target" {
+    provide { std.sys.Host } {
+        let flavor = std.path.host_flavor()
+        let tmp = std.r#test.TempDir.with_prefix("bw-clean-")?
+        let root = tmp.path()
+        defer tmp.close_quiet()
+        let dist = std.path.join_in(flavor, root, "dist")
+        let stale_dir = std.path.join_in(flavor, dist, "stale")
+        std.sys.Fs.make_dir_all(stale_dir)?
+        std.sys.write_text(std.path.join_in(flavor, stale_dir, "old.js"), "old")?
+
+        let s = Site.new(dist)
+        s.clean = true
+        s.add_page("/", web_runtime.Head { title: "Host" }) { v => v.p { v => v.text("ok") } }
+        let _rep = s.build()?
+        assert std.sys.Fs.exists(std.path.join_in(flavor, dist, "index.html"))?
+        assert !std.sys.Fs.exists(stale_dir)?
+
+        if flavor is .Posix {
+            let real_dir = std.path.join_in(flavor, root, "real")
+            std.sys.Fs.make_dir_all(real_dir)?
+            std.sys.write_text(std.path.join_in(flavor, real_dir, "precious.txt"), "keep")?
+            let link = std.path.join_in(flavor, root, "link-dist")
+            std.sys.Fs.symlink(real_dir, link)?
+            let bad = Site.new(link)
+            bad.clean = true
+            assert (try { bad.build()? }).is_err()
+            assert std.sys.Fs.read_text(std.path.join_in(flavor, real_dir, "precious.txt"))? == "keep"
+        }
+
+    }
+}
+
+test "Site.header groups rules, overrides defaults, and rejects CR/LF injection" {
+    provide { std.sys.MemFs } {
+        let s = Site.new("dist")
+        s.header("/fonts/*", "Cache-Control", "public, max-age=31536000, immutable")
+        s.header("/fonts/*", "Access-Control-Allow-Origin", "*")
+        s.header("/*", "x-frame-options", "SAMEORIGIN")
+        s.add_page("/", web_runtime.Head { title: "H" }) { _v => () }
+        let _ = s.build()?
+
+        let hdr = std.sys.Fs.read_text("dist/_headers")?
+        assert hdr.contains("/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  x-frame-options: SAMEORIGIN\n")
+        assert !hdr.contains("DENY")
+        assert hdr.contains("/fonts/*\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n")
+
+        // Custom-only headers when emit_cf_headers is false.
+        let s2 = Site.new("dist2")
+        s2.emit_cf_headers = false
+        s2.header("/api/*", "Cache-Control", "no-store")
+        let _ = s2.build()?
+        assert std.sys.Fs.read_text("dist2/_headers")? == "/api/*\n  Cache-Control: no-store\n"
+
+        // Injection vectors rejected before touching the filesystem.
+        let bad: [(str, str, str); 8] = [
+            ("/fonts/*", "Cache-Control", "public\r\nSet-Cookie: evil=1"),
+            ("/fonts/*", "Cache-Control", "public\nX-Evil: 1"),
+            ("/fonts/*\n/*", "X-Test", "1"),
+            ("/fonts/*", "X-Test\r", "1"),
+            ("/fonts/*", "Bad:Name", "1"),
+            ("/fonts/*", "Bad Name", "1"),
+            ("fonts/*", "X-Test", "1"),
+            ("/fonts/*", "X-Test", "ok\0nul"),
+        ]
+        for i in 0..bad.len() {
+            let (pat, nm, val) = bad[i]
+            assert !is_safe_header_rule(pat, nm, val)
+            let sb = Site.new("bad-${i}")
+            sb.header(pat, nm, val)
+            assert (try { sb.build()? }).is_err()
+            assert !std.sys.Fs.exists("bad-${i}")?
+        }
+    }
+}
+
+test "changing a lazy chunk invalidates blood-boot's content hash" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("packages/web_runtime/js")?
+        std.sys.write_text("packages/web_runtime/js/blood-boot.min.js", "export const load=()=>import(\"./blood-motion.min.js\");")?
+        std.sys.write_text("packages/web_runtime/js/blood-motion.min.js", "export const v=1;")?
+
+        let s1 = Site.new("d1")
+        s1.add_page("/", web_runtime.Head { title: "1" }) { v => v.div { v => v.attr("data-bw-island", "x") } }
+        let r1 = s1.build()?
+
+        std.sys.write_text("packages/web_runtime/js/blood-motion.min.js", "export const v=2;")?
+        let s2 = Site.new("d2")
+        s2.add_page("/", web_runtime.Head { title: "2" }) { v => v.div { v => v.attr("data-bw-island", "x") } }
+        let r2 = s2.build()?
+
+        assert r1.boot_url != r2.boot_url
+    }
+}
+
+test "Report accounts honestly for runtime_js, lazy_js, user_js, wasm, and Head warnings" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("packages/web_runtime/js")?
+        std.sys.write_text("packages/web_runtime/js/blood-tap.min.js", "export const tap=1;")?
+        std.sys.write_text("packages/web_runtime/js/blood-boot.min.js", "import(\"./blood-motion.min.js\");")?
+        std.sys.write_text("packages/web_runtime/js/blood-motion.min.js", "export const motion=12345;")?
+        std.sys.Fs.make_dir_all("public")?
+        std.sys.write_text("public/legacy.js", "console.log('public');")?
+
+        let site = Site.new("dist")
+        site.public_dir = "public"
+        let user_src = "export function init(){return 'aaaaaaaaaaaaaaaaaaaaaaaaaaaa';}"
+        let user_url = site.add_asset_bytes("site.js", std.bytes.of_str(user_src))
+        let wasm_bytes: Vec<u8> = [0u8, 0x61u8, 0x73u8, 0x6du8, 1u8, 0u8, 0u8, 0u8]
+        let wasm_url = site.add_asset_bytes("counter.wasm", wasm_bytes)
+        site.add_raw("extra.mjs", "export const e=1;")
+
+        // Page with user JS and a decoy `data-bw-island` inside JSON-LD stays Tier 0,
+        // yet reports honest user_js and js_bytes (not 0B!). Also triggers LargeImage warning.
+        site.add_page("/", web_runtime.Head {
+            title: "Home",
+            social: web_runtime.Social { card: .LargeImage },
+            more: [
+                web_runtime.Head.Tag.script(user_url, true),
+                web_runtime.Head.Tag {
+                    kind: "script",
+                    attrs: [("type", "application/ld+json")],
+                    body: "{\"x\":\" data-bw-island=\\\"decoy\\\"\"}",
+                },
+            ],
+        }) { v => v.p { v => v.text("hi") } }
+
+        site.add_page("/demo", web_runtime.Head { title: "Demo" }) { v =>
+            v.div { v =>
+                v.attr("data-bw-island", "counter")
+                v.attr("data-bw-src", wasm_url)
+            }
+        }
+
+        // Explicit tier on add_html skips substring scanning.
+        site.add_html("/docs", "<html><head></head><body> data-bw-island=\"fake\"</body></html>", tier: .Some(.Static))
+
+        let rep = site.build()?
+        let expected_user_total = user_src.len() + 22u64 + 17u64
+        assert rep.user_js.raw == expected_user_total
+        assert rep.user_js.gzip > 0u64
+        assert rep.lazy_js.raw == 26u64
+        assert rep.lazy_js.gzip > 0u64
+        assert rep.wasm.raw == 8u64
+        assert rep.wasm.gzip > 0u64
+        assert rep.runtime_js.raw == rep.boot_bytes
+        assert rep.runtime_js.gzip > 0u64
+
+        let home = rep.pages[0u64]
+        assert home.tier is .Static
+        assert home.runtime_js.raw == 0u64
+        assert home.user_js.raw == user_src.len()
+        assert home.js_bytes == user_src.len()
+        assert home.lazy_js.raw == 0u64
+        assert home.wasm.raw == 0u64
+
+        let demo = rep.pages[1u64]
+        assert demo.tier is .Island
+        assert demo.runtime_js.raw == rep.boot_bytes
+        assert demo.lazy_js.raw == 26u64
+        assert demo.wasm.raw == 8u64
+
+        let docs = rep.pages[2u64]
+        assert docs.tier is .Static
+        assert docs.island_count == 0u64
+
+        assert rep.warnings.len() == 1u64
+        assert rep.warnings[0u64].contains("/: ")
+        assert rep.warnings[0u64].contains("LargeImage")
+
+        let tbl = rep.format_table()
+        assert tbl.contains("user_js=")
+        assert tbl.contains("lazy_js=")
+        assert tbl.contains("wasm=")
+        let man = std.sys.Fs.read_text("dist/build-manifest.json")?
+        assert man.contains("\"bytes\":")
+        assert man.contains("\"user_js_bytes\":${user_src.len()}")
+    }
+}
+
+test "tape: render_headers never emits CR, NUL, or injected header lines" (_seed: u64, mut t: std.Tape) {
+    let pat = if t.bool() { "/${t.ascii(10u64)}" } else { t.ascii(10u64) }
+    let nm = t.ascii(10u64)
+    let val = if t.bool() { "${t.ascii(8u64)}\r\nX-Injected: 1" } else { t.ascii(16u64) }
+    let ok = is_safe_header_rule(pat, nm, val)
+    if pat.contains("\r") || pat.contains("\n") || nm.contains("\r") || nm.contains("\n") || val.contains("\r") || val.contains("\n") {
+        assert !ok
+    }
+    let rules: [HeaderRule; 1] = [HeaderRule { pattern: pat, name: nm, value: val }]
+    let rendered = render_headers(false, rules)
+    if !ok {
+        assert rendered.is_empty()
+    } else {
+        assert !rendered.contains("\r")
+        assert !rendered.contains("\0")
+        // Exactly two lines: pattern line + one indented header line.
+        let nl_count: u64 = 0u64
+        for i in 0..rendered.len() {
+            if rendered.byte(i) == '\n' { nl_count += 1u64 }
+        }
+        assert nl_count == 2u64
+    }
+}

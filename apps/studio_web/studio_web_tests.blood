@@ -1,0 +1,96 @@
+namespace studio_web
+
+// Headless verification tests for `apps/studio_web`:
+// 1. All 76 designs render with exact Tier 0 / Tier 1 / Tier 2 runtime markers.
+// 2. All 42 Tier 2 islands dispatch cleanly through `web_runtime.host.dispatch_all(studio_web.mounts, ...)`.
+// 3. Representative Tier 2 islands execute real interactive updates via `web_runtime.TestApp`.
+
+test "all 76 preview routes satisfy exact Tier 0 / Tier 1 / Tier 2 runtime budgets" {
+    let t = bloodlineui.core.theme(false)
+    let items = bloodlineui.web.web_catalog()
+    assert items.len() == 76u64
+
+    let t0: u64 = 0u64
+    let t1: u64 = 0u64
+    let t2: u64 = 0u64
+
+    for i in 0..items.len() {
+        let d = items[i]
+        let page = web_runtime.render_page(
+            web_runtime.Head { title: d.title_en, styles: ["/assets/bloodline.css"] },
+            { mut v => draw_preview_body(d, t, "/assets/studio-web.wasm", mut v) },
+        )
+        assert !page.html.is_empty()
+        match d.tier {
+            .Tier0Static => {
+                assert !page.has_tap
+                assert page.island_count == 0u64
+                assert !page.html.contains("<script")
+                t0 += 1u64
+            },
+            .Tier1Tap => {
+                assert page.has_tap
+                assert page.island_count == 0u64
+                assert !page.html.contains("data-bw-island")
+                t1 += 1u64
+            },
+            .Tier2Island => {
+                assert page.island_count == 1u64
+                assert page.html.contains("data-bw-island=")
+                assert page.html.contains("data-bw-src=\"/assets/studio-web.wasm\"")
+                t2 += 1u64
+            },
+        }
+    }
+    assert t0 == 15u64 && t1 == 19u64 && t2 == 42u64
+}
+
+test "all 42 Tier 2 islands mount and commit via web_runtime.host.dispatch_all" {
+    let items = bloodlineui.web.web_catalog()
+    let empty: [u8; 0] = []
+    let scratch: [u8; 65536] = [0u8; 65536]
+    let h = web_runtime.host.dispatch_all(mounts, web_runtime.internal.HOST_INIT, 0u64, 0u32, empty, mut scratch)
+
+    let checked: u32 = 0u32
+    for i in 0..items.len() {
+        let d = items[i]
+        if d.tier != .Tier2Island { continue }
+        checked += 1u32
+        let rslug = bloodlineui.web.web_route_slug(d.slug)
+        let ow = web_runtime.WireOut.new()
+        ow.str(rslug)
+        ow.u8(0u8)
+        ow.bytes(empty)
+        let open_n = web_runtime.host.dispatch_all(mounts, web_runtime.internal.HOST_OPEN, h, checked, ow.into_vec(), mut scratch)
+        assert open_n == 1u64
+        let commit_n = web_runtime.host.dispatch_all(mounts, web_runtime.internal.HOST_COMMIT, h, checked, [1u8], mut scratch)
+        assert commit_n > web_runtime.internal.BWOP_HEADER_LEN
+        let _ = web_runtime.host.dispatch_all(mounts, web_runtime.internal.HOST_CLOSE, h, checked, empty, mut scratch)
+    }
+    assert checked == 42u32
+}
+
+test "studio index, detail, and 404 pages render cleanly with full stylesheet" {
+    let t = bloodlineui.core.theme(false)
+    let css = studio_full_css()
+    assert css.contains(".bl-studio-bar")
+    assert css.contains("backdrop-filter: blur(var(--bl-glass-blur))")
+
+    let idx = web_runtime.render_page(
+        web_runtime.Head { title: "BloodlineUI Web Studio", styles: ["/assets/bloodline.css"] },
+        { mut v => draw_index_body(t, mut v) },
+    )
+    assert idx.html.contains("data-studio-card=\"1\"")
+    assert idx.html.contains("/preview/app-shell-sidebar/")
+    assert idx.html.contains("/preview/commerce-cart-drawer/")
+
+    let nf = web_runtime.render_page(
+        web_runtime.Head { title: "404", styles: ["/assets/bloodline.css"], noindex: true },
+        { mut v => draw_not_found_body(t, mut v) },
+    )
+    assert !nf.has_tap && nf.island_count == 0u64
+
+    let app = web_runtime.TestApp.new(island_commerce_cart_drawer(), (), web_runtime.Env {})?
+    app.send(.IncKeyboard)
+    assert app.state().qty_keyboard == 2u64
+}

@@ -1,0 +1,484 @@
+namespace studio_web
+
+// All 42 Tier 2 interactive `bloodlineui.web` designs wrapped as freestanding
+// `web_runtime.App` islands and registered in `studio_web.mounts`.
+// Pure (`caps: []`, zero FFI/unsafe) — compiles identically on native (SSR) and wasm32 (browser).
+
+priv fn island_theme() -> bloodlineui.core.Theme {
+    bloodlineui.core.theme(false)
+}
+
+// ── Category A: Authenticated Web Apps / SaaS (20 Tier 2 islands) ──
+
+priv fn d_app_shell_workspace(s: bloodlineui.web.AppShellWorkspaceState, mut v: web_runtime.View<bloodlineui.web.AppShellWorkspaceMsg>) {
+    bloodlineui.web.app_shell_workspace(island_theme(), s, mut v)
+}
+priv fn u_app_shell_workspace(mut s: bloodlineui.web.AppShellWorkspaceState, move m: bloodlineui.web.AppShellWorkspaceMsg, mut _c: web_runtime.Cmds<bloodlineui.web.AppShellWorkspaceMsg>) {
+    bloodlineui.web.app_shell_workspace_update(mut s, move m)
+}
+pub fn island_app_shell_workspace() -> web_runtime.App<bloodlineui.web.AppShellWorkspaceState, bloodlineui.web.AppShellWorkspaceMsg, ()> {
+    web_runtime.App.new("app-shell-workspace", d_app_shell_workspace, u_app_shell_workspace)
+}
+
+priv fn d_app_shell_command(s: bloodlineui.web.AppShellCommandState, mut v: web_runtime.View<bloodlineui.web.AppShellCommandMsg>) {
+    bloodlineui.web.app_shell_command(island_theme(), s, mut v)
+}
+priv fn u_app_shell_command(mut s: bloodlineui.web.AppShellCommandState, move m: bloodlineui.web.AppShellCommandMsg, mut _c: web_runtime.Cmds<bloodlineui.web.AppShellCommandMsg>) {
+    bloodlineui.web.app_shell_command_update(mut s, move m)
+}
+pub fn island_app_shell_command() -> web_runtime.App<bloodlineui.web.AppShellCommandState, bloodlineui.web.AppShellCommandMsg, ()> {
+    web_runtime.App.new("app-shell-command", d_app_shell_command, u_app_shell_command)
+}
+
+priv fn d_app_auth_signin(s: bloodlineui.web.AuthSignInState, mut v: web_runtime.View<bloodlineui.web.AuthSignInMsg>) {
+    bloodlineui.web.auth_signin(island_theme(), s, mut v)
+}
+priv fn u_app_auth_signin(mut s: bloodlineui.web.AuthSignInState, move m: bloodlineui.web.AuthSignInMsg, mut _c: web_runtime.Cmds<bloodlineui.web.AuthSignInMsg>) {
+    bloodlineui.web.auth_signin_update(mut s, move m)
+}
+pub fn island_app_auth_signin() -> web_runtime.App<bloodlineui.web.AuthSignInState, bloodlineui.web.AuthSignInMsg, ()> {
+    web_runtime.App.new("app-auth-signin", d_app_auth_signin, u_app_auth_signin)
+}
+
+priv fn d_app_auth_mfa(s: bloodlineui.web.AuthMfaState, mut v: web_runtime.View<bloodlineui.web.AuthMfaMsg>) {
+    bloodlineui.web.auth_mfa(island_theme(), s, mut v)
+}
+priv fn u_app_auth_mfa(mut s: bloodlineui.web.AuthMfaState, move m: bloodlineui.web.AuthMfaMsg, mut _c: web_runtime.Cmds<bloodlineui.web.AuthMfaMsg>) {
+    bloodlineui.web.auth_mfa_update(mut s, move m)
+}
+pub fn island_app_auth_mfa() -> web_runtime.App<bloodlineui.web.AuthMfaState, bloodlineui.web.AuthMfaMsg, ()> {
+    web_runtime.App.new("app-auth-mfa", d_app_auth_mfa, u_app_auth_mfa)
+}
+
+priv fn d_app_auth_magic_link(s: bloodlineui.web.AuthMagicLinkState, mut v: web_runtime.View<bloodlineui.web.AuthMagicLinkMsg>) {
+    bloodlineui.web.auth_magic_link(island_theme(), s, mut v)
+}
+priv fn u_app_auth_magic_link(mut s: bloodlineui.web.AuthMagicLinkState, move m: bloodlineui.web.AuthMagicLinkMsg, mut _c: web_runtime.Cmds<bloodlineui.web.AuthMagicLinkMsg>) {
+    bloodlineui.web.auth_magic_link_update(mut s, move m)
+}
+pub fn island_app_auth_magic_link() -> web_runtime.App<bloodlineui.web.AuthMagicLinkState, bloodlineui.web.AuthMagicLinkMsg, ()> {
+    web_runtime.App.new("app-auth-magic-link", d_app_auth_magic_link, u_app_auth_magic_link)
+}
+
+priv fn d_app_auth_sessions(s: bloodlineui.web.AuthSessionsState, mut v: web_runtime.View<bloodlineui.web.AuthSessionsMsg>) {
+    bloodlineui.web.auth_sessions(island_theme(), s, mut v)
+}
+priv fn u_app_auth_sessions(mut s: bloodlineui.web.AuthSessionsState, move m: bloodlineui.web.AuthSessionsMsg, mut _c: web_runtime.Cmds<bloodlineui.web.AuthSessionsMsg>) {
+    bloodlineui.web.auth_sessions_update(mut s, move m)
+}
+pub fn island_app_auth_sessions() -> web_runtime.App<bloodlineui.web.AuthSessionsState, bloodlineui.web.AuthSessionsMsg, ()> {
+    web_runtime.App.new("app-auth-sessions", d_app_auth_sessions, u_app_auth_sessions)
+}
+
+priv fn d_app_table_paginated(s: bloodlineui.web.TablePaginatedState, mut v: web_runtime.View<bloodlineui.web.TablePaginatedMsg>) {
+    bloodlineui.web.table_paginated(island_theme(), s, mut v)
+}
+priv fn u_app_table_paginated(mut s: bloodlineui.web.TablePaginatedState, move m: bloodlineui.web.TablePaginatedMsg, mut _c: web_runtime.Cmds<bloodlineui.web.TablePaginatedMsg>) {
+    bloodlineui.web.table_paginated_update(mut s, move m)
+}
+pub fn island_app_table_paginated() -> web_runtime.App<bloodlineui.web.TablePaginatedState, bloodlineui.web.TablePaginatedMsg, ()> {
+    web_runtime.App.new("app-table-paginated", d_app_table_paginated, u_app_table_paginated)
+}
+
+priv fn d_app_table_filtered(s: bloodlineui.web.TableFilteredState, mut v: web_runtime.View<bloodlineui.web.TableFilteredMsg>) {
+    bloodlineui.web.table_filtered(island_theme(), s, mut v)
+}
+priv fn u_app_table_filtered(mut s: bloodlineui.web.TableFilteredState, move m: bloodlineui.web.TableFilteredMsg, mut _c: web_runtime.Cmds<bloodlineui.web.TableFilteredMsg>) {
+    bloodlineui.web.table_filtered_update(mut s, move m)
+}
+pub fn island_app_table_filtered() -> web_runtime.App<bloodlineui.web.TableFilteredState, bloodlineui.web.TableFilteredMsg, ()> {
+    web_runtime.App.new("app-table-filtered", d_app_table_filtered, u_app_table_filtered)
+}
+
+priv fn d_app_table_expandable(s: bloodlineui.web.TableExpandableState, mut v: web_runtime.View<bloodlineui.web.TableExpandableMsg>) {
+    bloodlineui.web.table_expandable(island_theme(), s, mut v)
+}
+priv fn u_app_table_expandable(mut s: bloodlineui.web.TableExpandableState, move m: bloodlineui.web.TableExpandableMsg, mut _c: web_runtime.Cmds<bloodlineui.web.TableExpandableMsg>) {
+    bloodlineui.web.table_expandable_update(mut s, move m)
+}
+pub fn island_app_table_expandable() -> web_runtime.App<bloodlineui.web.TableExpandableState, bloodlineui.web.TableExpandableMsg, ()> {
+    web_runtime.App.new("app-table-expandable", d_app_table_expandable, u_app_table_expandable)
+}
+
+priv fn d_app_table_responsive(s: bloodlineui.web.TableResponsiveState, mut v: web_runtime.View<bloodlineui.web.TableResponsiveMsg>) {
+    bloodlineui.web.table_responsive(island_theme(), s, mut v)
+}
+priv fn u_app_table_responsive(mut s: bloodlineui.web.TableResponsiveState, move m: bloodlineui.web.TableResponsiveMsg, mut _c: web_runtime.Cmds<bloodlineui.web.TableResponsiveMsg>) {
+    bloodlineui.web.table_responsive_update(mut s, move m)
+}
+pub fn island_app_table_responsive() -> web_runtime.App<bloodlineui.web.TableResponsiveState, bloodlineui.web.TableResponsiveMsg, ()> {
+    web_runtime.App.new("app-table-responsive", d_app_table_responsive, u_app_table_responsive)
+}
+
+priv fn d_app_form_create_sheet(s: bloodlineui.web.FormCreateSheetState, mut v: web_runtime.View<bloodlineui.web.FormCreateSheetMsg>) {
+    bloodlineui.web.form_create_sheet(island_theme(), s, mut v)
+}
+priv fn u_app_form_create_sheet(mut s: bloodlineui.web.FormCreateSheetState, move m: bloodlineui.web.FormCreateSheetMsg, mut _c: web_runtime.Cmds<bloodlineui.web.FormCreateSheetMsg>) {
+    bloodlineui.web.form_create_sheet_update(mut s, move m)
+}
+pub fn island_app_form_create_sheet() -> web_runtime.App<bloodlineui.web.FormCreateSheetState, bloodlineui.web.FormCreateSheetMsg, ()> {
+    web_runtime.App.new("app-form-create-sheet", d_app_form_create_sheet, u_app_form_create_sheet)
+}
+
+priv fn d_app_form_settings(s: bloodlineui.web.FormSettingsState, mut v: web_runtime.View<bloodlineui.web.FormSettingsMsg>) {
+    bloodlineui.web.form_settings(island_theme(), s, mut v)
+}
+priv fn u_app_form_settings(mut s: bloodlineui.web.FormSettingsState, move m: bloodlineui.web.FormSettingsMsg, mut _c: web_runtime.Cmds<bloodlineui.web.FormSettingsMsg>) {
+    bloodlineui.web.form_settings_update(mut s, move m)
+}
+pub fn island_app_form_settings() -> web_runtime.App<bloodlineui.web.FormSettingsState, bloodlineui.web.FormSettingsMsg, ()> {
+    web_runtime.App.new("app-form-settings", d_app_form_settings, u_app_form_settings)
+}
+
+priv fn d_app_form_member_roles(s: bloodlineui.web.FormMemberRolesState, mut v: web_runtime.View<bloodlineui.web.FormMemberRolesMsg>) {
+    bloodlineui.web.form_member_roles(island_theme(), s, mut v)
+}
+priv fn u_app_form_member_roles(mut s: bloodlineui.web.FormMemberRolesState, move m: bloodlineui.web.FormMemberRolesMsg, mut _c: web_runtime.Cmds<bloodlineui.web.FormMemberRolesMsg>) {
+    bloodlineui.web.form_member_roles_update(mut s, move m)
+}
+pub fn island_app_form_member_roles() -> web_runtime.App<bloodlineui.web.FormMemberRolesState, bloodlineui.web.FormMemberRolesMsg, ()> {
+    web_runtime.App.new("app-form-member-roles", d_app_form_member_roles, u_app_form_member_roles)
+}
+
+priv fn d_app_form_webhooks(s: bloodlineui.web.FormWebhooksState, mut v: web_runtime.View<bloodlineui.web.FormWebhooksMsg>) {
+    bloodlineui.web.form_webhooks(island_theme(), s, mut v)
+}
+priv fn u_app_form_webhooks(mut s: bloodlineui.web.FormWebhooksState, move m: bloodlineui.web.FormWebhooksMsg, mut _c: web_runtime.Cmds<bloodlineui.web.FormWebhooksMsg>) {
+    bloodlineui.web.form_webhooks_update(mut s, move m)
+}
+pub fn island_app_form_webhooks() -> web_runtime.App<bloodlineui.web.FormWebhooksState, bloodlineui.web.FormWebhooksMsg, ()> {
+    web_runtime.App.new("app-form-webhooks", d_app_form_webhooks, u_app_form_webhooks)
+}
+
+priv fn d_app_notice_inbox(s: bloodlineui.web.NoticeInboxState, mut v: web_runtime.View<bloodlineui.web.NoticeInboxMsg>) {
+    bloodlineui.web.notice_inbox(island_theme(), s, mut v)
+}
+priv fn u_app_notice_inbox(mut s: bloodlineui.web.NoticeInboxState, move m: bloodlineui.web.NoticeInboxMsg, mut _c: web_runtime.Cmds<bloodlineui.web.NoticeInboxMsg>) {
+    bloodlineui.web.notice_inbox_update(mut s, move m)
+}
+pub fn island_app_notice_inbox() -> web_runtime.App<bloodlineui.web.NoticeInboxState, bloodlineui.web.NoticeInboxMsg, ()> {
+    web_runtime.App.new("app-notice-inbox", d_app_notice_inbox, u_app_notice_inbox)
+}
+
+priv fn d_app_notice_toasts(s: bloodlineui.web.NoticeToastStackState, mut v: web_runtime.View<bloodlineui.web.NoticeToastStackMsg>) {
+    bloodlineui.web.notice_toast_stack(island_theme(), s, mut v)
+}
+priv fn u_app_notice_toasts(mut s: bloodlineui.web.NoticeToastStackState, move m: bloodlineui.web.NoticeToastStackMsg, mut _c: web_runtime.Cmds<bloodlineui.web.NoticeToastStackMsg>) {
+    bloodlineui.web.notice_toast_stack_update(mut s, move m)
+}
+pub fn island_app_notice_toasts() -> web_runtime.App<bloodlineui.web.NoticeToastStackState, bloodlineui.web.NoticeToastStackMsg, ()> {
+    web_runtime.App.new("app-notice-toasts", d_app_notice_toasts, u_app_notice_toasts)
+}
+
+priv fn d_app_notice_confirm(s: bloodlineui.web.NoticeConfirmModalState, mut v: web_runtime.View<bloodlineui.web.NoticeConfirmModalMsg>) {
+    bloodlineui.web.notice_confirm_modal(island_theme(), s, mut v)
+}
+priv fn u_app_notice_confirm(mut s: bloodlineui.web.NoticeConfirmModalState, move m: bloodlineui.web.NoticeConfirmModalMsg, mut _c: web_runtime.Cmds<bloodlineui.web.NoticeConfirmModalMsg>) {
+    bloodlineui.web.notice_confirm_modal_update(mut s, move m)
+}
+pub fn island_app_notice_confirm() -> web_runtime.App<bloodlineui.web.NoticeConfirmModalState, bloodlineui.web.NoticeConfirmModalMsg, ()> {
+    web_runtime.App.new("app-notice-confirm", d_app_notice_confirm, u_app_notice_confirm)
+}
+
+priv fn d_app_state_activity(s: bloodlineui.web.StateActivityFeedState, mut v: web_runtime.View<bloodlineui.web.StateActivityFeedMsg>) {
+    bloodlineui.web.state_activity_feed(island_theme(), s, mut v)
+}
+priv fn u_app_state_activity(mut s: bloodlineui.web.StateActivityFeedState, move m: bloodlineui.web.StateActivityFeedMsg, mut _c: web_runtime.Cmds<bloodlineui.web.StateActivityFeedMsg>) {
+    bloodlineui.web.state_activity_feed_update(mut s, move m)
+}
+pub fn island_app_state_activity() -> web_runtime.App<bloodlineui.web.StateActivityFeedState, bloodlineui.web.StateActivityFeedMsg, ()> {
+    web_runtime.App.new("app-state-activity", d_app_state_activity, u_app_state_activity)
+}
+
+priv fn d_app_onboard_checklist(s: bloodlineui.web.OnboardChecklistState, mut v: web_runtime.View<bloodlineui.web.OnboardChecklistMsg>) {
+    bloodlineui.web.onboard_checklist(island_theme(), s, mut v)
+}
+priv fn u_app_onboard_checklist(mut s: bloodlineui.web.OnboardChecklistState, move m: bloodlineui.web.OnboardChecklistMsg, mut _c: web_runtime.Cmds<bloodlineui.web.OnboardChecklistMsg>) {
+    bloodlineui.web.onboard_checklist_update(mut s, move m)
+}
+pub fn island_app_onboard_checklist() -> web_runtime.App<bloodlineui.web.OnboardChecklistState, bloodlineui.web.OnboardChecklistMsg, ()> {
+    web_runtime.App.new("app-onboard-checklist", d_app_onboard_checklist, u_app_onboard_checklist)
+}
+
+priv fn d_app_onboard_wizard(s: bloodlineui.web.OnboardWizardState, mut v: web_runtime.View<bloodlineui.web.OnboardWizardMsg>) {
+    bloodlineui.web.onboard_wizard(island_theme(), s, mut v)
+}
+priv fn u_app_onboard_wizard(mut s: bloodlineui.web.OnboardWizardState, move m: bloodlineui.web.OnboardWizardMsg, mut _c: web_runtime.Cmds<bloodlineui.web.OnboardWizardMsg>) {
+    bloodlineui.web.onboard_wizard_update(mut s, move m)
+}
+pub fn island_app_onboard_wizard() -> web_runtime.App<bloodlineui.web.OnboardWizardState, bloodlineui.web.OnboardWizardMsg, ()> {
+    web_runtime.App.new("app-onboard-wizard", d_app_onboard_wizard, u_app_onboard_wizard)
+}
+
+// ── Category B: Content, Marketing & Docs (3 Tier 2 islands) ──
+
+priv fn d_content_pricing_calc(s: bloodlineui.web.PricingCalculatorState, mut v: web_runtime.View<bloodlineui.web.PricingCalculatorMsg>) {
+    bloodlineui.web.pricing_calculator(island_theme(), s, mut v)
+}
+priv fn u_content_pricing_calc(mut s: bloodlineui.web.PricingCalculatorState, move m: bloodlineui.web.PricingCalculatorMsg, mut _c: web_runtime.Cmds<bloodlineui.web.PricingCalculatorMsg>) {
+    bloodlineui.web.pricing_calculator_update(mut s, move m)
+}
+pub fn island_content_pricing_calc() -> web_runtime.App<bloodlineui.web.PricingCalculatorState, bloodlineui.web.PricingCalculatorMsg, ()> {
+    web_runtime.App.new("content-pricing-calc", d_content_pricing_calc, u_content_pricing_calc)
+}
+
+priv fn d_content_faq_search(s: bloodlineui.web.FaqSearchableState, mut v: web_runtime.View<bloodlineui.web.FaqSearchableMsg>) {
+    bloodlineui.web.faq_searchable(island_theme(), s, mut v)
+}
+priv fn u_content_faq_search(mut s: bloodlineui.web.FaqSearchableState, move m: bloodlineui.web.FaqSearchableMsg, mut _c: web_runtime.Cmds<bloodlineui.web.FaqSearchableMsg>) {
+    bloodlineui.web.faq_searchable_update(mut s, move m)
+}
+pub fn island_content_faq_search() -> web_runtime.App<bloodlineui.web.FaqSearchableState, bloodlineui.web.FaqSearchableMsg, ()> {
+    web_runtime.App.new("content-faq-search", d_content_faq_search, u_content_faq_search)
+}
+
+priv fn d_content_footer_newsletter(s: bloodlineui.web.FooterNewsletterState, mut v: web_runtime.View<bloodlineui.web.FooterNewsletterMsg>) {
+    bloodlineui.web.footer_newsletter(island_theme(), s, mut v)
+}
+priv fn u_content_footer_newsletter(mut s: bloodlineui.web.FooterNewsletterState, move m: bloodlineui.web.FooterNewsletterMsg, mut _c: web_runtime.Cmds<bloodlineui.web.FooterNewsletterMsg>) {
+    bloodlineui.web.footer_newsletter_update(mut s, move m)
+}
+pub fn island_content_footer_newsletter() -> web_runtime.App<bloodlineui.web.FooterNewsletterState, bloodlineui.web.FooterNewsletterMsg, ()> {
+    web_runtime.App.new("content-footer-newsletter", d_content_footer_newsletter, u_content_footer_newsletter)
+}
+
+// ── Category C: Commerce & Consumer (19 Tier 2 islands) ──
+
+priv fn d_commerce_catalog_grid(s: bloodlineui.web.CatalogGridState, mut v: web_runtime.View<bloodlineui.web.CatalogGridMsg>) {
+    bloodlineui.web.catalog_grid(island_theme(), s, mut v)
+}
+priv fn u_commerce_catalog_grid(mut s: bloodlineui.web.CatalogGridState, move m: bloodlineui.web.CatalogGridMsg, mut _c: web_runtime.Cmds<bloodlineui.web.CatalogGridMsg>) {
+    bloodlineui.web.catalog_grid_update(mut s, move m)
+}
+pub fn island_commerce_catalog_grid() -> web_runtime.App<bloodlineui.web.CatalogGridState, bloodlineui.web.CatalogGridMsg, ()> {
+    web_runtime.App.new("commerce-catalog-grid", d_commerce_catalog_grid, u_commerce_catalog_grid)
+}
+
+priv fn d_commerce_catalog_facets(s: bloodlineui.web.CatalogFacetsState, mut v: web_runtime.View<bloodlineui.web.CatalogFacetsMsg>) {
+    bloodlineui.web.catalog_facets(island_theme(), s, mut v)
+}
+priv fn u_commerce_catalog_facets(mut s: bloodlineui.web.CatalogFacetsState, move m: bloodlineui.web.CatalogFacetsMsg, mut _c: web_runtime.Cmds<bloodlineui.web.CatalogFacetsMsg>) {
+    bloodlineui.web.catalog_facets_update(mut s, move m)
+}
+pub fn island_commerce_catalog_facets() -> web_runtime.App<bloodlineui.web.CatalogFacetsState, bloodlineui.web.CatalogFacetsMsg, ()> {
+    web_runtime.App.new("commerce-catalog-facets", d_commerce_catalog_facets, u_commerce_catalog_facets)
+}
+
+priv fn d_commerce_catalog_sort(s: bloodlineui.web.CatalogSortBarState, mut v: web_runtime.View<bloodlineui.web.CatalogSortBarMsg>) {
+    bloodlineui.web.catalog_sort_bar(island_theme(), s, mut v)
+}
+priv fn u_commerce_catalog_sort(mut s: bloodlineui.web.CatalogSortBarState, move m: bloodlineui.web.CatalogSortBarMsg, mut _c: web_runtime.Cmds<bloodlineui.web.CatalogSortBarMsg>) {
+    bloodlineui.web.catalog_sort_bar_update(mut s, move m)
+}
+pub fn island_commerce_catalog_sort() -> web_runtime.App<bloodlineui.web.CatalogSortBarState, bloodlineui.web.CatalogSortBarMsg, ()> {
+    web_runtime.App.new("commerce-catalog-sort", d_commerce_catalog_sort, u_commerce_catalog_sort)
+}
+
+priv fn d_commerce_catalog_compare(s: bloodlineui.web.CatalogCompareState, mut v: web_runtime.View<bloodlineui.web.CatalogCompareMsg>) {
+    bloodlineui.web.catalog_compare(island_theme(), s, mut v)
+}
+priv fn u_commerce_catalog_compare(mut s: bloodlineui.web.CatalogCompareState, move m: bloodlineui.web.CatalogCompareMsg, mut _c: web_runtime.Cmds<bloodlineui.web.CatalogCompareMsg>) {
+    bloodlineui.web.catalog_compare_update(mut s, move m)
+}
+pub fn island_commerce_catalog_compare() -> web_runtime.App<bloodlineui.web.CatalogCompareState, bloodlineui.web.CatalogCompareMsg, ()> {
+    web_runtime.App.new("commerce-catalog-compare", d_commerce_catalog_compare, u_commerce_catalog_compare)
+}
+
+priv fn d_commerce_pdp_variants(s: bloodlineui.web.PdpVariantsState, mut v: web_runtime.View<bloodlineui.web.PdpVariantsMsg>) {
+    bloodlineui.web.pdp_variants(island_theme(), s, mut v)
+}
+priv fn u_commerce_pdp_variants(mut s: bloodlineui.web.PdpVariantsState, move m: bloodlineui.web.PdpVariantsMsg, mut _c: web_runtime.Cmds<bloodlineui.web.PdpVariantsMsg>) {
+    bloodlineui.web.pdp_variants_update(mut s, move m)
+}
+pub fn island_commerce_pdp_variants() -> web_runtime.App<bloodlineui.web.PdpVariantsState, bloodlineui.web.PdpVariantsMsg, ()> {
+    web_runtime.App.new("commerce-pdp-variants", d_commerce_pdp_variants, u_commerce_pdp_variants)
+}
+
+priv fn d_commerce_pdp_buybox(s: bloodlineui.web.PdpBuyboxState, mut v: web_runtime.View<bloodlineui.web.PdpBuyboxMsg>) {
+    bloodlineui.web.pdp_buybox(island_theme(), s, mut v)
+}
+priv fn u_commerce_pdp_buybox(mut s: bloodlineui.web.PdpBuyboxState, move m: bloodlineui.web.PdpBuyboxMsg, mut _c: web_runtime.Cmds<bloodlineui.web.PdpBuyboxMsg>) {
+    bloodlineui.web.pdp_buybox_update(mut s, move m)
+}
+pub fn island_commerce_pdp_buybox() -> web_runtime.App<bloodlineui.web.PdpBuyboxState, bloodlineui.web.PdpBuyboxMsg, ()> {
+    web_runtime.App.new("commerce-pdp-buybox", d_commerce_pdp_buybox, u_commerce_pdp_buybox)
+}
+
+priv fn d_commerce_cart_drawer(s: bloodlineui.web.CartDrawerState, mut v: web_runtime.View<bloodlineui.web.CartDrawerMsg>) {
+    bloodlineui.web.cart_drawer(island_theme(), s, mut v)
+}
+priv fn u_commerce_cart_drawer(mut s: bloodlineui.web.CartDrawerState, move m: bloodlineui.web.CartDrawerMsg, mut _c: web_runtime.Cmds<bloodlineui.web.CartDrawerMsg>) {
+    bloodlineui.web.cart_drawer_update(mut s, move m)
+}
+pub fn island_commerce_cart_drawer() -> web_runtime.App<bloodlineui.web.CartDrawerState, bloodlineui.web.CartDrawerMsg, ()> {
+    web_runtime.App.new("commerce-cart-drawer", d_commerce_cart_drawer, u_commerce_cart_drawer)
+}
+
+priv fn d_commerce_cart_page(s: bloodlineui.web.CartPageState, mut v: web_runtime.View<bloodlineui.web.CartPageMsg>) {
+    bloodlineui.web.cart_page(island_theme(), s, mut v)
+}
+priv fn u_commerce_cart_page(mut s: bloodlineui.web.CartPageState, move m: bloodlineui.web.CartPageMsg, mut _c: web_runtime.Cmds<bloodlineui.web.CartPageMsg>) {
+    bloodlineui.web.cart_page_update(mut s, move m)
+}
+pub fn island_commerce_cart_page() -> web_runtime.App<bloodlineui.web.CartPageState, bloodlineui.web.CartPageMsg, ()> {
+    web_runtime.App.new("commerce-cart-page", d_commerce_cart_page, u_commerce_cart_page)
+}
+
+priv fn d_commerce_cart_mini(s: bloodlineui.web.CartMiniPopoverState, mut v: web_runtime.View<bloodlineui.web.CartMiniPopoverMsg>) {
+    bloodlineui.web.cart_mini_popover(island_theme(), s, mut v)
+}
+priv fn u_commerce_cart_mini(mut s: bloodlineui.web.CartMiniPopoverState, move m: bloodlineui.web.CartMiniPopoverMsg, mut _c: web_runtime.Cmds<bloodlineui.web.CartMiniPopoverMsg>) {
+    bloodlineui.web.cart_mini_popover_update(mut s, move m)
+}
+pub fn island_commerce_cart_mini() -> web_runtime.App<bloodlineui.web.CartMiniPopoverState, bloodlineui.web.CartMiniPopoverMsg, ()> {
+    web_runtime.App.new("commerce-cart-mini", d_commerce_cart_mini, u_commerce_cart_mini)
+}
+
+priv fn d_commerce_checkout_steps(s: bloodlineui.web.CheckoutStepperState, mut v: web_runtime.View<bloodlineui.web.CheckoutStepperMsg>) {
+    bloodlineui.web.checkout_stepper(island_theme(), s, mut v)
+}
+priv fn u_commerce_checkout_steps(mut s: bloodlineui.web.CheckoutStepperState, move m: bloodlineui.web.CheckoutStepperMsg, mut _c: web_runtime.Cmds<bloodlineui.web.CheckoutStepperMsg>) {
+    bloodlineui.web.checkout_stepper_update(mut s, move m)
+}
+pub fn island_commerce_checkout_steps() -> web_runtime.App<bloodlineui.web.CheckoutStepperState, bloodlineui.web.CheckoutStepperMsg, ()> {
+    web_runtime.App.new("commerce-checkout-steps", d_commerce_checkout_steps, u_commerce_checkout_steps)
+}
+
+priv fn d_commerce_checkout_shipping(s: bloodlineui.web.CheckoutShippingState, mut v: web_runtime.View<bloodlineui.web.CheckoutShippingMsg>) {
+    bloodlineui.web.checkout_shipping(island_theme(), s, mut v)
+}
+priv fn u_commerce_checkout_shipping(mut s: bloodlineui.web.CheckoutShippingState, move m: bloodlineui.web.CheckoutShippingMsg, mut _c: web_runtime.Cmds<bloodlineui.web.CheckoutShippingMsg>) {
+    bloodlineui.web.checkout_shipping_update(mut s, move m)
+}
+pub fn island_commerce_checkout_shipping() -> web_runtime.App<bloodlineui.web.CheckoutShippingState, bloodlineui.web.CheckoutShippingMsg, ()> {
+    web_runtime.App.new("commerce-checkout-shipping", d_commerce_checkout_shipping, u_commerce_checkout_shipping)
+}
+
+priv fn d_commerce_checkout_payment(s: bloodlineui.web.CheckoutPaymentState, mut v: web_runtime.View<bloodlineui.web.CheckoutPaymentMsg>) {
+    bloodlineui.web.checkout_payment(island_theme(), s, mut v)
+}
+priv fn u_commerce_checkout_payment(mut s: bloodlineui.web.CheckoutPaymentState, move m: bloodlineui.web.CheckoutPaymentMsg, mut _c: web_runtime.Cmds<bloodlineui.web.CheckoutPaymentMsg>) {
+    bloodlineui.web.checkout_payment_update(mut s, move m)
+}
+pub fn island_commerce_checkout_payment() -> web_runtime.App<bloodlineui.web.CheckoutPaymentState, bloodlineui.web.CheckoutPaymentMsg, ()> {
+    web_runtime.App.new("commerce-checkout-payment", d_commerce_checkout_payment, u_commerce_checkout_payment)
+}
+
+priv fn d_commerce_booking_dates(s: bloodlineui.web.BookingDateRangeState, mut v: web_runtime.View<bloodlineui.web.BookingDateRangeMsg>) {
+    bloodlineui.web.booking_date_range(island_theme(), s, mut v)
+}
+priv fn u_commerce_booking_dates(mut s: bloodlineui.web.BookingDateRangeState, move m: bloodlineui.web.BookingDateRangeMsg, mut _c: web_runtime.Cmds<bloodlineui.web.BookingDateRangeMsg>) {
+    bloodlineui.web.booking_date_range_update(mut s, move m)
+}
+pub fn island_commerce_booking_dates() -> web_runtime.App<bloodlineui.web.BookingDateRangeState, bloodlineui.web.BookingDateRangeMsg, ()> {
+    web_runtime.App.new("commerce-booking-dates", d_commerce_booking_dates, u_commerce_booking_dates)
+}
+
+priv fn d_commerce_booking_slots(s: bloodlineui.web.BookingTimeSlotsState, mut v: web_runtime.View<bloodlineui.web.BookingTimeSlotsMsg>) {
+    bloodlineui.web.booking_time_slots(island_theme(), s, mut v)
+}
+priv fn u_commerce_booking_slots(mut s: bloodlineui.web.BookingTimeSlotsState, move m: bloodlineui.web.BookingTimeSlotsMsg, mut _c: web_runtime.Cmds<bloodlineui.web.BookingTimeSlotsMsg>) {
+    bloodlineui.web.booking_time_slots_update(mut s, move m)
+}
+pub fn island_commerce_booking_slots() -> web_runtime.App<bloodlineui.web.BookingTimeSlotsState, bloodlineui.web.BookingTimeSlotsMsg, ()> {
+    web_runtime.App.new("commerce-booking-slots", d_commerce_booking_slots, u_commerce_booking_slots)
+}
+
+priv fn d_commerce_reviews_summary(s: bloodlineui.web.ReviewsSummaryState, mut v: web_runtime.View<bloodlineui.web.ReviewsSummaryMsg>) {
+    bloodlineui.web.reviews_summary(island_theme(), s, mut v)
+}
+priv fn u_commerce_reviews_summary(mut s: bloodlineui.web.ReviewsSummaryState, move m: bloodlineui.web.ReviewsSummaryMsg, mut _c: web_runtime.Cmds<bloodlineui.web.ReviewsSummaryMsg>) {
+    bloodlineui.web.reviews_summary_update(mut s, move m)
+}
+pub fn island_commerce_reviews_summary() -> web_runtime.App<bloodlineui.web.ReviewsSummaryState, bloodlineui.web.ReviewsSummaryMsg, ()> {
+    web_runtime.App.new("commerce-reviews-summary", d_commerce_reviews_summary, u_commerce_reviews_summary)
+}
+
+priv fn d_commerce_reviews_cards(s: bloodlineui.web.ReviewsListState, mut v: web_runtime.View<bloodlineui.web.ReviewsListMsg>) {
+    bloodlineui.web.reviews_list(island_theme(), s, mut v)
+}
+priv fn u_commerce_reviews_cards(mut s: bloodlineui.web.ReviewsListState, move m: bloodlineui.web.ReviewsListMsg, mut _c: web_runtime.Cmds<bloodlineui.web.ReviewsListMsg>) {
+    bloodlineui.web.reviews_list_update(mut s, move m)
+}
+pub fn island_commerce_reviews_cards() -> web_runtime.App<bloodlineui.web.ReviewsListState, bloodlineui.web.ReviewsListMsg, ()> {
+    web_runtime.App.new("commerce-reviews-cards", d_commerce_reviews_cards, u_commerce_reviews_cards)
+}
+
+priv fn d_commerce_social_feed(s: bloodlineui.web.SocialFeedState, mut v: web_runtime.View<bloodlineui.web.SocialFeedMsg>) {
+    bloodlineui.web.social_feed(island_theme(), s, mut v)
+}
+priv fn u_commerce_social_feed(mut s: bloodlineui.web.SocialFeedState, move m: bloodlineui.web.SocialFeedMsg, mut _c: web_runtime.Cmds<bloodlineui.web.SocialFeedMsg>) {
+    bloodlineui.web.social_feed_update(mut s, move m)
+}
+pub fn island_commerce_social_feed() -> web_runtime.App<bloodlineui.web.SocialFeedState, bloodlineui.web.SocialFeedMsg, ()> {
+    web_runtime.App.new("commerce-social-feed", d_commerce_social_feed, u_commerce_social_feed)
+}
+
+priv fn d_commerce_social_thread(s: bloodlineui.web.SocialThreadState, mut v: web_runtime.View<bloodlineui.web.SocialThreadMsg>) {
+    bloodlineui.web.social_thread(island_theme(), s, mut v)
+}
+priv fn u_commerce_social_thread(mut s: bloodlineui.web.SocialThreadState, move m: bloodlineui.web.SocialThreadMsg, mut _c: web_runtime.Cmds<bloodlineui.web.SocialThreadMsg>) {
+    bloodlineui.web.social_thread_update(mut s, move m)
+}
+pub fn island_commerce_social_thread() -> web_runtime.App<bloodlineui.web.SocialThreadState, bloodlineui.web.SocialThreadMsg, ()> {
+    web_runtime.App.new("commerce-social-thread", d_commerce_social_thread, u_commerce_social_thread)
+}
+
+priv fn d_commerce_social_composer(s: bloodlineui.web.SocialComposerState, mut v: web_runtime.View<bloodlineui.web.SocialComposerMsg>) {
+    bloodlineui.web.social_composer(island_theme(), s, mut v)
+}
+priv fn u_commerce_social_composer(mut s: bloodlineui.web.SocialComposerState, move m: bloodlineui.web.SocialComposerMsg, mut _c: web_runtime.Cmds<bloodlineui.web.SocialComposerMsg>) {
+    bloodlineui.web.social_composer_update(mut s, move m)
+}
+pub fn island_commerce_social_composer() -> web_runtime.App<bloodlineui.web.SocialComposerState, bloodlineui.web.SocialComposerMsg, ()> {
+    web_runtime.App.new("commerce-social-composer", d_commerce_social_composer, u_commerce_social_composer)
+}
+
+/// Registers all 42 Tier 2 islands for `web_runtime.host.dispatch_all`.
+pub fn mounts(mut m: web_runtime.Mounts) {
+    // Category A (20)
+    m.mount(island_app_shell_workspace())
+    m.mount(island_app_shell_command())
+    m.mount(island_app_auth_signin())
+    m.mount(island_app_auth_mfa())
+    m.mount(island_app_auth_magic_link())
+    m.mount(island_app_auth_sessions())
+    m.mount(island_app_table_paginated())
+    m.mount(island_app_table_filtered())
+    m.mount(island_app_table_expandable())
+    m.mount(island_app_table_responsive())
+    m.mount(island_app_form_create_sheet())
+    m.mount(island_app_form_settings())
+    m.mount(island_app_form_member_roles())
+    m.mount(island_app_form_webhooks())
+    m.mount(island_app_notice_inbox())
+    m.mount(island_app_notice_toasts())
+    m.mount(island_app_notice_confirm())
+    m.mount(island_app_state_activity())
+    m.mount(island_app_onboard_checklist())
+    m.mount(island_app_onboard_wizard())
+    // Category B (3)
+    m.mount(island_content_pricing_calc())
+    m.mount(island_content_faq_search())
+    m.mount(island_content_footer_newsletter())
+    // Category C (19)
+    m.mount(island_commerce_catalog_grid())
+    m.mount(island_commerce_catalog_facets())
+    m.mount(island_commerce_catalog_sort())
+    m.mount(island_commerce_catalog_compare())
+    m.mount(island_commerce_pdp_variants())
+    m.mount(island_commerce_pdp_buybox())
+    m.mount(island_commerce_cart_drawer())
+    m.mount(island_commerce_cart_page())
+    m.mount(island_commerce_cart_mini())
+    m.mount(island_commerce_checkout_steps())
+    m.mount(island_commerce_checkout_shipping())
+    m.mount(island_commerce_checkout_payment())
+    m.mount(island_commerce_booking_dates())
+    m.mount(island_commerce_booking_slots())
+    m.mount(island_commerce_reviews_summary())
+    m.mount(island_commerce_reviews_cards())
+    m.mount(island_commerce_social_feed())
+    m.mount(island_commerce_social_thread())
+    m.mount(island_commerce_social_composer())
+}

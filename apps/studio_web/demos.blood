@@ -1,0 +1,101 @@
+namespace studio_web
+
+// Renders any of the 76 `bloodlineui.web` designs by `route_slug`:
+// - Tier 0 (15) & Tier 1 (19): direct stateless SSR (0 WASM)
+// - Tier 2 (42): zero-marker SSR + hydrated `web_runtime.View.mount` island
+
+priv fn mount_opts(wasm_url: str) -> web_runtime.MountOptions {
+    web_runtime.MountOptions {
+        src: wasm_url.clone(),
+        boot: .Eager,
+    }
+}
+
+/// Renders one design demo by `route_slug` (e.g. `"app-shell-sidebar"`, `"commerce-cart-drawer"`).
+/// Returns `true` if `route_slug` matched a known catalog design.
+pub fn draw_design_demo(route_slug: str, t: bloodlineui.core.Theme, wasm_url: str, mut v: web_runtime.View<()>) -> bool {
+    let mo = mount_opts(wasm_url)
+    // ── Category A: App / SaaS (26) ──
+    if route_slug == "app-shell-sidebar" { bloodlineui.web.app_shell_sidebar(t, bloodlineui.web.AppShellSidebarProps {}, mut v); return true }
+    if route_slug == "app-shell-topnav" { bloodlineui.web.app_shell_topnav(t, bloodlineui.web.AppShellTopnavProps {}, mut v); return true }
+    if route_slug == "app-shell-workspace" { v.mount(island_app_shell_workspace(), mo); return true }
+    if route_slug == "app-shell-command" { v.mount(island_app_shell_command(), mo); return true }
+    if route_slug == "app-auth-signin" { v.mount(island_app_auth_signin(), mo); return true }
+    if route_slug == "app-auth-mfa" { v.mount(island_app_auth_mfa(), mo); return true }
+    if route_slug == "app-auth-magic-link" { v.mount(island_app_auth_magic_link(), mo); return true }
+    if route_slug == "app-auth-sessions" { v.mount(island_app_auth_sessions(), mo); return true }
+    if route_slug == "app-table-paginated" { v.mount(island_app_table_paginated(), mo); return true }
+    if route_slug == "app-table-filtered" { v.mount(island_app_table_filtered(), mo); return true }
+    if route_slug == "app-table-expandable" { v.mount(island_app_table_expandable(), mo); return true }
+    if route_slug == "app-table-responsive" { v.mount(island_app_table_responsive(), mo); return true }
+    if route_slug == "app-form-create-sheet" { v.mount(island_app_form_create_sheet(), mo); return true }
+    if route_slug == "app-form-settings" { v.mount(island_app_form_settings(), mo); return true }
+    if route_slug == "app-form-member-roles" { v.mount(island_app_form_member_roles(), mo); return true }
+    if route_slug == "app-form-webhooks" { v.mount(island_app_form_webhooks(), mo); return true }
+    if route_slug == "app-notice-inbox" { v.mount(island_app_notice_inbox(), mo); return true }
+    if route_slug == "app-notice-toasts" { v.mount(island_app_notice_toasts(), mo); return true }
+    if route_slug == "app-notice-banner" { bloodlineui.web.notice_system_banner(t, bloodlineui.web.NoticeSystemBannerProps {}, mut v); return true }
+    if route_slug == "app-notice-confirm" { v.mount(island_app_notice_confirm(), mo); return true }
+    if route_slug == "app-state-empty" { bloodlineui.web.state_empty_workspace(t, bloodlineui.web.StateEmptyWorkspaceProps {}, mut v); return true }
+    if route_slug == "app-state-error" { bloodlineui.web.state_error_page(t, bloodlineui.web.StateErrorPageProps {}, mut v); return true }
+    if route_slug == "app-state-activity" { v.mount(island_app_state_activity(), mo); return true }
+    if route_slug == "app-onboard-checklist" { v.mount(island_app_onboard_checklist(), mo); return true }
+    if route_slug == "app-onboard-wizard" { v.mount(island_app_onboard_wizard(), mo); return true }
+    if route_slug == "app-onboard-tour" { bloodlineui.web.onboard_tour_card(t, bloodlineui.web.OnboardTourCardProps {}, mut v); return true }
+
+    // ── Category B: Content / Marketing / Docs (28) ──
+    if route_slug == "content-nav-sticky" { bloodlineui.web.site_header_sticky(t, bloodlineui.web.SiteHeaderStickyProps {}, mut v); return true }
+    if route_slug == "content-nav-megamenu" { bloodlineui.web.site_header_megamenu(t, bloodlineui.web.SiteHeaderMegamenuProps {}, mut v); return true }
+    if route_slug == "content-nav-mobile" { bloodlineui.web.site_header_mobile(t, bloodlineui.web.SiteHeaderMobileProps {}, mut v); return true }
+    if route_slug == "content-hero-centered" { bloodlineui.web.hero_centered(t, bloodlineui.web.HeroCenteredProps {}, mut v); return true }
+    if route_slug == "content-hero-split" { bloodlineui.web.hero_split(t, bloodlineui.web.HeroSplitProps {}, mut v); return true }
+    if route_slug == "content-hero-release" { bloodlineui.web.hero_release(t, bloodlineui.web.HeroReleaseProps {}, mut v); return true }
+    if route_slug == "content-cta-band" { bloodlineui.web.cta_band(t, bloodlineui.web.CtaBandProps {}, mut v); return true }
+    if route_slug == "content-feat-grid" { bloodlineui.web.features_grid(t, mut v); return true }
+    if route_slug == "content-feat-bento" { bloodlineui.web.features_bento(t, mut v); return true }
+    if route_slug == "content-feat-alternating" { bloodlineui.web.features_alternating(t, mut v); return true }
+    if route_slug == "content-pricing-tiers" { bloodlineui.web.pricing_tiers(t, bloodlineui.web.PricingTiersProps {}, mut v); return true }
+    if route_slug == "content-pricing-matrix" { bloodlineui.web.pricing_matrix(t, mut v); return true }
+    if route_slug == "content-pricing-calc" { v.mount(island_content_pricing_calc(), mo); return true }
+    if route_slug == "content-pricing-enterprise" { bloodlineui.web.pricing_enterprise(t, mut v); return true }
+    if route_slug == "content-faq-accordion" { bloodlineui.web.faq_accordion(t, bloodlineui.web.FaqAccordionProps {}, mut v); return true }
+    if route_slug == "content-faq-search" { v.mount(island_content_faq_search(), mo); return true }
+    if route_slug == "content-testimonials" { bloodlineui.web.testimonials_grid(t, mut v); return true }
+    if route_slug == "content-docs-shell" { bloodlineui.web.docs_layout(t, mut v); return true }
+    if route_slug == "content-docs-callouts" { bloodlineui.web.docs_callouts(t, mut v); return true }
+    if route_slug == "content-docs-code" { bloodlineui.web.docs_code_block(t, bloodlineui.web.DocsCodeBlockProps {}, mut v); return true }
+    if route_slug == "content-docs-pager" { bloodlineui.web.docs_pager(t, bloodlineui.web.DocsPagerProps {}, mut v); return true }
+    if route_slug == "content-article-prose" { bloodlineui.web.article_prose(t, mut v); return true }
+    if route_slug == "content-article-progress" { bloodlineui.web.article_reading_bar(t, bloodlineui.web.ArticleReadingBarProps {}, mut v); return true }
+    if route_slug == "content-article-index" { bloodlineui.web.article_index(t, bloodlineui.web.ArticleIndexProps {}, mut v); return true }
+    if route_slug == "content-article-author" { bloodlineui.web.article_author_footer(t, mut v); return true }
+    if route_slug == "content-footer-columns" { bloodlineui.web.footer_columns(t, mut v); return true }
+    if route_slug == "content-footer-newsletter" { v.mount(island_content_footer_newsletter(), mo); return true }
+    if route_slug == "content-footer-minimal" { bloodlineui.web.footer_minimal(t, mut v); return true }
+
+    // ── Category C: Commerce & Consumer (22) ──
+    if route_slug == "commerce-catalog-grid" { v.mount(island_commerce_catalog_grid(), mo); return true }
+    if route_slug == "commerce-catalog-facets" { v.mount(island_commerce_catalog_facets(), mo); return true }
+    if route_slug == "commerce-catalog-sort" { v.mount(island_commerce_catalog_sort(), mo); return true }
+    if route_slug == "commerce-catalog-compare" { v.mount(island_commerce_catalog_compare(), mo); return true }
+    if route_slug == "commerce-pdp-gallery" { bloodlineui.web.pdp_gallery(t, bloodlineui.web.PdpGalleryProps {}, mut v); return true }
+    if route_slug == "commerce-pdp-variants" { v.mount(island_commerce_pdp_variants(), mo); return true }
+    if route_slug == "commerce-pdp-buybox" { v.mount(island_commerce_pdp_buybox(), mo); return true }
+    if route_slug == "commerce-pdp-specs" { bloodlineui.web.pdp_specs_tabs(t, bloodlineui.web.PdpSpecsTabsProps {}, mut v); return true }
+    if route_slug == "commerce-cart-drawer" { v.mount(island_commerce_cart_drawer(), mo); return true }
+    if route_slug == "commerce-cart-page" { v.mount(island_commerce_cart_page(), mo); return true }
+    if route_slug == "commerce-cart-mini" { v.mount(island_commerce_cart_mini(), mo); return true }
+    if route_slug == "commerce-checkout-steps" { v.mount(island_commerce_checkout_steps(), mo); return true }
+    if route_slug == "commerce-checkout-shipping" { v.mount(island_commerce_checkout_shipping(), mo); return true }
+    if route_slug == "commerce-checkout-payment" { v.mount(island_commerce_checkout_payment(), mo); return true }
+    if route_slug == "commerce-checkout-receipt" { bloodlineui.web.checkout_receipt(t, bloodlineui.web.CheckoutReceiptProps {}, mut v); return true }
+    if route_slug == "commerce-booking-dates" { v.mount(island_commerce_booking_dates(), mo); return true }
+    if route_slug == "commerce-booking-slots" { v.mount(island_commerce_booking_slots(), mo); return true }
+    if route_slug == "commerce-reviews-summary" { v.mount(island_commerce_reviews_summary(), mo); return true }
+    if route_slug == "commerce-reviews-cards" { v.mount(island_commerce_reviews_cards(), mo); return true }
+    if route_slug == "commerce-social-feed" { v.mount(island_commerce_social_feed(), mo); return true }
+    if route_slug == "commerce-social-thread" { v.mount(island_commerce_social_thread(), mo); return true }
+    if route_slug == "commerce-social-composer" { v.mount(island_commerce_social_composer(), mo); return true }
+
+    false
+}

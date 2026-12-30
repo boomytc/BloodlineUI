@@ -1,0 +1,418 @@
+namespace studio_web
+
+// BloodlineUI Web Studio pages, stylesheets, and lightweight URL-synced Studio control script.
+// Chromeless `/preview/<route_slug>/` routes NEVER include `studio-controls.js`, strictly
+// preserving Tier 0 (0B JS / 0B WASM), Tier 1 (`blood-tap` only), and Tier 2 (WASM Island).
+
+/// Studio chrome CSS appended to `bloodlineui.web.bloodline_stylesheet()`.
+/// Uses 100% logical CSS properties (`padding-inline`, `margin-inline`, `border-inline-start`)
+/// so LTR and RTL render symmetrically with zero horizontal overflow down to 390px.
+pub fn studio_chrome_css() -> str {
+    let out = std.text.Builder.with_capacity(4096)
+    out.push_str("\n/* BloodlineUI Web Studio Chrome */\n")
+    out.push_str("body { background: var(--bl-page-bg); color: var(--bl-text); font-family: var(--bl-font-sans); margin: 0; min-height: 100vh; overflow-x: clip; }\n")
+    out.push_str(".bl-studio-bar { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--bl-space-sm) var(--bl-space-md); padding-block: var(--bl-space-sm); padding-inline: var(--bl-space-lg); background: var(--bl-glass-bar-bg); border-block-end: var(--bl-border-w) solid var(--bl-glass-rim); box-shadow: inset 0 1px 0 var(--bl-glass-sheen), var(--bl-shadow-panel); backdrop-filter: blur(var(--bl-glass-blur)) saturate(var(--bl-glass-sat)); -webkit-backdrop-filter: blur(var(--bl-glass-blur)) saturate(var(--bl-glass-sat)); }\n")
+    out.push_str(":root[data-bl-contrast=\"high\"] .bl-studio-bar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--bl-panel); }\n")
+    out.push_str("@media (prefers-contrast: more), (forced-colors: active), (prefers-reduced-transparency: reduce) { .bl-studio-bar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--bl-panel); } }\n")
+    out.push_str(".bl-studio-brand { display: inline-flex; align-items: center; gap: var(--bl-space-sm); color: var(--bl-text); text-decoration: none; font-weight: 600; font-size: var(--bl-fs-section); letter-spacing: -0.01em; }\n")
+    out.push_str(".bl-studio-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bl-space-xs); }\n")
+    out.push_str(".bl-studio-ctrl { display: inline-flex; align-items: center; gap: 4px; background: var(--bl-raised); border: var(--bl-border-w) solid var(--bl-border); border-radius: var(--bl-radius-control); padding: 2px; }\n")
+    out.push_str(".bl-studio-btn { appearance: none; border: 0; background: transparent; color: var(--bl-muted); font: inherit; font-size: 12px; font-weight: 500; padding-block: 4px; padding-inline: 8px; border-radius: calc(var(--bl-radius-control) - 2px); cursor: pointer; line-height: 1.2; }\n")
+    out.push_str(".bl-studio-btn:hover { color: var(--bl-text); }\n")
+    out.push_str(".bl-studio-btn[aria-pressed=\"true\"] { background: var(--bl-accent); color: var(--bl-on-accent); }\n")
+    out.push_str(".bl-studio-main { max-width: 1240px; margin-inline: auto; padding-block: var(--bl-space-xl); padding-inline: var(--bl-space-lg); }\n")
+    out.push_str(".bl-studio-hero { display: flex; flex-direction: column; gap: var(--bl-space-sm); margin-block-end: var(--bl-space-xl); }\n")
+    out.push_str(".bl-studio-hero h1 { margin: 0; font-size: clamp(24px, 3vw, 34px); font-family: var(--bl-font-heading); letter-spacing: -0.02em; }\n")
+    out.push_str(".bl-studio-hero p { margin: 0; color: var(--bl-muted); max-width: var(--bl-measure); line-height: 1.55; }\n")
+    out.push_str(".bl-studio-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bl-space-sm); margin-block-end: var(--bl-space-lg); padding: var(--bl-space-md); background: var(--bl-panel); border: var(--bl-border-w) solid var(--bl-border); border-radius: var(--bl-radius-surface); box-shadow: var(--bl-shadow-panel); }\n")
+    out.push_str(".bl-studio-search { flex: 1 1 220px; min-width: 0; height: var(--bl-control-h-md); padding-inline: var(--bl-control-px-md); border: var(--bl-border-w) solid var(--bl-border); border-radius: var(--bl-radius-control); background: var(--bl-raised); color: var(--bl-text); font: inherit; }\n")
+    out.push_str(".bl-studio-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--bl-space-md); }\n")
+    out.push_str(".bl-studio-card { display: flex; flex-direction: column; gap: var(--bl-space-sm); padding: var(--bl-space-lg); background: var(--bl-panel); border: var(--bl-border-w) solid var(--bl-border); border-radius: var(--bl-radius-surface); box-shadow: var(--bl-shadow-panel); }\n")
+    out.push_str(".bl-studio-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--bl-space-sm); }\n")
+    out.push_str(".bl-studio-card-title { margin: 0; font-size: var(--bl-fs-section); font-weight: 600; color: var(--bl-text); }\n")
+    out.push_str(".bl-studio-card-meta { font-size: var(--bl-fs-meta); color: var(--bl-muted); }\n")
+    out.push_str(".bl-studio-card-api { font-family: var(--bl-font-mono); font-size: 12px; color: var(--bl-accent); background: var(--bl-accent-soft); padding-block: 2px; padding-inline: 6px; border-radius: var(--bl-radius-inset); align-self: flex-start; max-width: 100%; overflow-wrap: anywhere; }\n")
+    out.push_str(".bl-studio-card-actions { display: flex; flex-wrap: wrap; gap: var(--bl-space-sm); margin-block-start: auto; padding-block-start: var(--bl-space-sm); }\n")
+    out.push_str(".bl-studio-stage-wrap { background: var(--bl-panel); border: var(--bl-border-w) solid var(--bl-border); border-radius: var(--bl-radius-surface); box-shadow: var(--bl-shadow-panel); padding: var(--bl-space-lg); margin-block: var(--bl-space-lg); overflow-x: auto; }\n")
+    out.push_str(".bl-studio-stage-frame { width: 100%; margin-inline: auto; transition: max-width var(--bl-dur-base) var(--bl-ease); }\n")
+    out.push_str(".bl-studio-stage-frame[data-vp=\"mobile\"] { max-width: 390px; }\n")
+    out.push_str(".bl-studio-stage-frame[data-vp=\"tablet\"] { max-width: 768px; }\n")
+    out.push_str(".bl-studio-stage-frame[data-vp=\"desktop\"] { max-width: 1280px; }\n")
+    out.push_str(".bl-preview-stage { max-width: 1120px; margin-inline: auto; padding-block: var(--bl-space-lg); padding-inline: var(--bl-space-md); }\n")
+    out.push_str(":root[data-bl-lang=\"zh\"] [data-bl-lang-en] { display: none !important; }\n")
+    out.push_str(":root:not([data-bl-lang=\"zh\"]) [data-bl-lang-zh] { display: none !important; }\n")
+    out.push_str(".bl-studio-card[hidden] { display: none !important; }\n")
+    out.push_str("@media (max-width: 640px) { .bl-studio-bar { padding-inline: var(--bl-space-md); } .bl-studio-main { padding-inline: var(--bl-space-md); } }\n")
+    out.finish()
+}
+
+/// Complete Studio stylesheet combining `bloodlineui.web.bloodline_stylesheet()` + Studio chrome.
+pub fn studio_full_css() -> str {
+    let base = bloodlineui.web.bloodline_stylesheet()
+    let chrome = studio_chrome_css()
+    let out = std.text.Builder.with_capacity(base.len() + chrome.len())
+    out.push_str(base)
+    out.push_str(chrome)
+    out.finish()
+}
+
+/// Lightweight dependency-free Studio control bar + URL query sync script (loaded ONLY on `/`
+/// and `/<category>/<route_slug>/`, NEVER on `/preview/<route_slug>/`).
+pub fn studio_controls_js() -> str {
+    let out = std.text.Builder.with_capacity(4096)
+    out.push_str("(() => {\n")
+    out.push_str("  const root = document.documentElement;\n")
+    out.push_str("  const allowed = {\n")
+    out.push_str("    style: ['standard', 'liquid-glass', 'editorial', 'elevated'],\n")
+    out.push_str("    theme: ['auto', 'light', 'dark'],\n")
+    out.push_str("    contrast: ['auto', 'normal', 'high'],\n")
+    out.push_str("    density: ['compact', 'default', 'comfortable'],\n")
+    out.push_str("    motion: ['auto', 'full', 'reduced'],\n")
+    out.push_str("    lang: ['en', 'zh'],\n")
+    out.push_str("  };\n")
+    out.push_str("  const params = new URLSearchParams(location.search);\n")
+    out.push_str("  const state = {\n")
+    out.push_str("    style: allowed.style.includes(params.get('style')) ? params.get('style') : 'standard',\n")
+    out.push_str("    theme: allowed.theme.includes(params.get('theme')) ? params.get('theme') : 'auto',\n")
+    out.push_str("    contrast: allowed.contrast.includes(params.get('contrast')) ? params.get('contrast') : 'auto',\n")
+    out.push_str("    density: allowed.density.includes(params.get('density')) ? params.get('density') : 'default',\n")
+    out.push_str("    motion: allowed.motion.includes(params.get('motion')) ? params.get('motion') : 'auto',\n")
+    out.push_str("    rtl: params.get('rtl') === '1' || params.get('rtl') === 'true',\n")
+    out.push_str("    lang: (params.get('lang') || '').toLowerCase().startsWith('zh') ? 'zh' : 'en',\n")
+    out.push_str("  };\n")
+    out.push_str("  function apply(syncUrl) {\n")
+    out.push_str("    root.setAttribute('data-bl-style', state.style);\n")
+    out.push_str("    root.setAttribute('data-bl-theme', state.theme);\n")
+    out.push_str("    root.setAttribute('data-bl-contrast', state.contrast);\n")
+    out.push_str("    root.setAttribute('data-bl-density', state.density);\n")
+    out.push_str("    root.setAttribute('data-bl-motion', state.motion);\n")
+    out.push_str("    root.setAttribute('data-bl-lang', state.lang);\n")
+    out.push_str("    root.setAttribute('dir', state.rtl ? 'rtl' : 'ltr');\n")
+    out.push_str("    root.setAttribute('lang', state.lang === 'zh' ? 'zh-CN' : 'en');\n")
+    out.push_str("    for (const btn of document.querySelectorAll('[data-studio-set]')) {\n")
+    out.push_str("      const k = btn.getAttribute('data-studio-set');\n")
+    out.push_str("      const v = btn.getAttribute('data-studio-val');\n")
+    out.push_str("      const active = k === 'rtl' ? (String(state.rtl ? '1' : '0') === v) : (state[k] === v);\n")
+    out.push_str("      btn.setAttribute('aria-pressed', active ? 'true' : 'false');\n")
+    out.push_str("    }\n")
+    out.push_str("    if (syncUrl) {\n")
+    out.push_str("      const u = new URL(location.href);\n")
+    out.push_str("      u.searchParams.set('style', state.style);\n")
+    out.push_str("      u.searchParams.set('theme', state.theme);\n")
+    out.push_str("      u.searchParams.set('contrast', state.contrast);\n")
+    out.push_str("      u.searchParams.set('density', state.density);\n")
+    out.push_str("      u.searchParams.set('motion', state.motion);\n")
+    out.push_str("      u.searchParams.set('rtl', state.rtl ? '1' : '0');\n")
+    out.push_str("      u.searchParams.set('lang', state.lang);\n")
+    out.push_str("      history.replaceState(null, '', u);\n")
+    out.push_str("    }\n")
+    out.push_str("  }\n")
+    out.push_str("  let catFilter = 'all';\n")
+    out.push_str("  let tierFilter = 'all';\n")
+    out.push_str("  let query = '';\n")
+    out.push_str("  function filterCards() {\n")
+    out.push_str("    const cards = document.querySelectorAll('[data-studio-card]');\n")
+    out.push_str("    if (!cards.length) return;\n")
+    out.push_str("    let shown = 0;\n")
+    out.push_str("    const q = query.trim().toLowerCase();\n")
+    out.push_str("    for (const c of cards) {\n")
+    out.push_str("      const okCat = catFilter === 'all' || c.getAttribute('data-cat') === catFilter;\n")
+    out.push_str("      const okTier = tierFilter === 'all' || c.getAttribute('data-tier') === tierFilter;\n")
+    out.push_str("      const hay = (c.getAttribute('data-search') || '').toLowerCase();\n")
+    out.push_str("      const okQ = !q || hay.includes(q);\n")
+    out.push_str("      const vis = okCat && okTier && okQ;\n")
+    out.push_str("      c.hidden = !vis;\n")
+    out.push_str("      if (vis) shown++;\n")
+    out.push_str("    }\n")
+    out.push_str("    const out = document.getElementById('studio-match-count');\n")
+    out.push_str("    if (out) out.textContent = String(shown);\n")
+    out.push_str("  }\n")
+    out.push_str("  document.addEventListener('click', (e) => {\n")
+    out.push_str("    const setBtn = e.target?.closest?.('[data-studio-set]');\n")
+    out.push_str("    if (setBtn) {\n")
+    out.push_str("      const k = setBtn.getAttribute('data-studio-set');\n")
+    out.push_str("      const v = setBtn.getAttribute('data-studio-val');\n")
+    out.push_str("      if (k === 'rtl') state.rtl = v === '1';\n")
+    out.push_str("      else if (k && v) state[k] = v;\n")
+    out.push_str("      apply(true);\n")
+    out.push_str("      return;\n")
+    out.push_str("    }\n")
+    out.push_str("    const catBtn = e.target?.closest?.('[data-filter-cat]');\n")
+    out.push_str("    if (catBtn) {\n")
+    out.push_str("      catFilter = catBtn.getAttribute('data-filter-cat') || 'all';\n")
+    out.push_str("      for (const b of document.querySelectorAll('[data-filter-cat]')) b.setAttribute('aria-pressed', b === catBtn ? 'true' : 'false');\n")
+    out.push_str("      filterCards();\n")
+    out.push_str("      return;\n")
+    out.push_str("    }\n")
+    out.push_str("    const tierBtn = e.target?.closest?.('[data-filter-tier]');\n")
+    out.push_str("    if (tierBtn) {\n")
+    out.push_str("      tierFilter = tierBtn.getAttribute('data-filter-tier') || 'all';\n")
+    out.push_str("      for (const b of document.querySelectorAll('[data-filter-tier]')) b.setAttribute('aria-pressed', b === tierBtn ? 'true' : 'false');\n")
+    out.push_str("      filterCards();\n")
+    out.push_str("      return;\n")
+    out.push_str("    }\n")
+    out.push_str("    const vpBtn = e.target?.closest?.('[data-vp-set]');\n")
+    out.push_str("    if (vpBtn) {\n")
+    out.push_str("      const vp = vpBtn.getAttribute('data-vp-set') || 'full';\n")
+    out.push_str("      const frame = document.getElementById('studio-stage-frame');\n")
+    out.push_str("      if (frame) frame.setAttribute('data-vp', vp);\n")
+    out.push_str("      for (const b of document.querySelectorAll('[data-vp-set]')) b.setAttribute('aria-pressed', b === vpBtn ? 'true' : 'false');\n")
+    out.push_str("    }\n")
+    out.push_str("  });\n")
+    out.push_str("  document.addEventListener('input', (e) => {\n")
+    out.push_str("    if (e.target && e.target.id === 'studio-search-input') {\n")
+    out.push_str("      query = e.target.value || '';\n")
+    out.push_str("      filterCards();\n")
+    out.push_str("    }\n")
+    out.push_str("  });\n")
+    out.push_str("  apply(false);\n")
+    out.push_str("})();\n")
+    out.finish()
+}
+
+priv fn tier_num_str(tier: bloodlineui.web.WebTier) -> str {
+    match tier {
+        .Tier0Static => "0",
+        .Tier1Tap => "1",
+        .Tier2Island => "2",
+    }
+}
+
+priv fn tier_tone(tier: bloodlineui.web.WebTier) -> bloodlineui.web.Tone {
+    match tier {
+        .Tier0Static => .Success,
+        .Tier1Tap => .Accent,
+        .Tier2Island => .Warning,
+    }
+}
+
+priv fn ctrl_btn(mut v: web_runtime.View<()>, group: str, val: str, label: str, active: bool) {
+    v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v =>
+        v.attr("type", "button")
+        v.attr("data-studio-set", group)
+        v.attr("data-studio-val", val)
+        v.attr("aria-pressed", if active { "true" } else { "false" })
+        v.text(label)
+    }
+}
+
+/// Top Studio control bar with glass optics + automatic AAA solid fallback.
+pub fn draw_studio_bar(mut v: web_runtime.View<()>, back_href: str) {
+    v.header(web_runtime.Attrs { class: "bl-studio-bar bl-glass" }) { v =>
+        v.attr("data-bl-surface", "bar")
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            v.link("/", web_runtime.Attrs { class: "bl-studio-brand" }) { v =>
+                bloodlineui.web.icon(mut v, .Layers, 18u32)
+                v.span { v => v.text("BloodlineUI Web Studio") }
+            }
+            if !back_href.is_empty() {
+                v.link(back_href, web_runtime.Attrs { class: "bl-link" }) { v =>
+                    v.span { v => v.attr("data-bl-lang-en", "1"); v.text("All 76 Designs") }
+                    v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("全部 76 项设计") }
+                }
+            }
+        }
+        v.div(web_runtime.Attrs { class: "bl-studio-controls" }) { v =>
+            v.attr("role", "toolbar")
+            v.attr("aria-label", "Studio theme and display controls")
+            // Style presets
+            v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
+                ctrl_btn(mut v, "style", "standard", "Standard", true)
+                ctrl_btn(mut v, "style", "liquid-glass", "Glass", false)
+                ctrl_btn(mut v, "style", "editorial", "Editorial", false)
+                ctrl_btn(mut v, "style", "elevated", "Elevated", false)
+            }
+            // Theme
+            v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
+                ctrl_btn(mut v, "theme", "auto", "Auto", true)
+                ctrl_btn(mut v, "theme", "light", "Light", false)
+                ctrl_btn(mut v, "theme", "dark", "Dark", false)
+            }
+            // Contrast
+            v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
+                ctrl_btn(mut v, "contrast", "normal", "AA", true)
+                ctrl_btn(mut v, "contrast", "high", "AAA", false)
+            }
+            // Density
+            v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
+                ctrl_btn(mut v, "density", "compact", "Compact", false)
+                ctrl_btn(mut v, "density", "default", "Default", true)
+                ctrl_btn(mut v, "density", "comfortable", "Comfy", false)
+            }
+            // RTL & Lang
+            v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
+                ctrl_btn(mut v, "rtl", "0", "LTR", true)
+                ctrl_btn(mut v, "rtl", "1", "RTL", false)
+            }
+            v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
+                ctrl_btn(mut v, "lang", "en", "EN", true)
+                ctrl_btn(mut v, "lang", "zh", "中文", false)
+            }
+        }
+    }
+}
+
+/// Renders the `/` catalog index body covering all 3 categories, 21 families, and 76 designs.
+pub fn draw_index_body(t: bloodlineui.core.Theme, mut v: web_runtime.View<()>) {
+    let items = bloodlineui.web.web_catalog()
+    draw_studio_bar(mut v, "")
+    v.main(web_runtime.Attrs { class: "bl-studio-main" }) { v =>
+        v.section(web_runtime.Attrs { class: "bl-studio-hero" }) { v =>
+            v.h1 { v =>
+                v.span { v => v.attr("data-bl-lang-en", "1"); v.text("BloodlineUI Web Component Studio") }
+                v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("BloodlineUI 网页端组件工作台") }
+            }
+            v.p { v =>
+                v.span { v => v.attr("data-bl-lang-en", "1"); v.text("76 web-native designs across 3 product categories and 21 families. Built with pure Blood DOM + CSS tokens (--bl-*), zero external UI dependencies, and strict 3-tier Islands hydration (15 Tier 0 static · 19 Tier 1 tap · 42 Tier 2 WASM).") }
+                v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("覆盖 3 大产品类别、21 类场景、76 种网页端独立设计。基于纯 Blood DOM + CSS 令牌（--bl-*）、零外部 UI 依赖，并严格分级三层 Islands 水合（15 项 Tier 0 零 JS · 19 项 Tier 1 轻量 Tap · 42 项 Tier 2 WASM 孤岛）。") }
+            }
+        }
+
+        // Category + Tier + Search filter bar
+        v.section(web_runtime.Attrs { class: "bl-studio-filters" }) { v =>
+            v.attr("aria-label", "Filter web catalog")
+            v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-cat", "all"); v.attr("aria-pressed", "true"); v.text("All (76)") }
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-cat", "app"); v.attr("aria-pressed", "false"); v.text("App (26)") }
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-cat", "content"); v.attr("aria-pressed", "false"); v.text("Content (28)") }
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-cat", "commerce"); v.attr("aria-pressed", "false"); v.text("Commerce (22)") }
+            }
+            v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-tier", "all"); v.attr("aria-pressed", "true"); v.text("All Tiers") }
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-tier", "0"); v.attr("aria-pressed", "false"); v.text("Tier 0 · 0B JS") }
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-tier", "1"); v.attr("aria-pressed", "false"); v.text("Tier 1 · Tap") }
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-tier", "2"); v.attr("aria-pressed", "false"); v.text("Tier 2 · WASM") }
+            }
+            v.el("input", web_runtime.Attrs { id: "studio-search-input", class: "bl-studio-search" }) { v =>
+                v.attr("type", "search")
+                v.attr("placeholder", "Search 76 designs, APIs, or families…")
+                v.attr("aria-label", "Search designs")
+            }
+            v.span(web_runtime.Attrs { class: "bl-studio-card-meta" }) { v =>
+                v.el("strong", web_runtime.Attrs { id: "studio-match-count" }) { v => v.text("76") }
+                v.text(" / 76")
+            }
+        }
+
+        // Catalog cards grid
+        v.section(web_runtime.Attrs { class: "bl-studio-grid" }) { v =>
+            v.attr("aria-label", "Web designs catalog")
+            for i in 0..items.len() {
+                let d = items[i]
+                let rslug = bloodlineui.web.web_route_slug(d.slug)
+                let cat_key = d.category.key()
+                let tnum = tier_num_str(d.tier)
+                let detail_href = "/${cat_key}/${rslug}/"
+                let preview_href = "/preview/${rslug}/"
+                let search_hay = "${d.slug} ${d.title_en} ${d.title_zh} ${d.family_en} ${d.family_zh} ${d.api_name} ${cat_key}"
+                v.el("article", web_runtime.Attrs { class: "bl-studio-card" }) { v =>
+                    v.attr("data-studio-card", "1")
+                    v.attr("data-cat", cat_key)
+                    v.attr("data-tier", tnum)
+                    v.attr("data-search", search_hay)
+                    v.div(web_runtime.Attrs { class: "bl-studio-card-head" }) { v =>
+                        v.div { v =>
+                            v.div(web_runtime.Attrs { class: "bl-studio-card-meta" }) { v =>
+                                v.span { v => v.attr("data-bl-lang-en", "1"); v.text(d.family_en) }
+                                v.span { v => v.attr("data-bl-lang-zh", "1"); v.text(d.family_zh) }
+                            }
+                            v.h2(web_runtime.Attrs { class: "bl-studio-card-title" }) { v =>
+                                v.span { v => v.attr("data-bl-lang-en", "1"); v.text(d.title_en) }
+                                v.span { v => v.attr("data-bl-lang-zh", "1"); v.text(d.title_zh) }
+                            }
+                        }
+                        bloodlineui.web.badge(t, mut v, d.tier.badge_label(t), tier_tone(d.tier))
+                    }
+                    v.p(web_runtime.Attrs { class: "bl-studio-card-meta" }) { v =>
+                        v.span { v => v.attr("data-bl-lang-en", "1"); v.text(d.summary_en) }
+                        v.span { v => v.attr("data-bl-lang-zh", "1"); v.text(d.summary_zh) }
+                    }
+                    v.code(web_runtime.Attrs { class: "bl-studio-card-api" }) { v =>
+                        v.text("bloodlineui.web.${d.api_name}")
+                    }
+                    v.div(web_runtime.Attrs { class: "bl-studio-card-actions" }) { v =>
+                        v.link(detail_href, web_runtime.Attrs { class: "bl-btn bl-btn-primary bl-btn-sm" }) { v =>
+                            v.span { v => v.attr("data-bl-lang-en", "1"); v.text("Open Studio") }
+                            v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("打开演示") }
+                        }
+                        v.link(preview_href, web_runtime.Attrs { class: "bl-btn bl-btn-outline bl-btn-sm" }) { v =>
+                            v.span { v => v.attr("data-bl-lang-en", "1"); v.text("Isolated Preview") }
+                            v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("纯净预览") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Renders one full Studio detail page (`/<category>/<route_slug>/`) with live control bar,
+/// viewport frame switcher, interactive demo stage, and API metadata.
+pub fn draw_detail_body(d: bloodlineui.web.WebDesignMeta, t: bloodlineui.core.Theme, wasm_url: str, mut v: web_runtime.View<()>) {
+    let rslug = bloodlineui.web.web_route_slug(d.slug)
+    draw_studio_bar(mut v, "/")
+    v.main(web_runtime.Attrs { class: "bl-studio-main" }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-studio-hero" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                bloodlineui.web.badge(t, mut v, d.tier.badge_label(t), tier_tone(d.tier))
+                v.code(web_runtime.Attrs { class: "bl-studio-card-api" }) { v =>
+                    v.text("bloodlineui.web.${d.api_name}")
+                }
+                v.link("/preview/${rslug}/", web_runtime.Attrs { class: "bl-link" }) { v =>
+                    v.text("Isolated /preview/${rslug}/")
+                }
+            }
+            v.h1 { v =>
+                v.span { v => v.attr("data-bl-lang-en", "1"); v.text("${d.family_en} — ${d.title_en}") }
+                v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("${d.family_zh} — ${d.title_zh}") }
+            }
+            v.p { v =>
+                v.span { v => v.attr("data-bl-lang-en", "1"); v.text(d.summary_en) }
+                v.span { v => v.attr("data-bl-lang-zh", "1"); v.text(d.summary_zh) }
+            }
+        }
+
+        // Viewport width switcher
+        v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
+            v.attr("role", "group")
+            v.attr("aria-label", "Preview viewport width")
+            v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-vp-set", "mobile"); v.attr("aria-pressed", "false"); v.text("Mobile 390px") }
+            v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-vp-set", "tablet"); v.attr("aria-pressed", "false"); v.text("Tablet 768px") }
+            v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-vp-set", "desktop"); v.attr("aria-pressed", "false"); v.text("Desktop 1280px") }
+            v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-vp-set", "full"); v.attr("aria-pressed", "true"); v.text("Full") }
+        }
+
+        // Live demo stage
+        v.section(web_runtime.Attrs { class: "bl-studio-stage-wrap" }) { v =>
+            v.attr("aria-label", "Interactive design preview")
+            v.div(web_runtime.Attrs { id: "studio-stage-frame", class: "bl-studio-stage-frame" }) { v =>
+                v.attr("data-vp", "full")
+                let _ = draw_design_demo(rslug, t, wasm_url, mut v)
+            }
+        }
+    }
+}
+
+/// Renders one isolated chromeless `/preview/<route_slug>/` body for Playwright tier & visual QA.
+/// Emits ZERO extra Studio chrome scripts so Tier 0 stays strictly 0B JS / 0B WASM.
+pub fn draw_preview_body(d: bloodlineui.web.WebDesignMeta, t: bloodlineui.core.Theme, wasm_url: str, mut v: web_runtime.View<()>) {
+    let rslug = bloodlineui.web.web_route_slug(d.slug)
+    v.main(web_runtime.Attrs { class: "bl-preview-stage" }) { v =>
+        v.attr("data-preview-slug", rslug)
+        v.attr("data-preview-tier", tier_num_str(d.tier))
+        let _ = draw_design_demo(rslug, t, wasm_url, mut v)
+    }
+}
+
+/// Renders `/404.html` (strictly Tier 0: 0B JS, 0B WASM).
+pub fn draw_not_found_body(t: bloodlineui.core.Theme, mut v: web_runtime.View<()>) {
+    v.main(web_runtime.Attrs { class: "bl-preview-stage" }) { v =>
+        bloodlineui.web.empty_state(t, mut v, bloodlineui.web.EmptyStateSpec {
+            glyph: .Search,
+            title: "Page not found",
+            description: "The requested BloodlineUI Web Studio route does not exist.",
+            cta_label: "Back to Web Studio",
+            cta_href: "/",
+        })
+    }
+}

@@ -1,0 +1,11 @@
+Package {
+    name: "studio_web"
+    src: "."
+    caps: []
+    test_caps: []
+    deps: [
+        Dep { name: "bloodlineui.core" }
+        Dep { name: "bloodlineui.web" }
+        Dep { name: "web_runtime" }
+    ]
+}

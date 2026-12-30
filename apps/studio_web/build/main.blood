@@ -1,0 +1,111 @@
+namespace studio_web.build
+
+// Static site generator (`web_runtime.build.Site`) for `apps/studio_web/dist/`.
+// Emits hashed `bloodline.css`, `studio-controls.js` (Studio shell pages only),
+// `studio-web.wasm` (Tier 2 pages only), automatic Tier 0/1/2 `blood-tap`/`blood-boot`
+// runtime scripts, `/` index, all 76 `/<category>/<route_slug>/` Studio pages,
+// all 76 chromeless `/preview/<route_slug>/` QA pages, `/404.html`, sitemap, robots, and manifest.
+
+priv fn parse_flag(args: [str], name: str, fallback: str) -> str {
+    for i in 0..args.len() {
+        if args[i] == name && i + 1u64 < args.len() {
+            return args[i + 1u64].clone()
+        }
+    }
+    fallback.clone()
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let args = std.os.args()
+    let wasm_path = parse_flag(args, "--wasm", "build/web/studio-web.wasm")
+    let out_dir = parse_flag(args, "--out", "apps/studio_web/dist")
+    let origin = parse_flag(args, "--origin", "https://bloodlineui.local")
+
+    let res: Result<web_runtime.build.Report, std.sys.IoError> = try {
+        let site = web_runtime.build.Site.new(out_dir)
+        site.origin = origin
+        site.clean = true
+        site.tap_file = "packages/web_runtime/js/blood-tap.min.js"
+        site.runtime_file = "packages/web_runtime/js/blood-boot.min.js"
+
+        // 1. Emit content-hashed CSS, Studio control script, and Tier 2 WASM island bundle.
+        let css_url = site.add_asset_bytes("bloodline.css", std.bytes.of_str(studio_web.studio_full_css()))
+        let ctrl_url = site.add_asset_bytes("studio-controls.js", std.bytes.of_str(studio_web.studio_controls_js()))
+        let wasm_url = site.add_asset("islands/studio-web.wasm", wasm_path)?
+
+        let t = bloodlineui.core.theme(false)
+        let items = bloodlineui.web.web_catalog()
+
+        // 2. Studio Landing Index (`/`)
+        site.add_page(
+            "/",
+            web_runtime.Head {
+                title: "BloodlineUI Web Studio — 76 Designs",
+                description: "BloodlineUI Web component library and interactive 3-tier Islands showcase.",
+                styles: [css_url.clone()],
+                more: [web_runtime.Head.Tag.script(ctrl_url, false).attr("defer", "")],
+            },
+        ) { mut v =>
+            studio_web.draw_index_body(t, mut v)
+        }
+
+        // 3. Full Studio Detail Pages (`/<category>/<route_slug>/`) + Isolated QA Previews (`/preview/<route_slug>/`)
+        for i in 0..items.len() {
+            let d = items[i]
+            let rslug = bloodlineui.web.web_route_slug(d.slug)
+            let cat_key = d.category.key()
+            let detail_route = "/${cat_key}/${rslug}"
+            let preview_route = "/preview/${rslug}"
+            let is_t2 = d.tier == .Tier2Island
+
+            let detail_title = "${d.title_en} — BloodlineUI Web Studio"
+            let detail_head = web_runtime.Head {
+                title: detail_title,
+                description: d.summary_en.clone(),
+                styles: [css_url.clone()],
+                preload: if is_t2 { wasm_url.clone() } else { "" },
+                more: [web_runtime.Head.Tag.script(ctrl_url, false).attr("defer", "")],
+            }
+            site.add_page(detail_route, detail_head) { mut v =>
+                studio_web.draw_detail_body(d, t, wasm_url, mut v)
+            }
+
+            // Chromeless preview route: NO studio-controls.js!
+            // Tier 0 emits 0 <script> & 0 .wasm; Tier 1 emits blood-tap only; Tier 2 emits blood-boot + studio-web.wasm.
+            let preview_title = "${d.title_en} · Preview"
+            let preview_head = web_runtime.Head {
+                title: preview_title,
+                styles: [css_url.clone()],
+                preload: if is_t2 { wasm_url.clone() } else { "" },
+                noindex: true,
+            }
+            site.add_page(preview_route, preview_head) { mut v =>
+                studio_web.draw_preview_body(d, t, wasm_url, mut v)
+            }
+        }
+
+        // 4. Tier 0 `/404.html`
+        site.add_page(
+            "/404.html",
+            web_runtime.Head {
+                title: "404 — BloodlineUI Web Studio",
+                styles: [css_url.clone()],
+                noindex: true,
+            },
+        ) { mut v =>
+            studio_web.draw_not_found_body(t, mut v)
+        }
+
+        site.build()?
+    }
+
+    match res {
+        .Ok(rep) => {
+            std.sys.Stdio.eprintln(rep.format_table())
+        },
+        .Err(err) => {
+            std.sys.Stdio.eprintln("studio_web.build failed: ${err}")
+            std.sys.Process.exit(1)
+        },
+    }
+}
