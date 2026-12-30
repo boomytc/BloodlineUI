@@ -1,0 +1,12 @@
+// Adapted from anomalyco/blood-web (MIT, commit 7455e0e).
+/// Thin adapter connecting `pkg/http` to `blood-web` SSR, CSP, CSRF, static assets, and SSE.
+Package {
+    name: "web_runtime.http"
+    src: "."
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+    deps: [
+        Dep { name: "web_runtime" }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "brotli", source: .Blood }
+    ]
+}

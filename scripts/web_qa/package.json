@@ -1,0 +1,13 @@
+{
+  "name": "bloodlineui-web-qa",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Development-only Playwright verification harness for BloodlineUI web packages and Studio Web.",
+  "scripts": {
+    "smoke": "node smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.52.0"
+  }
+}

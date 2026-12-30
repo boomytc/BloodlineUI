@@ -1,0 +1,11 @@
+// Adapted from anomalyco/blood-web (MIT, commit 7455e0e).
+/// Standalone VDOM-free static-template and dynamic-slot package for tiny islands and keyed lists.
+Package {
+    name: "web_runtime.slots"
+    src: "."
+    caps: []
+    test_caps: []
+    deps: [
+        Dep { name: "web_runtime" }
+    ]
+}

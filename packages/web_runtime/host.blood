@@ -1,0 +1,300 @@
+// Adapted from anomalyco/blood-web (MIT, commit 7455e0e).
+/// Host-boundary Wasm dispatchers (`web_runtime.host.dispatch`, `dispatch_all`, `dispatch_bare`).
+/// Declared inside `namespace web` so `InstanceTable`, `Store`, `Reconciler`, and `ViewCore`
+/// remain strictly private to `pkg/web` in Blood 0.0.26.
+namespace web_runtime
+
+priv fn dispatch_table(
+    op: u32,
+    h: u64,
+    arg: u32,
+    input: [u8],
+    mut out: [u8],
+    run: (mut Mounts) -> (),
+) -> u64 {
+    if op == web_runtime.internal.HOST_INIT {
+        return std.hot.box_new(InstanceTable.new())
+    }
+    let .Some(table) = std.hot.try_box_take<InstanceTable>(h) else { return 0u64 }
+
+    if op == web_runtime.internal.HOST_READ {
+        let n = copy_last_out(table.last_out, mut out)
+        if n <= out.len() { table.last_out = [] }
+        let _ = std.hot.try_box_put<InstanceTable>(h, move table)
+        return n
+    }
+
+    if op == web_runtime.internal.HOST_FRAME || op == web_runtime.internal.HOST_LAYOUT {
+        let found: Option<u64> = .None
+        for i in 0..table.islands.len() {
+            if table.islands[i].id == arg { found = .Some(i); break }
+        }
+        if found is .Some(idx) {
+            let epoch = table.islands[idx].rec.epoch
+            let st = std.mem.replace(mut table.islands[idx].store, Store.new())
+            let res = if op == web_runtime.internal.HOST_LAYOUT {
+                apply_layout_measures(mut st, table.islands[idx].rec.current, epoch, input)
+            } else {
+                let r = WireIn.new(input)
+                let dt = r.f32() ?? 0.016
+                step_springs_frame(mut st, table.islands[idx].rec.current, epoch, dt)
+            }
+            table.islands[idx].store = move st
+            table.last_out = move res
+        } else {
+            table.last_out = []
+        }
+        let n = copy_last_out(table.last_out, mut out)
+        let _ = std.hot.try_box_put<InstanceTable>(h, move table)
+        return n
+    }
+
+    let target_name = if op == web_runtime.internal.HOST_OPEN || op == web_runtime.internal.HOST_RESTORE {
+        let r = WireIn.new(input)
+        r.str() ?? ""
+    } else {
+        let name = ""
+        for i in 0..table.islands.len() {
+            if table.islands[i].id == arg {
+                name = table.islands[i].part_name.clone()
+                break
+            }
+        }
+        name
+    }
+
+    let in_vec = Vec.with_capacity<u8>(input.len())
+    for i in 0..input.len() { in_vec.push(input[i]) }
+
+    table.last_out = []
+    let m = Mounts {
+        op,
+        arg,
+        target_name,
+        input: move in_vec,
+        table: move table,
+        handled: false,
+    }
+    run(mut m)
+    let Mounts { table: done_table, .. } = m
+    let n = copy_last_out(done_table.last_out, mut out)
+    if n <= out.len() { done_table.last_out = [] }
+    let _ = std.hot.try_box_put<InstanceTable>(h, move done_table)
+    n
+}
+
+/// Dispatches one host call for a single `App` with full HMR, motion, and network support.
+pub fn web_runtime.host.dispatch<S: Wire + std.Storable, M: std.Storable, P: Wire + Default + std.Storable>(
+    app: App<S, M, P>,
+    op: u32,
+    h: u64,
+    arg: u32,
+    input: [u8],
+    mut out: [u8],
+) -> u64 {
+    dispatch_table(op, h, arg, input, mut out) { m => m.mount(app) }
+}
+
+/// Dispatches one host call across multiple apps registered with `Mounts.mount`.
+pub fn web_runtime.host.dispatch_all(
+    mounts: fn(mut Mounts) -> (),
+    op: u32,
+    h: u64,
+    arg: u32,
+    input: [u8],
+    mut out: [u8],
+) -> u64 {
+    dispatch_table(op, h, arg, input, mut out) { m => mounts(mut m) }
+}
+
+/// Persistent `std.hot` state for `web_runtime.host.dispatch_bare` (no `fn` pointers).
+priv struct BareEntry<S> {
+    pub state: Option<S>
+    pub store: Store
+    pub rec: Reconciler
+    pub ops: OpBuffer
+    pub pending_focus: Vec<u64>
+    pub last_out: Vec<u8>
+}
+
+priv fn bare_take_focus(mut pending: Vec<u64>, host: [HostCmd]) {
+    for i in 0..host.len() {
+        if host[i].kind == 3u8 { pending.push(host[i].id) }
+    }
+}
+
+priv fn bare_drain<S: std.Storable, M: std.Storable>(
+    on_fn: fn(mut S, move M, mut Cmds<M>) -> (),
+    mut st: S,
+    mut pending_focus: Vec<u64>,
+    move initial: Vec<M>,
+    init_skip: bool,
+) -> bool {
+    let queue = move initial
+    let skip = init_skip
+    let rounds: u32 = 0u32
+    while !queue.is_empty() && rounds < 16u32 {
+        rounds += 1u32
+        let batch = move queue
+        queue = []
+        for msg in move batch {
+            let cmds = Cmds.new<M>()
+            on_fn(mut st, move msg, mut cmds)
+            let Cmds { queued, host, skip: cskip, .. } = cmds
+            if !cskip { skip = false }
+            bare_take_focus(mut pending_focus, host)
+            for qm in move queued { queue.push(move qm) }
+        }
+    }
+    skip
+}
+
+priv fn bare_commit<S, M, P>(mut e: BareEntry<S>, app: App<S, M, P>, state: S, adopt: bool) {
+    let store = std.mem.replace(mut e.store, Store.new())
+    let spare = Reconciler.take_spare(mut e.rec)
+    let memos = std.mem.replace(mut e.rec.memos, MemoStore.new())
+    let memo_ok = !adopt && e.rec.mounted && !e.rec.force_clear
+    let v = view_from_core<M>(ViewCore.new_render_with(move store, move spare, move memos, memo_ok))
+    let draw_fn = app.draw
+    draw_fn(state, mut v)
+    let View { core, routed: _ } = v
+    let ViewCore { tree, store: next_store, memos: next_memos, memo_subs, .. } = core
+    e.rec.memos = move next_memos
+    let ops = std.mem.replace(mut e.ops, OpBuffer.new())
+    if adopt {
+        Reconciler.adopt_with_memos(mut e.rec, move tree, move memo_subs, mut ops)
+    } else {
+        Reconciler.commit_with_memos(mut e.rec, move tree, move memo_subs, mut ops)
+    }
+    for i in 0..e.pending_focus.len() {
+        ops.cmd_focus(e.pending_focus[i])
+    }
+    e.pending_focus.clear()
+    next_store.hydrated = true
+    e.store = move next_store
+    e.last_out = ops.encode()
+    e.ops = move ops
+}
+
+/// Minimal single-`App` dispatcher supporting `init`, `on_mount`, DOM events, `Cmds.send`,
+/// `Cmds.focus`, and `Cmds.skip_draw`. Omits HMR snapshot/restore, motion, subscriptions
+/// (timers/SSE/routes/shortcuts), network (`fetch`/`abort`), `navigate`, and `canvas2d`/`gpu`/`audio`
+/// so `--lto full` can drop unused code.
+pub fn web_runtime.host.dispatch_bare<S: std.Storable, M: std.Storable, P: Wire + Default + std.Storable>(
+    app: App<S, M, P>,
+    op: u32,
+    h: u64,
+    _arg: u32,
+    input: [u8],
+    mut out: [u8],
+) -> u64 {
+    dispatch_bare_impl(app, op, h, input, mut out)
+}
+
+priv fn dispatch_bare_impl<S: std.Storable, M: std.Storable, P: Wire + Default + std.Storable>(
+    app: App<S, M, P>,
+    op: u32,
+    h: u64,
+    input: [u8],
+    mut out: [u8],
+) -> u64 {
+    if op == web_runtime.internal.HOST_INIT {
+        return std.hot.box_new(BareEntry<S> {
+            state: .None,
+            store: Store.new(),
+            rec: Reconciler.new(),
+            ops: OpBuffer.new(),
+            pending_focus: [],
+            last_out: [],
+        })
+    }
+    let .Some(e) = std.hot.try_box_take<BareEntry<S>>(h) else { return 0u64 }
+    if op == web_runtime.internal.HOST_READ {
+        let n = copy_last_out(e.last_out, mut out)
+        if n <= out.len() { e.last_out = [] }
+        let _ = std.hot.try_box_put<BareEntry<S>>(h, move e)
+        return n
+    }
+    if op == web_runtime.internal.HOST_CLOSE {
+        e.state = .None
+        e.last_out = []
+        let _ = std.hot.try_box_put<BareEntry<S>>(h, move e)
+        return 0u64
+    }
+    if op == web_runtime.internal.HOST_OPEN {
+        let r = WireIn.new(input)
+        let _name = r.bytes() ?? []
+        let reduced = (r.u8() ?? 0u8) == 1u8
+        let pb = r.bytes() ?? []
+        let props: P = if pb.is_empty() { Default.default<P>() } else { decode<P>(pb) ?? Default.default<P>() }
+        let st_opt: Option<S> = if app.init_fn is .Some(f) {
+            .Some(f(move props))
+        } else if app.default_fn is .Some(f) {
+            .Some(f())
+        } else {
+            .None
+        }
+        if move st_opt is .Some(st) {
+            if app.mount_fn is .Some(mf) {
+                let cmds = Cmds.new<M>()
+                let env = decode_env(mut r, reduced)
+                mf(mut st, env, mut cmds)
+                let Cmds { queued, host, .. } = cmds
+                bare_take_focus(mut e.pending_focus, host)
+                if !queued.is_empty() {
+                    let _ = bare_drain(app.on, mut st, mut e.pending_focus, move queued, false)
+                }
+            }
+            e.state = .Some(move st)
+        } else {
+            e.state = .None
+        }
+        e.last_out = [1u8]
+    } else if op == web_runtime.internal.HOST_ADOPT || op == web_runtime.internal.HOST_COMMIT {
+        if op == web_runtime.internal.HOST_COMMIT && !input.is_empty() && input[0u64] == 1u8 {
+            e.rec.force_clear = true
+        }
+        if std.mem.replace(mut e.state, .None) is .Some(st) {
+            bare_commit(mut e, app, st, op == web_runtime.internal.HOST_ADOPT)
+            e.state = .Some(move st)
+        }
+    } else if op == web_runtime.internal.HOST_EVENT {
+        let r = WireIn.new(input)
+        if (r.u8() ?? 0u8) == web_runtime.internal.IN_DOM {
+            let _ep = r.u32() ?? 0u32
+            let ev_code = r.u8() ?? 0u8
+            let handler_id = r.u64() ?? 0u64
+            let pl = r.bytes() ?? []
+            if std.mem.replace(mut e.state, .None) is .Some(st) {
+                let store = std.mem.replace(mut e.store, Store.new())
+                let memos = std.mem.replace(mut e.rec.memos, MemoStore.new())
+                let v = view_from_core<M>(ViewCore.new_route_with(
+                    move store, move memos, .Dom { handler_id, ev_code }, move pl,
+                ))
+                let draw_fn = app.draw
+                draw_fn(st, mut v)
+                let View { core, routed } = v
+                let ViewCore { store: rs, memos: rm, local_dirty, .. } = core
+                e.store = move rs
+                e.rec.memos = move rm
+                if !routed.is_empty() || local_dirty {
+                    let skip = bare_drain(app.on, mut st, mut e.pending_focus, move routed, !local_dirty)
+                    if !skip || !e.pending_focus.is_empty() {
+                        bare_commit(mut e, app, st, false)
+                    } else {
+                        e.last_out = []
+                    }
+                } else {
+                    e.last_out = []
+                }
+                e.state = .Some(move st)
+            }
+        }
+    } else {
+        e.last_out = []
+    }
+    let n = copy_last_out(e.last_out, mut out)
+    if n <= out.len() { e.last_out = [] }
+    let _ = std.hot.try_box_put<BareEntry<S>>(h, move e)
+    n
+}

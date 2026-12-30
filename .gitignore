@@ -3,3 +3,5 @@ build/
 artifacts/
 .DS_Store
 __pycache__/
+scripts/web_qa/node_modules/
+apps/studio_web/dist/

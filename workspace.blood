@@ -1,4 +1,19 @@
 Workspace {
     toolchain: "0.0.26"
-    members: ["packages/core", "packages/desktop", "apps/studio_desktop"]
+    members: [
+        "packages/core",
+        "packages/desktop",
+        "packages/web_runtime",
+        "packages/web_runtime/slots",
+        "packages/web_runtime/http",
+        "packages/web_runtime/dev",
+        "packages/web_runtime/build",
+        "apps/studio_desktop",
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+        Grant { via: ["watch", "walk"], caps: [.Env, .Fs], allow_ffi: true }
+    ]
 }
