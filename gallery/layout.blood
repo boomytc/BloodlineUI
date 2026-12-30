@@ -186,10 +186,28 @@ priv fn sidebar_body(s: Model, mut v: ui.View<Msg>, w: ui.Sizing) {
     let dir = bloodlineui.theme_direction(t)
     v.col("sidebar", ui.Box { w, h: .Fill, pad: ui.Insets.all(INSET),
         style: sidebar_surface_style(mut v, t) }) { mut v =>
+        let brand_r = bloodlineui.preset_control_radius(t, bloodlineui.control_metrics_for(.Md, t.density))
+        let brand_interactive = !s.scene.is_empty()
+        let brand_hov = if t.is_glass() {
+            bloodlineui.color(t.raised).with_alpha(if t.dark { 0.72 } else { 0.80 })
+        } else {
+            bloodlineui.color(t.raised)
+        }
+        let brand_st = v.style(ui.Style {
+            corners: bloodlineui.preset_corners(t), radius: brand_r,
+            hover_bg: if brand_interactive { .Some(brand_hov) } else { .None },
+            pressed_bg: if brand_interactive { .Some(bloodlineui.color(t.accent_soft)) } else { .None },
+            focus_for: if brand_interactive { v.scope_id().child("brand") } else { ui.Id.none() },
+            direction: dir
+        })
         v.row("brand", ui.Box { pad: ui.Insets.xy(INSET, 0.0), h: .Fixed { pt: 48.0 }, align: .Center, gap: bloodlineui.SPACE_SM,
-            style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            style: brand_st }) { mut v =>
             bloodlineui.text(mut v, "name", "BloodlineUI", t, bloodlineui.Text { size: 19.0, strong: true, fill: true })
             bloodlineui.badge(mut v, "count", "${SLUGS.len()}", .Neutral, t)
+        }
+        if brand_interactive {
+            v.on_click(.Open { id: "" })
+            v.describe(0u8, bloodlineui.tr(t, "BloodlineUI — Return to directory", "BloodlineUI — 返回目录"))
         }
         let jump_r = bloodlineui.preset_control_radius(t, bloodlineui.control_metrics_for(.Md, t.density))
         let jump_glass = t.is_glass()
@@ -217,7 +235,7 @@ priv fn sidebar_body(s: Model, mut v: ui.View<Msg>, w: ui.Sizing) {
                 let current = g == s.group && (s.scene.is_empty() || !s.expanded[g])
                 let state = bloodlineui.SidebarGroup { current, expanded: s.expanded[g] }
                 bloodlineui.sidebar_group(mut v, GROUP_KEYS[g], group_label(t, g), state, t,
-                    .Group { index: g }, .ToggleGroup { index: g }, { mut v, ink => group_icon(mut v, g, ink) }) { mut v =>
+                    .ToggleGroup { index: g }, { mut v, ink => group_icon(mut v, g, ink) }) { mut v =>
                     let first = 0u64
                     while first < SLUGS.len() {
                         let end = family_end(first)

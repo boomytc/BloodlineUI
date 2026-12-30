@@ -241,7 +241,7 @@ pub fn form_option_list<Msg>(mut v: ui.View<Msg>, key: str, items: [FormOption],
 
 priv fn form_check<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, title: str, on: bool, locked: bool, t: Theme, move toggle: Msg) {
     v.row(key, ui.Box { align: .Center, gap: 8.0, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
-        checkbox(mut v, "check", title, if on { .Checked } else { .Unchecked }, t, move toggle, locked)
+        checkbox_row(mut v, "check", title, if on { .Checked } else { .Unchecked }, t, move toggle, locked, .Md, !locked)
         if locked {
             text(mut v, "lock", if on { tr(t, "Required", "必选") } else { tr(t, "Unavailable", "不可用") }, t, Text { muted: true })
         }
@@ -517,7 +517,7 @@ pub fn form_preferences<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, rows: [Fo
         for i in 0..rows.len() {
             let item = rows[i]
             v.col(item.key, ui.Box { gap: SPACE_XS }) { mut v =>
-                switch(mut v, "toggle", item.title, item.enabled, t, toggle(i), SwitchSpec { disabled: item.locked, size: .Sm })
+                switch(mut v, "toggle", item.title, item.enabled, t, toggle(i), SwitchSpec { disabled: item.locked, size: .Sm, full: true })
                 if !item.consequence.is_empty() || item.locked {
                     v.row("details", ui.Box { pad: ui.Insets.xy(16.0, 0.0), gap: 8.0 }) { mut v =>
                         if !item.consequence.is_empty() { text(mut v, "detail", item.consequence, t, Text { muted: true, size: META_SIZE, fill: true }) }
@@ -717,16 +717,19 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
     v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         text(mut v, "label", label, t, Text { strong: true })
         let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
-        let inner_r = preset_inset_radius(t, ctrl_r, 3.0)
         let corners = preset_corners(t)
         let trig_h = field_height(t)
         let tog_pt = std.f32.max(24.0, trig_h - 6.0)
+        let tog_label = tr(t, "Toggle $label options", "展开或收起 $label 选项")
         v.row("trigger-bar", ui.Box { min_h: trig_h, gap: SPACE_XS, align: .Center,
             pad: ui.Insets.all(3.0),
             style: v.style(ui.Style {
                 bg: .Some(color(t.panel)),
                 border: .Some(if opened { color(t.accent) } else { color(t.border) }), border_w: 1.0,
                 corners, radius: ctrl_r,
+                hover_bg: .Some(color(t.raised)),
+                pressed_bg: .Some(color(t.accent_soft)),
+                focus_for: v.scope_id().child("trigger-bar"),
                 direction: dir
             }) }) { mut v =>
             v.row("chips", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center, pad: ui.Insets.xy(SPACE_XS, 0.0),
@@ -741,12 +744,14 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
                     text(mut v, "placeholder", placeholder, t, Text { muted: true, fill: true })
                 }
             }
-            let tog_label = tr(t, "Toggle $label options", "展开或收起 $label 选项")
-            inset_icon_target(mut v, "toggle", if opened { .ChevronUp } else { .ChevronDown },
-                tog_label, tog_pt, 14.0, inner_r, if opened { t.accent } else { t.muted }, opened, false, t, move toggle_open)
-            v.describe(if opened { ui.EXPANDED } else { 0u8 }, tog_label)
-            if opened { v.on_key(.Escape, ui.Mods {}, close.clone()) }
+            v.row("toggle", ui.Box { w: .Fixed { pt: tog_pt }, h: .Fixed { pt: tog_pt }, align: .Center, justify: .Center }) { mut v =>
+                icon(mut v, "glyph", if opened { .ChevronUp } else { .ChevronDown }, 14.0, if opened { t.accent } else { t.muted })
+            }
+            v.decorative()
         }
+        v.on_click(move toggle_open)
+        v.describe(if opened { ui.EXPANDED } else { 0u8 }, tog_label)
+        if opened { v.on_key(.Escape, ui.Mods {}, close.clone()) }
         if opened {
             let matched: Vec<u64> = []
             let matched_disabled: Vec<bool> = []

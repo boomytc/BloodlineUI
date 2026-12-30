@@ -252,13 +252,21 @@ priv fn file_row<Msg>(mut v: ui.View<Msg>, file: OpenFile, index: u64, disabled:
     let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
     let inner_r = preset_inset_radius(t, ctrl_r, inset)
     let use_glass = active && t.is_glass()
+    let outer_hov = if active {
+        if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.88 } else { 0.92 }) }
+        else { color(t.accent_soft).mix_srgb(color(t.accent), 0.06) }
+    } else if t.is_glass() {
+        color(t.raised).with_alpha(if t.dark { 0.84 } else { 0.90 })
+    } else {
+        color(t.raised)
+    }
     let outer_st = v.style(ui.Style {
         corners, radius: ctrl_r, animate: anim,
         bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if active { color(t.accent_soft) } else { ui.Color.clear() }),
         border_w: 1.0, border: .Some(if active && !full { color(t.accent) } else if use_glass { color(t.accent).with_alpha(0.32) } else { ui.Color.clear() }),
         glass: if use_glass { .Surface } else { .Flat },
         glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
-        hover_bg: .Some(if active { color(t.accent_soft) } else { color(t.raised) }),
+        hover_bg: .Some(outer_hov),
         direction: dir
     })
     v.row(file.id, ui.Box { w: width, min_h: ROW_HEIGHT, align: .Center, gap: SPACE_XS,
@@ -267,8 +275,6 @@ priv fn file_row<Msg>(mut v: ui.View<Msg>, file: OpenFile, index: u64, disabled:
             focus_for: v.scope_id().child("file"),
             corners, radius: inner_r, animate: anim,
             bg: .Some(ui.Color.clear()),
-            hover_bg: .Some(if active { color(t.accent).with_alpha(0.08) } else { color(t.raised) }),
-            pressed_bg: .Some(if active { color(t.accent).with_alpha(0.15) } else { color(t.accent_soft) }),
             direction: dir
         })
         v.row("file", ui.Box { w: width, min_h: inner_h, gap: SPACE_SM,
@@ -412,6 +418,14 @@ pub fn hierarchy_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, entries
             let is_sel = selected == d.id
             let use_glass = is_sel && t.is_glass()
             let depth_pad = std.num.min(d.level, 4u64).to_f32() * SPACE_LG
+            let row_hov = if is_sel {
+                if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.88 } else { 0.92 }) }
+                else { color(t.accent_soft).mix_srgb(color(t.accent), 0.06) }
+            } else if t.is_glass() {
+                color(t.raised).with_alpha(if t.dark { 0.84 } else { 0.90 })
+            } else {
+                color(t.raised)
+            }
             let row_st = v.style(ui.Style {
                 corners, radius: ctrl_r, animate: anim,
                 bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if is_sel { color(t.accent_soft) } else { ui.Color.clear() }),
@@ -419,7 +433,7 @@ pub fn hierarchy_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, entries
                 border_w: if use_glass { 1.0 } else { 0.0 },
                 glass: if use_glass { .Surface } else { .Flat },
                 glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
-                hover_bg: .Some(if is_sel { color(t.accent_soft) } else { color(t.raised) }),
+                hover_bg: .Some(row_hov),
                 direction: dir
             })
             v.row(d.id, ui.Box { min_h: ROW_HEIGHT, align: .Center, gap: SPACE_XS, pad: ui.Insets.all(inset), style: row_st }) { mut v =>
@@ -441,8 +455,6 @@ pub fn hierarchy_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, entries
                     focus_for: v.scope_id().child("select"),
                     corners, radius: inner_r, animate: anim,
                     bg: .Some(ui.Color.clear()),
-                    hover_bg: .Some(if is_sel { color(t.accent).with_alpha(0.08) } else { color(t.raised) }),
-                    pressed_bg: .Some(if is_sel { color(t.accent).with_alpha(0.15) } else { color(t.accent_soft) }),
                     direction: dir
                 })
                 v.row("select", ui.Box { w: .Fill, min_h: inner_h, gap: SPACE_SM,
@@ -1752,18 +1764,25 @@ priv fn dock_pane_view<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, pane:
                         let tab_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
                         let tab_inner_r = preset_inset_radius(t, tab_r, 3.0)
                         let tab_bg = if tab_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if active { color(t.accent_soft) } else { ui.Color.clear() }
+                        let tab_hov = if active {
+                            if tab_glass { color(t.accent_soft).with_alpha(if t.dark { 0.88 } else { 0.92 }) }
+                            else { color(t.accent_soft).mix_srgb(color(t.accent), 0.06) }
+                        } else if t.is_glass() {
+                            color(t.panel).with_alpha(if t.dark { 0.72 } else { 0.84 })
+                        } else {
+                            color(t.panel)
+                        }
                         let tab_edge = if active { color(t.accent) } else { color(t.border) }
                         let tab_st = v.style(ui.Style {
                             bg: .Some(tab_bg), border: .Some(tab_edge), border_w: 1.0, corners: tab_corners, radius: tab_r,
                             glass: if tab_glass { .Surface } else { .Flat },
                             glass_rim: if tab_glass { .Some(glass_rim_for(t, false)) } else { .None },
+                            hover_bg: .Some(tab_hov),
                             pad: ui.Insets.all(3.0), direction: dir
                         })
                         v.row(tab.id, ui.Box { w: .Hug, min_h: 30.0, align: .Center, gap: 2.0, style: tab_st }) { mut v =>
                             let sel_st = v.style(ui.Style {
                                 corners: tab_corners, radius: tab_inner_r, pad: ui.Insets.xy(SPACE_SM, 0.0),
-                                hover_bg: .Some(if active { color(t.accent).with_alpha(0.08) } else { color(t.raised) }),
-                                pressed_bg: .Some(if active { color(t.accent).with_alpha(0.15) } else { color(t.accent_soft) }),
                                 focus_for: v.scope_id().child("select")
                             })
                             v.row("select", ui.Box { w: .Hug, min_h: 24.0, align: .Center, style: sel_st }) { mut v =>
@@ -1807,6 +1826,9 @@ priv fn dock_pane_view<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, pane:
                                     let clamped_i = if raw_dest < 0 { 0u64 } else { raw_dest.to_u64() }
                                     let (f, dest) = reorder_move_index(tab_count, ti, clamped_i)
                                     if f != dest { return .Some(on_action(.ReorderTab { pane: pi, from: f, to: dest })) }
+                                }
+                                if std.f32.abs(ev.dx) < 8.0 && std.f32.abs(ev.dy) < 8.0 {
+                                    return .Some(on_action(.SelectTab { pane: pi, tab: ti }))
                                 }
                                 .None
                             }

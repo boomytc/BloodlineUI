@@ -58,7 +58,7 @@ BloodlineUI 在 Blood 0.0.26 原生 Metal 光学管线上提供产品级液态�
 当一行内同时承载主选择目标与次级图标操作（展开箭头、关闭按钮、行操作菜单、移除按钮）时，遵循统一几何规范：
 
 - **单一外轮廓 + 同心内嵌目标**：外层复合行使用统一高度（如 `ROW_HEIGHT` 40 点）、统一背景/悬停与外圆角 `outer`，内嵌图标目标通过共享私有原语 `inset_icon_target` 绘制，尺寸收窄至 `outer_h - 2 * inset`，内圆角由 `preset_inset_radius(t, outer, inset)` 计算，消除按钮外挂灰块与基线高低差。
-- **全库一致落点**：`sidebar_group`、`file_row`（`document_strip` 与 `document_index`）、`hierarchy_index`、`dock_area` 标签栏、`tag` 移除按钮、`form_multi_combobox` 标签芯片、`data_table_pro` 展开/行菜单按钮、`virtual_tree`、`alert_banner` 与 `sortable_list` 均按此规范统一对齐、悬停色阶与 RTL 方向镜像。
+- **全库一致落点**：`file_row`（`document_strip` 与 `document_index`）、`hierarchy_index`、`dock_area` 标签栏、`tag` 移除按钮、`data_table_pro` 展开/行菜单按钮、`virtual_tree`、`alert_banner` 与 `sortable_list` 均按此规范统一对齐、全行悬停无嵌套内胶囊重影与 RTL 方向镜像；`sidebar_group` 与 `form_multi_combobox` 触发条则整行统一承担展开/收起交互，消除无效死点与内层双胶囊光晕。
 
 ## 无头状态机、虚拟化与独立工作流组件
 
@@ -70,7 +70,7 @@ BloodlineUI 在 Blood 0.0.26 原生 Metal 光学管线上提供产品级液态�
 
 ## Studio 中的浏览与试用
 
-宽窗（>= 960 点）侧栏将打开目录与展开分组拆分为共享同一 40 点轮廓的两个独立键盘焦点目标。将焦点移到内嵌箭头按钮后，LTR 下按右箭头展开、左箭头收起（RTL 下自动镜像）。收起当前分组时，父级保留高亮提示，点击可重新展开并保留演示草稿。Studio 外壳与当前 `StylePreset` 完全同步：根背景统一使用 `page_backdrop_style`，`LiquidGlass` 下宽窗侧栏以 12 点外边距悬浮于渐变画布之上（16 点 `.Squircle` 玻璃面、移除通高分割线）且激活页签呈胶囊玻璃态，`Elevated` 下侧栏带柔和阴影分层且激活页签呈柔色抬升胶囊，`Editorial` 下保持 1 点建筑细线与陶土红框选，`Standard` 下呈现克制原生边栏与下划线页签。窄窗（< 960 点）切换为同风格顶部大类导航与设置浮层。目录按场景族排成一至三列并按行对齐底边（`h: .Fill`），滚动区顶部呈现 12 点淡出边缘（`scroll_fade_top`）。
+宽窗（>= 960 点）侧栏将每个大类标题（`sidebar_group`）统一为单一 40 点整行点击展开/收起按钮（点击图标、标题、留白或箭头均即时展开或收起，无内嵌双胶囊边界）；焦点位于分组头时，LTR 下按右箭头展开、左箭头收起（RTL 下自动镜像）。在目录视图下展开某一分类会同步切换右侧目录至该分类；在具体示例页展开或收起任意分组均保留当前示例与草稿状态，点击顶部 `BloodlineUI` 品牌标识（或窄窗顶栏品牌）可随时返回目录。Studio 外壳与当前 `StylePreset` 完全同步：根背景统一使用 `page_backdrop_style`，`LiquidGlass` 下宽窗侧栏以 12 点外边距悬浮于渐变画布之上（16 点 `.Squircle` 玻璃面、移除通高分割线）且激活页签呈胶囊玻璃态，`Elevated` 下侧栏带柔和阴影分层且激活页签呈柔色抬升胶囊，`Editorial` 下保持 1 点建筑细线与陶土红框选，`Standard` 下呈现克制原生边栏与下划线页签。窄窗（< 960 点）切换为同风格顶部大类导航与设置浮层。目录按场景族排成一至三列并按行对齐底边（`h: .Fill`），滚动区顶部呈现 12 点淡出边缘（`scroll_fade_top`）。
 
 - **快速跳转**：按 `Cmd+K` 或点击侧栏/顶栏的 **Jump to pattern / 快速跳转设计** 打开基于 `command_palette_frosted` 的真浮层搜索面板，支持按中英文设计名、场景族或大类实时筛选，按 `Escape`、再次按 `Cmd+K` 或点击遮罩关闭。
 - **精简双行底栏与显示设置浮层**：宽窗侧栏底部收敛为清爽的双行控制区——上方为 **Style · &lt;当前风格&gt; / 风格 · &lt;当前风格&gt;** 入口按钮（一键打开带完整语义标签的 `Display & Accessibility` 浮层，集中提供四套 `StylePreset`、三档 `Density`、高对比度 `AAA`、`RTL` 与减少动态效果开关，在 `LiquidGlass` 下附带外投影与实时雾化背景），下方为样式统一的深浅外观与中英双语双键行；窄窗通过顶栏齿轮按钮打开同一浮层。切换任何设置均保留当前演示输入。
@@ -85,7 +85,7 @@ BloodlineUI 在 Blood 0.0.26 原生 Metal 光学管线上提供产品级液态�
 | 控件密度与预设圆角 | `ControlSize` × `Density` 由 `control_metrics_for` 统一驱动；外圆角与同心内圆角由 `preset_surface_radius`、`preset_popup_radius`、`preset_control_radius`、`preset_inset_radius` 统一解析。 |
 | 记录和卡片 | `ROW_HEIGHT` 40 作为单行最小高度，`CONTROL_INSET` 12 用于表头与各行，`surface` / `surface_style` 用于独立内容面。 |
 | 浮层与桌面组合 | `overlay_backdrop` / `overlay_floating` / `glass_sheet` / `popup_surface_style` 统一真浮层表面；`resizable_split`、`resizable_multi_split`、`dock_area`、`drawer_sheet`、`data_table` / `data_table_pro` 与工作流组件在窄窗下自动切换紧凑布局。 |
-| 多级导航 | 宿主传入 `SidebarGroup { current, expanded }`，由 `sidebar_group` 分发打开和折叠消息，用 `sidebar_item` 表示可换行子项，展开箭头与缩进自动适配 RTL。 |
+| 多级导航 | 宿主传入 `SidebarGroup { current, expanded }`，由 `sidebar_group` 整行统一分发折叠/展开消息（`move toggle: Msg`），用 `sidebar_item` 表示可换行子项，展开箭头与缩进自动适配 RTL。 |
 | 读数与状态 | `number` 使用等宽数字和右对齐。核验成功、待处理风险、冲突分别使用 `success`、`warning`、`danger`（及对应 `*_soft` 底色）并保留状态文字。 |
 
 ## 状态与场景索引

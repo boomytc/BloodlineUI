@@ -666,9 +666,8 @@ pub fn toggle_group<Msg>(mut v: ui.View<Msg>, key: str, items: [ToggleItem], act
 @derive(Copy, Eq)
 pub enum CheckState { Unchecked, Checked, Indeterminate }
 
-/// Custom themed tri-state checkbox respecting Theme, density, RTL and native keyboard activation.
-pub fn checkbox<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, state: CheckState, t: Theme,
-    move on_toggle: Msg, disabled: bool = false, size: ControlSize = .Md) {
+priv fn checkbox_row<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, state: CheckState, t: Theme,
+    move on_toggle: Msg, disabled: bool, size: ControlSize, full: bool) {
     let m = control_metrics_for(size, t.density)
     let box_pt = std.f32.max(16.0, m.icon_pt + 2.0)
     let active = state != .Unchecked
@@ -679,10 +678,11 @@ pub fn checkbox<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, state
     let row_st = v.style(ui.Style {
         corners: preset_corners(t), radius: preset_control_radius(t, m), pad: ui.Insets.xy(SPACE_XS, 0.0),
         hover_bg: .Some(if disabled { ui.Color.clear() } else { color(t.raised).with_alpha(0.6) }),
+        pressed_bg: .Some(if disabled { ui.Color.clear() } else { color(t.accent_soft) }),
         focus_for: if disabled { ui.Id.none() } else { v.scope_id().child(key) },
         direction: theme_direction(t)
     })
-    v.row(key, ui.Box { w: .Hug, min_h: m.height, align: .Center, gap: SPACE_SM, style: row_st }) { mut v =>
+    v.row(key, ui.Box { w: if full { .Fill } else { .Hug }, min_h: m.height, align: .Center, gap: SPACE_SM, style: row_st }) { mut v =>
         v.row("box", ui.Box { w: .Fixed { pt: box_pt }, h: .Fixed { pt: box_pt }, align: .Center, justify: .Center,
             style: v.style(ui.Style { bg: .Some(box_bg), border: .Some(box_border), border_w: 1.5, corners: preset_corners(t), radius: box_r }) }) { mut v =>
             match state {
@@ -692,7 +692,7 @@ pub fn checkbox<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, state
             }
         }
         if !label.is_empty() {
-            text(mut v, "label", label, t, Text { size: m.font_pt, muted: disabled })
+            text(mut v, "label", label, t, Text { size: m.font_pt, muted: disabled, fill: full })
         }
     }
     if !disabled {
@@ -710,11 +710,18 @@ pub fn checkbox<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, state
     if !label.is_empty() { v.describe_click_label(label) }
 }
 
+/// Custom themed tri-state checkbox respecting Theme, density, RTL and native keyboard activation.
+pub fn checkbox<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, state: CheckState, t: Theme,
+    move on_toggle: Msg, disabled: bool = false, size: ControlSize = .Md) {
+    checkbox_row(mut v, key, label, state, t, move on_toggle, disabled, size, false)
+}
+
 /// Display and interaction options for a themed switch.
 @derive(Copy)
 pub struct SwitchSpec {
     pub disabled: bool = false
     pub size: ControlSize = .Md
+    pub full: bool = false
 }
 
 /// Custom themed toggle switch with pill track, smooth knob and accessible switch semantics.
@@ -733,12 +740,13 @@ pub fn switch<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, checked
     let dir = theme_direction(t)
     let anim = !t.is_reduced_motion()
     let row_st = v.style(ui.Style {
-        radius: m.radius, pad: ui.Insets.xy(SPACE_XS, 0.0),
+        corners: preset_corners(t), radius: preset_control_radius(t, m), pad: ui.Insets.xy(SPACE_XS, 0.0),
         hover_bg: .Some(if spec.disabled { ui.Color.clear() } else { color(t.raised).with_alpha(0.6) }),
+        pressed_bg: .Some(if spec.disabled { ui.Color.clear() } else { color(t.accent_soft) }),
         focus_for: if spec.disabled { ui.Id.none() } else { v.scope_id().child(key) },
         direction: dir
     })
-    v.row(key, ui.Box { w: .Hug, min_h: m.height, align: .Center, gap: SPACE_SM, style: row_st }) { mut v =>
+    v.row(key, ui.Box { w: if spec.full { .Fill } else { .Hug }, min_h: m.height, align: .Center, gap: SPACE_SM, style: row_st }) { mut v =>
         v.row("track", ui.Box { w: .Fixed { pt: track_w }, h: .Fixed { pt: track_h }, align: .Center,
             justify: if checked { .End } else { .Start }, pad: ui.Insets.all(2.0),
             style: v.style(ui.Style { bg: .Some(track_bg), radius: track_h * 0.5, animate: anim, direction: dir }) }) { mut v =>
@@ -746,7 +754,7 @@ pub fn switch<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, checked
                 style: v.style(ui.Style { bg: .Some(knob_bg), radius: knob_pt * 0.5, animate: anim }) })
         }
         if !label.is_empty() {
-            text(mut v, "label", label, t, Text { size: m.font_pt, muted: spec.disabled })
+            text(mut v, "label", label, t, Text { size: m.font_pt, muted: spec.disabled, fill: spec.full })
         }
     }
     if !spec.disabled {
@@ -791,8 +799,9 @@ pub fn radio_group<Msg>(mut v: ui.View<Msg>, key: str, options: [RadioOption], s
         let ring_edge = if opt.disabled { color(t.border) } else if is_sel { color(t.accent) } else { color(t.muted) }
         let ring_bg = if opt.disabled { color(t.raised) } else { color(t.panel) }
         let item_st = v.style(ui.Style {
-            radius: m.radius, pad: ui.Insets.xy(SPACE_XS, 4.0),
+            corners: preset_corners(t), radius: preset_control_radius(t, m), pad: ui.Insets.xy(SPACE_XS, 4.0),
             hover_bg: .Some(if opt.disabled { ui.Color.clear() } else { color(t.raised).with_alpha(0.6) }),
+            pressed_bg: .Some(if opt.disabled { ui.Color.clear() } else { color(t.accent_soft) }),
             focus_for: if opt.disabled { ui.Id.none() } else { v.scope_id().child(opt.key) },
             direction: dir
         })
@@ -1274,6 +1283,7 @@ pub fn tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t: T
     let edge = if selected { color(if tone == .Neutral { t.accent } else { ink }) }
         else if use_glass { glass_rim_ink(t) }
         else { color(t.border) }
+    let has_sel = on_select.is_some()
     let has_rem = on_remove.is_some()
     let corners: ui.CornerShape = if use_glass { .Capsule } else { preset_corners(t) }
     let outer_r: f32 = if use_glass { 12.0 }
@@ -1284,6 +1294,11 @@ pub fn tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t: T
     let lead_pad = SPACE_SM
     let trail_pad = if has_rem { 2.0 } else { SPACE_SM }
     let pad = ui.Insets { left: lead_pad, top: 2.0, right: trail_pad, bottom: 2.0, specified: true }
+    let outer_hov = if use_glass {
+        color(bg).mix_srgb(color(ink), 0.10).with_alpha(if t.dark { 0.88 } else { 0.92 })
+    } else {
+        color(bg).mix_srgb(color(ink), 0.08)
+    }
     v.row(key, ui.Box { w: .Hug, min_h: 24.0, align: .Center, gap: SPACE_XS, pad,
         style: v.style(ui.Style {
             bg: .Some(if use_glass { color(bg).with_alpha(if t.dark { 0.78 } else { 0.84 }) } else { color(bg) }),
@@ -1291,14 +1306,13 @@ pub fn tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t: T
             corners, radius: if use_glass { 0.0 } else { outer_r },
             glass: if use_glass { .Pill } else { .Flat },
             glass_rim: if use_glass { .Some(glass_rim_for(t, true)) } else { .None },
+            hover_bg: if has_sel { .Some(outer_hov) } else { .None },
             direction: theme_direction(t)
         }) }) { mut v =>
         if move on_select is .Some(sel_msg) {
             v.row("select", ui.Box { w: .Hug, min_h: 20.0, align: .Center, pad: ui.Insets.xy(2.0, 0.0),
                 style: v.style(ui.Style {
                     corners, radius: inner_r,
-                    hover_bg: .Some(color(ink).with_alpha(0.12)),
-                    pressed_bg: .Some(color(ink).with_alpha(0.20)),
                     focus_for: v.scope_id().child("select")
                 }) }) { mut v =>
                 text(mut v, "label", label, t, Text { size: 12.0, strong: true, ink: .Some(ink) })

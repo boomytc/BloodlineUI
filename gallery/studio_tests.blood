@@ -41,7 +41,7 @@ test "every design builds a native semantic layout at regular and narrow widths"
     }
 }
 
-test "disclosing a group keeps keyboard focus, location and draft" {
+test "disclosing a group keeps keyboard focus, location and draft, and directory headers expand on first click" {
     let m = studio_model(false, "pattern:form-quick")
     m.pattern_text = "Studio"
     let scene = ui.Scene.open<Msg>(1200, 1200.0, 800.0)
@@ -50,14 +50,14 @@ test "disclosing a group keeps keyboard focus, location and draft" {
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     let groups = studio_root().child("sidebar").child("groups")
     let forms = groups.child("forms").child("header")
-    scene.input(mut m, .Activate { id: forms.child("toggle") })
+    scene.input(mut m, .Activate { id: forms })
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    assert !m.expanded[1]
-    scene.input(mut m, .Activate { id: forms.child("open") })
+    assert !m.expanded[1] && m.scene == "pattern:form-quick" && m.pattern_text == "Studio"
+    scene.input(mut m, .Activate { id: forms })
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     assert m.expanded[1] && m.scene == "pattern:form-quick" && m.pattern_text == "Studio"
     let data = groups.child("data")
-    let id = data.child("header").child("toggle")
+    let id = data.child("header")
     let records = data.child("items").child("pattern:data-record-readable")
     assert scene.rect_of(records).is_none()
     scene.input(mut m, .Focus { id })
@@ -73,6 +73,25 @@ test "disclosing a group keeps keyboard focus, location and draft" {
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     scene.input(mut m, .Activate { id: records })
     assert m.group == 2 && m.scene == "pattern:data-record-readable" && m.pattern_text.is_empty()
+
+    // Clicking the sidebar brand returns cleanly to the Directory view, where clicking a group header
+    // immediately expands it AND updates the right-hand directory to that category.
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: studio_root().child("sidebar").child("brand") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.scene.is_empty() && m.group == 2
+    scene.input(mut m, .Activate { id: groups.child("navigation").child("header") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.scene.is_empty() && m.group == 0 && m.expanded[0]
+
+    // Narrow topbar brand also returns cleanly to the Directory view when viewing a pattern.
+    let nm = studio_model(false, "pattern:form-quick")
+    let nscene = ui.Scene.open<Msg>(1200, 640.0, 800.0)
+    nscene.prefer(.Instant)
+    let _ = nscene.step_outline(nm, mut shell, ui.OutlineText {})
+    nscene.input(mut nm, .Activate { id: studio_root().child("header").child("top").child("brand") })
+    let _ = nscene.step_outline(nm, mut shell, ui.OutlineText {})
+    assert nm.scene.is_empty() && nm.group == 1
 }
 
 test "studio keeps heading, demo and numeric columns on a common grid" {

@@ -30,7 +30,7 @@
   - `QUAD_GLASS` (specular rim + tinted fill) has no frame cap and serves panels, bars, pills, and glass buttons. Because `QUAD_GLASS` repurposes shadow lanes for rim lighting, `glass_sheet` wraps the frosted sheet in an outer transparent shadow container.
   - Hardware `frost` is restricted to transient overlays (`overlay: true && frosted: true`) to stay strictly within `MAX_FROSTED = 8`/frame.
   - Never apply Liquid Glass to dense body/data rows (table cells, virtual list rows, diff lines, compact form lists).
-- **Concentric alignment**: Compound rows (`sidebar_group`, `document_strip`/`document_index`, `hierarchy_index`, `dock_area` tabs, `tag`, `form_multi_combobox`, `data_table_pro`) share a single outer pill with inset secondary icon targets sized with `preset_inset_radius(t, outer, inset)` and mirrored automatically under RTL.
+- **Concentric alignment & unified hit targets**: Compound rows (`document_strip`/`document_index`, `hierarchy_index`, `dock_area` tabs, `tag`, `data_table_pro`) share a single outer pill with whole-row outer hover (zero nested double-pill hover halo) and concentric inset secondary icon targets sized with `preset_inset_radius(t, outer, inset)`. `sidebar_group` and `form_multi_combobox` trigger bars are unified full-row click-to-toggle targets (eliminating dead clicks and nested inner capsules), mirrored automatically under RTL.
 
 ## Public API by Module (`packages/kit`, namespace `bloodlineui`)
 
@@ -110,7 +110,7 @@ blood lint packages/kit gallery             # 0 lint findings
 blood test bloodlineui                      # 94 passed, 0 failed
 blood test studio                           # 16 passed, 0 failed
 ./start.sh --build-only                     # builds build/bloodlineui-studio
-python3 scripts/interactions.py             # 89 / 89 native interaction probes
+python3 scripts/interactions.py             # 93 / 93 native interaction probes
 python3 scripts/verify.py                   # 276 / 276 headless Metal PNGs
 ```
 

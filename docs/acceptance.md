@@ -1,5 +1,33 @@
 # 本地原生验收
 
+## 交互打磨、整行点击热区与零双胶囊悬停光晕验收（2026-12-30，Blood 0.0.26）
+
+在 macOS arm64、Blood 0.0.26（`.blood/toolchains/0.0.26/`）上，面向全库组件与 Studio 壳层完成交互热区与悬停反馈专项审计与修复：
+
+1. **统一 `sidebar_group` 单一点击展开行**：移除 `sidebar_group` 拆分双目标（`open` + `toggle`），签名收敛为单一 `move toggle: Msg`，整行 `"header"`（图标、标题、留白、右侧装饰箭头）承担统一点击展开/收起热区，保留 RTL 感知左右键折叠与完整 `SELECTABLE`/`SELECTED`/`EXPANDED` 语义，彻底消除 `LiquidGlass` 胶囊内层嵌套双胶囊光晕与标题区点击无反馈问题。
+2. **Studio 目录与品牌导航闭环**：`.ToggleGroup(index)` 立即切换展开态，且在目录页展开新分类时同步切换右侧目录至该分类（示例页展开/收起则保留当前演示草稿）；宽窗侧栏与窄窗顶栏 `BloodlineUI` 品牌标识在示例页可点击返回目录并带柔和悬停反馈；设置浮层三枚开关升级为整行点击热区。
+3. **全库复合行悬停与热区修复**：
+   - `file_row`（`document_strip`/`document_index`）、`hierarchy_index`、`dock_area` 标签与 `tag`：将主区域悬停统一提升至外层轮廓，移除内层 `"file"`/`"select"` 叠加 `hover_bg`，消除 `LiquidGlass` 及全预设下的内嵌双胶囊悬停接缝，同时保留次级关闭/展开图标的同心内嵌悬停反馈。
+   - `dock_area`：修复 `v.on_drag` 吞掉普通鼠标点击导致标签必须依赖键盘 `.Activate` 才能切换的问题，小位移松手（`< 8pt`）直接触发 `.SelectTab`。
+   - `form_multi_combobox`：将整条 `"trigger-bar"` 升级为统一点击展开/收起热区并补齐悬停/按压反馈，同时保留芯片 `×` 移除按钮独立点击而不误触下拉切换。
+   - `checkbox` / `switch` / `radio_group` / `form_checklist` / `form_permissions` / `form_preferences` / `accordion` / `accordion_list` / `details(.Expand)` / `data_table_pro`：补齐按压反馈、预设圆角一致性、纵向表单行整行点击（`full: true` / `checkbox_row`）以及可展开表格行 `ui.EXPANDED` 无障碍标志。
+
+### 实测结果（当前基线）
+
+| 项目 | 结果 |
+|---|---|
+| `python3 scripts/catalog.py --check` | 通过（34 类场景、120 种设计，目录与 Studio 注册表零漂移） |
+| `python3 scripts/contrast.py` | 10 套调色板 × 32 组 = **320 组** WCAG 对比度全部通过 |
+| `blood lint packages/kit gallery` | 通过（**0 条**提示 / `ok: 0 lint findings`） |
+| `blood test bloodlineui` | **94 / 94** 通过（0 失败、0 跳过、0 拒绝） |
+| `blood test studio` | **16 / 16** 通过（0 失败、0 跳过、0 拒绝）；无头单元测试合计 **110 / 110** 通过 |
+| `./start.sh --build-only` | 通过（`build/bloodlineui-studio`） |
+| `python3 scripts/interactions.py` | **93 / 93** 原生交互探针全部通过（新增 `sidebar-directory-expand`、`sidebar-directory-switch-expand`、`sidebar-brand-directory`、`multi-combobox-bar-toggle`，并将 `dock-area-tab-zoom` 升级为真实鼠标 `--click`） |
+| `python3 scripts/verify.py` | **276 / 276** 张有效无头 Metal PNG 截图 |
+| 真实 Metal PNG 目视核验 | 核验 `LiquidGlass` 中文目录页点击 `导航与布局` 整行即时展开且胶囊内零双层光晕、`form-multi-combobox` 点击空白触发条收起下拉、以及 `dock-area` 真实鼠标点击切换至 `发布计划.md` 且零内嵌双胶囊光晕 |
+
+---
+
 ## 视觉精细度、四套差异化风格调色板与 Studio 壳层同步验收（2026-12-30，Blood 0.0.26）
 
 在 macOS arm64、Blood 0.0.26（`.blood/toolchains/0.0.26/`）上，面向全部 4 套 `StylePreset` 与真实 Metal 截图完成三波次视觉精细度与产品级壳层升级：

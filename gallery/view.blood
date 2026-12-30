@@ -304,9 +304,9 @@ priv fn studio_a11y_panel(s: Model, mut v: ui.View<Msg>) {
                         bloodlineui.segmented_control(mut v, "density", dens_items, density_index(t.density), t,
                             { i => .SetDensity { value: density_from_index(i) } }, .Sm, true, 288.0)
                     }
-                    bloodlineui.switch(mut v, "hc", bloodlineui.tr(t, "High contrast (AAA)", "高对比度 (AAA)"), t.is_high_contrast(), t, .ToggleHighContrast)
-                    bloodlineui.switch(mut v, "rtl", bloodlineui.tr(t, "Right-to-left layout (RTL)", "从右到左布局 (RTL)"), t.is_rtl(), t, .ToggleRtl)
-                    bloodlineui.switch(mut v, "motion", bloodlineui.tr(t, "Reduced motion", "减少动态效果"), t.is_reduced_motion(), t, .ToggleReducedMotion)
+                    bloodlineui.switch(mut v, "hc", bloodlineui.tr(t, "High contrast (AAA)", "高对比度 (AAA)"), t.is_high_contrast(), t, .ToggleHighContrast, bloodlineui.SwitchSpec { full: true })
+                    bloodlineui.switch(mut v, "rtl", bloodlineui.tr(t, "Right-to-left layout (RTL)", "从右到左布局 (RTL)"), t.is_rtl(), t, .ToggleRtl, bloodlineui.SwitchSpec { full: true })
+                    bloodlineui.switch(mut v, "motion", bloodlineui.tr(t, "Reduced motion", "减少动态效果"), t.is_reduced_motion(), t, .ToggleReducedMotion, bloodlineui.SwitchSpec { full: true })
                 }
             }
             v.describe_dialog()
@@ -331,7 +331,7 @@ priv fn draw(s: Model, mut v: ui.View<Msg>) {
                 bloodlineui.divider(mut v, "rail-edge", t, true)
             }
         } else {
-            let brand = v.measure_text("BloodlineUI", ui.Font { size_pt: 19.0, face: ui.FACE_SEMIBOLD }).ceil()
+            let brand = v.measure_text("BloodlineUI", ui.Font { size_pt: 19.0, face: ui.FACE_SEMIBOLD }).ceil() + 2.0 * bloodlineui.SPACE_XS
             let modes = [bloodlineui.tr(t, "Dark mode", "深色模式"), bloodlineui.tr(t, "Light mode", "浅色模式")]
             let lang_modes = ["中文", "EN"]
             let mode = std.f32.max(bloodlineui.action_width(mut v, modes[0]), bloodlineui.action_width(mut v, modes[1]))
@@ -344,7 +344,28 @@ priv fn draw(s: Model, mut v: ui.View<Msg>) {
             v.col("header", ui.Box { gap: 4.0, pad: ui.Insets.xy(gutter, 10.0), style: hdr_st }) { mut v =>
                 v.row("top", ui.Box { align: .Center, gap: 6.0, pad: ui.Insets { left: INSET },
                     style: v.style(ui.Style { direction: dir }) }) { mut v =>
-                    bloodlineui.text(mut v, "brand", "BloodlineUI", t, bloodlineui.Text { size: 19.0, strong: true })
+                    let brand_interactive = !s.scene.is_empty()
+                    let brand_hov = if t.is_glass() {
+                        bloodlineui.color(t.raised).with_alpha(if t.dark { 0.72 } else { 0.80 })
+                    } else {
+                        bloodlineui.color(t.raised)
+                    }
+                    let brand_st = v.style(ui.Style {
+                        corners: bloodlineui.preset_corners(t),
+                        radius: bloodlineui.preset_control_radius(t, bloodlineui.control_metrics_for(.Sm, t.density)),
+                        hover_bg: if brand_interactive { .Some(brand_hov) } else { .None },
+                        pressed_bg: if brand_interactive { .Some(bloodlineui.color(t.accent_soft)) } else { .None },
+                        focus_for: if brand_interactive { v.scope_id().child("brand") } else { ui.Id.none() },
+                        direction: dir
+                    })
+                    v.row("brand", ui.Box { w: .Hug, h: .Fixed { pt: bloodlineui.CONTROL_HEIGHT }, align: .Center,
+                        pad: ui.Insets.xy(bloodlineui.SPACE_XS, 0.0), style: brand_st }) { mut v =>
+                        bloodlineui.text(mut v, "name", "BloodlineUI", t, bloodlineui.Text { size: 19.0, strong: true })
+                    }
+                    if brand_interactive {
+                        v.on_click(.Open { id: "" })
+                        v.describe(0u8, bloodlineui.tr(t, "BloodlineUI — Return to directory", "BloodlineUI — 返回目录"))
+                    }
                     if compact { v.spacer("space", .Fill, .Hug) }
                     else { navbar(s, mut v, room) }
                     bloodlineui.icon_button(mut v, "jump", .Search, bloodlineui.tr(t, "Jump to pattern", "快速跳转设计"), t, bloodlineui.Action { kind: .Ghost, size: .Sm }, .TogglePalette)

@@ -311,12 +311,28 @@ test "form_textarea, form_number_input, form_multi_combobox, form_date_range, fo
     scene.input(mut m, .Key { key: .Up })
     assert std.f64.abs(m.num_val - 15.0) < 0.001
 
-    // Multi-combobox: click option adds chip, click chip remove drops it.
+    // Multi-combobox: click option adds chip, pointer click on chip remove drops ONLY that tag without toggling popup,
+    // and pointer click on empty space in trigger-bar toggles popup cleanly.
     scene.input(mut m, .Activate { id: wrap.child("mcb").child("popup").child("options").child("gpu") })
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    assert m.tags.len() == 2 && id_set_contains(m.tags.view_of(), 1)
-    scene.input(mut m, .Activate { id: wrap.child("mcb").child("trigger-bar").child("chips").child("chip-ui").child("remove") })
-    assert m.tags.len() == 1 && !id_set_contains(m.tags.view_of(), 0)
+    assert m.tags.len() == 2 && id_set_contains(m.tags.view_of(), 1) && m.tag_open
+    let rem_id = wrap.child("mcb").child("trigger-bar").child("chips").child("chip-ui").child("remove")
+    let .Some(rem_r) = scene.rect_of(rem_id) else { assert false; return }
+    scene.input(mut m, .Down { x: rem_r.x + rem_r.w * 0.5, y: rem_r.y + rem_r.h * 0.5 })
+    scene.input(mut m, .Up { x: rem_r.x + rem_r.w * 0.5, y: rem_r.y + rem_r.h * 0.5 })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.tags.len() == 1 && !id_set_contains(m.tags.view_of(), 0) && m.tag_open
+    let .Some(bar_r) = scene.rect_of(wrap.child("mcb").child("trigger-bar")) else { assert false; return }
+    let empty_x = bar_r.x + bar_r.w * 0.5
+    let empty_y = bar_r.y + bar_r.h * 0.5
+    scene.input(mut m, .Down { x: empty_x, y: empty_y })
+    scene.input(mut m, .Up { x: empty_x, y: empty_y })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert !m.tag_open
+    scene.input(mut m, .Down { x: empty_x, y: empty_y })
+    scene.input(mut m, .Up { x: empty_x, y: empty_y })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.tag_open
 
     // Date range: picking an end date earlier than start normalizes so end >= start.
     scene.input(mut m, .Activate { id: wrap.child("dr").child("days").child("d-5") })

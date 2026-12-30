@@ -108,7 +108,7 @@ python3 scripts/contrast.py                 # 10 palettes × 32 pairs = 320 WCAG
 blood lint packages/kit gallery             # 0 lint findings
 blood test bloodlineui && blood test studio # 94 + 16 = 110 headless tests pass
 ./start.sh --build-only                     # build/bloodlineui-studio
-python3 scripts/interactions.py             # 89 / 89 native interaction probes pass
+python3 scripts/interactions.py             # 93 / 93 native interaction probes pass
 python3 scripts/verify.py                   # 276 / 276 headless Metal PNG captures pass
 ```
 

@@ -1,8 +1,5 @@
 namespace bloodlineui
 
-priv const SIDEBAR_INSET: f32 = 3.0
-priv const SIDEBAR_INNER_HEIGHT: f32 = ROW_HEIGHT - 2.0 * SIDEBAR_INSET
-
 priv fn sidebar_style<Msg>(mut v: ui.View<Msg>, key: str, selected: bool, t: Theme) -> ui.StyleId {
     let m = control_metrics_for(.Md, t.density)
     let preset = t.effective_style()
@@ -21,9 +18,12 @@ priv fn sidebar_style<Msg>(mut v: ui.View<Msg>, key: str, selected: bool, t: The
         else { ui.Color.clear() }
     let border_w: f32 = if use_glass || (selected && (is_edit || is_elev)) { 1.0 } else { 0.0 }
     let hov = if is_glass {
-        color(if selected { t.accent_soft } else { t.raised }).with_alpha(if t.dark { 0.86 } else { 0.90 })
+        if selected { color(t.accent_soft).with_alpha(if t.dark { 0.88 } else { 0.92 }) }
+        else { color(t.raised).with_alpha(if t.dark { 0.86 } else { 0.90 }) }
+    } else if selected {
+        color(t.accent_soft).mix_srgb(color(t.accent), 0.06)
     } else {
-        color(if selected { t.accent_soft } else { t.raised })
+        color(t.raised)
     }
     let prs = if is_glass { color(t.accent_soft).with_alpha(0.94) } else { color(t.accent_soft) }
     let focus_id = if key.is_empty() { ui.Id.none() } else { v.scope_id().child(key) }
@@ -49,10 +49,10 @@ pub struct SidebarGroup {
     pub expanded: bool = false
 }
 
-/// The landing page and disclosure are independent keyboard targets sharing one
-/// unified row pill, concentric inner radius, cohesive ink hierarchy and RTL parity.
+/// Unified click-to-toggle sidebar section header: clicking anywhere on the row
+/// expands or collapses its children, with RTL-aware arrow keys and a11y state.
 pub fn sidebar_group<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, state: SidebarGroup,
-    t: Theme, move open: Msg, move toggle: Msg, icon: (mut ui.View<Msg>, u32) -> (), children: (mut ui.View<Msg>) -> ()) {
+    t: Theme, move toggle: Msg, icon: (mut ui.View<Msg>, u32) -> (), children: (mut ui.View<Msg>) -> ()) {
     let current = state.current
     let expanded = state.expanded
     let rtl = t.is_rtl()
@@ -62,37 +62,18 @@ pub fn sidebar_group<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, 
     let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
     let ink = if current { t.accent } else { t.text }
     let toggle_ink = if current { t.accent } else { t.muted }
-    let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
-    let is_glass = t.is_glass()
-    let inner_r = if is_glass { SIDEBAR_INNER_HEIGHT * 0.5 } else { preset_inset_radius(t, ctrl_r, SIDEBAR_INSET) }
-    let corners = preset_corners(t)
-    let header_st = sidebar_style(mut v, "", current, t)
+    let toggle_label = if expanded { tr(t, "Collapse $label", "收起 $label") } else { tr(t, "Expand $label", "展开 $label") }
     v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
-        v.row("header", ui.Box { min_h: ROW_HEIGHT, align: .Center, gap: SPACE_XS,
-            pad: ui.Insets.all(SIDEBAR_INSET), style: header_st }) { mut v =>
-            let open_st = v.style(ui.Style {
-                corners: if is_glass { .Capsule } else { corners },
-                radius: if is_glass { 0.0 } else { inner_r },
-                focus_for: v.scope_id().child("open"),
-                bg: .Some(ui.Color.clear()),
-                hover_bg: .Some(if current { color(t.accent).with_alpha(0.08) } else { color(t.raised) }),
-                pressed_bg: .Some(if current { color(t.accent).with_alpha(0.15) } else { color(t.accent_soft) }),
-                direction: dir
-            })
-            v.row("open", ui.Box { w: .Fill, min_h: SIDEBAR_INNER_HEIGHT,
-                pad: ui.Insets.xy(CONTROL_INSET - SIDEBAR_INSET, 0.0),
-                align: .Center, gap: SPACE_SM, style: open_st }) { mut v =>
-                icon(mut v, ink)
-                text(mut v, "title", label, t, Text { fill: true, strong: true, ink: .Some(ink) })
-            }
-            v.on_click(move open)
-            v.describe(ui.SELECTABLE | (if current { ui.SELECTED } else { 0u8 }), label)
-            let toggle_label = if expanded { tr(t, "Collapse $label", "收起 $label") } else { tr(t, "Expand $label", "展开 $label") }
-            inset_icon_target(mut v, "toggle", if expanded { .ChevronDown } else { collapsed_glyph },
-                toggle_label, SIDEBAR_INNER_HEIGHT, 14.0, inner_r, toggle_ink, current, false, t, toggle.clone())
-            v.describe(if expanded { ui.EXPANDED } else { 0u8 }, toggle_label)
-            v.on_key(if expanded { collapse_key } else { expand_key }, ui.Mods {}, move toggle)
+        let header_st = sidebar_style(mut v, "header", current, t)
+        v.row("header", ui.Box { min_h: ROW_HEIGHT, align: .Center, gap: SPACE_SM,
+            pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: header_st }) { mut v =>
+            icon(mut v, ink)
+            text(mut v, "title", label, t, Text { fill: true, strong: true, ink: .Some(ink) })
+            bloodlineui.icon(mut v, "chevron", if expanded { .ChevronDown } else { collapsed_glyph }, 14.0, toggle_ink)
         }
+        v.on_click(toggle.clone())
+        v.on_key(if expanded { collapse_key } else { expand_key }, ui.Mods {}, move toggle)
+        v.describe(ui.SELECTABLE | (if current { ui.SELECTED } else { 0u8 }) | (if expanded { ui.EXPANDED } else { 0u8 }), toggle_label)
         if expanded {
             v.col("items", ui.Box { pad: ui.Insets { left: SPACE_XL }, style: v.style(ui.Style { direction: dir }) }) { mut v => children(mut v) }
         }

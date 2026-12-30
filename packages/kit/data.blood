@@ -65,13 +65,20 @@ pub struct Observation {
 priv fn data_hit<Msg>(mut v: ui.View<Msg>, id: ui.Id, t: Theme, chosen: bool, enabled: bool) -> ui.StyleId {
     let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
     let use_glass = chosen && t.is_glass()
+    let hov: Option<ui.Color> = if !enabled { .None }
+        else if chosen {
+            if use_glass { .Some(color(t.accent_soft).with_alpha(if t.dark { 0.88 } else { 0.92 })) }
+            else { .Some(color(t.accent_soft).mix_srgb(color(t.accent), 0.06)) }
+        } else {
+            .Some(color(t.raised))
+        }
     v.style(ui.Style {
         bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if chosen { color(t.accent_soft) } else { ui.Color.clear() }),
         border: .Some(if use_glass { color(t.accent).with_alpha(0.30) } else { ui.Color.clear() }),
         border_w: if use_glass { 1.0 } else { 0.0 },
         glass: if use_glass { .Surface } else { .Flat },
         glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
-        hover_bg: if enabled && !chosen { .Some(color(t.raised)) } else { .None },
+        hover_bg: hov,
         pressed_bg: if enabled { .Some(color(t.accent_soft)) } else { .None },
         animate: !t.is_reduced_motion(), corners: preset_corners(t), radius: ctrl_r,
         focus_for: if enabled { id } else { ui.Id.none() }
@@ -1054,7 +1061,7 @@ pub fn accordion<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [Accor
             let open = !item.disabled && i < 64u64 && ((open_mask & (1u64 << i)) != 0u64)
             v.col(item.id, ui.Box { gap: 0.0, style: v.style(ui.Style { direction: dir }) }) { mut v =>
                 let st = v.style(ui.Style {
-                    radius: inner_r, focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child("trigger") },
+                    corners: preset_corners(t), radius: inner_r, focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child("trigger") },
                     hover_bg: if item.disabled { .None } else { .Some(color(t.raised)) },
                     pressed_bg: if item.disabled { .None } else { .Some(color(t.accent_soft)) },
                     direction: dir
@@ -1147,7 +1154,7 @@ pub fn accordion_list<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [
             }
             v.col_ix(item.id, ui.Box { gap: 0.0, style: v.style(ui.Style { direction: dir }) }) { mut v =>
                 let st = v.style(ui.Style {
-                    radius: inner_r, focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child("trigger") },
+                    corners: preset_corners(t), radius: inner_r, focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child("trigger") },
                     hover_bg: if item.disabled { .None } else { .Some(color(t.raised)) },
                     pressed_bg: if item.disabled { .None } else { .Some(color(t.accent_soft)) },
                     direction: dir
@@ -1687,9 +1694,10 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                         v.col("main", ui.Box { w: .Fill, gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM), style: st }) { mut v =>
                             v.row("top", ui.Box { w: .Fill, gap: SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
                                 if config.expandable {
+                                    let exp_label = if is_expanded { tr(t, "Collapse $row_label", "收起 $row_label") } else { tr(t, "Expand $row_label", "展开 $row_label") }
                                     inset_icon_target(mut v, "expand", if is_expanded { .ChevronDown } else { collapsed_glyph },
-                                        if is_expanded { tr(t, "Collapse $row_label", "收起 $row_label") } else { tr(t, "Expand $row_label", "展开 $row_label") },
-                                        sm.height, sm.icon_pt, INSET_RADIUS, row_ctrl_ink, is_selected, false, t, on_event(.ToggleExpand { id: row.id }))
+                                        exp_label.clone(), sm.height, sm.icon_pt, INSET_RADIUS, row_ctrl_ink, is_selected, false, t, on_event(.ToggleExpand { id: row.id }))
+                                    v.describe(if is_expanded { ui.EXPANDED } else { 0u8 }, exp_label)
                                 }
                                 data_table_checkbox(mut v, "pick", row_label, tr(t, "Select $row_label", "选择 $row_label"),
                                     if is_selected { .Checked } else { .Unchecked }, row.disabled, t, on_event(.ToggleRow { id: row.id }), is_selected)
@@ -1717,9 +1725,10 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                     } else {
                         v.row("main", ui.Box { min_h: ROW_HEIGHT, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st }) { mut v =>
                             if config.expandable {
+                                let exp_label = if is_expanded { tr(t, "Collapse $row_label", "收起 $row_label") } else { tr(t, "Expand $row_label", "展开 $row_label") }
                                 inset_icon_target(mut v, "expand", if is_expanded { .ChevronDown } else { collapsed_glyph },
-                                    if is_expanded { tr(t, "Collapse $row_label", "收起 $row_label") } else { tr(t, "Expand $row_label", "展开 $row_label") },
-                                    sm.height, sm.icon_pt, INSET_RADIUS, row_ctrl_ink, is_selected, false, t, on_event(.ToggleExpand { id: row.id }))
+                                    exp_label.clone(), sm.height, sm.icon_pt, INSET_RADIUS, row_ctrl_ink, is_selected, false, t, on_event(.ToggleExpand { id: row.id }))
+                                v.describe(if is_expanded { ui.EXPANDED } else { 0u8 }, exp_label)
                             }
                             data_table_checkbox(mut v, "pick", "", tr(t, "Select $row_label", "选择 $row_label"),
                                 if is_selected { .Checked } else { .Unchecked }, row.disabled, t, on_event(.ToggleRow { id: row.id }), is_selected)

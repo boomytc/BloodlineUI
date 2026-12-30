@@ -796,8 +796,10 @@ test "dock_area supports tab switching, keyboard nav, close, drag reorder/repare
     assert scene.rect_of(left_tabs.child("t0").child("close")).is_none()
     assert scene.rect_of(left_tabs.child("t1").child("close")).is_some()
 
-    // Click tab t1 to switch active tab.
-    scene.input(mut m, .Activate { id: left_tabs.child("t1").child("select") })
+    // Real pointer click on tab t1 switches active tab even with drag-to-reorder attached.
+    let .Some(t1_click) = scene.rect_of(left_tabs.child("t1").child("select")) else { assert false; return }
+    scene.input(mut m, .Down { x: t1_click.x + t1_click.w * 0.5, y: t1_click.y + t1_click.h * 0.5 })
+    scene.input(mut m, .Up { x: t1_click.x + t1_click.w * 0.5, y: t1_click.y + t1_click.h * 0.5 })
     assert m.panes[0].active_tab == 1
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
 
@@ -908,15 +910,16 @@ test "navigation components pass ui.lint_layout with check_viewport_read and che
 priv struct CompoundAlignProbe {
     expanded: bool = false
     rtl: bool = false
-    opened_count: u64 = 0
+    glass: bool = false
 }
 
 @derive(Copy)
-priv enum CompoundAlignMsg { Open, Toggle, Noop }
+priv enum CompoundAlignMsg { Toggle, Noop }
 
 impl ui.App<CompoundAlignMsg> for CompoundAlignProbe {
     fn draw(s: CompoundAlignProbe, mut v: ui.View<CompoundAlignMsg>) {
-        let t = theme(false, .Zh).with_rtl(s.rtl)
+        let base = if s.glass { theme_styled(false, .LiquidGlass, .Zh) } else { theme(false, .Zh) }
+        let t = base.with_rtl(s.rtl)
         let files = [OpenFile { id: "f0", title: "forms.blood" }]
         let tree = [
             TreeEntry { id: "dir", title: "packages", folder: true, expanded: true },
@@ -927,8 +930,8 @@ impl ui.App<CompoundAlignMsg> for CompoundAlignProbe {
         v.col("stage", ui.Box { w: .Fill, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
             v.col("sidebar", ui.Box { w: .Fixed { pt: 232.0 }, gap: SPACE_XS }) { mut v =>
                 sidebar_group(mut v, "forms", "表单与控件", SidebarGroup { current: true, expanded: s.expanded },
-                    t, .Open, .Toggle, { mut v, ink => icon(mut v, "sym", .Layers, 16.0, ink) }) { mut v =>
-                    sidebar_item(mut v, "child", "输入框", false, t, .Open)
+                    t, .Toggle, { mut v, ink => icon(mut v, "sym", .Layers, 16.0, ink) }) { mut v =>
+                    sidebar_item(mut v, "child", "输入框", false, t, .Noop)
                 }
             }
             document_strip(mut v, "strip", files, "f0", t, { _ => .Noop }, { _ => .Noop })
@@ -942,7 +945,6 @@ impl ui.App<CompoundAlignMsg> for CompoundAlignProbe {
     }
     fn on(mut s: CompoundAlignProbe, msg: CompoundAlignMsg, mut _cmds: ui.Cmds<CompoundAlignMsg>) {
         match msg {
-            .Open => s.opened_count += 1
             .Toggle => s.expanded = !s.expanded
             .Noop => ()
         }
@@ -967,14 +969,24 @@ test "compound split rows enforce unified pill geometry, concentric heights and 
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     let stage = ui.key("stage")
 
-    // 1. sidebar_group: unified 40pt pill enclosing concentric 34pt "open" & "toggle" (3pt inset).
+    // 1. sidebar_group: single unified 40pt pill header (no nested "open" or "toggle" buttons); clicking anywhere toggles.
     let sg_hdr = stage.child("sidebar").child("forms").child("header")
     let .Some(hdr_r) = scene.rect_of(sg_hdr) else { assert false; return }
-    let .Some(open_r) = scene.rect_of(sg_hdr.child("open")) else { assert false; return }
-    let .Some(tog_r) = scene.rect_of(sg_hdr.child("toggle")) else { assert false; return }
-    assert_nested_aligned(hdr_r, open_r, tog_r, 3.0)
+    let .Some(title_r) = scene.rect_of(sg_hdr.child("title")) else { assert false; return }
+    let .Some(chev_r) = scene.rect_of(sg_hdr.child("chevron")) else { assert false; return }
+    assert scene.rect_of(sg_hdr.child("open")).is_none()
+    assert scene.rect_of(sg_hdr.child("toggle")).is_none()
     assert std.f32.abs(hdr_r.h - ROW_HEIGHT) < 0.5
-    assert open_r.x < tog_r.x
+    assert title_r.x < chev_r.x
+    // Pointer click on left title area immediately expands on first click, second click collapses.
+    scene.input(mut m, .Down { x: title_r.x + 8.0, y: title_r.y + title_r.h * 0.5 })
+    scene.input(mut m, .Up { x: title_r.x + 8.0, y: title_r.y + title_r.h * 0.5 })
+    assert m.expanded
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Down { x: chev_r.x + chev_r.w * 0.5, y: chev_r.y + chev_r.h * 0.5 })
+    scene.input(mut m, .Up { x: chev_r.x + chev_r.w * 0.5, y: chev_r.y + chev_r.h * 0.5 })
+    assert !m.expanded
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
 
     // 2. document_strip file_row: unified 40pt pill enclosing concentric 34pt "file" & "close-file".
     let f0 = stage.child("strip").child("f0")
@@ -1011,9 +1023,8 @@ test "compound split rows enforce unified pill geometry, concentric heights and 
     assert mtog_r.x >= mbar_r.x && mtog_r.x + mtog_r.w <= mbar_r.x + mbar_r.w + 0.5
     assert mtog_r.y >= mbar_r.y && mtog_r.y + mtog_r.h <= mbar_r.y + mbar_r.h + 0.5
 
-    // 7. LTR vs RTL keyboard disclosure parity on sidebar_group toggle.
-    let tog_id = sg_hdr.child("toggle")
-    scene.input(mut m, .Focus { id: tog_id })
+    // 7. LTR vs RTL keyboard disclosure parity on unified sidebar_group header.
+    scene.input(mut m, .Focus { id: sg_hdr })
     scene.input(mut m, .Key { key: .Right })
     assert m.expanded
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
@@ -1023,10 +1034,10 @@ test "compound split rows enforce unified pill geometry, concentric heights and 
     m.rtl = true
     scene.invalidate()
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    let .Some(open_rtl) = scene.rect_of(sg_hdr.child("open")) else { assert false; return }
-    let .Some(tog_rtl) = scene.rect_of(sg_hdr.child("toggle")) else { assert false; return }
-    assert tog_rtl.x < open_rtl.x
-    scene.input(mut m, .Focus { id: tog_id })
+    let .Some(title_rtl) = scene.rect_of(sg_hdr.child("title")) else { assert false; return }
+    let .Some(chev_rtl) = scene.rect_of(sg_hdr.child("chevron")) else { assert false; return }
+    assert chev_rtl.x < title_rtl.x
+    scene.input(mut m, .Focus { id: sg_hdr })
     scene.input(mut m, .Key { key: .Left })
     assert m.expanded
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
@@ -1043,6 +1054,33 @@ test "compound split rows enforce unified pill geometry, concentric heights and 
     let left_pad = item_r.x - items_r.x
     let right_pad = (items_r.x + items_r.w) - (item_r.x + item_r.w)
     assert right_pad >= SPACE_XL - 1.0 && left_pad <= 1.0
+
+    // 9. LiquidGlass compound rows keep whole-row hover on outer container and ZERO nested inner hover_bg halo.
+    m.rtl = false
+    m.glass = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let inner_ids = [f0.child("file"), dir_row.child("select"), tab1.child("select"), chip.child("select")]
+    let outer_ids = [f0, dir_row, tab1, chip]
+    let inner_seen = 0u64
+    let outer_seen = 0u64
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        for inner_id in inner_ids {
+            if nid == inner_id {
+                assert st.hover_bg.is_none()
+                inner_seen += 1
+            }
+        }
+        for outer_id in outer_ids {
+            if nid == outer_id {
+                assert st.hover_bg.is_some()
+                outer_seen += 1
+            }
+        }
+    }
+    assert inner_seen == 4u64 && outer_seen == 4u64
 }
 
 test "cascading_submenu clears stale open_parent on HighlightParent and dock_area stacks cleanly at 640pt" {

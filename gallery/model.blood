@@ -351,7 +351,12 @@ priv fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.scene = id.clone()
             fresh(mut s)
         }
-        .ToggleGroup(index) => if index < s.expanded.len() { s.expanded[index] = !s.expanded[index] }
+        .ToggleGroup(index) => if index < s.expanded.len() {
+            s.expanded[index] = !s.expanded[index]
+            if s.scene.is_empty() && s.expanded[index] {
+                s.group = index
+            }
+        }
         .Group(index) => {
             if index >= GROUP_KEYS.len() { return }
             // A folded branch represents its selected child. Reveal it without resetting the demo.
