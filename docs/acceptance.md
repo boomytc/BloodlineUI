@@ -1,5 +1,35 @@
 # 本地原生验收
 
+## 视觉精细度、四套差异化风格调色板与 Studio 壳层同步验收（2026-12-30，Blood 0.0.26）
+
+在 macOS arm64、Blood 0.0.26（`.blood/toolchains/0.0.26/`）上，面向全部 4 套 `StylePreset` 与真实 Metal 截图完成三波次视觉精细度与产品级壳层升级：
+
+1. **波次 1 — 四套差异化 WCAG 调色板与硬件光学基座**：为 `Standard`、`LiquidGlass`（冰川冷调 + `page_backdrop_style` 纵向渐变画布 + 校准 `GlassRim` + `.Capsule` 胶囊族）、`Editorial`（暖纸张/深浓缩咖啡 + 陶土红强调 + 2pt 锐角 + 1pt/1.5pt 细线零投影）与 `Elevated`（内凹冷调画布 + 纯白抬升卡片 + 靛紫强调 + 实体多层投影）建立独立色板；`scripts/contrast.py` 扩展至 **10 套调色板 × 32 组 = 320 组 WCAG 色对**（8 套 AA >= 4.70∶1 + 2 套 AAA >= 7.52∶1）；新增 `field_style_sized`（`FieldStyleSpec`）解决 `.Sm` 下行部裁切与空态占位色对比，新增 `Maximize`/`Minimize` 矢量图标（共 46 枚）与全量原语风格同步。
+2. **波次 2 — 组件视觉精细度与几何修复**：
+   - `forms.blood`：`form_color_picker` SV 色板改为无三角形双层渐变零接缝渲染 + 双环取色准星 + 描边色相滑块；`form_number_input` 收敛为紧凑统一框条（`max_w: 220`）；`form_time_picker` 标题与徽标右对齐；`form_textarea` 代码模式新增着色行号槽与 1pt 竖线分割；浮层下拉在 `LiquidGlass` 下补齐 `overlay_glass_shadow_style`。
+   - `navigation.blood`：`resizable_multi_split` 三栏统一等高；`drawer_sheet` 主画布与抽屉顶底齐平；`cascading_submenu` 垂直对齐触发父项并按需保留勾选列（`MenuCheckLane`）；`dock_area` 升级为 `Maximize`/`Minimize` 图标、着色标签栏与 260pt 工作区高度。
+   - `data.blood`：`chart_view` 数据点修复为正圆 + 活动光环、X 轴 7 日标签与刻度精准对齐并支持选中态悬浮提示卡；`data_table_pro` 桌面搜索与筛选单行合流、主列锁定态配锁图标与柔色胶囊、640px 窄窗紧凑布局清晰不折断；`virtual_list`/`virtual_table`/`virtual_tree` 增加 RTL 自适应 5pt 比例滚动条；`sortable_list` 改为单一外框 + 1pt 细线分割。
+   - `feedback.blood` & `workflows.blood`：通知/气泡/弹窗补齐 `LiquidGlass` 外投影；`diff_viewer` 拆分独立 14pt `+`/`-` 前缀槽避免粘连与窄窗折行错位；对话流与终端主操作宽窗行内右对齐。
+3. **波次 3 — Studio 壳层风格同步、侧栏降噪与示例打磨**：
+   - `gallery/view.blood` & `gallery/layout.blood`：Studio 根容器接入 `page_backdrop_style`；`LiquidGlass` 宽窗侧栏以 12pt 外边距悬浮于渐变画布之上（16pt `.Squircle`、移除通高分割线），`Elevated` 侧栏带阴影分层，`Editorial` 保留 1pt 建筑细线；`links` 页签四风格同步（胶囊玻璃 / 1pt 陶土红框 / 柔色抬升胶囊 / 下划线）；窄窗顶栏与 `studio_a11y_panel` 同步风格与玻璃投影；侧栏底栏由 5 行密集按钮墙精简为 2 行（`Style · <当前风格>` 按钮直达完整标签浮层 + 统一轮廓外观/语言双键行）；目录页同排卡片以 `h: .Fill` 对齐底边。
+   - `gallery/patterns/*.blood`：移除 `dock_area` 重复说明与重置条；对齐 `drawer_sheet` 与 `resizable_multi_split` 演示高度；调整 `context_menu` 默认坐标（`180, 112`）避免遮挡说明文字；为 `form_color_picker` 预设胶囊加入 8px 实时色点；`sortable_list` 序号徽标统一 `.Neutral`；`feedback-choice-primitives` 宽窗采用两列卡片避免底部裁切；`feedback-overlay-primitives` 为 tooltip 与 hover card 配备真实图标/作者触发器并将通知锚定包裹在有界预览画布内；`flow-rich-notes` 消除三重重复标题；`flow-chat` 预置 2 轮真实问答样例。
+
+### 实测结果（当前基线）
+
+| 项目 | 结果 |
+|---|---|
+| `python3 scripts/catalog.py --check` | 通过（34 类场景、120 种设计，目录与 Studio 注册表零漂移） |
+| `python3 scripts/contrast.py` | 10 套调色板 × 32 组 = **320 组** WCAG 对比度全部通过：Standard 浅 **4.70∶1** / 深 **5.46∶1**，LiquidGlass 浅 **4.93∶1** / 深 **6.17∶1**，Editorial 浅 **5.27∶1** / 深 **6.74∶1**，Elevated 浅 **4.75∶1** / 深 **6.22∶1**，High-Contrast AAA 浅 **7.52∶1** / 深 **7.67∶1** |
+| `blood lint packages/kit gallery` | 通过（**0 条**提示 / 0 lint findings） |
+| `blood test bloodlineui` | **94 / 94** 通过（0 失败、0 跳过、0 拒绝） |
+| `blood test studio` | **16 / 16** 通过（0 失败、0 跳过、0 拒绝）；无头单元测试合计 **110 / 110** 通过 |
+| `./start.sh --build-only` | 通过（`build/bloodlineui-studio`） |
+| `python3 scripts/interactions.py` | **89 / 89** 原生交互探针全部通过（`artifacts/interactions/report.json`，含 `cascading/submenu-slot/submenu/markdown` 与宽/窄窗 `Style` 浮层探针） |
+| `python3 scripts/verify.py` | **276 / 276** 张有效无头 Metal PNG 截图（`artifacts/verification/report.json`：1200×800 亮/暗各 121 张 + 640×800 窄窗 34 张） |
+| 真实 Metal PNG 逐张目视核验 | 核验全部 4 套风格亮/暗目录页（悬浮玻璃侧栏、渐变背景、暖纸张极简、高程阴影、同排卡片齐底、双行精简底栏）、`form-color-picker`（零接缝 + 色点预设）、`data-chart-view`（正圆点 + 7 日对齐 + 悬浮卡）、`flow-diff-viewer`（14pt 符号槽）、`data-table-pro`（桌面单行 + 640px 紧凑）、`nav-multi-split`/`drawer-sheet`/`dock-area`/`context-menu`、`feedback-choice-primitives`/`overlay-primitives`、`data-virtual-list`/`sortable-list`、`flow-rich-notes`/`flow-chat` 以及 `LiquidGlass` 雾化浮层（`Cmd+K` 与 `Display & Accessibility`） |
+
+---
+
 ## 全量审计闭环、RTL/交互修正、液态玻璃一致性与去重验收（2026-12-30，Blood 0.0.26）
 
 在 macOS arm64、Blood 0.0.26（`.blood/toolchains/0.0.26/`）上，在 `60efb2e` 基线之上完成三阶段闭环修复与全量原生复验：

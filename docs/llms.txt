@@ -19,12 +19,12 @@
 
 `Theme` is a `Copy` struct (<= 64 bytes) storing sRGB tokens (`page`, `panel`, `raised`, `text`, `muted`, `border`, `accent`, `on_accent`, `accent_soft`, `success`/`warning`/`danger` + `*_soft`), `dark`, `locale` (`En`/`Zh`), `density` (`Compact`/`Default`/`Comfortable`), and packed `flags` (`THEME_RTL`, `THEME_REDUCED_MOTION`, `THEME_HIGH_CONTRAST`, `StylePreset`).
 
-- **4 StylePresets** (`Theme.with_style` / `theme_styled`):
-  - `Standard`: Calm 10pt/7pt rounded opaque surfaces with hairline borders and standard popup shadows.
-  - `LiquidGlass`: Continuous `.Squircle` corners, calibrated `GlassRim` specular optics (`glass_rim_for`), translucent fills, and overlay-only `frost` blur.
-  - `Editorial`: Crisp 3pt corners, 1pt structural borders, zero drop shadows.
-  - `Elevated`: `.Squircle` corners with subtle borders and soft multi-level elevation shadows.
-- **WCAG AAA automatic degradation**: `theme_high_contrast(dark, locale)` achieves >= 7.0:1 across all 32 pairs (light min 7.52:1, dark min 7.67:1). `Theme.effective_style()` forces `Standard` opaque surfaces whenever `is_high_contrast()` is true, automatically disabling translucency, `frost`, and `window_glass_knobs`.
+- **4 Differentiated StylePresets** (`Theme.with_style` / `theme_styled`) + **10 WCAG-verified palettes / 320 pairs**:
+  - `Standard`: Calm cool-slate 10pt/7pt rounded opaque surfaces (`min 4.70:1` light, `5.46:1` dark), hairline borders, standard popup shadows.
+  - `LiquidGlass`: Glacial cool-tint palette (`min 4.93:1` light, `6.17:1` dark), atmospheric vertical gradient canvas (`page_backdrop_style`), 16pt/18pt `.Squircle` surfaces, `.Capsule` pills/badges/tags/kbd/segments, calibrated `GlassRim` specular optics (`glass_rim_for`), translucent fills, outer drop shadows via `overlay_glass_shadow_style`, and overlay-only `frost` blur.
+  - `Editorial`: Warm archival paper / dark espresso palette with terracotta accent (`min 5.27:1` light, `6.74:1` dark), crisp 2pt corners, 1pt/1.5pt structural borders, zero drop shadows anywhere.
+  - `Elevated`: Recessed cool canvas with lifted pure cards and indigo-violet accent (`min 4.75:1` light, `6.22:1` dark), 14pt/16pt `.Squircle` corners, subtle borders, and crisp multi-level elevation shadows.
+- **WCAG AAA automatic degradation**: `theme_high_contrast(dark, locale)` achieves >= 7.0:1 across all 32 pairs (light min `7.52:1`, dark min `7.67:1`). `Theme.effective_style()` forces `Standard` opaque surfaces whenever `is_high_contrast()` is true, automatically disabling translucency, `frost`, gradient backdrop, and `window_glass_knobs`.
 - **Liquid Glass usage discipline**:
   - Use `glass_surface`, `glass_bar`, `glass_pill`, `glass_sheet`, `ActionStyle.Glass`, and host `window_glass_knobs` (for `Window.set_glass`).
   - `QUAD_GLASS` (specular rim + tinted fill) has no frame cap and serves panels, bars, pills, and glass buttons. Because `QUAD_GLASS` repurposes shadow lanes for rim lighting, `glass_sheet` wraps the frosted sheet in an outer transparent shadow container.
@@ -37,11 +37,11 @@
 ### `foundation.blood` — Tokens, Themes, Surfaces, Overlays, Core Controls
 - **Types & themes**: `Locale`, `Density`, `StylePreset`, `SurfaceRole`, `GlassSurfaceSpec`, `Theme`, `theme`, `theme_high_contrast`, `theme_styled`, `Theme.with_style/with_locale/with_density/with_rtl/with_reduced_motion/with_accent`, `Theme.is_rtl/is_reduced_motion/is_high_contrast/style_preset/effective_style/is_glass`, `theme_direction`, `motion_pref`, `tr`, `CopyEntry`, `tr_lookup`, `color`.
 - **Spacing & typography**: `SPACE_XS/SM/MD/LG/XL` (4/8/12/16/24), `ROW_HEIGHT` (40), `CONTROL_HEIGHT` (36), `CONTROL_INSET` (12), `CONTROL_RADIUS` (7), `INSET_RADIUS` (4), `SURFACE_RADIUS` / `POPUP_RADIUS` (10), `META_SIZE` (13), `BODY_SIZE` (14), `SECTION_SIZE` (17), `TITLE_SIZE` (24), `METRIC_SIZE` (28), `CONTROL_FONT`, `ControlSize` (`Sm`/`Md`/`Lg`), `ControlMetrics`, `control_metrics_for`, `control_metrics`, `Text`, `text`, `text_fit`, `number`, `heading`.
-- **Preset & glass resolvers**: `preset_corners`, `preset_surface_radius`, `preset_popup_radius`, `preset_control_radius`, `preset_inset_radius`, `glass_rim_for`, `window_glass_knobs`, `glass_surface_style`, `surface_style`, `glass_surface`, `glass_bar`, `glass_pill`, `overlay_glass_shadow_style`, `glass_sheet`.
-- **Actions, overlays, surfaces & progress**: `ActionStyle` (`Primary`/`Secondary`/`Outline`/`Ghost`/`Danger`/`Glass`), `Action`, `action_width`, `action`, `action_pair`, `popup_surface_style`, `overlay_surface_style`, `overlay_scrim_style`, `overlay_backdrop`, `overlay_floating`, `divider`, `surface`, `field_style`, `ProgressTone`, `progress`, `progress_indeterminate`.
+- **Preset & glass resolvers**: `page_backdrop_style`, `preset_corners`, `preset_surface_radius`, `preset_popup_radius`, `preset_control_radius`, `preset_inset_radius`, `glass_rim_for`, `window_glass_knobs`, `glass_surface_style`, `surface_style`, `glass_surface`, `glass_bar`, `glass_pill`, `overlay_glass_shadow_style`, `glass_sheet`.
+- **Actions, overlays, surfaces & progress**: `ActionStyle` (`Primary`/`Secondary`/`Outline`/`Ghost`/`Danger`/`Glass`), `Action`, `action_width`, `action`, `action_pair`, `popup_surface_style`, `overlay_surface_style`, `overlay_scrim_style`, `overlay_backdrop`, `overlay_floating`, `divider`, `surface`, `FieldStyleSpec`, `field_style_sized`, `field_style`, `ProgressTone`, `progress`, `progress_indeterminate`.
 
 ### `primitives.blood` & `sidebar.blood` — Vectors & Base Controls
-- **Icons & media**: 44-glyph canvas `IconGlyph`, `icon`, `system_icon`, `media_image`, `icon_button`.
+- **Icons & media**: 46-glyph canvas `IconGlyph` (incl. `Maximize`/`Minimize`), `icon`, `system_icon`, `media_image`, `icon_button`.
 - **Indicators & layout**: `BadgeTone`, `badge`, `kbd`, `avatar`, `avatar_image`, `avatar_initials`, `avatar_group`, `spinner`, `skeleton`, `skeleton_rows`, `AlertTone`, `alert_banner`, `tag`, `LinkSpec`, `link`, `card`, `card_with_footer`, `empty_state`, `tooltip_box`, `hover_card`, `status_line`.
 - **Selection & range**: `ToggleItem`, `toggle_group`, `CheckState`, `checkbox`, `SwitchSpec`, `switch`, `RadioOption`, `radio_group`, `slider`, `range_slider`, `SegmentItem`, `segmented_control`.
 - **Sidebar**: `SidebarGroup`, `sidebar_group`, `sidebar_item`.
@@ -105,12 +105,12 @@
 
 # Ground-truth verification suite (verified on macOS arm64, Blood 0.0.26)
 python3 scripts/catalog.py --check          # 34 families, 120 designs
-python3 scripts/contrast.py                 # 4 palettes x 32 = 128 WCAG pairs
+python3 scripts/contrast.py                 # 10 palettes x 32 = 320 WCAG pairs
 blood lint packages/kit gallery             # 0 lint findings
-blood test bloodlineui                      # 80 passed, 0 failed
-blood test studio                           # 14 passed, 0 failed
+blood test bloodlineui                      # 94 passed, 0 failed
+blood test studio                           # 16 passed, 0 failed
 ./start.sh --build-only                     # builds build/bloodlineui-studio
-python3 scripts/interactions.py             # 87 / 87 native interaction probes
+python3 scripts/interactions.py             # 89 / 89 native interaction probes
 python3 scripts/verify.py                   # 276 / 276 headless Metal PNGs
 ```
 

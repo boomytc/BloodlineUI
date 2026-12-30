@@ -16,7 +16,7 @@
 
 | 维度 | 枚举 / 构造器 | 行为规则 |
 |---|---|---|
-| 视觉风格预设 | `StylePreset`：`Standard` / `LiquidGlass` / `Editorial` / `Elevated`（`theme_styled` / `Theme.with_style`） | 由 `surface_style`、`preset_corners`、`preset_surface_radius`、`preset_popup_radius`、`preset_control_radius` 中心化解析。`Standard` 为克制的 10pt/7pt 圆角实体面；`LiquidGlass` 采用连续超椭圆 `.Squircle`、校准高光描边与浮层雾化玻璃；`Editorial` 采用 3pt 锐利圆角与 1pt 结构细线、零投影；`Elevated` 采用 `.Squircle` 与柔和多层投影。 |
+| 视觉风格预设 | `StylePreset`：`Standard` / `LiquidGlass` / `Editorial` / `Elevated`（`theme_styled` / `Theme.with_style`） | 四套预设各自拥有独立且通过 WCAG AA 校验的亮/暗色板（与 2 套 AAA 高对比度色板合计 **10 套调色板 / 320 组色对**），并由 `page_backdrop_style`、`surface_style`、`preset_corners`、`preset_surface_radius`、`preset_popup_radius`、`preset_control_radius` 中心化解析。`Standard` 为中性冷灰 10pt/7pt 实体面；`LiquidGlass` 为冰川冷调纵向大气渐变画布（`page_backdrop_style`）+ 16pt/18pt `.Squircle`、`.Capsule` 胶囊、校准高光描边与浮层雾化玻璃；`Editorial` 为暖纸张/深浓缩咖啡底色 + 陶土红强调色、2pt 锐利圆角、1pt/1.5pt 建筑细线与零投影；`Elevated` 为内凹冷调画布 + 纯白抬升 14pt/16pt `.Squircle` 卡片、靛紫强调色与柔和多层实体投影。 |
 | 控件密度 | `Density`：`Compact` / `Default` / `Comfortable`（`Theme.with_density`） | `control_metrics_for(size, density)` 将 `Sm` / `Md` / `Lg` 与三档密度组合步进高度、水平内距、字号、图标尺寸、间距与圆角（如 `Md` 依次为 30 / 36 / 40 点）。 |
 | 布局方向 | `Theme.with_rtl` / `theme_direction` | 向原生 `ui.Style.direction` 传递 `.RightToLeft`，同步翻转侧栏缩进、折叠箭头方向、键盘左右漫游（`roving_horizontal`）与行内图标顺序。 |
 | 减少动态效果 | `Theme.with_reduced_motion` / `motion_pref` | 映射为 `ui.MotionPref.Reduced`，关闭弹层位移/淡入、抑制弹簧过渡，并将 `progress_indeterminate` 降级为静止状态条。 |
@@ -49,7 +49,7 @@ BloodlineUI 在 Blood 0.0.26 原生 Metal 光学管线上提供产品级液态�
 | 两种标题的动作 | `action_pair` 按较宽的标题预留位置。保存期间由调用方同时传入等待标题和禁用状态。播放与暂停可以共用位置并保持可操作。 |
 | 矢量图标与媒体 | `icon` 直接在原生画布绘制 44 种 `IconGlyph`，避免系统字体符号基线漂移；另提供 `system_icon` 与 `media_image`。 |
 | 主题化交互原语 | 完整提供 `checkbox`（三态 `CheckState`）、`switch`、`radio_group`（含键盘漫游）、`slider`、`range_slider`、`segmented_control`、`toggle_group`、`badge`、`tag`（可移除胶囊）、`kbd`、`link`、`alert_banner`、`card` / `card_with_footer`、`empty_state`、`tooltip_box`、`hover_card`、`avatar` / `avatar_image` / `avatar_group`、`spinner`、`skeleton` / `skeleton_rows` 与 `status_line`。 |
-| 输入与校验 | `field_style` 保持 1 点边框宽度一致。焦点由原生控件呈现，错误仅切换异常色并由宿主给出具体说明。 |
+| 输入与校验 | `field_style` / `field_style_sized`（`FieldStyleSpec`）保持 1 点边框宽度一致，按 `ControlSize` 与密度计算垂直内边距防止 `.Sm` 字符下行部裁切，空态占位文本自动采用 `t.muted` 语义色；焦点由原生控件呈现，错误仅切换异常色并由宿主给出具体说明。 |
 | 可计量进度与等待 | `progress` 接收实际比例并向语义树提供只读范围。未知总量时使用 `progress_indeterminate`（GPU `Drift.Slide` / `Drift.Breathe`，减动效时退化为静止条）、`spinner` 或 `loading_skeleton`，绝不伪造百分比。 |
 | 真浮层与弹窗 | `overlay_backdrop`（阻塞遮罩 + 点击遮罩与 `Escape` 关闭 + 前景吸收点击）与 `overlay_floating`（非阻塞浮层）配合 `overlay_surface_style` / `popup_surface_style` 服务命令面板、动作菜单、右键菜单、级联子菜单、气泡面板、通知堆叠、四向抽屉与单层模态框（`modal_dialog` / `modal_dialog_overlay`），模态框不嵌套。 |
 
@@ -70,10 +70,10 @@ BloodlineUI 在 Blood 0.0.26 原生 Metal 光学管线上提供产品级液态�
 
 ## Studio 中的浏览与试用
 
-宽窗（>= 960 点）侧栏将打开目录与展开分组拆分为共享同一 40 点轮廓的两个独立键盘焦点目标。将焦点移到内嵌箭头按钮后，LTR 下按右箭头展开、左箭头收起（RTL 下自动镜像）。收起当前分组时，父级保留高亮提示，点击可重新展开并保留演示草稿。窄窗（< 960 点）切换为顶部大类导航与设置浮层。目录按场景族排成一至三列，滚动区顶部呈现 12 点淡出边缘（`scroll_fade_top`）。
+宽窗（>= 960 点）侧栏将打开目录与展开分组拆分为共享同一 40 点轮廓的两个独立键盘焦点目标。将焦点移到内嵌箭头按钮后，LTR 下按右箭头展开、左箭头收起（RTL 下自动镜像）。收起当前分组时，父级保留高亮提示，点击可重新展开并保留演示草稿。Studio 外壳与当前 `StylePreset` 完全同步：根背景统一使用 `page_backdrop_style`，`LiquidGlass` 下宽窗侧栏以 12 点外边距悬浮于渐变画布之上（16 点 `.Squircle` 玻璃面、移除通高分割线）且激活页签呈胶囊玻璃态，`Elevated` 下侧栏带柔和阴影分层且激活页签呈柔色抬升胶囊，`Editorial` 下保持 1 点建筑细线与陶土红框选，`Standard` 下呈现克制原生边栏与下划线页签。窄窗（< 960 点）切换为同风格顶部大类导航与设置浮层。目录按场景族排成一至三列并按行对齐底边（`h: .Fill`），滚动区顶部呈现 12 点淡出边缘（`scroll_fade_top`）。
 
-- **快速跳转**：按 `Cmd+K` 或点击侧栏/顶栏的 **Jump to pattern / 快速跳转设计** 打开基于 `command_palette` 的真浮层搜索面板，支持按中英文设计名、场景族或大类实时筛选，按 `Escape`、再次按 `Cmd+K` 或点击遮罩关闭。
-- **外观与无障碍面板**：宽窗侧栏底部与窄窗顶栏齿轮浮层均提供四套 `StylePreset`（标准 / 液态玻璃 / 极简 / 高程）、三档 `Density`（紧凑 / 标准 / 舒展）、`AAA` 高对比度、`RTL` 镜像、`Calm` 减动效、深浅外观与中英双语切换；切换这些选项保留当前演示输入。
+- **快速跳转**：按 `Cmd+K` 或点击侧栏/顶栏的 **Jump to pattern / 快速跳转设计** 打开基于 `command_palette_frosted` 的真浮层搜索面板，支持按中英文设计名、场景族或大类实时筛选，按 `Escape`、再次按 `Cmd+K` 或点击遮罩关闭。
+- **精简双行底栏与显示设置浮层**：宽窗侧栏底部收敛为清爽的双行控制区——上方为 **Style · &lt;当前风格&gt; / 风格 · &lt;当前风格&gt;** 入口按钮（一键打开带完整语义标签的 `Display & Accessibility` 浮层，集中提供四套 `StylePreset`、三档 `Density`、高对比度 `AAA`、`RTL` 与减少动态效果开关，在 `LiquidGlass` 下附带外投影与实时雾化背景），下方为样式统一的深浅外观与中英双语双键行；窄窗通过顶栏齿轮按钮打开同一浮层。切换任何设置均保留当前演示输入。
 - **命令行直达与无头截图**：Studio 支持 `--style`、`--high-contrast`、`--density`、`--rtl`、`--reduced-motion`、`--lang`、`--dark`、`--scene`、`--list-scenes`、`--width` / `--height`、`--snap`、`--activate` / `--click` / `--input` / `--then`，既可交互试用，也可确定性地生成原生 Metal 截图。
 
 ## 可复用的布局约束
