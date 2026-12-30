@@ -40,3 +40,438 @@ test "legacy queues keep endpoint meters and split options fit beside the index"
     let .Some(next) = scene.rect_of(detail.child("options").child("option-1")) else { assert false; return }
     assert panel.x > 0.0 && first.w == panel.w && first.y + first.h <= next.y
 }
+
+priv fn assert_clean_workflow_frame<Msg>(scene: ui.Scene<Msg>, vw: f32, vh: f32) {
+    let vp = ui.Rect.new(0.0, 0.0, vw, vh)
+    let cfg = ui.LayoutLintConfig {
+        viewport: vp,
+        theme: .Light,
+        check_viewport_read: true,
+        check_text_below_6pt: true
+    }
+    assert ui.lint_layout(scene, cfg).is_empty()
+    let fb = ui.engine.FrameBuffers.new()
+    ui.engine.encode_gpu(scene.slab.v.decl, scene.slab.shown, .Light, mut fb)
+    let panes: [ui.AuditPane; 1] = [ui.AuditPane { id: 0u64, layer: 0u8, clip: vp, crisp: vp }]
+    let q_panes: Vec<i32> = []
+    for _ in 0..fb.quads.len() { q_panes.push(0i32) }
+    let r_panes: Vec<i32> = []
+    for _ in 0..fb.runs.len() { r_panes.push(0i32) }
+    let empty_icons: [ui.engine.IconRun; 0] = []
+    let empty_adv: [f32; 0] = []
+    let empty_items: [ui.AuditItem; 0] = []
+    let empty_idx: [i32; 0] = []
+    let warnings: Vec<ui.AuditWarning> = []
+    ui.audit_frame_panes(fb, empty_icons, empty_adv, empty_items, panes,
+        q_panes.view_of(), empty_idx, empty_idx, empty_idx, r_panes.view_of(), empty_idx,
+        ui.AuditConfig { viewport: vp }, mut warnings)
+    assert warnings.is_empty()
+}
+
+test "diff_side_by_side_rows pairs replacements, pads asymmetric runs and tracks multiple hunks" {
+    assert diff_side_by_side_rows("").is_empty()
+    assert diff_hunks("").is_empty()
+
+    let patch = "@@ -10,3 +10,4 @@\n ctx\n-old1\n+new1\n+new2\n@@ -30,2 +31,1 @@\n-drop\n keep"
+    let hunks = diff_hunks(patch)
+    assert hunks.len() == 2
+    assert hunks[0].old_start == 10 && hunks[0].new_start == 10 && hunks[0].added == 2 && hunks[0].removed == 1
+    assert hunks[1].old_start == 30 && hunks[1].new_start == 31 && hunks[1].added == 0 && hunks[1].removed == 1
+
+    let rows = diff_side_by_side_rows(patch)
+    // Expected: hunk0, ctx, (-old1 | +new1), (empty | +new2), hunk1, (-drop | empty), keep => 7 rows
+    assert rows.len() == 7
+    assert rows[0].kind == .Hunk && rows[0].hunk_index == 0
+    assert rows[1].kind == .Context && rows[1].left_line == .Some(10u64) && rows[1].right_line == .Some(10u64)
+    assert rows[2].left_line == .Some(11u64) && rows[2].left_kind == .Removed
+    assert rows[2].right_line == .Some(11u64) && rows[2].right_kind == .Added
+    assert rows[3].left_line.is_none() && rows[3].right_line == .Some(12u64) && rows[3].right_kind == .Added
+    assert rows[4].kind == .Hunk && rows[4].hunk_index == 1
+    assert rows[5].left_line == .Some(30u64) && rows[5].right_line.is_none() && rows[5].hunk_index == 1
+    assert rows[6].left_line == .Some(31u64) && rows[6].right_line == .Some(31u64) && rows[6].hunk_index == 1
+}
+
+test "parse_markdown_blocks handles headings, callouts, fenced code, lists, dividers and pipe tables" {
+    let md = "# Title\n## Subtitle\n### Detail\n\n> Plain quote\n\n> [!NOTE]\n> Important context\n\n> [!TIP] Quick win\n\n> [!WARNING]\n> Check inputs\n\n> [!CAUTION]\n> Irreversible step\n\n```blood\nlet x = 1\n```\n\n- Alpha\n* Beta\n\n1. First\n2. Second\n\n---\n\n| Name | State |\n| --- | --- |\n| Core | Ready |\n| Docs | Draft |"
+    let blocks = parse_markdown_blocks(md)
+    assert blocks.len() == 13
+    let ok = true
+    match blocks[0] { .Heading { level, text } => if level != 1u8 || text != "Title" { ok = false }, _ => ok = false }
+    match blocks[1] { .Heading { level, text } => if level != 2u8 || text != "Subtitle" { ok = false }, _ => ok = false }
+    match blocks[2] { .Heading { level, text } => if level != 3u8 || text != "Detail" { ok = false }, _ => ok = false }
+    match blocks[3] { .Callout { kind, body } => if kind != .Quote || body != "Plain quote" { ok = false }, _ => ok = false }
+    match blocks[4] { .Callout { kind, body } => if kind != .Note || body != "Important context" { ok = false }, _ => ok = false }
+    match blocks[5] { .Callout { kind, body } => if kind != .Tip || body != "Quick win" { ok = false }, _ => ok = false }
+    match blocks[6] { .Callout { kind, body } => if kind != .Warning || body != "Check inputs" { ok = false }, _ => ok = false }
+    match blocks[7] { .Callout { kind, body } => if kind != .Caution || body != "Irreversible step" { ok = false }, _ => ok = false }
+    match blocks[8] { .CodeBlock { lang, code } => if lang != "blood" || code != "let x = 1" { ok = false }, _ => ok = false }
+    match blocks[9] { .BulletList { items } => if items.len() != 2 || items[0] != "Alpha" || items[1] != "Beta" { ok = false }, _ => ok = false }
+    match blocks[10] { .OrderedList { items } => if items.len() != 2 || items[0] != "First" || items[1] != "Second" { ok = false }, _ => ok = false }
+    match blocks[11] { .Divider => (), _ => ok = false }
+    match blocks[12] { .Table { headers, rows } => if headers.len() != 2 || rows.len() != 2 || rows[0][0] != "Core" || rows[1][1] != "Draft" { ok = false }, _ => ok = false }
+    assert ok
+}
+
+test "log_entry_matches filters by severity and case-insensitive query across fields" {
+    let e = LogEntry { id: 1, timestamp: "10:15:02", level: .Error, source: "Renderer", message: "Metal pipeline timeout" }
+    assert log_entry_matches(e, .All, "")
+    assert log_entry_matches(e, .Error, "")
+    assert !log_entry_matches(e, .Warn, "")
+    assert log_entry_matches(e, .Error, "METAL")
+    assert log_entry_matches(e, .All, "renderer")
+    assert log_entry_matches(e, .All, "10:15")
+    assert !log_entry_matches(e, .Error, "vulkan")
+}
+
+priv struct DiffViewerProbe {
+    mode: DiffMode = .SideBySide
+    collapsed: Vec<u64> = []
+    active_hunk: u64 = 0
+    width: f32 = 800.0
+}
+@derive(Copy)
+priv enum DiffViewerProbeMsg { Ev(DiffViewerEvent) }
+
+impl ui.App<DiffViewerProbeMsg> for DiffViewerProbe {
+    fn draw(s: DiffViewerProbe, mut v: ui.View<DiffViewerProbeMsg>) {
+        let patch = "@@ -10,3 +10,4 @@\n ctx\n-old1\n+new1\n+new2\n@@ -30,2 +31,1 @@\n-drop\n keep"
+        v.col("wrap", ui.Box { pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            diff_viewer(mut v, "dv", "layout.blood", patch, s.mode, s.collapsed.view_of(), s.active_hunk,
+                theme(false), { ev => .Ev(ev) }, s.width)
+        }
+    }
+    fn on(mut s: DiffViewerProbe, msg: DiffViewerProbeMsg, mut _cmds: ui.Cmds<DiffViewerProbeMsg>) {
+        match msg {
+            .Ev(ev) => match ev {
+                .SetMode { mode } => s.mode = mode
+                .ToggleHunk { index } => s.collapsed = id_set_toggle(s.collapsed.view_of(), index)
+                .JumpHunk { index } => s.active_hunk = index
+            }
+        }
+    }
+}
+
+test "diff_viewer renders side-by-side at wide width, toggles/jumps hunks and falls back to unified under 640pt" {
+    let m = DiffViewerProbe { mode: .SideBySide, width: 800.0 }
+    let scene = ui.Scene.open<DiffViewerProbeMsg>(512, 800.0, 600.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert_clean_workflow_frame(scene, 800.0, 600.0)
+
+    let dv = ui.key("wrap").child("dv")
+    let split = dv.child("body").child("split-rows")
+    assert scene.rect_of(split).is_some()
+    let .Some(left_r) = scene.rect_of(split.child("srow-2").child("left")) else { assert false; return }
+    let .Some(right_r) = scene.rect_of(split.child("srow-2").child("right")) else { assert false; return }
+    assert left_r.x + left_r.w <= right_r.x + 1.0
+
+    // Jump to next hunk.
+    scene.input(mut m, .Activate { id: dv.child("toolbar").child("controls").child("hunk-nav").child("next-hunk") })
+    assert m.active_hunk == 1
+
+    // Collapse hunk 0 -> srow-2 disappears and collapsed-0 mounts.
+    scene.input(mut m, .Activate { id: split.child("hunk-0") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert id_set_contains(m.collapsed.view_of(), 0)
+    assert scene.rect_of(split.child("collapsed-0")).is_some()
+    assert scene.rect_of(split.child("srow-2")).is_none()
+
+    // Narrow 380pt width automatically falls back from SideBySide to Unified without overflow.
+    let narrow = DiffViewerProbe { mode: .SideBySide, width: 380.0 }
+    let nscene = ui.Scene.open<DiffViewerProbeMsg>(512, 380.0, 600.0)
+    nscene.prefer(.Instant)
+    let _ = nscene.step_outline(narrow, mut shell, ui.OutlineText {})
+    assert_clean_workflow_frame(nscene, 380.0, 600.0)
+    assert nscene.rect_of(dv.child("body").child("unified-rows")).is_some()
+    assert nscene.rect_of(dv.child("body").child("split-rows")).is_none()
+}
+
+@derive(Copy)
+priv struct RichNotesProbe { width: f32 = 760.0 }
+@derive(Copy)
+priv enum RichNotesMsg { Noop }
+
+impl ui.App<RichNotesMsg> for RichNotesProbe {
+    fn draw(_s: RichNotesProbe, mut v: ui.View<RichNotesMsg>) {
+        let doc = "# Release notes\n## Highlights\n### Overlay layer\n\n> [!NOTE]\n> Modals now use true overlay backdrops.\n\n> [!WARNING]\n> Do not nest modals.\n\n```blood\nmodal_dialog_overlay(mut v, \"dlg\", open, spec, t, .Cancel, .Confirm) { mut v => () }\n```\n\n- Unified diff\n- Split diff\n\n1. Inspect\n2. Verify\n\n---\n\n| Surface | Status |\n| --- | --- |\n| Feedback | Ready |\n| Workflows | Ready |"
+        v.col("wrap", ui.Box { pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            rich_notes(mut v, "notes", "Design notes", doc, theme(false))
+        }
+    }
+    fn on(mut _s: RichNotesProbe, _msg: RichNotesMsg, mut _cmds: ui.Cmds<RichNotesMsg>) {}
+}
+
+test "rich_notes renders headings, callouts, fenced code, lists, dividers and tables cleanly at 760pt and 380pt" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<RichNotesMsg>(512, 760.0, 960.0)
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(RichNotesProbe { width: 760.0 }, mut shell, ui.OutlineText {})
+    assert_clean_workflow_frame(scene, 760.0, 960.0)
+    let doc = ui.key("wrap").child("notes").child("doc")
+    assert scene.rect_of(doc.child("h-0")).is_some()
+    assert scene.rect_of(doc.child("callout-3")).is_some()
+    assert scene.rect_of(doc.child("callout-4")).is_some()
+    assert scene.rect_of(doc.child("code-5")).is_some()
+    assert scene.rect_of(doc.child("ul-6")).is_some()
+    assert scene.rect_of(doc.child("ol-7")).is_some()
+    assert scene.rect_of(doc.child("hr-8")).is_some()
+    assert scene.rect_of(doc.child("tbl-9")).is_some()
+
+    let nscene = ui.Scene.open<RichNotesMsg>(512, 380.0, 1100.0)
+    nscene.prefer(.Instant)
+    let _ = nscene.step_outline(RichNotesProbe { width: 380.0 }, mut shell, ui.OutlineText {})
+    assert_clean_workflow_frame(nscene, 380.0, 1100.0)
+}
+
+@derive(Copy)
+priv struct WorkspaceBarProbe {
+    width: f32 = 800.0
+    last_action: i64 = -1
+}
+@derive(Copy)
+priv enum WorkspaceBarMsg { Act(u64) }
+
+impl ui.App<WorkspaceBarMsg> for WorkspaceBarProbe {
+    fn draw(s: WorkspaceBarProbe, mut v: ui.View<WorkspaceBarMsg>) {
+        let spec = WorkspaceBarSpec {
+            branch: "main",
+            sync: .Dirty,
+            errors: 0,
+            warnings: 2,
+            language: "Blood",
+            mode: "Debug",
+            shortcut_hint: "Cmd+K",
+            actions: [
+                WorkspaceAction { id: "build", label: "Build", primary: true },
+                WorkspaceAction { id: "deploy", label: "Deploy", disabled: true }
+            ]
+        }
+        v.col("wrap", ui.Box { pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            workspace_bar(mut v, "wb", spec, theme(false), { i => .Act(i) }, s.width)
+        }
+    }
+    fn on(mut s: WorkspaceBarProbe, msg: WorkspaceBarMsg, mut _cmds: ui.Cmds<WorkspaceBarMsg>) {
+        match msg { .Act(i) => s.last_action = i.to_i64() }
+    }
+}
+
+test "workspace_bar triggers quick actions, ignores disabled actions and stacks below 600pt" {
+    let m = WorkspaceBarProbe { width: 800.0 }
+    let scene = ui.Scene.open<WorkspaceBarMsg>(256, 800.0, 220.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert_clean_workflow_frame(scene, 800.0, 220.0)
+
+    let bar = ui.key("wrap").child("wb").child("bar")
+    let .Some(lead) = scene.rect_of(bar.child("leading")) else { assert false; return }
+    let .Some(trail) = scene.rect_of(bar.child("trailing")) else { assert false; return }
+    assert lead.x < trail.x
+
+    scene.input(mut m, .Activate { id: bar.child("trailing").child("actions").child("build") })
+    assert m.last_action == 0
+    scene.input(mut m, .Activate { id: bar.child("trailing").child("actions").child("deploy") })
+    assert m.last_action == 0
+
+    let narrow = WorkspaceBarProbe { width: 380.0 }
+    let nscene = ui.Scene.open<WorkspaceBarMsg>(256, 380.0, 240.0)
+    nscene.prefer(.Instant)
+    let _ = nscene.step_outline(narrow, mut shell, ui.OutlineText {})
+    assert_clean_workflow_frame(nscene, 380.0, 240.0)
+    let .Some(nlead) = nscene.rect_of(bar.child("leading")) else { assert false; return }
+    let .Some(ntrail) = nscene.rect_of(bar.child("trailing")) else { assert false; return }
+    assert nlead.y + nlead.h <= ntrail.y + 1.0
+}
+
+priv struct DialogueProbe {
+    draft: str = ""
+    streaming: bool = true
+    copied: i64 = -1
+    retried: i64 = -1
+    sent: u64 = 0
+    stopped: u64 = 0
+}
+priv enum DialogueProbeMsg { Ev(DialogueEvent) }
+
+impl ui.App<DialogueProbeMsg> for DialogueProbe {
+    fn draw(s: DialogueProbe, mut v: ui.View<DialogueProbeMsg>) {
+        let turns = [
+            DialogueTurn { id: 1, speaker: "Mina Park", role: .User, body: "Summarize overlay rules.", timestamp: "10:01" },
+            DialogueTurn { id: 2, speaker: "Assistant", role: .Assistant, body: "Use overlay_backdrop for modals.", timestamp: "10:01", can_retry: true }
+        ]
+        v.col("wrap", ui.Box { pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            dialogue_stream(mut v, "dlg", "Assistant", turns,
+                DialogueStreamState { draft: s.draft.clone(), streaming: s.streaming },
+                theme(false), { move ev => .Ev(move ev) }, 640.0)
+        }
+    }
+    fn on(mut s: DialogueProbe, msg: DialogueProbeMsg, mut _cmds: ui.Cmds<DialogueProbeMsg>) {
+        match msg {
+            .Ev(ev) => match ev {
+                .Draft { value } => s.draft = value.clone()
+                .Send => { s.sent += 1; s.draft = "" }
+                .Stop => { s.stopped += 1; s.streaming = false }
+                .Copy { id } => s.copied = id.to_i64()
+                .Retry { id } => s.retried = id.to_i64()
+            }
+        }
+    }
+}
+
+test "dialogue_stream handles copy, retry, stop streaming and composer send" {
+    let m = DialogueProbe {}
+    let scene = ui.Scene.open<DialogueProbeMsg>(512, 680.0, 620.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert_clean_workflow_frame(scene, 680.0, 620.0)
+
+    let dlg = ui.key("wrap").child("dlg")
+    scene.input(mut m, .Activate { id: dlg.child("turns").child("turn-1").child("header").child("copy") })
+    scene.input(mut m, .Activate { id: dlg.child("turns").child("turn-2").child("header").child("retry") })
+    scene.input(mut m, .Activate { id: dlg.child("streaming").child("stop") })
+    assert m.copied == 1 && m.retried == 2 && m.stopped == 1 && !m.streaming
+
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Focus { id: dlg.child("composer").child("input") })
+    scene.input(mut m, .Commit { text: "Looks good", composed: false })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.draft == "Looks good"
+    scene.input(mut m, .Activate { id: dlg.child("composer").child("send") })
+    assert m.sent == 1 && m.draft.is_empty()
+}
+
+priv struct LogStreamProbe {
+    filter: LogFilter = .All
+    query: str = ""
+    selected: Option<u64> = .None
+    width: f32 = 720.0
+}
+priv enum LogStreamProbeMsg { Ev(LogStreamEvent) }
+
+impl ui.App<LogStreamProbeMsg> for LogStreamProbe {
+    fn draw(s: LogStreamProbe, mut v: ui.View<LogStreamProbeMsg>) {
+        let entries = [
+            LogEntry { id: 1, timestamp: "10:00:01", level: .Info, source: "Boot", message: "Scene initialized" },
+            LogEntry { id: 2, timestamp: "10:00:02", level: .Warn, source: "Cache", message: "Font atlas near cap" },
+            LogEntry { id: 3, timestamp: "10:00:03", level: .Error, source: "Sync", message: "Socket reset by peer" }
+        ]
+        v.col("wrap", ui.Box { pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            log_stream(mut v, "logs", "Runtime logs", entries, s.filter, s.query, s.selected,
+                theme(false), { move ev => .Ev(move ev) }, s.width)
+        }
+    }
+    fn on(mut s: LogStreamProbe, msg: LogStreamProbeMsg, mut _cmds: ui.Cmds<LogStreamProbeMsg>) {
+        match msg {
+            .Ev(ev) => match ev {
+                .SetFilter { filter } => s.filter = filter
+                .SetQuery { query } => s.query = query.clone()
+                .ClearQuery => s.query = ""
+                .Select { id } => s.selected = .Some(id)
+            }
+        }
+    }
+}
+
+test "log_stream filters by level and search query, selects entries and fits 380pt" {
+    let m = LogStreamProbe { width: 720.0 }
+    let scene = ui.Scene.open<LogStreamProbeMsg>(512, 720.0, 520.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert_clean_workflow_frame(scene, 720.0, 520.0)
+
+    let logs = ui.key("wrap").child("logs")
+    scene.input(mut m, .Activate { id: logs.child("controls").child("levels").child("error") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.filter == .Error
+    assert scene.rect_of(logs.child("rows").child("row-3")).is_some()
+    assert scene.rect_of(logs.child("rows").child("row-1")).is_none()
+
+    scene.input(mut m, .Activate { id: logs.child("rows").child("row-3") })
+    assert m.selected == .Some(3u64)
+
+    scene.input(mut m, .Activate { id: logs.child("controls").child("levels").child("all") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Focus { id: logs.child("controls").child("search-wrap").child("query") })
+    scene.input(mut m, .Commit { text: "atlas", composed: false })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(logs.child("rows").child("row-2")).is_some()
+    assert scene.rect_of(logs.child("rows").child("row-3")).is_none()
+    scene.input(mut m, .Activate { id: logs.child("controls").child("search-wrap").child("clear") })
+    assert m.query.is_empty()
+
+    let narrow = LogStreamProbe { width: 380.0 }
+    let nscene = ui.Scene.open<LogStreamProbeMsg>(512, 380.0, 560.0)
+    nscene.prefer(.Instant)
+    let _ = nscene.step_outline(narrow, mut shell, ui.OutlineText {})
+    assert_clean_workflow_frame(nscene, 380.0, 560.0)
+}
+
+priv struct TerminalProbe {
+    command: str = ""
+    has_lines: bool = true
+    last_exit: Option<i32> = .Some(0i32)
+    ran: u64 = 0
+    cleared: u64 = 0
+    width: f32 = 640.0
+}
+priv enum TerminalProbeMsg { Ev(TerminalConsoleEvent) }
+
+impl ui.App<TerminalProbeMsg> for TerminalProbe {
+    fn draw(s: TerminalProbe, mut v: ui.View<TerminalProbeMsg>) {
+        let lines: Vec<TerminalLine> = []
+        if s.has_lines {
+            lines.push(TerminalLine { id: 1, kind: .Command, text: "blood test bloodlineui" })
+            lines.push(TerminalLine { id: 2, kind: .Stdout, text: "ok: all tests passed" })
+            lines.push(TerminalLine { id: 3, kind: .Stderr, text: "warn: cache cold" })
+        }
+        v.col("wrap", ui.Box { pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            terminal_console(mut v, "term", "Console", lines.view_of(),
+                TerminalConsoleState { command: s.command.clone(), last_exit: s.last_exit },
+                theme(false), { move ev => .Ev(move ev) }, s.width)
+        }
+    }
+    fn on(mut s: TerminalProbe, msg: TerminalProbeMsg, mut _cmds: ui.Cmds<TerminalProbeMsg>) {
+        match msg {
+            .Ev(ev) => match ev {
+                .EditCommand { value } => s.command = value.clone()
+                .Run => { s.ran += 1; s.command = ""; s.last_exit = .Some(0i32); s.has_lines = true }
+                .Clear => { s.cleared += 1; s.has_lines = false }
+            }
+        }
+    }
+}
+
+test "terminal_console renders history and exit status, runs commands, clears output and fits 380pt" {
+    let m = TerminalProbe { width: 640.0 }
+    let scene = ui.Scene.open<TerminalProbeMsg>(512, 640.0, 480.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert_clean_workflow_frame(scene, 640.0, 480.0)
+
+    let term = ui.key("wrap").child("term")
+    assert scene.rect_of(term.child("header").child("exit")).is_some()
+    assert scene.rect_of(term.child("output").child("line-1")).is_some()
+
+    let cmd = term.child("input-bar").child("cmd-wrap").child("command")
+    scene.input(mut m, .Focus { id: cmd })
+    scene.input(mut m, .Commit { text: "blood lint", composed: false })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.command == "blood lint"
+    scene.input(mut m, .Activate { id: term.child("input-bar").child("run") })
+    assert m.ran == 1 && m.command.is_empty()
+
+    scene.input(mut m, .Activate { id: term.child("header").child("clear") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.cleared == 1 && !m.has_lines
+    assert scene.rect_of(term.child("output").child("empty")).is_some()
+
+    let narrow = TerminalProbe { width: 380.0 }
+    let nscene = ui.Scene.open<TerminalProbeMsg>(512, 380.0, 520.0)
+    nscene.prefer(.Instant)
+    let _ = nscene.step_outline(narrow, mut shell, ui.OutlineText {})
+    assert_clean_workflow_frame(nscene, 380.0, 520.0)
+}

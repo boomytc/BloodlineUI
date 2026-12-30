@@ -31,8 +31,9 @@ priv fn fb_disclosure<Msg>(mut v: ui.View<Msg>, key: str, labels: [str; 2], expa
 }
 
 /// An actual measurable task: a bounded bar plus the exact completed units.
-pub fn task_counter<Msg>(mut v: ui.View<Msg>, key: str, task: TaskCount, t: Theme, move stop: Option<Msg>) {
-    let width = std.f32.max(8.0, std.f32.min(420.0, v.width() - 56.0))
+pub fn task_counter<Msg>(mut v: ui.View<Msg>, key: str, task: TaskCount, t: Theme, move stop: Option<Msg>, available: f32 = 0.0) {
+    let avail = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
+    let width = std.f32.max(8.0, std.f32.min(420.0, avail - 56.0))
     let done = task.total > 0 && task.finished >= task.total
     v.col(key, ui.Box { gap: SPACE_SM }) { mut v =>
         v.row("status", ui.Box { align: .Center, gap: 8.0, min_h: CONTROL_HEIGHT }) { mut v =>
@@ -334,7 +335,7 @@ pub fn details_toggle<Msg>(mut v: ui.View<Msg>, key: str, label: str, expanded: 
         action(mut v, "toggle", if expanded { tr(t, "Hide details", "隐藏详情") } else { label }, t, Action { kind: .Ghost, full: true }, move toggle)
         v.describe(if expanded { ui.EXPANDED } else { 0u8 }, "")
         if expanded {
-            v.col("details", ui.Box { gap: 6.0, pad: ui.Insets.all(12.0), style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: 8.0, fade_enter: true }) }) { mut v => body(mut v) }
+            v.col("details", ui.Box { gap: 6.0, pad: ui.Insets.all(12.0), style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: 8.0, fade_enter: !t.is_reduced_motion() }) }) { mut v => body(mut v) }
         }
     }
 }
@@ -364,17 +365,19 @@ pub fn walkthrough<Msg>(mut v: ui.View<Msg>, key: str, pages: [GuidePage], at: u
 }
 
 /// Keep the object visible beside an optional nonmodal inspector.
-pub fn context_inspector<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, name: str, expanded: bool, t: Theme, move toggle: Msg, content: (mut ui.View<Msg>) -> (), details: (mut ui.View<Msg>) -> ()) {
+pub fn context_inspector<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, name: str, expanded: bool, t: Theme, move toggle: Msg, content: (mut ui.View<Msg>) -> (), details: (mut ui.View<Msg>) -> (), available: f32 = 0.0) {
+    let avail = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
+    let fade = !t.is_reduced_motion()
     v.col(key, ui.Box { gap: 12.0 }) { mut v =>
         v.row("toolbar", ui.Box { justify: .End }) { mut v =>
             fb_disclosure(mut v, "toggle", [tr(t, "Show inspector", "显示检查器"), tr(t, "Hide inspector", "隐藏检查器")], expanded, t, move toggle)
         }
-        if v.width() < 680.0 {
+        if avail < 680.0 {
             v.col("workspace", ui.Box { gap: 12.0 }) { mut v =>
                 v.col("main", ui.Box { gap: 8.0 }) { mut v => content(mut v) }
                 if expanded {
                     divider(mut v, "edge", t, false)
-                    v.col("inspector", ui.Box { gap: 8.0, style: v.style(ui.Style { fade_enter: true }) }) { mut v =>
+                    v.col("inspector", ui.Box { gap: 8.0, style: v.style(ui.Style { fade_enter: fade }) }) { mut v =>
                         fb_title(mut v, "title", name, t)
                         details(mut v)
                     }
@@ -385,7 +388,7 @@ pub fn context_inspector<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key
                 v.col("main", ui.Box { gap: 8.0 }) { mut v => content(mut v) }
                 if expanded {
                     divider(mut v, "edge", t, true)
-                    v.col("inspector", ui.Box { w: .Fixed { pt: 240.0 }, gap: 8.0, style: v.style(ui.Style { fade_enter: true }) }) { mut v =>
+                    v.col("inspector", ui.Box { w: .Fixed { pt: 240.0 }, gap: 8.0, style: v.style(ui.Style { fade_enter: fade }) }) { mut v =>
                         fb_title(mut v, "title", name, t)
                         details(mut v)
                     }
@@ -399,6 +402,38 @@ pub fn context_inspector<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key
 @derive(Copy, Eq)
 pub enum ToastLevel { Info, Success, Warning, Danger }
 
+/// Placement anchor for a toast stack. Non-Inline anchors mount in a non-blocking overlay corner.
+@derive(Copy, Eq)
+pub enum ToastAnchor { Inline, TopRight, BottomRight, TopLeft, BottomLeft }
+
+/// Caller-owned timer state for auto-dismissing toasts with hover and focus pause.
+@derive(Copy, Eq)
+pub struct ToastTimerState {
+    pub elapsed_ms: u64 = 0u64
+    pub duration_ms: u64 = 4000u64
+    pub hovered: bool = false
+    pub focused: bool = false
+    pub persistent: bool = false
+}
+
+/// Return true when a toast timer should continue counting down (paused while hovered, focused or persistent).
+pub fn toast_should_tick(state: ToastTimerState) -> bool {
+    !state.persistent && !state.hovered && !state.focused && state.duration_ms > 0u64 && state.elapsed_ms < state.duration_ms
+}
+
+/// Advance a toast timer by dt_ms when ticking, clamping cleanly at duration_ms.
+pub fn toast_tick(state: ToastTimerState, dt_ms: u64) -> ToastTimerState {
+    if !toast_should_tick(state) { return state }
+    let remaining = state.duration_ms - state.elapsed_ms
+    let next = if dt_ms >= remaining { state.duration_ms } else { state.elapsed_ms + dt_ms }
+    ToastTimerState { elapsed_ms: next, ..state }
+}
+
+/// Return true once a non-persistent toast timer has reached its auto-dismiss duration.
+pub fn toast_expired(state: ToastTimerState) -> bool {
+    !state.persistent && state.duration_ms > 0u64 && state.elapsed_ms >= state.duration_ms
+}
+
 /// One non-blocking notification in a caller-owned toast stack.
 pub struct ToastEntry {
     pub id: u64
@@ -408,113 +443,253 @@ pub struct ToastEntry {
     pub action_label: str = ""
 }
 
-/// Bounded stack of up to four non-blocking toasts with semantic icon, optional action and dismiss control.
-pub fn toast_stack<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [ToastEntry], t: Theme,
-    on_action: (u64) -> Msg, on_dismiss: (u64) -> Msg) {
-    v.col(key, ui.Box { gap: SPACE_SM, max_w: 440.0 }) { mut v =>
-        if items.is_empty() {
-            text(mut v, "empty", tr(t, "No active notifications", "暂无通知"), t, Text { muted: true })
-            return
+priv fn toast_items<Msg: std.Storable>(mut v: ui.View<Msg>, items: [ToastEntry], max_visible: u64, t: Theme,
+    overlay: bool, on_action: (u64) -> Msg, on_dismiss: (u64) -> Msg) {
+    let shown = toast_visible_count(items.len(), max_visible)
+    let overflow = toast_overflow_count(items.len(), max_visible)
+    for i in 0..shown {
+        let item = items[i]
+        let (glyph, ink): (IconGlyph, u32) = match item.level {
+            .Info => (.Info, t.accent)
+            .Success => (.Success, t.success)
+            .Warning => (.Warning, t.warning)
+            .Danger => (.Error, t.danger)
         }
-        let shown = std.num.min(items.len(), 4u64)
-        for i in 0..shown {
-            let item = items[i]
-            let (glyph, ink): (IconGlyph, u32) = match item.level {
-                .Info => (.Info, t.accent)
-                .Success => (.Success, t.success)
-                .Warning => (.Warning, t.warning)
-                .Danger => (.Error, t.danger)
+        let card_style = if overlay { overlay_surface_style(mut v, t, true) } else { popup_surface_style(mut v, t) }
+        v.row_ix(item.id, ui.Box { gap: SPACE_MD, align: .Center, pad: ui.Insets.all(SPACE_MD), style: card_style }) { mut v =>
+            icon(mut v, "tone", glyph, 18.0, ink)
+            v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                text(mut v, "title", item.title, t, Text { strong: true, fill: true })
+                if !item.detail.is_empty() { text(mut v, "detail", item.detail, t, Text { size: META_SIZE, muted: true, fill: true }) }
             }
-            v.row_ix(item.id, ui.Box { gap: SPACE_MD, align: .Center, pad: ui.Insets.all(SPACE_MD), style: popup_surface_style(mut v, t) }) { mut v =>
-                icon(mut v, "tone", glyph, 18.0, ink)
-                v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                    text(mut v, "title", item.title, t, Text { strong: true, fill: true })
-                    if !item.detail.is_empty() { text(mut v, "detail", item.detail, t, Text { size: META_SIZE, muted: true, fill: true }) }
-                }
-                v.describe_live_polite()
-                if !item.action_label.is_empty() {
-                    action(mut v, "act", item.action_label, t, Action { kind: .Outline, size: .Sm }, on_action(item.id))
-                }
-                icon_button(mut v, "dismiss", .Close, tr(t, "Dismiss ${item.title}", "关闭 ${item.title}"), t, Action { kind: .Ghost, size: .Sm }, on_dismiss(item.id))
+            v.describe_live_polite()
+            if !item.action_label.is_empty() {
+                action(mut v, "act", item.action_label, t, Action { kind: .Outline, size: .Sm }, on_action(item.id))
+            }
+            icon_button(mut v, "dismiss", .Close, tr(t, "Dismiss ${item.title}", "关闭 ${item.title}"), t, Action { kind: .Ghost, size: .Sm }, on_dismiss(item.id))
+        }
+    }
+    if overflow > 0u64 {
+        badge(mut v, "overflow", tr(t, "+$overflow more", "还有 $overflow 条"), .Neutral, t)
+    }
+}
+
+/// Bounded stack of non-blocking toasts with semantic icon, optional action, dismiss control,
+/// explicit overflow count badge and optional corner overlay anchoring.
+pub fn toast_stack<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [ToastEntry], t: Theme,
+    on_action: (u64) -> Msg, on_dismiss: (u64) -> Msg,
+    anchor: ToastAnchor = .Inline, max_visible: u64 = 4u64) {
+    if anchor == .Inline {
+        v.col(key, ui.Box { gap: SPACE_SM, max_w: 440.0 }) { mut v =>
+            if items.is_empty() {
+                text(mut v, "empty", tr(t, "No active notifications", "暂无通知"), t, Text { muted: true })
+                return
+            }
+            toast_items(mut v, items, max_visible, t, false, on_action, on_dismiss)
+        }
+        return
+    }
+    if items.is_empty() { return }
+    let (align, justify): (ui.Align, ui.Justify) = match anchor {
+        .TopRight => (.End, .Start)
+        .BottomRight => (.End, .End)
+        .TopLeft => (.Start, .Start)
+        .BottomLeft => (.Start, .End)
+        .Inline => (.Start, .Start)
+    }
+    let card_w = std.f32.min(380.0, std.f32.max(240.0, v.vp().w - 2.0 * SPACE_LG))
+    let dir = theme_direction(t)
+    v.col(key, ui.Box { w: .Fill, h: .Fill, align, justify, pad: ui.Insets.all(SPACE_LG),
+        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) }) { mut v =>
+        overlay_floating(mut v, "floating", t) { mut v =>
+            v.col("list", ui.Box { w: .Fixed { pt: card_w }, gap: SPACE_SM,
+                style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) }) { mut v =>
+                toast_items(mut v, items, max_visible, t, true, on_action, on_dismiss)
             }
         }
     }
 }
 
-/// Known-shape loading surface with a real spinner header; replaces cleanly with live content when ready.
+/// Known-shape loading surface with an animated header and skeleton rows honoring reduced motion;
+/// replaces cleanly with live content when ready.
 pub fn loading_skeleton<Msg>(mut v: ui.View<Msg>, key: str, loading: bool, status_label: str, row_count: u64, t: Theme,
     content: (mut ui.View<Msg>) -> ()) {
     v.col(key, ui.Box { gap: SPACE_MD }) { mut v =>
         if loading {
             v.row("header", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
-                spinner(mut v, "spin", 16.0, t.accent)
+                if t.is_reduced_motion() {
+                    icon(mut v, "spin", .Refresh, 16.0, t.accent)
+                } else {
+                    spinner(mut v, "spin", 16.0, t.accent)
+                }
                 text(mut v, "status", status_label, t, Text { muted: true, fill: true })
                 v.describe_live_polite()
             }
             skeleton_rows(mut v, "rows", std.num.clamp(row_count, 1u64, 6u64), t)
         } else {
-            v.col("ready", ui.Box { gap: SPACE_SM, style: v.style(ui.Style { fade_enter: true }) }) { mut v =>
+            v.col("ready", ui.Box { gap: SPACE_SM, style: v.style(ui.Style { fade_enter: !t.is_reduced_motion() }) }) { mut v =>
                 content(mut v)
             }
         }
     }
 }
 
+/// Layout and overlay options for a contextual popover panel.
+@derive(Copy)
+pub struct PopoverSpec {
+    pub overlay: bool = false
+    pub min_w: f32 = 260.0
+    pub max_w: f32 = 360.0
+}
+
+priv fn popover_card<Msg: std.Clone>(mut v: ui.View<Msg>, title: str, t: Theme, move close: Msg,
+    spec: PopoverSpec, body: (mut ui.View<Msg>) -> ()) {
+    let min_w = if spec.min_w.is_finite() && spec.min_w > 0.0 { spec.min_w } else { 260.0 }
+    let max_w = if spec.max_w.is_finite() && spec.max_w >= min_w { spec.max_w } else { std.f32.max(min_w, 360.0) }
+    let box = if spec.overlay {
+        let clamped_w = std.f32.min(max_w, std.f32.max(200.0, v.vp().w - 2.0 * SPACE_LG))
+        ui.Box { w: .Fixed { pt: clamped_w }, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: overlay_surface_style(mut v, t, true) }
+    } else {
+        ui.Box { w: .Hug, min_w, max_w, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: popup_surface_style(mut v, t) }
+    }
+    let card_g = v.open_col("popover", box)
+    let hdr_g = v.open_row("header", ui.Box { align: .Center, gap: SPACE_SM })
+    text(mut v, "title", title, t, Text { strong: true, fill: true })
+    icon_button(mut v, "close", .Close, tr(t, "Close $title", "关闭 $title"), t, Action { kind: .Ghost, size: .Sm }, close.clone())
+    v.on_key(.Escape, ui.Mods {}, close.clone())
+    v.end(move hdr_g)
+    divider(mut v, "rule", t, false)
+    body(mut v)
+    v.end(move card_g)
+    v.on_key(.Escape, ui.Mods {}, move close)
+}
+
 /// Anchored contextual popover sharing the unified popup surface and Escape dismissal.
+/// Pass `PopoverSpec { overlay: true }` (or call `popover_panel_overlay`) to render inside a
+/// true overlay backdrop with click-outside dismissal.
 pub fn popover_panel<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, trigger_label: str, open: bool, title: str, t: Theme,
-    move toggle: Msg, move close: Msg, body: (mut ui.View<Msg>) -> ()) {
-    v.col(key, ui.Box { gap: SPACE_XS, align: .Start }) { mut v =>
-        action(mut v, "trigger", trigger_label, t, Action { kind: .Outline, selected: open }, toggle.clone())
+    move toggle: Msg, move close: Msg, spec: PopoverSpec = PopoverSpec {}, body: (mut ui.View<Msg>) -> ()) {
+    if spec.overlay {
+        let root = v.open_stack(key, ui.Box { w: .Fill, h: if open { .Fill } else { .Hug }, align: .Start })
+        defer v.end(move root)
+        action(mut v, "trigger", trigger_label, t, Action { kind: .Outline, selected: open }, move toggle)
         v.describe(if open { ui.EXPANDED } else { 0u8 }, trigger_label)
-        if open { v.on_key(.Escape, ui.Mods {}, close.clone()) }
         if open {
-            v.col("popover", ui.Box { w: .Hug, min_w: 260.0, max_w: 360.0, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: popup_surface_style(mut v, t) }) { mut v =>
-                v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
-                    text(mut v, "title", title, t, Text { strong: true, fill: true })
-                    icon_button(mut v, "close", .Close, tr(t, "Close $title", "关闭 $title"), t, Action { kind: .Ghost, size: .Sm }, close.clone())
-                    v.on_key(.Escape, ui.Mods {}, close.clone())
-                }
-                divider(mut v, "rule", t, false)
-                body(mut v)
-            }
-            v.on_key(.Escape, ui.Mods {}, move close)
+            v.on_key(.Escape, ui.Mods {}, close.clone())
+            let dir = theme_direction(t)
+            let ov = v.open_stack("overlay", ui.Box { w: .Fill, h: .Fill,
+                style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) })
+            v.rect("scrim", ui.Box { w: .Fill, h: .Fill, style: overlay_scrim_style(mut v, t, true) })
+            v.on_click(close.clone())
+            let center = v.open_col("center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center,
+                style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) })
+            let content = v.open_col("content", ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center,
+                style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) })
+            v.key(.Escape, ui.Mods {}, close.clone())
+            popover_card(mut v, title, t, move close, spec, body)
+            v.end(move content)
+            v.end(move center)
+            v.end(move ov)
         }
+        return
+    }
+    let root = v.open_col(key, ui.Box { gap: SPACE_XS, align: .Start })
+    defer v.end(move root)
+    action(mut v, "trigger", trigger_label, t, Action { kind: .Outline, selected: open }, move toggle)
+    v.describe(if open { ui.EXPANDED } else { 0u8 }, trigger_label)
+    if open {
+        v.on_key(.Escape, ui.Mods {}, close.clone())
+        popover_card(mut v, title, t, move close, spec, body)
     }
 }
 
-/// Title, consequence and confirmation semantics for a single non-nested decision dialog.
+/// Convenience wrapper for `popover_panel` mounted in the native overlay layer with click-outside and Escape dismissal.
+pub fn popover_panel_overlay<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, trigger_label: str, open: bool, title: str, t: Theme,
+    move toggle: Msg, move close: Msg, body: (mut ui.View<Msg>) -> ()) {
+    popover_panel(mut v, key, trigger_label, open, title, t, move toggle, move close, PopoverSpec { overlay: true }, body)
+}
+
+/// Title, consequence, overlay layering and confirmation semantics for a single non-nested decision dialog.
 pub struct ModalSpec {
     pub title: str
     pub description: str = ""
     pub confirm_label: str
     pub destructive: bool = false
+    pub overlay: bool = false
+}
+
+priv fn modal_dialog_card<Msg: std.Clone>(mut v: ui.View<Msg>, spec: ModalSpec, t: Theme,
+    move cancel: Msg, move confirm: Msg, body: (mut ui.View<Msg>) -> ()) {
+    let box = if spec.overlay {
+        let dialog_w = std.f32.min(440.0, std.f32.max(240.0, v.vp().w - 2.0 * SPACE_LG))
+        ui.Box { w: .Fixed { pt: dialog_w }, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG), style: overlay_surface_style(mut v, t, true) }
+    } else {
+        ui.Box { max_w: 440.0, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG), style: popup_surface_style(mut v, t) }
+    }
+    let dlg = v.open_col("dialog", box)
+    let hdr = v.open_row("header", ui.Box { align: .Center, gap: SPACE_SM })
+    heading(mut v, "title", spec.title, t, SECTION_SIZE)
+    icon_button(mut v, "close", .Close, tr(t, "Close ${spec.title}", "关闭 ${spec.title}"), t, Action { kind: .Ghost, size: .Sm }, cancel.clone())
+    v.on_key(.Escape, ui.Mods {}, cancel.clone())
+    v.end(move hdr)
+    if !spec.description.is_empty() { text(mut v, "description", spec.description, t, Text { muted: true, fill: true }) }
+    body(mut v)
+    divider(mut v, "rule", t, false)
+    let acts = v.open_row("actions", ui.Box { gap: SPACE_SM, justify: .End })
+    action(mut v, "cancel", tr(t, "Cancel", "取消"), t, Action { kind: .Ghost }, cancel.clone())
+    v.on_key(.Escape, ui.Mods {}, cancel.clone())
+    action(mut v, "confirm", spec.confirm_label, t, Action { kind: if spec.destructive { .Danger } else { .Primary } }, move confirm)
+    v.on_key(.Escape, ui.Mods {}, cancel.clone())
+    v.end(move acts)
+    v.end(move dlg)
+    v.describe_dialog()
+    v.on_key(.Escape, ui.Mods {}, move cancel)
 }
 
 /// Single focused decision dialog over a scrim. Never nest modals inside modals.
+/// Set `ModalSpec.overlay = true` (or call `modal_dialog_overlay`) to render in the native overlay pass
+/// with scrim click-to-dismiss, input blocking and Escape dismissal. For keyboard focus restoration,
+/// record the opening trigger's `ui.Id` before opening and call `cmds.focus(trigger_id)` when handling
+/// `cancel` or `confirm`.
 pub fn modal_dialog<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, spec: ModalSpec, t: Theme,
     move cancel: Msg, move confirm: Msg, body: (mut ui.View<Msg>) -> ()) {
     if !open { return }
-    v.col(key, ui.Box { pad: ui.Insets.all(SPACE_LG), align: .Center, justify: .Center,
-        style: v.style(ui.Style { bg: .Some(color(t.page).with_alpha(if t.dark { 0.65 } else { 0.45 })), radius: SURFACE_RADIUS, fade_enter: true }) }) { mut v =>
-        v.col("dialog", ui.Box { max_w: 440.0, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG), style: popup_surface_style(mut v, t) }) { mut v =>
-            v.row("header", ui.Box { align: .Center, gap: SPACE_SM }) { mut v =>
-                heading(mut v, "title", spec.title, t, SECTION_SIZE)
-                icon_button(mut v, "close", .Close, tr(t, "Close ${spec.title}", "关闭 ${spec.title}"), t, Action { kind: .Ghost, size: .Sm }, cancel.clone())
-                v.on_key(.Escape, ui.Mods {}, cancel.clone())
-            }
-            if !spec.description.is_empty() { text(mut v, "description", spec.description, t, Text { muted: true, fill: true }) }
-            body(mut v)
-            divider(mut v, "rule", t, false)
-            v.row("actions", ui.Box { gap: SPACE_SM, justify: .End }) { mut v =>
-                action(mut v, "cancel", tr(t, "Cancel", "取消"), t, Action { kind: .Ghost }, cancel.clone())
-                v.on_key(.Escape, ui.Mods {}, cancel.clone())
-                action(mut v, "confirm", spec.confirm_label, t, Action { kind: if spec.destructive { .Danger } else { .Primary } }, move confirm)
-                v.on_key(.Escape, ui.Mods {}, cancel.clone())
-            }
-        }
-        v.describe_dialog()
-        v.on_key(.Escape, ui.Mods {}, move cancel)
+    if spec.overlay {
+        let dir = theme_direction(t)
+        let ov = v.open_stack(key, ui.Box { w: .Fill, h: .Fill,
+            style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) })
+        defer v.end(move ov)
+        v.rect("scrim", ui.Box { w: .Fill, h: .Fill, style: overlay_scrim_style(mut v, t, true) })
+        v.on_click(cancel.clone())
+        let center = v.open_col("center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center,
+            style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) })
+        defer v.end(move center)
+        let content = v.open_col("content", ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center,
+            style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) })
+        defer v.end(move content)
+        v.key(.Escape, ui.Mods {}, cancel.clone())
+        modal_dialog_card(mut v, spec, t, move cancel, move confirm, body)
+        return
     }
+    let root = v.open_col(key, ui.Box { pad: ui.Insets.all(SPACE_LG), align: .Center, justify: .Center,
+        style: v.style(ui.Style { bg: .Some(color(t.page).with_alpha(if t.dark { 0.65 } else { 0.45 })), radius: SURFACE_RADIUS, fade_enter: !t.is_reduced_motion() }) })
+    defer v.end(move root)
+    modal_dialog_card(mut v, spec, t, move cancel, move confirm, body)
+}
+
+/// Convenience wrapper for `modal_dialog` rendered inside `overlay_backdrop` (`overlay: true, blocks_input: true`).
+/// Callers should restore keyboard focus to the trigger via `cmds.focus(trigger_id)` on `cancel` / `confirm`.
+pub fn modal_dialog_overlay<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, spec: ModalSpec, t: Theme,
+    move cancel: Msg, move confirm: Msg, body: (mut ui.View<Msg>) -> ()) {
+    if !open { return }
+    let layered = ModalSpec {
+        title: spec.title.clone(),
+        description: spec.description.clone(),
+        confirm_label: spec.confirm_label.clone(),
+        destructive: spec.destructive,
+        overlay: true
+    }
+    modal_dialog(mut v, key, open, layered, t, move cancel, move confirm, body)
 }
 
 test "task fraction reports unknown totals and does not invent completion" {

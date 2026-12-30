@@ -77,8 +77,18 @@ priv fn flow_fraction(f: f32) -> f32 {
     if f.is_finite() { std.f32.clamp(f, 0.0, 1.0) } else { 0.0 }
 }
 
-priv fn flow_width<Msg>(mut v: ui.View<Msg>, spec: FlowSpec) -> f32 {
-    if spec.available.is_finite() && spec.available > 0.0 { spec.available } else { v.width() }
+priv fn wf_avail<Msg>(v: ui.View<Msg>, available: f32) -> f32 {
+    if available.is_finite() && available > 0.0 { available } else { v.vp().w }
+}
+
+priv fn flow_width<Msg>(v: ui.View<Msg>, spec: FlowSpec) -> f32 {
+    wf_avail(v, spec.available)
+}
+
+priv fn wf_fold(value: str) -> str {
+    let out = ""
+    for ch in value.chars() { out.push_scalar(std.text.fold_char(ch)) }
+    move out
 }
 
 priv fn flow_empty(spec: FlowSpec, t: Theme) -> str {
@@ -91,7 +101,8 @@ priv fn flow_meta<Msg>(mut v: ui.View<Msg>, key: str, value: str, t: Theme) {
 
 priv fn flow_body<Msg>(mut v: ui.View<Msg>, key: str, value: str, t: Theme, mono: bool) {
     if !value.is_empty() {
-        v.col(key, ui.Box { gap: 4.0, style: v.style(ui.Style { fade_enter: true, enter_dy: 3.0 }) }) { mut v =>
+        let reduced = t.is_reduced_motion()
+        v.col(key, ui.Box { gap: 4.0, style: v.style(ui.Style { fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 3.0 } }) }) { mut v =>
             text(mut v, "value", value, t, Text { fill: true, mono })
         }
     }
@@ -129,7 +140,7 @@ pub fn workflow_ready(design: FlowDesign, spec: FlowSpec, state: FlowView) -> bo
 
 priv fn flow_submit<Msg>(mut v: ui.View<Msg>, spec: FlowSpec, ready: bool, t: Theme, emit: (move FlowEvent) -> Msg from {}) -> () from {} {
     if !spec.primary.is_empty() {
-        let style = Action { kind: .Primary, disabled: !ready, full: flow_width(mut v, spec) < 480.0 }
+        let style = Action { kind: .Primary, disabled: !ready, full: flow_width(v, spec) < 480.0 }
         action_pair(mut v, "confirm", [spec.primary.clone(), spec.reserve_label.clone()], false, t, style, emit(.Perform))
     }
 }
@@ -152,7 +163,7 @@ priv fn flow_options<Msg>(mut v: ui.View<Msg>, spec: FlowSpec, state: FlowView, 
     let box = ui.Box { gap: SPACE_SM }
     let widest = 0.0
     for label in spec.choices { widest = std.f32.max(widest, action_width(mut v, label)) }
-    let fits = (widest + SPACE_SM) * spec.choices.len().to_f32() - SPACE_SM <= flow_width(mut v, spec) - reserved
+    let fits = (widest + SPACE_SM) * spec.choices.len().to_f32() - SPACE_SM <= flow_width(v, spec) - reserved
     let g = if fits && spec.choices.len() <= 3 { v.open_row("options", box) } else { v.open_col("options", box) }
     defer v.end(move g)
     for i in 0..spec.choices.len() {
@@ -309,7 +320,7 @@ priv fn flow_media<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpec,
         flow_inspect(mut v, spec, state, false, t)
     } else {
         let box = ui.Box { gap: 12.0 }
-        let g = if flow_width(mut v, spec) >= 540.0 && spec.items.len() == 2 { v.open_row("pair", box) } else { v.open_col("pair", box) }
+        let g = if flow_width(v, spec) >= 540.0 && spec.items.len() == 2 { v.open_row("pair", box) } else { v.open_col("pair", box) }
         for item in spec.items {
             v.col("candidate-${item.id}", ui.Box { gap: 10.0, pad: ui.Insets.all(12.0), style: v.style(ui.Style { bg: .Some(color(t.panel)), radius: 8.0 }) }) { mut v =>
                 flow_row(mut v, "source", item, item.id == state.selected, false, t, emit)
@@ -326,7 +337,7 @@ priv fn flow_browser<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpe
     let search = design == .AssetShelf
     let terminal = design == .Terminal
     if search { flow_edit(mut v, state, spec, false, true, t, emit) }
-    let wide = !spec.items.is_empty() && flow_width(mut v, spec) >= 824.0
+    let wide = !spec.items.is_empty() && flow_width(v, spec) >= 824.0
     let index_width: f32 = 268.0
     let gap: f32 = if wide { 20.0 } else { 10.0 }
     let box = ui.Box { gap }
@@ -416,7 +427,7 @@ priv fn flow_plan<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpec, 
     divider(mut v, "total-rule", t, false)
     let n = flow_count(spec)
     let box = ui.Box { gap: SPACE_MD, align: .Center }
-    let g = if flow_width(mut v, spec) >= 480.0 { v.open_row("total", box) } else { v.open_col("total", ui.Box { gap: SPACE_SM }) }
+    let g = if flow_width(v, spec) >= 480.0 { v.open_row("total", box) } else { v.open_col("total", ui.Box { gap: SPACE_SM }) }
     v.row("count", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
         number(mut v, "total", "$n", SECTION_SIZE, t.text, .Hug)
         text(mut v, "label", tr(t, "selected", "已选"), t, Text { muted: true })
@@ -476,83 +487,60 @@ pub fn diff_hunk_starts(line: str) -> Option<(u64, u64)> {
     if old_start is .Some(a) && new_start is .Some(b) { .Some((a, b)) } else { .None }
 }
 
+priv fn wf_bordered_surface<Msg>(mut v: ui.View<Msg>, t: Theme) -> ui.StyleId {
+    v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS })
+}
+
 priv fn flow_diff_block<Msg>(mut v: ui.View<Msg>, key: str, content: str, t: Theme) {
     if content.is_empty() { return }
     let lines = content.split("\n")
-    v.col(key, ui.Box { style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: CONTROL_RADIUS, clip_children: true }) }) { mut v =>
-        let old_n = 1u64
-        let new_n = 1u64
-        for i in 0..lines.len() {
-            let line = lines[i]
-            let kind = diff_line_kind(line)
-            if kind == .Hunk {
-                if diff_hunk_starts(line) is .Some((a, b)) { old_n = a; new_n = b }
-            }
-            let bg = match kind {
-                .Added => color(t.success_soft)
-                .Removed => color(t.danger_soft)
-                .Hunk => color(t.accent_soft)
-                .Context => ui.Color.clear()
-            }
-            let ink = match kind {
-                .Added => t.success
-                .Removed => t.danger
-                .Hunk => t.accent
-                .Context => t.text
-            }
-            let left_no = match kind { .Removed | .Context => "$old_n", _ => "" }
-            let right_no = match kind { .Added | .Context => "$new_n", _ => "" }
-            if kind == .Removed || kind == .Context { old_n += 1 }
-            if kind == .Added || kind == .Context { new_n += 1 }
-            v.row_ix(i, ui.Box { min_h: 24.0, gap: SPACE_SM, align: .Start, pad: ui.Insets.xy(SPACE_SM, 3.0),
-                style: v.style(ui.Style { bg: .Some(bg) }) }) { mut v =>
-                if kind != .Hunk {
-                    number(mut v, "old", left_no, 12.0, t.muted, .Fixed { pt: 22.0 })
-                    number(mut v, "new", right_no, 12.0, t.muted, .Fixed { pt: 22.0 })
-                }
-                text(mut v, "code", line, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(ink) })
-            }
+    let g = v.open_col(key, ui.Box { pad: ui.Insets.xy(0.0, 2.0), style: wf_bordered_surface(mut v, t) })
+    defer v.end(move g)
+    let old_n = 1u64
+    let new_n = 1u64
+    for i in 0..lines.len() {
+        let line = lines[i]
+        let kind = diff_line_kind(line)
+        if kind == .Hunk {
+            if diff_hunk_starts(line) is .Some((a, b)) { old_n = a; new_n = b }
         }
+        let bg = match kind {
+            .Added => color(t.success_soft)
+            .Removed => color(t.danger_soft)
+            .Hunk => color(t.accent_soft)
+            .Context => ui.Color.clear()
+        }
+        let ink = match kind {
+            .Added => t.success
+            .Removed => t.danger
+            .Hunk => t.accent
+            .Context => t.text
+        }
+        let left_no = match kind { .Removed | .Context => "$old_n", _ => "" }
+        let right_no = match kind { .Added | .Context => "$new_n", _ => "" }
+        if kind == .Removed || kind == .Context { old_n += 1 }
+        if kind == .Added || kind == .Context { new_n += 1 }
+        let row_g = v.open_row_ix(i, ui.Box { min_h: 24.0, gap: SPACE_SM, align: .Start, pad: ui.Insets.xy(SPACE_SM, 3.0),
+            style: v.style(ui.Style { bg: .Some(bg) }) })
+        if kind != .Hunk {
+            number(mut v, "old", left_no, 12.0, t.muted, .Fixed { pt: 22.0 })
+            number(mut v, "new", right_no, 12.0, t.muted, .Fixed { pt: 22.0 })
+        }
+        text(mut v, "code", line, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(ink) })
+        v.end(move row_g)
     }
 }
 
 priv fn flow_rich_block<Msg>(mut v: ui.View<Msg>, key: str, content: str, t: Theme) {
     if content.is_empty() { return }
-    let lines = content.split("\n")
-    v.col(key, ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_LG),
-        style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS }) }) { mut v =>
-        for i in 0..lines.len() {
-            let line = lines[i]
-            if line.trim().is_empty() { continue }
-            if line.starts_with("# ") {
-                heading(mut v, "h-$i", line[2..line.len()], t, SECTION_SIZE)
-            } else if line.starts_with("> ") {
-                v.row("q-$i", ui.Box { gap: SPACE_SM, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM),
-                    style: v.style(ui.Style { bg: .Some(color(t.accent_soft)), radius: CONTROL_RADIUS }) }) { mut v =>
-                    icon(mut v, "info", .Info, 15.0, t.accent)
-                    text(mut v, "copy", line[2..line.len()], t, Text { fill: true, ink: .Some(t.text) })
-                }
-            } else if line.starts_with("` ") {
-                v.row("c-$i", ui.Box { pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM),
-                    style: v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, radius: CONTROL_RADIUS }) }) { mut v =>
-                    text(mut v, "code", line[2..line.len()], t, Text { fill: true, mono: true, size: META_SIZE })
-                }
-            } else if line.starts_with("- ") {
-                v.row("b-$i", ui.Box { gap: SPACE_SM, align: .Center, pad: ui.Insets { left: SPACE_SM } }) { mut v =>
-                    v.rect("dot", ui.Box { w: .Fixed { pt: 5.0 }, h: .Fixed { pt: 5.0 }, style: v.style(ui.Style { bg: .Some(color(t.accent)), radius: 2.5 }) })
-                    v.decorative()
-                    text(mut v, "item", line[2..line.len()], t, Text { fill: true })
-                }
-            } else {
-                text(mut v, "p-$i", line, t, Text { fill: true })
-            }
-        }
-    }
+    let g = v.open_col(key, ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_LG), style: wf_bordered_surface(mut v, t) })
+    defer v.end(move g)
+    rich_notes_blocks(mut v, content, t)
 }
 
 priv fn flow_workspace_chrome<Msg>(mut v: ui.View<Msg>, design: FlowDesign, spec: FlowSpec, state: FlowView, t: Theme, emit: (move FlowEvent) -> Msg from {}) -> () from {} {
     if spec.items.is_empty() { flow_meta(mut v, "empty", flow_empty(spec, t), t); return }
-    let width = flow_width(mut v, spec)
+    let width = flow_width(v, spec)
     let wide = width >= 720.0
     let narrow_bar = width < 480.0
     if design == .DiffViewer {
@@ -673,4 +661,1055 @@ pub fn workflow<Msg>(mut v: ui.View<Msg>, key: str, design: FlowDesign, spec: Fl
             v.describe_live_polite()
         }
     }
+}
+
+// ============================================================================
+// Standalone strongly-typed workflow components
+// ============================================================================
+
+/// Presentation mode for `diff_viewer`.
+@derive(Copy, Eq)
+pub enum DiffMode { Unified, SideBySide }
+
+/// One paired row produced by `diff_side_by_side_rows` for split diff rendering.
+pub struct DiffSplitRow {
+    pub kind: DiffLineKind
+    pub left_line: Option<u64> = .None
+    pub left_text: str = ""
+    pub left_kind: DiffLineKind = .Context
+    pub right_line: Option<u64> = .None
+    pub right_text: str = ""
+    pub right_kind: DiffLineKind = .Context
+    pub hunk_index: u64 = 0u64
+}
+
+/// Structured hunk metadata extracted from a unified diff for jump and collapse controls.
+pub struct DiffHunk {
+    pub index: u64
+    pub header: str
+    pub old_start: u64
+    pub new_start: u64
+    pub added: u64 = 0u64
+    pub removed: u64 = 0u64
+}
+
+/// Events emitted by the standalone `diff_viewer` component.
+@derive(Copy, Eq)
+pub enum DiffViewerEvent {
+    SetMode { mode: DiffMode }
+    ToggleHunk { index: u64 }
+    JumpHunk { index: u64 }
+}
+
+priv struct DiffHalfLine {
+    line_no: u64
+    text: str
+}
+
+/// Extract ordered hunk headers, starting line numbers and per-hunk change counts.
+pub fn diff_hunks(content: str) -> Vec<DiffHunk> {
+    let out: Vec<DiffHunk> = []
+    if content.is_empty() { return move out }
+    for line in content.split("\n") {
+        let kind = diff_line_kind(line)
+        if kind == .Hunk {
+            let (old_s, new_s) = diff_hunk_starts(line) ?? (1u64, 1u64)
+            out.push(DiffHunk { index: out.len(), header: line.clone(), old_start: old_s, new_start: new_s })
+        } else if !out.is_empty() {
+            let last = out.len() - 1u64
+            if kind == .Added { out[last].added += 1u64 }
+            else if kind == .Removed { out[last].removed += 1u64 }
+        }
+    }
+    move out
+}
+
+priv fn flush_diff_pairs(mut out: Vec<DiffSplitRow>, rems: [DiffHalfLine], adds: [DiffHalfLine], hunk_index: u64) {
+    let count = std.num.max(rems.len(), adds.len())
+    for k in 0..count {
+        let has_l = k < rems.len()
+        let has_r = k < adds.len()
+        let row_kind = if has_l && !has_r { DiffLineKind.Removed }
+            else if !has_l && has_r { DiffLineKind.Added }
+            else { DiffLineKind.Context }
+        out.push(DiffSplitRow {
+            kind: row_kind,
+            left_line: if has_l { .Some(rems[k].line_no) } else { .None },
+            left_text: if has_l { rems[k].text.clone() } else { "" },
+            left_kind: if has_l { .Removed } else { .Context },
+            right_line: if has_r { .Some(adds[k].line_no) } else { .None },
+            right_text: if has_r { adds[k].text.clone() } else { "" },
+            right_kind: if has_r { .Added } else { .Context },
+            hunk_index
+        })
+    }
+}
+
+/// Pure pairing helper converting a unified diff string into aligned side-by-side rows.
+pub fn diff_side_by_side_rows(content: str) -> Vec<DiffSplitRow> {
+    let out: Vec<DiffSplitRow> = []
+    if content.is_empty() { return move out }
+    let lines = content.split("\n")
+    let old_n = 1u64
+    let new_n = 1u64
+    let hunk_idx = 0u64
+    let seen_hunk = false
+    let rems: Vec<DiffHalfLine> = []
+    let adds: Vec<DiffHalfLine> = []
+    for i in 0..lines.len() {
+        let line = lines[i]
+        let kind = diff_line_kind(line)
+        match kind {
+            .Hunk => {
+                if !rems.is_empty() || !adds.is_empty() {
+                    flush_diff_pairs(mut out, rems.view_of(), adds.view_of(), hunk_idx)
+                    rems = []
+                    adds = []
+                }
+                if seen_hunk { hunk_idx += 1u64 }
+                seen_hunk = true
+                if diff_hunk_starts(line) is .Some((a, b)) { old_n = a; new_n = b }
+                out.push(DiffSplitRow {
+                    kind: .Hunk,
+                    left_text: line.clone(),
+                    left_kind: .Hunk,
+                    right_text: line.clone(),
+                    right_kind: .Hunk,
+                    hunk_index: hunk_idx
+                })
+            }
+            .Removed => {
+                rems.push(DiffHalfLine { line_no: old_n, text: line.clone() })
+                old_n += 1u64
+            }
+            .Added => {
+                adds.push(DiffHalfLine { line_no: new_n, text: line.clone() })
+                new_n += 1u64
+            }
+            .Context => {
+                if !rems.is_empty() || !adds.is_empty() {
+                    flush_diff_pairs(mut out, rems.view_of(), adds.view_of(), hunk_idx)
+                    rems = []
+                    adds = []
+                }
+                out.push(DiffSplitRow {
+                    kind: .Context,
+                    left_line: .Some(old_n),
+                    left_text: line.clone(),
+                    left_kind: .Context,
+                    right_line: .Some(new_n),
+                    right_text: line.clone(),
+                    right_kind: .Context,
+                    hunk_index: hunk_idx
+                })
+                old_n += 1u64
+                new_n += 1u64
+            }
+        }
+    }
+    if !rems.is_empty() || !adds.is_empty() {
+        flush_diff_pairs(mut out, rems.view_of(), adds.view_of(), hunk_idx)
+    }
+    move out
+}
+
+priv fn diff_tone(kind: DiffLineKind, t: Theme) -> (ui.Color, u32) {
+    match kind {
+        .Added => (color(t.success_soft), t.success)
+        .Removed => (color(t.danger_soft), t.danger)
+        .Hunk => (color(t.accent_soft), t.accent)
+        .Context => (ui.Color.clear(), t.text)
+    }
+}
+
+priv fn diff_hunk_header<Msg>(mut v: ui.View<Msg>, hunk_idx: u64, header: str, collapsed_hunks: [u64], active_hunk: u64, t: Theme, emit: (DiffViewerEvent) -> Msg) {
+    let collapsed = id_set_contains(collapsed_hunks, hunk_idx)
+    let active = hunk_idx == active_hunk
+    let st = v.style(ui.Style {
+        bg: .Some(color(t.accent_soft)),
+        hover_bg: .Some(color(t.accent_soft).mix_srgb(color(t.accent), 0.1)),
+        border: .Some(if active { color(t.accent) } else { ui.Color.clear() }),
+        border_w: 1.0,
+        focus_for: v.scope_id().child("hunk-$hunk_idx")
+    })
+    v.row("hunk-$hunk_idx", ui.Box { min_h: 28.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, 3.0), style: st }) { mut v =>
+        icon(mut v, "chev", if collapsed { .ChevronRight } else { .ChevronDown }, 14.0, t.accent)
+        text(mut v, "hdr", header, t, Text { fill: true, mono: true, size: META_SIZE, strong: active, ink: .Some(t.accent) })
+        text(mut v, "state", if collapsed { tr(t, "Expand", "展开") } else { tr(t, "Collapse", "折叠") }, t, Text { size: 12.0, ink: .Some(t.accent) })
+    }
+    v.on_click(emit(.ToggleHunk { index: hunk_idx }))
+    v.describe(if collapsed { 0u8 } else { ui.EXPANDED }, header)
+}
+
+/// Standalone unified / side-by-side diff viewer with line numbers, semantic tones, hunk jump/collapse
+/// and automatic fallback to unified mode below 640pt.
+pub fn diff_viewer<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str, mode: DiffMode,
+    collapsed_hunks: [u64], active_hunk: u64, t: Theme, emit: (DiffViewerEvent) -> Msg, available: f32 = 0.0) {
+    let width = wf_avail(v, available)
+    let effective_mode = if mode == .SideBySide && width >= 640.0 { DiffMode.SideBySide } else { DiffMode.Unified }
+    let (added, removed) = diff_counts(content)
+    let hunk_count = diff_hunks(content).len()
+    let compact = width < 520.0
+    let root = v.open_col(key, ui.Box { gap: SPACE_SM })
+    defer v.end(move root)
+    let bar_box = ui.Box { gap: SPACE_SM, align: if compact { .Start } else { .Center } }
+    let bar = if compact { v.open_col("toolbar", bar_box) } else { v.open_row("toolbar", bar_box) }
+    let sum_g = v.open_row("summary", ui.Box { w: if compact { .Fill } else { .Hug }, gap: SPACE_SM, align: .Center })
+    if !title.is_empty() { text(mut v, "title", title, t, Text { strong: true, mono: true }) }
+    badge(mut v, "added", "+$added", .Success, t)
+    badge(mut v, "removed", "−$removed", .Danger, t)
+    v.end(move sum_g)
+    if !compact { v.spacer("push", .Fill, .Hug) }
+    let ctrl_g = v.open_row("controls", ui.Box { w: .Hug, gap: SPACE_SM, align: .Center })
+    if hunk_count > 1u64 {
+        let cur = std.num.min(active_hunk, hunk_count - 1u64)
+        let nav_g = v.open_row("hunk-nav", ui.Box { w: .Hug, gap: SPACE_XS, align: .Center })
+        icon_button(mut v, "prev-hunk", .ChevronUp, tr(t, "Previous hunk", "上一变更块"), t,
+            Action { kind: .Ghost, size: .Sm, disabled: cur == 0u64 },
+            emit(.JumpHunk { index: if cur > 0u64 { cur - 1u64 } else { 0u64 } }))
+        text(mut v, "hunk-pos", "${cur + 1}/$hunk_count", t, Text { size: META_SIZE, mono: true, muted: true })
+        icon_button(mut v, "next-hunk", .ChevronDown, tr(t, "Next hunk", "下一变更块"), t,
+            Action { kind: .Ghost, size: .Sm, disabled: cur + 1u64 >= hunk_count },
+            emit(.JumpHunk { index: std.num.min(hunk_count - 1u64, cur + 1u64) }))
+        v.end(move nav_g)
+    }
+    let modes = [
+        SegmentItem { key: "unified", label: tr(t, "Unified", "统一") },
+        SegmentItem { key: "split", label: tr(t, "Split", "分栏") }
+    ]
+    segmented_control(mut v, "mode", modes, if mode == .SideBySide { 1u64 } else { 0u64 }, t,
+        { i => emit(.SetMode { mode: if i == 1u64 { .SideBySide } else { .Unified } }) }, .Sm, false, width)
+    v.end(move ctrl_g)
+    v.end(move bar)
+
+    let body_g = v.open_col("body", ui.Box { pad: ui.Insets.xy(0.0, 2.0), style: wf_bordered_surface(mut v, t) })
+    defer v.end(move body_g)
+    if content.is_empty() {
+        let emp_g = v.open_row("empty", ui.Box { pad: ui.Insets.all(SPACE_MD) })
+        text(mut v, "msg", tr(t, "No diff lines", "暂无差异内容"), t, Text { muted: true })
+        v.end(move emp_g)
+        return
+    }
+    if effective_mode == .SideBySide {
+        let rows = diff_side_by_side_rows(content)
+        let cols: [ui.GridTrack; 2] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
+        let split_g = v.open_col("split-rows", ui.Box {})
+        defer v.end(move split_g)
+        for i in 0..rows.len() {
+            let row = rows[i]
+            let collapsed = id_set_contains(collapsed_hunks, row.hunk_index)
+            if row.kind == .Hunk {
+                diff_hunk_header(mut v, row.hunk_index, row.left_text, collapsed_hunks, active_hunk, t, emit)
+                if collapsed {
+                    let col_g = v.open_row("collapsed-${row.hunk_index}", ui.Box { min_h: 24.0, align: .Center, pad: ui.Insets.xy(SPACE_MD, 3.0),
+                        style: v.style(ui.Style { bg: .Some(color(t.raised)) }) })
+                    text(mut v, "msg", tr(t, "Hunk collapsed", "已折叠该变更块"), t, Text { size: 12.0, muted: true })
+                    v.end(move col_g)
+                }
+            } else if !collapsed {
+                let (l_bg, l_ink) = diff_tone(row.left_kind, t)
+                let (r_bg, r_ink) = diff_tone(row.right_kind, t)
+                let l_no = if row.left_line is .Some(n) { "$n" } else { "" }
+                let r_no = if row.right_line is .Some(n) { "$n" } else { "" }
+                let grid_g = v.open_grid("srow-$i", ui.Box { w: .Fill }, cols)
+                let left_g = v.open_row("left", ui.Box { min_h: 24.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, 3.0),
+                    style: v.style(ui.Style { bg: .Some(l_bg) }) })
+                number(mut v, "no", l_no, 12.0, t.muted, .Fixed { pt: 26.0 })
+                text(mut v, "code", row.left_text, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(l_ink) })
+                v.end(move left_g)
+                let right_g = v.open_row("right", ui.Box { min_h: 24.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, 3.0),
+                    style: v.style(ui.Style { bg: .Some(r_bg) }) })
+                v.rect("mid", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: 16.0 },
+                    style: v.style(ui.Style { bg: .Some(color(t.border)) }) })
+                v.decorative()
+                number(mut v, "no", r_no, 12.0, t.muted, .Fixed { pt: 26.0 })
+                text(mut v, "code", row.right_text, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(r_ink) })
+                v.end(move right_g)
+                v.end(move grid_g)
+            }
+        }
+    } else {
+        let lines = content.split("\n")
+        let old_n = 1u64
+        let new_n = 1u64
+        let hunk_idx = 0u64
+        let seen_hunk = false
+        let uni_g = v.open_col("unified-rows", ui.Box {})
+        defer v.end(move uni_g)
+        for i in 0..lines.len() {
+            let line = lines[i]
+            let kind = diff_line_kind(line)
+            if kind == .Hunk {
+                if seen_hunk { hunk_idx += 1u64 }
+                seen_hunk = true
+                if diff_hunk_starts(line) is .Some((a, b)) { old_n = a; new_n = b }
+                let collapsed = id_set_contains(collapsed_hunks, hunk_idx)
+                diff_hunk_header(mut v, hunk_idx, line, collapsed_hunks, active_hunk, t, emit)
+                if collapsed {
+                    let col_g = v.open_row("collapsed-$hunk_idx", ui.Box { min_h: 24.0, align: .Center, pad: ui.Insets.xy(SPACE_MD, 3.0),
+                        style: v.style(ui.Style { bg: .Some(color(t.raised)) }) })
+                    text(mut v, "msg", tr(t, "Hunk collapsed", "已折叠该变更块"), t, Text { size: 12.0, muted: true })
+                    v.end(move col_g)
+                }
+            } else {
+                let left_no = match kind { .Removed | .Context => "$old_n", _ => "" }
+                let right_no = match kind { .Added | .Context => "$new_n", _ => "" }
+                if kind == .Removed || kind == .Context { old_n += 1u64 }
+                if kind == .Added || kind == .Context { new_n += 1u64 }
+                if !seen_hunk || !id_set_contains(collapsed_hunks, hunk_idx) {
+                    let (bg, ink) = diff_tone(kind, t)
+                    let row_g = v.open_row("urow-$i", ui.Box { min_h: 24.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, 3.0),
+                        style: v.style(ui.Style { bg: .Some(bg) }) })
+                    number(mut v, "old", left_no, 12.0, t.muted, .Fixed { pt: 24.0 })
+                    number(mut v, "new", right_no, 12.0, t.muted, .Fixed { pt: 24.0 })
+                    text(mut v, "code", line, t, Text { fill: true, mono: true, size: META_SIZE, ink: .Some(ink) })
+                    v.end(move row_g)
+                }
+            }
+        }
+    }
+}
+
+/// Semantic tone for blockquotes and GitHub-style Markdown callouts.
+@derive(Copy, Eq)
+pub enum NoteCalloutKind { Quote, Note, Tip, Warning, Caution }
+
+/// Parsed Markdown block node emitted by `parse_markdown_blocks`.
+pub enum MarkdownBlock {
+    Heading { level: u8, text: str }
+    Paragraph { text: str }
+    Callout { kind: NoteCalloutKind, body: str }
+    CodeBlock { lang: str, code: str }
+    BulletList { items: Vec<str> }
+    OrderedList { items: Vec<str> }
+    Divider
+    Table { headers: Vec<str>, rows: Vec<Vec<str>> }
+}
+
+priv fn is_md_divider(trimmed: str) -> bool {
+    if trimmed.len() < 3u64 { return false }
+    let dashes = 0u64
+    let stars = 0u64
+    for ch in trimmed.chars() {
+        if ch == '-' { dashes += 1u64 }
+        else if ch == '*' { stars += 1u64 }
+        else if ch == ' ' { continue }
+        else { return false }
+    }
+    (dashes >= 3u64 && stars == 0u64) || (stars >= 3u64 && dashes == 0u64)
+}
+
+priv fn is_pipe_row(trimmed: str) -> bool {
+    if !trimmed.starts_with("|") { return false }
+    let pipes = 0u64
+    for ch in trimmed.chars() {
+        if ch == '|' { pipes += 1u64 }
+    }
+    pipes >= 2u64
+}
+
+priv fn is_table_sep(trimmed: str) -> bool {
+    if !is_pipe_row(trimmed) { return false }
+    let dashes = 0u64
+    for ch in trimmed.chars() {
+        if ch == '-' { dashes += 1u64 }
+        else if ch == '|' || ch == ':' || ch == ' ' { continue }
+        else { return false }
+    }
+    dashes >= 1u64
+}
+
+priv fn parse_pipe_cells(trimmed: str) -> Vec<str> {
+    let raw = trimmed.split("|")
+    let start = if !raw.is_empty() && raw[0].trim().is_empty() { 1u64 } else { 0u64 }
+    let end = if raw.len() > start && raw[raw.len() - 1u64].trim().is_empty() { raw.len() - 1u64 } else { raw.len() }
+    let out: Vec<str> = []
+    for k in start..end {
+        out.push(raw[k].trim().clone())
+    }
+    move out
+}
+
+priv fn ordered_list_item(line: str) -> Option<str> {
+    let bytes = 0u64
+    let digits = 0u64
+    let dot_seen = false
+    let space_seen = false
+    for ch in line.chars() {
+        if !dot_seen {
+            if ch >= '0' && ch <= '9' {
+                digits += 1u64
+                bytes += 1u64
+            } else if ch == '.' && digits > 0u64 {
+                dot_seen = true
+                bytes += 1u64
+            } else {
+                return .None
+            }
+        } else {
+            if ch == ' ' {
+                space_seen = true
+                bytes += 1u64
+            }
+            break
+        }
+    }
+    if digits > 0u64 && dot_seen && space_seen && bytes <= line.len() {
+        .Some(line[bytes..line.len()].clone())
+    } else {
+        .None
+    }
+}
+
+priv fn strip_quote_prefix(line: str) -> str {
+    let trimmed = line.trim()
+    if trimmed.starts_with("> ") { trimmed[2..trimmed.len()].clone() }
+    else if trimmed.starts_with(">") { trimmed[1..trimmed.len()].clone() }
+    else { trimmed.clone() }
+}
+
+priv fn is_md_block_start(line: str) -> bool {
+    let trimmed = line.trim()
+    if trimmed.is_empty() { return true }
+    if trimmed.starts_with("```") || line.starts_with("` ") { return true }
+    if line.starts_with("# ") || line.starts_with("## ") || line.starts_with("### ") { return true }
+    if trimmed.starts_with(">") || is_md_divider(trimmed) || is_pipe_row(trimmed) { return true }
+    if line.starts_with("- ") || line.starts_with("* ") { return true }
+    ordered_list_item(line).is_some()
+}
+
+/// Pure Markdown block parser supporting headings (`#`/`##`/`###`), blockquotes & GitHub callouts
+/// (`[!NOTE]`/`[!TIP]`/`[!WARNING]`/`[!CAUTION]`), fenced code blocks, unordered & ordered lists,
+/// horizontal dividers (`---`) and pipe tables.
+pub fn parse_markdown_blocks(content: str) -> Vec<MarkdownBlock> {
+    let blocks: Vec<MarkdownBlock> = []
+    if content.is_empty() { return move blocks }
+    let lines = content.split("\n")
+    let n = lines.len()
+    let i = 0u64
+    while i < n {
+        let line = lines[i]
+        let trimmed = line.trim()
+        if trimmed.is_empty() {
+            i += 1u64
+            continue
+        }
+        if trimmed.starts_with("```") {
+            let lang = trimmed[3..trimmed.len()].trim().clone()
+            i += 1u64
+            let code_lines: Vec<str> = []
+            while i < n {
+                if lines[i].trim().starts_with("```") {
+                    i += 1u64
+                    break
+                }
+                code_lines.push(lines[i].clone())
+                i += 1u64
+            }
+            blocks.push(.CodeBlock { lang: move lang, code: std.text.join(code_lines, "\n") })
+            continue
+        }
+        if line.starts_with("` ") {
+            blocks.push(.CodeBlock { lang: "", code: line[2..line.len()].clone() })
+            i += 1u64
+            continue
+        }
+        if line.starts_with("### ") {
+            blocks.push(.Heading { level: 3u8, text: line[4..line.len()].clone() })
+            i += 1u64
+            continue
+        }
+        if line.starts_with("## ") {
+            blocks.push(.Heading { level: 2u8, text: line[3..line.len()].clone() })
+            i += 1u64
+            continue
+        }
+        if line.starts_with("# ") {
+            blocks.push(.Heading { level: 1u8, text: line[2..line.len()].clone() })
+            i += 1u64
+            continue
+        }
+        if is_md_divider(trimmed) {
+            blocks.push(.Divider)
+            i += 1u64
+            continue
+        }
+        if trimmed.starts_with(">") {
+            let q_lines: Vec<str> = []
+            while i < n && lines[i].trim().starts_with(">") {
+                q_lines.push(strip_quote_prefix(lines[i]))
+                i += 1u64
+            }
+            let kind = NoteCalloutKind.Quote
+            let body_lines: Vec<str> = []
+            for k in 0..q_lines.len() {
+                let ql = q_lines[k]
+                if k == 0u64 {
+                    let qt = ql.trim()
+                    if qt.starts_with("[!NOTE]") {
+                        kind = .Note
+                        let rest = qt[7..qt.len()].trim()
+                        if !rest.is_empty() { body_lines.push(rest.clone()) }
+                    } else if qt.starts_with("[!TIP]") {
+                        kind = .Tip
+                        let rest = qt[6..qt.len()].trim()
+                        if !rest.is_empty() { body_lines.push(rest.clone()) }
+                    } else if qt.starts_with("[!WARNING]") {
+                        kind = .Warning
+                        let rest = qt[10..qt.len()].trim()
+                        if !rest.is_empty() { body_lines.push(rest.clone()) }
+                    } else if qt.starts_with("[!CAUTION]") {
+                        kind = .Caution
+                        let rest = qt[10..qt.len()].trim()
+                        if !rest.is_empty() { body_lines.push(rest.clone()) }
+                    } else {
+                        body_lines.push(ql.clone())
+                    }
+                } else {
+                    body_lines.push(ql.clone())
+                }
+            }
+            blocks.push(.Callout { kind, body: std.text.join(body_lines, "\n") })
+            continue
+        }
+        if is_pipe_row(trimmed) {
+            let headers = parse_pipe_cells(trimmed)
+            i += 1u64
+            if i < n && is_table_sep(lines[i].trim()) { i += 1u64 }
+            let rows: Vec<Vec<str>> = []
+            while i < n && is_pipe_row(lines[i].trim()) {
+                rows.push(parse_pipe_cells(lines[i].trim()))
+                i += 1u64
+            }
+            blocks.push(.Table { headers: move headers, rows: move rows })
+            continue
+        }
+        if line.starts_with("- ") || line.starts_with("* ") {
+            let items: Vec<str> = []
+            while i < n && (lines[i].starts_with("- ") || lines[i].starts_with("* ")) {
+                items.push(lines[i][2..lines[i].len()].clone())
+                i += 1u64
+            }
+            blocks.push(.BulletList { items: move items })
+            continue
+        }
+        if ordered_list_item(line) is .Some(first_item) {
+            let items: Vec<str> = [move first_item]
+            i += 1u64
+            while i < n {
+                if ordered_list_item(lines[i]) is .Some(next_item) {
+                    items.push(move next_item)
+                    i += 1u64
+                } else {
+                    break
+                }
+            }
+            blocks.push(.OrderedList { items: move items })
+            continue
+        }
+        let para_lines: Vec<str> = [trimmed.clone()]
+        i += 1u64
+        while i < n && !is_md_block_start(lines[i]) {
+            para_lines.push(lines[i].trim().clone())
+            i += 1u64
+        }
+        blocks.push(.Paragraph { text: std.text.join(para_lines, " ") })
+    }
+    move blocks
+}
+
+priv fn rich_notes_blocks<Msg>(mut v: ui.View<Msg>, content: str, t: Theme) {
+    let blocks = parse_markdown_blocks(content)
+    for b_idx in 0..blocks.len() {
+        match blocks[b_idx] {
+            .Heading { level, text: title_txt } => {
+                let sz = if level == 1u8 { TITLE_SIZE } else if level == 2u8 { SECTION_SIZE } else { 15.0 }
+                heading(mut v, "h-$b_idx", title_txt, t, sz)
+            }
+            .Paragraph { text: body_txt } => {
+                text(mut v, "p-$b_idx", body_txt, t, Text { fill: true })
+            }
+            .Callout { kind, body: body_txt } => {
+                let (bg, ink, glyph, label): (u32, u32, IconGlyph, str) = match kind {
+                    .Quote => (t.raised, t.muted, .Info, "")
+                    .Note => (t.accent_soft, t.accent, .Info, tr(t, "Note", "说明"))
+                    .Tip => (t.success_soft, t.success, .Success, tr(t, "Tip", "提示"))
+                    .Warning => (t.warning_soft, t.warning, .Warning, tr(t, "Warning", "注意"))
+                    .Caution => (t.danger_soft, t.danger, .Error, tr(t, "Caution", "警示"))
+                }
+                let call_g = v.open_col("callout-$b_idx", ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM),
+                    style: v.style(ui.Style { bg: .Some(color(bg)), border: .Some(color(if kind == .Quote { t.border } else { ink })), border_w: 1.0, radius: CONTROL_RADIUS }) })
+                if !label.is_empty() {
+                    let hdr_g = v.open_row("hdr", ui.Box { gap: SPACE_XS, align: .Center })
+                    icon(mut v, "ico", glyph, 15.0, ink)
+                    text(mut v, "kind", label, t, Text { size: META_SIZE, strong: true, ink: .Some(ink) })
+                    v.end(move hdr_g)
+                }
+                if !body_txt.is_empty() {
+                    text(mut v, "copy", body_txt, t, Text { fill: true })
+                }
+                v.end(move call_g)
+            }
+            .CodeBlock { lang, code } => {
+                let code_g = v.open_col("code-$b_idx", ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM),
+                    style: v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, radius: CONTROL_RADIUS }) })
+                if !lang.is_empty() {
+                    text(mut v, "lang", lang, t, Text { size: 12.0, mono: true, muted: true })
+                }
+                text(mut v, "src", code, t, Text { fill: true, mono: true, size: META_SIZE })
+                v.end(move code_g)
+            }
+            .BulletList { items } => {
+                let ul_g = v.open_col("ul-$b_idx", ui.Box { gap: SPACE_XS, pad: ui.Insets { left: SPACE_SM } })
+                for j in 0..items.len() {
+                    let li_g = v.open_row("li-$j", ui.Box { gap: SPACE_SM, align: .Center })
+                    v.rect("dot", ui.Box { w: .Fixed { pt: 5.0 }, h: .Fixed { pt: 5.0 },
+                        style: v.style(ui.Style { bg: .Some(color(t.accent)), radius: 2.5 }) })
+                    v.decorative()
+                    text(mut v, "item", items[j], t, Text { fill: true })
+                    v.end(move li_g)
+                }
+                v.end(move ul_g)
+            }
+            .OrderedList { items } => {
+                let ol_g = v.open_col("ol-$b_idx", ui.Box { gap: SPACE_XS, pad: ui.Insets { left: SPACE_SM } })
+                for j in 0..items.len() {
+                    let li_g = v.open_row("li-$j", ui.Box { gap: SPACE_SM, align: .Center })
+                    text(mut v, "num", "${j + 1}.", t, Text { mono: true, size: META_SIZE, muted: true })
+                    text(mut v, "item", items[j], t, Text { fill: true })
+                    v.end(move li_g)
+                }
+                v.end(move ol_g)
+            }
+            .Divider => {
+                divider(mut v, "hr-$b_idx", t, false)
+            }
+            .Table { headers, rows } => {
+                if !headers.is_empty() {
+                    let tracks: Vec<ui.GridTrack> = []
+                    for _ in 0..headers.len() { tracks.push(.Fr { n: 1.0 }) }
+                    let tbl_g = v.open_col("tbl-$b_idx", ui.Box { pad: ui.Insets.xy(0.0, 2.0), style: wf_bordered_surface(mut v, t) })
+                    let hdr_g = v.open_grid("header", ui.Box { w: .Fill, gap: SPACE_SM, pad: ui.Insets.xy(SPACE_SM, 6.0),
+                        style: v.style(ui.Style { bg: .Some(color(t.raised)) }) }, tracks.view_of())
+                    for c in 0..headers.len() {
+                        text(mut v, "h-$c", headers[c], t, Text { size: META_SIZE, strong: true, fill: true })
+                    }
+                    v.end(move hdr_g)
+                    for r in 0..rows.len() {
+                        divider(mut v, "sep-$r", t, false)
+                        let row_g = v.open_grid("row-$r", ui.Box { w: .Fill, gap: SPACE_SM, pad: ui.Insets.xy(SPACE_SM, 6.0) }, tracks.view_of())
+                        for c in 0..headers.len() {
+                            if c < rows[r].len() {
+                                text(mut v, "c-$c", rows[r][c], t, Text { size: META_SIZE, fill: true })
+                            } else {
+                                text(mut v, "c-$c", "", t, Text { size: META_SIZE, fill: true })
+                            }
+                        }
+                        v.end(move row_g)
+                    }
+                    v.end(move tbl_g)
+                }
+            }
+        }
+    }
+}
+
+/// Standalone rich Markdown notes renderer supporting headings, blockquotes/callouts,
+/// fenced code blocks, ordered/unordered lists, dividers and pipe tables.
+pub fn rich_notes<Msg>(mut v: ui.View<Msg>, key: str, title: str, content: str, t: Theme) {
+    let root = v.open_col(key, ui.Box { gap: SPACE_SM })
+    defer v.end(move root)
+    if !title.is_empty() { heading(mut v, "title", title, t, SECTION_SIZE) }
+    let doc_g = v.open_col("doc", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_LG), style: wf_bordered_surface(mut v, t) })
+    defer v.end(move doc_g)
+    if content.trim().is_empty() {
+        text(mut v, "empty", tr(t, "No notes yet", "暂无笔记内容"), t, Text { muted: true })
+    } else {
+        rich_notes_blocks(mut v, content, t)
+    }
+}
+
+/// Repository sync status displayed in `workspace_bar`.
+@derive(Copy, Eq)
+pub enum SyncState { Clean, Dirty, Syncing, Offline }
+
+/// Quick action descriptor for `workspace_bar`.
+pub struct WorkspaceAction {
+    pub id: str
+    pub label: str
+    pub primary: bool = false
+    pub disabled: bool = false
+}
+
+/// Strongly-typed workspace status bar configuration.
+pub struct WorkspaceBarSpec {
+    pub branch: str
+    pub sync: SyncState = .Clean
+    pub errors: u64 = 0u64
+    pub warnings: u64 = 0u64
+    pub language: str = ""
+    pub mode: str = ""
+    pub shortcut_hint: str = ""
+    pub actions: Vec<WorkspaceAction> = []
+}
+
+/// Strongly-typed desktop workspace chrome bar with branch, sync state, diagnostics counts,
+/// language/mode indicators, quick action buttons and responsive narrow stacking.
+pub fn workspace_bar<Msg>(mut v: ui.View<Msg>, key: str, spec: WorkspaceBarSpec, t: Theme,
+    on_action: (u64) -> Msg, available: f32 = 0.0) {
+    let width = wf_avail(v, available)
+    let compact = width < 600.0
+    let (sync_label, sync_tone): (str, BadgeTone) = match spec.sync {
+        .Clean => (tr(t, "Synced", "已同步"), .Success)
+        .Dirty => (tr(t, "Modified", "有修改"), .Warning)
+        .Syncing => (tr(t, "Syncing", "同步中"), .Accent)
+        .Offline => (tr(t, "Offline", "离线"), .Danger)
+    }
+    let root = v.open_col(key, ui.Box { gap: SPACE_SM, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM), style: wf_bordered_surface(mut v, t) })
+    defer v.end(move root)
+    let bar_box = ui.Box { gap: SPACE_SM, align: if compact { .Start } else { .Center } }
+    let bar = if compact { v.open_col("bar", bar_box) } else { v.open_row("bar", bar_box) }
+    defer v.end(move bar)
+    let lead_g = v.open_row("leading", ui.Box { w: if compact { .Fill } else { .Hug }, gap: SPACE_SM, align: .Center })
+    icon(mut v, "branch-ico", .Code, 15.0, t.accent)
+    text(mut v, "branch", spec.branch, t, Text { size: META_SIZE, mono: true, strong: true })
+    if spec.sync == .Syncing && !t.is_reduced_motion() {
+        spinner(mut v, "sync-spin", 14.0, t.accent)
+    }
+    badge(mut v, "sync", sync_label, sync_tone, t)
+    badge(mut v, "errors", tr(t, "${spec.errors}E", "${spec.errors} 错"), if spec.errors > 0u64 { .Danger } else { .Neutral }, t)
+    badge(mut v, "warnings", tr(t, "${spec.warnings}W", "${spec.warnings} 警"), if spec.warnings > 0u64 { .Warning } else { .Neutral }, t)
+    v.end(move lead_g)
+    if !compact { v.spacer("gap", .Fill, .Hug) }
+    let trail_g = v.open_row("trailing", ui.Box { w: if compact { .Fill } else { .Hug }, gap: SPACE_SM, align: .Center })
+    if !spec.language.is_empty() {
+        text(mut v, "lang", spec.language, t, Text { size: META_SIZE, mono: true, muted: true })
+    }
+    if !spec.mode.is_empty() {
+        badge(mut v, "mode", spec.mode, .Neutral, t)
+    }
+    if !spec.shortcut_hint.is_empty() && !compact {
+        kbd(mut v, "shortcut", spec.shortcut_hint, t)
+    }
+    if !spec.actions.is_empty() {
+        let acts_g = v.open_row("actions", ui.Box { w: .Hug, gap: SPACE_XS, align: .Center })
+        for i in 0..spec.actions.len() {
+            let act = spec.actions[i]
+            action(mut v, act.id, act.label, t, Action {
+                kind: if act.primary { .Primary } else { .Outline },
+                size: .Sm, disabled: act.disabled
+            }, on_action(i))
+        }
+        v.end(move acts_g)
+    }
+    v.end(move trail_g)
+}
+
+/// Speaker role in `dialogue_stream`.
+@derive(Copy, Eq)
+pub enum DialogueRole { User, Assistant, System, Tool }
+
+/// One conversation turn owned by the caller.
+pub struct DialogueTurn {
+    pub id: u64
+    pub speaker: str
+    pub role: DialogueRole = .User
+    pub body: str
+    pub timestamp: str = ""
+    pub can_retry: bool = false
+}
+
+/// Caller-owned composer and streaming status for `dialogue_stream`.
+pub struct DialogueStreamState {
+    pub draft: str = ""
+    pub streaming: bool = false
+    pub status: str = ""
+    pub placeholder: str = ""
+}
+
+/// Typed events emitted by `dialogue_stream`.
+pub enum DialogueEvent {
+    Draft { value: str }
+    Send
+    Stop
+    Copy { id: u64 }
+    Retry { id: u64 }
+}
+
+/// Strongly-typed AI / multi-speaker conversation stream with speaker avatars, role badges,
+/// streaming spinner, copy/retry/stop controls and message composer.
+pub fn dialogue_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, turns: [DialogueTurn], state: DialogueStreamState,
+    t: Theme, emit: (move DialogueEvent) -> Msg from {}, available: f32 = 0.0) -> () from {} {
+    let width = wf_avail(v, available)
+    let narrow = width < 480.0
+    let can_send = !state.streaming && !state.draft.trim().is_empty()
+    let root = v.open_col(key, ui.Box { gap: SPACE_MD })
+    defer v.end(move root)
+    if !title.is_empty() { heading(mut v, "title", title, t, SECTION_SIZE) }
+    let turns_g = v.open_col("turns", ui.Box { gap: SPACE_SM })
+    if turns.is_empty() {
+        text(mut v, "empty", tr(t, "No messages yet", "暂无对话记录"), t, Text { muted: true })
+    }
+    for i in 0..turns.len() {
+        let turn = turns[i]
+        let (role_label, role_tone): (str, BadgeTone) = match turn.role {
+            .User => (tr(t, "User", "用户"), .Neutral)
+            .Assistant => (tr(t, "Assistant", "助手"), .Accent)
+            .System => (tr(t, "System", "系统"), .Warning)
+            .Tool => (tr(t, "Tool", "工具"), .Success)
+        }
+        let card_g = v.open_col("turn-${turn.id}", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: wf_bordered_surface(mut v, t) })
+        let hdr_g = v.open_row("header", ui.Box { gap: SPACE_SM, align: .Center })
+        avatar(mut v, "avatar", avatar_initials(turn.speaker), 26.0, t, turn.role == .Assistant)
+        text(mut v, "speaker", turn.speaker, t, Text { strong: true })
+        badge(mut v, "role", role_label, role_tone, t)
+        v.spacer("push", .Fill, .Hug)
+        if !turn.timestamp.is_empty() && !narrow {
+            text(mut v, "ts", turn.timestamp, t, Text { size: 12.0, mono: true, muted: true })
+        }
+        icon_button(mut v, "copy", .Copy, tr(t, "Copy message", "复制消息"), t, Action { kind: .Ghost, size: .Sm }, emit(.Copy { id: turn.id }))
+        if turn.can_retry {
+            icon_button(mut v, "retry", .Refresh, tr(t, "Retry turn", "重试回复"), t, Action { kind: .Ghost, size: .Sm }, emit(.Retry { id: turn.id }))
+        }
+        v.end(move hdr_g)
+        text(mut v, "body", turn.body, t, Text { fill: true, mono: turn.role == .Tool })
+        v.end(move card_g)
+    }
+    v.end(move turns_g)
+    if state.streaming {
+        let stream_g = v.open_row("streaming", ui.Box { gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(CONTROL_INSET, SPACE_SM),
+            style: v.style(ui.Style { bg: .Some(color(t.accent_soft)), radius: CONTROL_RADIUS }) })
+        if t.is_reduced_motion() {
+            icon(mut v, "spin", .Refresh, 16.0, t.accent)
+        } else {
+            spinner(mut v, "spin", 16.0, t.accent)
+        }
+        let live_copy = if state.status.is_empty() { tr(t, "Generating reply…", "正在生成回复…") } else { state.status.clone() }
+        text(mut v, "label", live_copy, t, Text { size: META_SIZE, fill: true, ink: .Some(t.accent) })
+        v.describe_live_polite()
+        action(mut v, "stop", tr(t, "Stop", "停止"), t, Action { kind: .Outline, size: .Sm }, emit(.Stop))
+        v.end(move stream_g)
+    }
+    let comp_box = ui.Box { gap: SPACE_SM, align: if narrow { .Start } else { .Center } }
+    let comp = if narrow { v.open_col("composer", comp_box) } else { v.open_row("composer", comp_box) }
+    let ph = if state.placeholder.is_empty() { tr(t, "Write a message…", "输入消息…") } else { state.placeholder.clone() }
+    v.field("input", ph, state.draft, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: CONTROL_HEIGHT } }) { move value =>
+        emit(.Draft { value: move value })
+    }
+    if can_send { v.on_key(.Enter, ui.Mods { cmd: true }, emit(.Send)) }
+    action(mut v, "send", tr(t, "Send", "发送"), t, Action { kind: .Primary, disabled: !can_send, full: narrow }, emit(.Send))
+    v.end(move comp)
+}
+
+/// Severity level for structured log rows.
+@derive(Copy, Eq)
+pub enum LogLevel { Info, Warn, Error }
+
+/// Active severity filter for `log_stream`.
+@derive(Copy, Eq)
+pub enum LogFilter { All, Info, Warn, Error }
+
+/// One structured log record owned by the caller.
+pub struct LogEntry {
+    pub id: u64
+    pub timestamp: str
+    pub level: LogLevel = .Info
+    pub source: str = ""
+    pub message: str
+}
+
+/// Typed events emitted by `log_stream`.
+pub enum LogStreamEvent {
+    SetFilter { filter: LogFilter }
+    SetQuery { query: str }
+    ClearQuery
+    Select { id: u64 }
+}
+
+/// Pure filter predicate matching a log entry against severity level and case-insensitive search query.
+pub fn log_entry_matches(entry: LogEntry, filter: LogFilter, query: str) -> bool {
+    let level_ok = match filter {
+        .All => true
+        .Info => entry.level == .Info
+        .Warn => entry.level == .Warn
+        .Error => entry.level == .Error
+    }
+    if !level_ok { return false }
+    let q = wf_fold(query.trim())
+    if q.is_empty() { return true }
+    wf_fold(entry.message).contains(q) || wf_fold(entry.source).contains(q) || wf_fold(entry.timestamp).contains(q)
+}
+
+/// Strongly-typed structured log viewer with severity filter, live search query and monospace rows.
+pub fn log_stream<Msg>(mut v: ui.View<Msg>, key: str, title: str, entries: [LogEntry], filter: LogFilter,
+    query: str, selected: Option<u64>, t: Theme, emit: (move LogStreamEvent) -> Msg from {}, available: f32 = 0.0) -> () from {} {
+    let width = wf_avail(v, available)
+    let narrow_bar = width < 560.0
+    let narrow_row = width < 480.0
+    let matched: Vec<u64> = []
+    for i in 0..entries.len() {
+        if log_entry_matches(entries[i], filter, query) { matched.push(i) }
+    }
+    let root = v.open_col(key, ui.Box { gap: SPACE_SM })
+    defer v.end(move root)
+    let hdr_g = v.open_row("header", ui.Box { gap: SPACE_SM, align: .Center })
+    if !title.is_empty() { heading(mut v, "title", title, t, SECTION_SIZE) }
+    badge(mut v, "count", "${matched.len()}/${entries.len()}", .Neutral, t)
+    v.end(move hdr_g)
+    let bar_box = ui.Box { gap: SPACE_SM, align: if narrow_bar { .Start } else { .Center } }
+    let bar = if narrow_bar { v.open_col("controls", bar_box) } else { v.open_row("controls", bar_box) }
+    let filter_items = [
+        SegmentItem { key: "all", label: tr(t, "All", "全部") },
+        SegmentItem { key: "info", label: "Info" },
+        SegmentItem { key: "warn", label: "Warn" },
+        SegmentItem { key: "error", label: "Error" }
+    ]
+    let filter_idx: u64 = match filter {
+        .All => 0u64
+        .Info => 1u64
+        .Warn => 2u64
+        .Error => 3u64
+    }
+    segmented_control(mut v, "levels", filter_items, filter_idx, t, { idx =>
+        let next: LogFilter = match idx {
+            1u64 => .Info
+            2u64 => .Warn
+            3u64 => .Error
+            _ => .All
+        }
+        emit(.SetFilter { filter: next })
+    }, .Sm, narrow_bar, width)
+    let sw_g = v.open_row("search-wrap", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center })
+    v.field("query", tr(t, "Filter logs…", "搜索日志…"), query, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: CONTROL_HEIGHT } }) { move value =>
+        emit(.SetQuery { query: move value })
+    }
+    if !query.is_empty() {
+        v.on_key(.Escape, ui.Mods {}, emit(.ClearQuery))
+        icon_button(mut v, "clear", .Close, tr(t, "Clear search", "清除搜索"), t, Action { kind: .Ghost, size: .Sm }, emit(.ClearQuery))
+    }
+    v.end(move sw_g)
+    v.end(move bar)
+
+    let rows_g = v.open_col("rows", ui.Box { pad: ui.Insets.xy(0.0, 2.0), style: wf_bordered_surface(mut v, t) })
+    defer v.end(move rows_g)
+    if matched.is_empty() {
+        let emp_g = v.open_row("empty", ui.Box { pad: ui.Insets.all(SPACE_MD) })
+        text(mut v, "msg", tr(t, "No matching log entries", "无匹配日志记录"), t, Text { muted: true })
+        v.end(move emp_g)
+        return
+    }
+    for k in 0..matched.len() {
+        let entry = entries[matched[k]]
+        let is_sel = selected == .Some(entry.id)
+        let (lvl_text, lvl_tone): (str, BadgeTone) = match entry.level {
+            .Info => ("INFO", .Accent)
+            .Warn => ("WARN", .Warning)
+            .Error => ("ERROR", .Danger)
+        }
+        if k > 0u64 { divider(mut v, "sep-${entry.id}", t, false) }
+        let row_st = v.style(ui.Style {
+            bg: .Some(if is_sel { color(t.accent_soft) } else { ui.Color.clear() }),
+            hover_bg: .Some(color(if is_sel { t.accent_soft } else { t.raised })),
+            focus_for: v.scope_id().child("row-${entry.id}")
+        })
+        if narrow_row {
+            let r_g = v.open_col("row-${entry.id}", ui.Box { gap: SPACE_XS, pad: ui.Insets.xy(SPACE_SM, SPACE_SM), style: row_st })
+            let m_g = v.open_row("meta", ui.Box { gap: SPACE_SM, align: .Center })
+            text(mut v, "ts", entry.timestamp, t, Text { size: 12.0, mono: true, muted: true })
+            badge(mut v, "lvl", lvl_text, lvl_tone, t)
+            if !entry.source.is_empty() {
+                text(mut v, "src", entry.source, t, Text { size: 12.0, mono: true, muted: true })
+            }
+            v.end(move m_g)
+            text(mut v, "msg", entry.message, t, Text { fill: true, mono: true, size: META_SIZE })
+            v.end(move r_g)
+        } else {
+            let r_g = v.open_row("row-${entry.id}", ui.Box { min_h: 34.0, gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, 5.0), style: row_st })
+            text(mut v, "ts", entry.timestamp, t, Text { size: 12.0, mono: true, muted: true })
+            badge(mut v, "lvl", lvl_text, lvl_tone, t)
+            if !entry.source.is_empty() {
+                text(mut v, "src", entry.source, t, Text { size: 12.0, mono: true, muted: true })
+            }
+            text(mut v, "msg", entry.message, t, Text { fill: true, mono: true, size: META_SIZE })
+            v.end(move r_g)
+        }
+        v.on_click(emit(.Select { id: entry.id }))
+        v.describe(ui.SELECTABLE | (if is_sel { ui.SELECTED } else { 0u8 }), "${entry.timestamp} $lvl_text ${entry.message}")
+    }
+}
+
+/// Output stream classification for one line in `terminal_console`.
+@derive(Copy, Eq)
+pub enum TerminalLineKind { Command, Stdout, Stderr }
+
+/// One recorded line in a caller-owned terminal console session.
+pub struct TerminalLine {
+    pub id: u64
+    pub kind: TerminalLineKind = .Stdout
+    pub text: str
+}
+
+/// Caller-owned command draft, running flag and last exit status for `terminal_console`.
+pub struct TerminalConsoleState {
+    pub command: str = ""
+    pub last_exit: Option<i32> = .None
+    pub running: bool = false
+    pub prompt: str = "$"
+}
+
+/// Typed events emitted by `terminal_console`.
+pub enum TerminalConsoleEvent {
+    EditCommand { value: str }
+    Run
+    Clear
+}
+
+/// Strongly-typed interactive command console with history lines, exit status badge and run/clear bar.
+pub fn terminal_console<Msg>(mut v: ui.View<Msg>, key: str, title: str, lines: [TerminalLine], state: TerminalConsoleState,
+    t: Theme, emit: (move TerminalConsoleEvent) -> Msg from {}, available: f32 = 0.0) -> () from {} {
+    let width = wf_avail(v, available)
+    let narrow = width < 480.0
+    let can_run = !state.running && !state.command.trim().is_empty()
+    let prompt = if state.prompt.is_empty() { "$" } else { state.prompt.clone() }
+    let root = v.open_col(key, ui.Box { gap: SPACE_SM })
+    defer v.end(move root)
+    let hdr_g = v.open_row("header", ui.Box { gap: SPACE_SM, align: .Center })
+    icon(mut v, "ico", .Terminal, 16.0, t.accent)
+    if !title.is_empty() { heading(mut v, "title", title, t, SECTION_SIZE) }
+    if state.running {
+        if !t.is_reduced_motion() { spinner(mut v, "spin", 14.0, t.accent) }
+        badge(mut v, "status", tr(t, "Running", "运行中"), .Accent, t)
+        v.describe_live_polite()
+    } else if state.last_exit is .Some(code) {
+        let exit_label = if code == 0i32 { tr(t, "Exit 0", "退出 0") } else { tr(t, "Exit $code", "退出 $code") }
+        badge(mut v, "exit", exit_label, if code == 0i32 { .Success } else { .Danger }, t)
+    }
+    action(mut v, "clear", tr(t, "Clear", "清空"), t, Action { kind: .Ghost, size: .Sm, disabled: lines.is_empty() }, emit(.Clear))
+    v.end(move hdr_g)
+    let out_g = v.open_col("output", ui.Box { gap: SPACE_XS, pad: ui.Insets.all(SPACE_MD), min_h: 96.0, style: wf_bordered_surface(mut v, t) })
+    if lines.is_empty() {
+        text(mut v, "empty", tr(t, "Ready for command", "等待输入命令"), t, Text { mono: true, size: META_SIZE, muted: true })
+    } else {
+        for i in 0..lines.len() {
+            let line = lines[i]
+            let (prefix, ink, strong): (str, u32, bool) = match line.kind {
+                .Command => ("$prompt ", t.accent, true)
+                .Stdout => ("", t.text, false)
+                .Stderr => ("", t.danger, false)
+            }
+            text(mut v, "line-${line.id}", "$prefix${line.text}", t, Text { fill: true, mono: true, size: META_SIZE, strong, ink: .Some(ink) })
+        }
+    }
+    v.end(move out_g)
+    let bar_box = ui.Box { gap: SPACE_SM, align: if narrow { .Start } else { .Center } }
+    let bar = if narrow { v.open_col("input-bar", bar_box) } else { v.open_row("input-bar", bar_box) }
+    let cmd_g = v.open_row("cmd-wrap", ui.Box { w: .Fill, gap: SPACE_SM, align: .Center })
+    text(mut v, "prompt", prompt, t, Text { mono: true, strong: true, ink: .Some(t.accent) })
+    v.field("command", tr(t, "Run command…", "输入命令…"), state.command, ui.FieldSpec { style: field_style(mut v, t, false), h: .Fixed { pt: CONTROL_HEIGHT } }) { move value =>
+        emit(.EditCommand { value: move value })
+    }
+    if can_run { v.on_key(.Enter, ui.Mods {}, emit(.Run)) }
+    v.end(move cmd_g)
+    action(mut v, "run", tr(t, "Run", "运行"), t, Action { kind: .Primary, disabled: !can_run, full: narrow }, emit(.Run))
+    v.end(move bar)
 }
