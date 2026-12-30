@@ -1,0 +1,728 @@
+namespace bloodlineui.core
+
+// Pure headless pagination, accordion, table, toast, split, submenu, diff, markdown and log helpers.
+
+/// Deterministic page window entry for pagination controls.
+@derive(Copy, Eq)
+pub enum PageSlot { Page { number: u64 }, Ellipsis }
+
+/// Compute compact page window with first, last, current ±1, and ellipses when total > 7.
+pub fn pagination_slots(current: u64, total: u64) -> Vec<PageSlot> {
+    let out: Vec<PageSlot> = []
+    if total == 0 { return move out }
+    let cur = std.num.clamp(current, 1u64, total)
+    if total <= 7 {
+        for p in 1..(total + 1) { out.push(.Page { number: p }) }
+        return move out
+    }
+    out.push(.Page { number: 1 })
+    let lo = std.num.max(2u64, if cur > 1 { cur - 1 } else { 2u64 })
+    let hi = std.num.min(total - 1, cur + 1)
+    if lo > 2 { out.push(.Ellipsis) }
+    for p in lo..(hi + 1) { out.push(.Page { number: p }) }
+    if hi + 1 < total { out.push(.Ellipsis) }
+    out.push(.Page { number: total })
+    move out
+}
+
+/// Expansion policy for unbounded accordion lists.
+@derive(Copy, Eq)
+pub enum AccordionMode { Multiple, Single }
+
+/// Toggle an accordion section ID respecting single-open or multi-open policy without any 64-item limit.
+pub fn accordion_toggle_ids(open_ids: [u64], id: u64, mode: AccordionMode) -> Vec<u64> {
+    match mode {
+        .Multiple => id_set_toggle(open_ids, id)
+        .Single => id_set_toggle_exclusive(open_ids, id)
+    }
+}
+
+/// Clamp a column width strictly within [min_w, max_w], sanitizing non-finite values.
+pub fn table_clamp_width(width: f32, min_w: f32, max_w: f32) -> f32 {
+    let lo = if min_w.is_finite() && min_w >= 32.0 { min_w } else { 72.0 }
+    let hi = if max_w.is_finite() && max_w >= lo { max_w } else { std.f32.max(lo, 480.0) }
+    if !width.is_finite() { return lo }
+    std.f32.clamp(width, lo, hi)
+}
+
+/// Toggle column visibility while protecting primary_col from ever being hidden.
+pub fn table_toggle_column_visible(hidden_cols: [u64], col: u64, primary_col: u64) -> Vec<u64> {
+    if col == primary_col {
+        let kept: Vec<u64> = []
+        for i in 0..hidden_cols.len() {
+            if hidden_cols[i] != primary_col { kept.push(hidden_cols[i]) }
+        }
+        return move kept
+    }
+    id_set_toggle(hidden_cols, col)
+}
+
+/// An observed task, with an explicit number of finished pieces and a real total.
+pub struct TaskCount {
+    pub name: str
+    pub finished: u64
+    pub total: u64
+}
+
+/// An empty total is unknown, not complete.
+pub fn TaskCount.fraction(task: TaskCount) -> Option<f32> {
+    if task.total == 0 { return .None }
+    .Some(std.num.min(task.finished, task.total).to_f32() / task.total.to_f32())
+}
+
+/// Return true when a non-empty confirmation phrase matches the draft verbatim.
+pub fn exact_approval(phrase: str, draft: str) -> bool { !phrase.trim().is_empty() && phrase == draft }
+
+/// Severity tone for non-blocking toast stack entries.
+@derive(Copy, Eq)
+pub enum ToastLevel { Info, Success, Warning, Danger }
+
+/// Placement anchor for a toast stack. Non-Inline anchors mount in a non-blocking overlay corner.
+@derive(Copy, Eq)
+pub enum ToastAnchor { Inline, TopRight, BottomRight, TopLeft, BottomLeft }
+
+/// Caller-owned timer state for auto-dismissing toasts with hover and focus pause.
+@derive(Copy, Eq)
+pub struct ToastTimerState {
+    pub elapsed_ms: u64 = 0u64
+    pub duration_ms: u64 = 4000u64
+    pub hovered: bool = false
+    pub focused: bool = false
+    pub persistent: bool = false
+}
+
+/// Return true when a toast timer should continue counting down (paused while hovered, focused or persistent).
+pub fn toast_should_tick(state: ToastTimerState) -> bool {
+    !state.persistent && !state.hovered && !state.focused && state.duration_ms > 0u64 && state.elapsed_ms < state.duration_ms
+}
+
+/// Advance a toast timer by dt_ms when ticking, clamping cleanly at duration_ms.
+pub fn toast_tick(state: ToastTimerState, dt_ms: u64) -> ToastTimerState {
+    if !toast_should_tick(state) { return state }
+    let remaining = state.duration_ms - state.elapsed_ms
+    let next = if dt_ms >= remaining { state.duration_ms } else { state.elapsed_ms + dt_ms }
+    ToastTimerState { elapsed_ms: next, ..state }
+}
+
+/// Return true once a non-persistent toast timer has reached its auto-dismiss duration.
+pub fn toast_expired(state: ToastTimerState) -> bool {
+    !state.persistent && state.duration_ms > 0u64 && state.elapsed_ms >= state.duration_ms
+}
+
+/// Orientation axis for resizable split panes and dock layouts.
+@derive(Copy, Eq)
+pub enum SplitAxis { Horizontal, Vertical }
+
+/// Clamp split ratios to valid caller bounds without inverting panes.
+pub fn resizable_clamp(ratio: f32, min_ratio: f32, max_ratio: f32) -> f32 {
+    let lo = std.f32.clamp(if min_ratio.is_finite() { min_ratio } else { 0.2 }, 0.15, 0.85)
+    let hi = std.f32.clamp(if max_ratio.is_finite() { max_ratio } else { 0.8 }, lo, 0.85)
+    let r = if ratio.is_finite() { ratio } else { 0.35 }
+    std.f32.clamp(r, lo, hi)
+}
+
+/// Normalize `count` pane fractions so every pane is >= `min_fraction` and their sum equals 1.0.
+pub fn multi_split_normalize(fractions: [f32], count: u64, min_fraction: f32 = 0.1) -> Vec<f32> {
+    let out: Vec<f32> = []
+    if count == 0 { return move out }
+    if count == 1 { out.push(1.0); return move out }
+    let n_f = count.to_f32()
+    let min_f = std.f32.clamp(if min_fraction.is_finite() { min_fraction } else { 0.1 }, 0.05, 0.9 / n_f)
+    let fallback = 1.0 / n_f
+    let sum: f32 = 0.0
+    for i in 0..count {
+        let v_i = if i < fractions.len() && fractions[i].is_finite() && fractions[i] > 0.0 { fractions[i] } else { fallback }
+        out.push(v_i)
+        sum += v_i
+    }
+    if sum <= 0.0 {
+        for i in 0..count { out[i] = fallback }
+        return move out
+    }
+    for i in 0..count { out[i] = out[i] / sum }
+    for _pass in 0..3 {
+        let deficit: f32 = 0.0
+        let slack: f32 = 0.0
+        for i in 0..count {
+            if out[i] < min_f {
+                deficit += min_f - out[i]
+                out[i] = min_f
+            } else {
+                slack += out[i] - min_f
+            }
+        }
+        if deficit <= 1e-6 || slack <= 1e-6 { break }
+        let take = std.f32.min(1.0, deficit / slack)
+        for i in 0..count {
+            if out[i] > min_f {
+                out[i] -= (out[i] - min_f) * take
+            }
+        }
+    }
+    move out
+}
+
+/// Adjust adjacent panes `handle` and `handle + 1` by `delta`, honoring `min_fraction` and preserving total sum 1.0.
+pub fn multi_split_adjust(fractions: [f32], handle: u64, delta: f32, min_fraction: f32 = 0.1) -> Vec<f32> {
+    let count = fractions.len()
+    let out = multi_split_normalize(fractions, count, min_fraction)
+    if count < 2 || handle + 1 >= count || !delta.is_finite() { return move out }
+    let min_f = std.f32.clamp(if min_fraction.is_finite() { min_fraction } else { 0.1 }, 0.05, 0.9 / count.to_f32())
+    let pair = out[handle] + out[handle + 1]
+    let max_a = std.f32.max(min_f, pair - min_f)
+    let next_a = std.f32.clamp(out[handle] + delta, min_f, max_a)
+    out[handle] = next_a
+    out[handle + 1] = pair - next_a
+    move out
+}
+
+/// Clamp a floating menu origin so a menu of `(menu_w, menu_h)` stays inside `(stage_w, stage_h)`.
+pub fn context_menu_position(anchor_x: f32, anchor_y: f32, menu_w: f32, menu_h: f32, stage_w: f32, stage_h: f32) -> Point {
+    let sw = if stage_w.is_finite() && stage_w > 0.0 { stage_w } else { menu_w }
+    let sh = if stage_h.is_finite() && stage_h > 0.0 { stage_h } else { menu_h }
+    let mw = if menu_w.is_finite() && menu_w > 0.0 { menu_w } else { 0.0 }
+    let mh = if menu_h.is_finite() && menu_h > 0.0 { menu_h } else { 0.0 }
+    let ax = if anchor_x.is_finite() { anchor_x } else { 0.0 }
+    let ay = if anchor_y.is_finite() { anchor_y } else { 0.0 }
+    Point {
+        x: std.f32.clamp(ax, 0.0, std.f32.max(0.0, sw - mw)),
+        y: std.f32.clamp(ay, 0.0, std.f32.max(0.0, sh - mh))
+    }
+}
+
+/// Caller-owned state for a cascading submenu with safe-triangle pointer corridor tracking.
+@derive(Copy, Eq)
+pub struct SubmenuState {
+    pub parent_index: u64 = 0
+    pub open_parent: Option<u64> = .None
+    pub child_index: u64 = 0
+    pub hover_x: f32 = 0.0
+    pub hover_y: f32 = 0.0
+    pub has_hover: bool = false
+}
+
+/// Interaction events emitted by cascading submenu controls.
+@derive(Copy, Eq)
+pub enum SubmenuEvent {
+    HighlightParent(u64)
+    OpenSubmenu { index: u64, x: f32, y: f32, from_pointer: bool }
+    HighlightChild(u64)
+    CloseSubmenu
+    SelectParent(u64)
+    SelectChild { parent: u64, child: u64 }
+    Dismiss
+}
+
+/// Return true when pointer movement from the recorded submenu trigger hover stays inside the safe-triangle corridor toward `submenu_rect`.
+pub fn submenu_hover_safe(state: SubmenuState, cur: Point, submenu_rect: Rect, pad: f32 = 6.0) -> bool {
+    if state.open_parent.is_none() || !state.has_hover { return false }
+    safe_triangle_contains(Point { x: state.hover_x, y: state.hover_y }, cur, submenu_rect, pad)
+}
+
+/// Pure stateless reducer applying one `SubmenuEvent` to `SubmenuState`.
+pub fn submenu_reduce(state: SubmenuState, ev: SubmenuEvent) -> SubmenuState {
+    match ev {
+        .HighlightParent(i) => {
+            let keep_open = state.open_parent == .Some(i)
+            SubmenuState {
+                parent_index: i,
+                open_parent: if keep_open { state.open_parent } else { .None },
+                child_index: if keep_open { state.child_index } else { 0 },
+                has_hover: if keep_open { state.has_hover } else { false },
+                ..state
+            }
+        }
+        .OpenSubmenu { index, x, y, from_pointer } => SubmenuState {
+            parent_index: index, open_parent: .Some(index), child_index: 0,
+            hover_x: if from_pointer { x } else { state.hover_x },
+            hover_y: if from_pointer { y } else { state.hover_y },
+            has_hover: from_pointer
+        }
+        .HighlightChild(c) => SubmenuState { child_index: c, ..state }
+        .CloseSubmenu => SubmenuState { open_parent: .None, child_index: 0, has_hover: false, ..state }
+        .SelectParent(i) => SubmenuState { parent_index: i, open_parent: .None, has_hover: false, ..state }
+        .SelectChild { parent, child } => SubmenuState { parent_index: parent, open_parent: .None, child_index: child, has_hover: false, ..state }
+        .Dismiss => SubmenuState { open_parent: .None, child_index: 0, has_hover: false, ..state }
+    }
+}
+
+/// Line classification for structured unified diff rendering.
+@derive(Copy, Eq)
+pub enum DiffLineKind { Context, Added, Removed, Hunk }
+
+pub fn diff_line_kind(line: str) -> DiffLineKind {
+    if line.starts_with("@@") { .Hunk }
+    else if line.starts_with("+") { .Added }
+    else if line.starts_with("-") { .Removed }
+    else { .Context }
+}
+
+/// Count added and removed lines in a unified diff snippet.
+pub fn diff_counts(content: str) -> (u64, u64) {
+    let added = 0u64
+    let removed = 0u64
+    for line in content.split("\n") {
+        match diff_line_kind(line) {
+            .Added => added += 1
+            .Removed => removed += 1
+            _ => ()
+        }
+    }
+    (added, removed)
+}
+
+priv fn parse_hunk_num(token: str) -> Option<u64> {
+    if token.len() < 2 { return .None }
+    let value = 0u64
+    let seen = false
+    for ch in token[1..token.len()].chars() {
+        if ch >= '0' && ch <= '9' {
+            if value > 1000000000u64 { return .None }
+            value = value * 10u64 + (ch - '0').to_u64()
+            seen = true
+        } else { break }
+    }
+    if seen { .Some(value) } else { .None }
+}
+
+/// Parse unified diff hunk header (`@@ -old,len +new,len @@`) into `(old_start, new_start)`.
+pub fn diff_hunk_starts(line: str) -> Option<(u64, u64)> {
+    if !line.starts_with("@@") { return .None }
+    let old_start: Option<u64> = .None
+    let new_start: Option<u64> = .None
+    for tok in line.split(" ") {
+        if tok.starts_with("-") && old_start.is_none() { old_start = parse_hunk_num(tok) }
+        else if tok.starts_with("+") && new_start.is_none() { new_start = parse_hunk_num(tok) }
+    }
+    match (old_start, new_start) {
+        (.Some(a), .Some(b)) => .Some((a, b))
+        _ => .None
+    }
+}
+
+/// Presentation mode for diff viewers.
+@derive(Copy, Eq)
+pub enum DiffMode { Unified, SideBySide }
+
+/// One paired row produced by `diff_side_by_side_rows` for split diff rendering.
+pub struct DiffSplitRow {
+    pub kind: DiffLineKind
+    pub left_line: Option<u64> = .None
+    pub left_text: str = ""
+    pub left_kind: DiffLineKind = .Context
+    pub right_line: Option<u64> = .None
+    pub right_text: str = ""
+    pub right_kind: DiffLineKind = .Context
+    pub hunk_index: u64 = 0u64
+    pub has_hunk: bool = true
+}
+
+/// Structured hunk metadata extracted from a unified diff for jump and collapse controls.
+pub struct DiffHunk {
+    pub index: u64
+    pub header: str
+    pub old_start: u64
+    pub new_start: u64
+    pub added: u64 = 0u64
+    pub removed: u64 = 0u64
+}
+
+priv struct DiffHalfLine {
+    line_no: u64
+    text: str
+}
+
+/// Extract ordered hunk headers, starting line numbers and per-hunk change counts.
+pub fn diff_hunks(content: str) -> Vec<DiffHunk> {
+    let out: Vec<DiffHunk> = []
+    if content.is_empty() { return move out }
+    for line in content.split("\n") {
+        let kind = diff_line_kind(line)
+        if kind == .Hunk {
+            let (old_s, new_s) = diff_hunk_starts(line) ?? (1u64, 1u64)
+            out.push(DiffHunk { index: out.len(), header: line.clone(), old_start: old_s, new_start: new_s })
+        } else if !out.is_empty() {
+            let last = out.len() - 1u64
+            if kind == .Added { out[last].added += 1u64 }
+            else if kind == .Removed { out[last].removed += 1u64 }
+        }
+    }
+    move out
+}
+
+priv fn flush_diff_pairs(mut out: Vec<DiffSplitRow>, rems: [DiffHalfLine], adds: [DiffHalfLine], hunk_index: u64, has_hunk: bool) {
+    let count = std.num.max(rems.len(), adds.len())
+    for k in 0..count {
+        let has_l = k < rems.len()
+        let has_r = k < adds.len()
+        let row_kind = if has_l && !has_r { DiffLineKind.Removed }
+            else if !has_l && has_r { DiffLineKind.Added }
+            else { DiffLineKind.Context }
+        out.push(DiffSplitRow {
+            kind: row_kind,
+            left_line: if has_l { .Some(rems[k].line_no) } else { .None },
+            left_text: if has_l { rems[k].text.clone() } else { "" },
+            left_kind: if has_l { .Removed } else { .Context },
+            right_line: if has_r { .Some(adds[k].line_no) } else { .None },
+            right_text: if has_r { adds[k].text.clone() } else { "" },
+            right_kind: if has_r { .Added } else { .Context },
+            hunk_index,
+            has_hunk
+        })
+    }
+}
+
+/// Pure pairing helper converting a unified diff string into aligned side-by-side rows.
+pub fn diff_side_by_side_rows(content: str) -> Vec<DiffSplitRow> {
+    let out: Vec<DiffSplitRow> = []
+    if content.is_empty() { return move out }
+    let lines = content.split("\n")
+    let old_n = 1u64
+    let new_n = 1u64
+    let hunk_idx = 0u64
+    let seen_hunk = false
+    let rems: Vec<DiffHalfLine> = []
+    let adds: Vec<DiffHalfLine> = []
+    for i in 0..lines.len() {
+        let line = lines[i]
+        let kind = diff_line_kind(line)
+        match kind {
+            .Hunk => {
+                if !rems.is_empty() || !adds.is_empty() {
+                    flush_diff_pairs(mut out, rems.view_of(), adds.view_of(), hunk_idx, seen_hunk)
+                    rems = []
+                    adds = []
+                }
+                if seen_hunk { hunk_idx += 1u64 }
+                seen_hunk = true
+                if diff_hunk_starts(line) is .Some((a, b)) { old_n = a; new_n = b }
+                out.push(DiffSplitRow {
+                    kind: .Hunk,
+                    left_text: line.clone(),
+                    left_kind: .Hunk,
+                    right_text: line.clone(),
+                    right_kind: .Hunk,
+                    hunk_index: hunk_idx,
+                    has_hunk: true
+                })
+            }
+            .Removed => {
+                rems.push(DiffHalfLine { line_no: old_n, text: line.clone() })
+                old_n += 1u64
+            }
+            .Added => {
+                adds.push(DiffHalfLine { line_no: new_n, text: line.clone() })
+                new_n += 1u64
+            }
+            .Context => {
+                if !rems.is_empty() || !adds.is_empty() {
+                    flush_diff_pairs(mut out, rems.view_of(), adds.view_of(), hunk_idx, seen_hunk)
+                    rems = []
+                    adds = []
+                }
+                out.push(DiffSplitRow {
+                    kind: .Context,
+                    left_line: .Some(old_n),
+                    left_text: line.clone(),
+                    left_kind: .Context,
+                    right_line: .Some(new_n),
+                    right_text: line.clone(),
+                    right_kind: .Context,
+                    hunk_index: hunk_idx,
+                    has_hunk: seen_hunk
+                })
+                old_n += 1u64
+                new_n += 1u64
+            }
+        }
+    }
+    if !rems.is_empty() || !adds.is_empty() {
+        flush_diff_pairs(mut out, rems.view_of(), adds.view_of(), hunk_idx, seen_hunk)
+    }
+    move out
+}
+
+/// Semantic tone for blockquotes and GitHub-style Markdown callouts.
+@derive(Copy, Eq)
+pub enum NoteCalloutKind { Quote, Note, Tip, Warning, Caution }
+
+/// Parsed Markdown block node emitted by `parse_markdown_blocks`.
+pub enum MarkdownBlock {
+    Heading { level: u8, text: str }
+    Paragraph { text: str }
+    Callout { kind: NoteCalloutKind, body: str }
+    CodeBlock { lang: str, code: str }
+    BulletList { items: Vec<str> }
+    OrderedList { items: Vec<str> }
+    Divider
+    Table { headers: Vec<str>, rows: Vec<Vec<str>> }
+}
+
+priv fn is_md_divider(trimmed: str) -> bool {
+    if trimmed.len() < 3u64 { return false }
+    let dashes = 0u64
+    let stars = 0u64
+    for ch in trimmed.chars() {
+        if ch == '-' { dashes += 1u64 }
+        else if ch == '*' { stars += 1u64 }
+        else if ch == ' ' { continue }
+        else { return false }
+    }
+    (dashes >= 3u64 && stars == 0u64) || (stars >= 3u64 && dashes == 0u64)
+}
+
+priv fn is_pipe_row(trimmed: str) -> bool {
+    if !trimmed.starts_with("|") { return false }
+    let pipes = 0u64
+    for ch in trimmed.chars() {
+        if ch == '|' { pipes += 1u64 }
+    }
+    pipes >= 2u64
+}
+
+priv fn is_table_sep(trimmed: str) -> bool {
+    if !is_pipe_row(trimmed) { return false }
+    let dashes = 0u64
+    for ch in trimmed.chars() {
+        if ch == '-' { dashes += 1u64 }
+        else if ch == '|' || ch == ':' || ch == ' ' { continue }
+        else { return false }
+    }
+    dashes >= 1u64
+}
+
+priv fn parse_pipe_cells(trimmed: str) -> Vec<str> {
+    let raw = trimmed.split("|")
+    let start = if !raw.is_empty() && raw[0].trim().is_empty() { 1u64 } else { 0u64 }
+    let end = if raw.len() > start && raw[raw.len() - 1u64].trim().is_empty() { raw.len() - 1u64 } else { raw.len() }
+    let out: Vec<str> = []
+    for k in start..end {
+        out.push(raw[k].trim().clone())
+    }
+    move out
+}
+
+priv fn ordered_list_item(line: str) -> Option<str> {
+    let bytes = 0u64
+    let digits = 0u64
+    let dot_seen = false
+    let space_seen = false
+    for ch in line.chars() {
+        if !dot_seen {
+            if ch >= '0' && ch <= '9' {
+                digits += 1u64
+                bytes += 1u64
+            } else if ch == '.' && digits > 0u64 {
+                dot_seen = true
+                bytes += 1u64
+            } else {
+                return .None
+            }
+        } else {
+            if ch == ' ' {
+                space_seen = true
+                bytes += 1u64
+            }
+            break
+        }
+    }
+    if digits > 0u64 && dot_seen && space_seen && bytes <= line.len() {
+        .Some(line[bytes..line.len()].clone())
+    } else {
+        .None
+    }
+}
+
+priv fn strip_quote_prefix(line: str) -> str {
+    let trimmed = line.trim()
+    if trimmed.starts_with("> ") { trimmed[2..trimmed.len()].clone() }
+    else if trimmed.starts_with(">") { trimmed[1..trimmed.len()].clone() }
+    else { trimmed.clone() }
+}
+
+priv fn is_md_block_start(line: str) -> bool {
+    let trimmed = line.trim()
+    if trimmed.is_empty() { return true }
+    if trimmed.starts_with("```") || line.starts_with("` ") { return true }
+    if line.starts_with("# ") || line.starts_with("## ") || line.starts_with("### ") { return true }
+    if trimmed.starts_with(">") || is_md_divider(trimmed) || is_pipe_row(trimmed) { return true }
+    if line.starts_with("- ") || line.starts_with("* ") { return true }
+    ordered_list_item(line).is_some()
+}
+
+/// Pure Markdown block parser supporting headings (`#`/`##`/`###`), blockquotes & GitHub callouts
+/// (`[!NOTE]`/`[!TIP]`/`[!WARNING]`/`[!CAUTION]`), fenced code blocks, unordered & ordered lists,
+/// horizontal dividers (`---`) and pipe tables.
+pub fn parse_markdown_blocks(content: str) -> Vec<MarkdownBlock> {
+    let blocks: Vec<MarkdownBlock> = []
+    if content.is_empty() { return move blocks }
+    let lines = content.split("\n")
+    let n = lines.len()
+    let i = 0u64
+    while i < n {
+        let line = lines[i]
+        let trimmed = line.trim()
+        if trimmed.is_empty() {
+            i += 1u64
+            continue
+        }
+        if trimmed.starts_with("```") {
+            let lang = trimmed[3..trimmed.len()].trim().clone()
+            i += 1u64
+            let code_lines: Vec<str> = []
+            while i < n {
+                if lines[i].trim().starts_with("```") {
+                    i += 1u64
+                    break
+                }
+                code_lines.push(lines[i].clone())
+                i += 1u64
+            }
+            blocks.push(.CodeBlock { lang: move lang, code: std.text.join(code_lines, "\n") })
+            continue
+        }
+        if line.starts_with("` ") {
+            blocks.push(.CodeBlock { lang: "", code: line[2..line.len()].clone() })
+            i += 1u64
+            continue
+        }
+        if line.starts_with("### ") {
+            blocks.push(.Heading { level: 3u8, text: line[4..line.len()].clone() })
+            i += 1u64
+            continue
+        }
+        if line.starts_with("## ") {
+            blocks.push(.Heading { level: 2u8, text: line[3..line.len()].clone() })
+            i += 1u64
+            continue
+        }
+        if line.starts_with("# ") {
+            blocks.push(.Heading { level: 1u8, text: line[2..line.len()].clone() })
+            i += 1u64
+            continue
+        }
+        if is_md_divider(trimmed) {
+            blocks.push(.Divider)
+            i += 1u64
+            continue
+        }
+        if trimmed.starts_with(">") {
+            let q_lines: Vec<str> = []
+            while i < n && lines[i].trim().starts_with(">") {
+                q_lines.push(strip_quote_prefix(lines[i]))
+                i += 1u64
+            }
+            let kind = NoteCalloutKind.Quote
+            let body_lines: Vec<str> = []
+            for k in 0..q_lines.len() {
+                let ql = q_lines[k]
+                if k == 0u64 {
+                    let qt = ql.trim()
+                    if qt.starts_with("[!NOTE]") {
+                        kind = .Note
+                        let rest = qt[7..qt.len()].trim()
+                        if !rest.is_empty() { body_lines.push(rest.clone()) }
+                    } else if qt.starts_with("[!TIP]") {
+                        kind = .Tip
+                        let rest = qt[6..qt.len()].trim()
+                        if !rest.is_empty() { body_lines.push(rest.clone()) }
+                    } else if qt.starts_with("[!WARNING]") {
+                        kind = .Warning
+                        let rest = qt[10..qt.len()].trim()
+                        if !rest.is_empty() { body_lines.push(rest.clone()) }
+                    } else if qt.starts_with("[!CAUTION]") {
+                        kind = .Caution
+                        let rest = qt[10..qt.len()].trim()
+                        if !rest.is_empty() { body_lines.push(rest.clone()) }
+                    } else {
+                        body_lines.push(ql.clone())
+                    }
+                } else {
+                    body_lines.push(ql.clone())
+                }
+            }
+            blocks.push(.Callout { kind, body: std.text.join(body_lines, "\n") })
+            continue
+        }
+        if is_pipe_row(trimmed) {
+            let headers = parse_pipe_cells(trimmed)
+            i += 1u64
+            if i < n && is_table_sep(lines[i].trim()) { i += 1u64 }
+            let rows: Vec<Vec<str>> = []
+            while i < n && is_pipe_row(lines[i].trim()) {
+                rows.push(parse_pipe_cells(lines[i].trim()))
+                i += 1u64
+            }
+            blocks.push(.Table { headers: move headers, rows: move rows })
+            continue
+        }
+        if line.starts_with("- ") || line.starts_with("* ") {
+            let items: Vec<str> = []
+            while i < n && (lines[i].starts_with("- ") || lines[i].starts_with("* ")) {
+                items.push(lines[i][2..lines[i].len()].clone())
+                i += 1u64
+            }
+            blocks.push(.BulletList { items: move items })
+            continue
+        }
+        if ordered_list_item(line) is .Some(first_item) {
+            let items: Vec<str> = [move first_item]
+            i += 1u64
+            while i < n {
+                if ordered_list_item(lines[i]) is .Some(next_item) {
+                    items.push(move next_item)
+                    i += 1u64
+                } else {
+                    break
+                }
+            }
+            blocks.push(.OrderedList { items: move items })
+            continue
+        }
+        let para_lines: Vec<str> = [trimmed.clone()]
+        i += 1u64
+        while i < n && !is_md_block_start(lines[i]) {
+            para_lines.push(lines[i].trim().clone())
+            i += 1u64
+        }
+        blocks.push(.Paragraph { text: std.text.join(para_lines, " ") })
+    }
+    move blocks
+}
+
+/// Severity level for structured log rows.
+@derive(Copy, Eq)
+pub enum LogLevel { Info, Warn, Error }
+
+/// Active severity filter for structured log viewers.
+@derive(Copy, Eq)
+pub enum LogFilter { All, Info, Warn, Error }
+
+/// One structured log record owned by the caller.
+pub struct LogEntry {
+    pub id: u64
+    pub timestamp: str
+    pub level: LogLevel = .Info
+    pub source: str = ""
+    pub message: str
+}
+
+priv fn core_fold(value: str) -> str {
+    let out = ""
+    for ch in value.chars() { out.push_scalar(std.text.fold_char(ch)) }
+    move out
+}
+
+/// Pure filter predicate matching a log entry against severity level and case-insensitive search query.
+pub fn log_entry_matches(entry: LogEntry, filter: LogFilter, query: str) -> bool {
+    let level_ok = match filter {
+        .All => true
+        .Info => entry.level == .Info
+        .Warn => entry.level == .Warn
+        .Error => entry.level == .Error
+    }
+    if !level_ok { return false }
+    let q = core_fold(query.trim())
+    if q.is_empty() { return true }
+    core_fold(entry.message).contains(q) || core_fold(entry.source).contains(q) || core_fold(entry.timestamp).contains(q)
+}

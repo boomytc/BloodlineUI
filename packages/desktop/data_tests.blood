@@ -1,0 +1,1023 @@
+namespace bloodlineui.desktop
+
+@derive(Copy)
+priv struct ChartProbe { pane: f32 }
+@derive(Copy)
+priv enum ChartMsg { Select }
+
+impl ui.App<ChartMsg> for ChartProbe {
+    fn draw(s: ChartProbe, mut v: ui.View<ChartMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let options = [Alternative { id: 9, name: "Score", fraction: 0.5, score_label: "50/100" }]
+        let points = [
+            Observation { id: 3, label: "Before", value: -2.0, readout: "-2" },
+            Observation { id: 4, label: "Zero", value: 0.0, readout: "0" },
+            Observation { id: 5, label: "After", value: 6.0, readout: "6" }
+        ]
+        // Existing clients omit the optional width, even inside a split.
+        v.row("window", ui.Box {}) { mut v =>
+            v.col("pane", ui.Box { w: .Fixed { pt: s.pane } }) { mut v =>
+                compare(mut v, "scores", options, ["Count"], 9, .Scores, t, { _ => .Select })
+                history(mut v, "bars", points, 4, .Bars, t, { _ => .Select })
+            }
+            v.spacer("workspace", .Fill, .Hug)
+        }
+    }
+    fn on(mut _s: ChartProbe, _msg: ChartMsg, mut _cmds: ui.Cmds<ChartMsg>) {}
+}
+
+test "scores and signed bars fit a narrow pane in a wide window" {
+    for pane in [320.0f32, 680.0f32] {
+        let scene = ui.Scene.open<ChartMsg>(128, 1200.0, 800.0)
+        let shell = ui.FakeShell {}
+        scene.prefer(.Instant)
+        let _ = scene.step_outline(ChartProbe { pane }, mut shell, ui.OutlineText {})
+        let root = ui.key("window").child("pane")
+        let .Some(bounds) = scene.rect_of(root) else { assert false; return }
+        assert bounds.w == pane
+        let score = root.child("scores").index(9).child("score")
+        let .Some(track) = scene.rect_of(score.child("bar")) else { assert false; return }
+        let .Some(fill) = scene.rect_of(score.child("bar").child("score")) else { assert false; return }
+        let .Some(value) = scene.rect_of(score.child("number")) else { assert false; return }
+        assert track.w > 0.0 && std.f32.abs(fill.w - track.w * 0.5) < 1.0
+        assert track.x + track.w <= value.x && value.x + value.w <= pane
+        let bars = root.child("bars")
+        let .Some(full) = scene.rect_of(bars.index(3).child("magnitude")) else { assert false; return }
+        let .Some(loss) = scene.rect_of(bars.index(3).child("magnitude").child("value")) else { assert false; return }
+        let .Some(gain) = scene.rect_of(bars.index(5).child("magnitude").child("value")) else { assert false; return }
+        assert scene.rect_of(bars.index(4).child("magnitude").child("value")).is_none()
+        assert full.w > 0.0 && std.f32.abs(loss.w - full.w * 0.25) < 1.0
+        assert std.f32.abs(loss.x + loss.w - gain.x) < 1.0
+        assert std.f32.abs(gain.x + gain.w - full.x - full.w) < 1.0
+        let .Some(a) = scene.rect_of(bars.index(3).child("readout")) else { assert false; return }
+        let .Some(b) = scene.rect_of(bars.index(5).child("readout")) else { assert false; return }
+        assert full.x + full.w <= a.x && a.x == b.x && a.w == b.w && a.x + a.w <= pane
+    }
+}
+
+
+// ============================================================================
+// P0 — Accordion 62-bit aliasing fix, unbounded >70-item accordion_list & roving
+// ============================================================================
+
+priv struct Acc72Probe {
+    legacy_mask: u64 = 0x4000000000000000u64
+    open_ids: Vec<u64> = []
+    single_ids: Vec<u64> = []
+}
+
+@derive(Copy)
+priv enum Acc72Msg {
+    Legacy(u64)
+    Multi(u64)
+    Single(u64)
+}
+
+impl ui.App<Acc72Msg> for Acc72Probe {
+    fn draw(s: Acc72Probe, mut v: ui.View<Acc72Msg>) {
+        let t = bloodlineui.core.theme(false)
+        let legacy_items: Vec<AccordionEntry> = []
+        for i in 0u64..66u64 {
+            legacy_items.push(AccordionEntry { id: "l-$i", title: "Legacy $i", body: "Body $i" })
+        }
+        let wide_items: Vec<AccordionItem> = []
+        for i in 0u64..74u64 {
+            wide_items.push(AccordionItem {
+                id: i, title: "Section $i", body: "Content $i",
+                disabled: i == 1u64
+            })
+        }
+        v.col("root", ui.Box { gap: bloodlineui.core.SPACE_SM }) { mut v =>
+            accordion(mut v, "legacy", legacy_items.view_of(), s.legacy_mask, t, { i => .Legacy(i) })
+            accordion_list(mut v, "multi", wide_items.view_of(), s.open_ids.view_of(), t, { id => .Multi(id) }, .Multiple)
+            accordion_list(mut v, "single", wide_items[0..5], s.single_ids.view_of(), t, { id => .Single(id) }, .Single)
+        }
+    }
+    fn on(mut s: Acc72Probe, msg: Acc72Msg, mut _cmds: ui.Cmds<Acc72Msg>) {
+        match msg {
+            .Legacy(i) => if i < 64u64 { s.legacy_mask = s.legacy_mask ^ (1u64 << i) }
+            .Multi(id) => s.open_ids = bloodlineui.core.accordion_toggle_ids(s.open_ids.view_of(), id, .Multiple)
+            .Single(id) => s.single_ids = bloodlineui.core.accordion_toggle_ids(s.single_ids.view_of(), id, .Single)
+        }
+    }
+}
+
+test "accordion avoids bit-62 aliasing and accordion_list supports >70 items, single/multi modes and roving keys" {
+    let m = Acc72Probe { open_ids: [62u64, 70u64], single_ids: [0u64] }
+    let scene = ui.Scene.open<Acc72Msg>(4096, 800.0, 4800.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let root = ui.key("root")
+
+    // Legacy accordion with bit 62 set opens index 62 ONLY — indices 63, 64, 65 must NOT alias bit 62.
+    let leg = root.child("legacy")
+    assert scene.rect_of(leg.child("l-62").child("body")).is_some()
+    assert scene.rect_of(leg.child("l-63").child("body")).is_none()
+    assert scene.rect_of(leg.child("l-64").child("body")).is_none()
+    assert scene.rect_of(leg.child("l-65").child("body")).is_none()
+
+    // Unbounded 74-item accordion_list opens IDs 62 and 70 independently without aliasing 63..73.
+    let multi = root.child("multi")
+    assert scene.rect_of(multi.index(62).child("body")).is_some()
+    assert scene.rect_of(multi.index(70).child("body")).is_some()
+    assert scene.rect_of(multi.index(63).child("body")).is_none()
+    assert scene.rect_of(multi.index(71).child("body")).is_none()
+
+    // Toggle item 73 by click -> opens 73 without affecting 62 or 70.
+    scene.input(mut m, .Activate { id: multi.index(73).child("trigger") })
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert bloodlineui.core.id_set_contains(m.open_ids.view_of(), 62u64)
+    assert bloodlineui.core.id_set_contains(m.open_ids.view_of(), 70u64)
+    assert bloodlineui.core.id_set_contains(m.open_ids.view_of(), 73u64)
+    assert !bloodlineui.core.id_set_contains(m.open_ids.view_of(), 63u64)
+    assert scene.rect_of(multi.index(73).child("body")).is_some()
+
+    // Roving keys on accordion_list: Down from 0 skips disabled item 1 -> toggles item 2; End -> 73; Left closes 70.
+    scene.input(mut m, .Focus { id: multi.index(0).child("trigger") })
+    scene.input(mut m, .Key { key: .Down })
+    assert bloodlineui.core.id_set_contains(m.open_ids.view_of(), 2u64)
+    assert !bloodlineui.core.id_set_contains(m.open_ids.view_of(), 1u64)
+    scene.input(mut m, .Focus { id: multi.index(70).child("trigger") })
+    scene.input(mut m, .Key { key: .Left })
+    assert !bloodlineui.core.id_set_contains(m.open_ids.view_of(), 70u64)
+
+    // Single-open mode closes section 0 when section 2 opens.
+    let single = root.child("single")
+    assert scene.rect_of(single.index(0).child("body")).is_some()
+    assert scene.rect_of(single.index(2).child("body")).is_none()
+    scene.input(mut m, .Activate { id: single.index(2).child("trigger") })
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.single_ids.len() == 1u64 && m.single_ids[0] == 2u64
+    assert scene.rect_of(single.index(0).child("body")).is_none()
+    assert scene.rect_of(single.index(2).child("body")).is_some()
+}
+
+// ============================================================================
+// P0 — Roving keyboard navigation across records, assets (Tiles/Matches) & data_table
+// ============================================================================
+
+@derive(Copy)
+priv struct DataRovingProbe {
+    rec_sel: u64 = 10
+    tile_sel: u64 = 100
+    tbl_sort: Option<u64> = .None
+    tbl_order: SortOrder = .None
+    tbl_last_row: u64 = 0
+}
+
+@derive(Copy)
+priv enum DataRovingMsg {
+    Rec(u64)
+    Tile(u64)
+    Sort(u64)
+    Row(u64)
+    All
+}
+
+impl ui.App<DataRovingMsg> for DataRovingProbe {
+    fn draw(s: DataRovingProbe, mut v: ui.View<DataRovingMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let recs = [
+            Entry { id: 10, name: "One", location: "A", value: "1" },
+            Entry { id: 20, name: "Two (locked)", location: "B", value: "2", enabled: false },
+            Entry { id: 30, name: "Three", location: "C", value: "3" }
+        ]
+        let tiles = [
+            Entry { id: 100, name: "T0", type_name: "PNG" },
+            Entry { id: 101, name: "T1", type_name: "SVG", enabled: false },
+            Entry { id: 102, name: "T2", type_name: "PDF" },
+            Entry { id: 103, name: "T3", type_name: "WAV" },
+            Entry { id: 104, name: "T4", type_name: "MOV" },
+            Entry { id: 105, name: "T5", type_name: "TXT" }
+        ]
+        let cols = [
+            TableColumn { id: "name", title: "Name", sortable: true },
+            TableColumn { id: "kind", title: "Kind", sortable: false, width: 90.0 },
+            TableColumn { id: "size", title: "Size", numeric: true, sortable: true, width: 90.0 }
+        ]
+        let rows = [
+            TableRow { id: 1, cells: ["Alpha", "Doc", "10 KB"] },
+            TableRow { id: 2, cells: ["Beta", "Doc", "20 KB"], disabled: true },
+            TableRow { id: 3, cells: ["Gamma", "Doc", "30 KB"] }
+        ]
+        v.col("root", ui.Box { gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            records(mut v, "recs", recs, s.rec_sel, ["Name", "Loc", "Val"], .Columns, t, { id => .Rec(id) }, 720.0)
+            assets(mut v, "tiles", tiles, s.tile_sel, .Tiles, t, { id => .Tile(id) }, 720.0)
+            data_table(mut v, "tbl", cols, rows, s.tbl_sort, s.tbl_order, t,
+                { c => .Sort(c) }, { id => .Row(id) }, .All, 720.0)
+        }
+    }
+    fn on(mut s: DataRovingProbe, msg: DataRovingMsg, mut _cmds: ui.Cmds<DataRovingMsg>) {
+        match msg {
+            .Rec(id) => s.rec_sel = id
+            .Tile(id) => s.tile_sel = id
+            .Sort(c) => { s.tbl_sort = .Some(c); s.tbl_order = .Asc }
+            .Row(id) => s.tbl_last_row = id
+            .All => ()
+        }
+    }
+}
+
+test "records, assets Tiles 2D grid and data_table support roving keyboard navigation skipping disabled items" {
+    let m = DataRovingProbe {}
+    let scene = ui.Scene.open<DataRovingMsg>(512, 800.0, 900.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let root = ui.key("root")
+
+    // records: Down from 10 skips disabled 20 -> 30; Home -> 10; End -> 30.
+    scene.input(mut m, .Focus { id: root.child("recs").index(10) })
+    scene.input(mut m, .Key { key: .Down })
+    assert m.rec_sel == 30
+    scene.input(mut m, .Key { key: .Home })
+    assert m.rec_sel == 10
+    scene.input(mut m, .Key { key: .End })
+    assert m.rec_sel == 30
+
+    // assets Tiles (3 cols): Right from 100 skips disabled 101 -> 102; Down from 100 -> 103; End -> 105.
+    scene.input(mut m, .Focus { id: root.child("tiles").child("tiles").index(100) })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.tile_sel == 102
+    scene.input(mut m, .Key { key: .Down })
+    assert m.tile_sel == 103
+    scene.input(mut m, .Key { key: .End })
+    assert m.tile_sel == 105
+
+    // data_table: Right on col-name skips non-sortable col-kind -> col-size (index 2);
+    // Down on row 1 pick skips disabled row 2 -> row 3.
+    scene.input(mut m, .Focus { id: root.child("tbl").child("header").child("col-name") })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.tbl_sort == .Some(2u64)
+    scene.input(mut m, .Focus { id: root.child("tbl").index(1).child("pick") })
+    scene.input(mut m, .Key { key: .Down })
+    assert m.tbl_last_row == 3
+}
+
+// ============================================================================
+// P1 — data_table_pro 7-layer depth (resize drag, visibility, filters, expand, bulk)
+// ============================================================================
+
+priv struct TableProProbe {
+    state: TableProState
+    last_row_action: u64 = 0
+    last_bulk_action: str = ""
+}
+
+priv enum TableProMsg { Ev(TableEvent) }
+
+impl ui.App<TableProMsg> for TableProProbe {
+    fn draw(s: TableProProbe, mut v: ui.View<TableProMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let cols = [
+            TableColumn { id: "name", title: "Name", sortable: true },
+            TableColumn { id: "role", title: "Role", sortable: true, width: 130.0 },
+            TableColumn { id: "size", title: "Size", numeric: true, sortable: true, width: 120.0 }
+        ]
+        let rows = [
+            TableRow { id: 10, cells: ["Alpha", "Core", "12 KB"], status: "Ready", status_tone: .Success },
+            TableRow { id: 20, cells: ["Beta", "Infra", "48 KB"], status: "Draft", status_tone: .Warning }
+        ]
+        let cfg = TableConfig {
+            min_col_width: 72.0,
+            max_col_width: 320.0,
+            primary_col: 0u64,
+            row_actions: true
+        }
+        v.col("wrap", ui.Box { w: .Fill, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            data_table_pro(mut v, "pro", cols, rows, s.state, t,
+                { move ev => .Ev(move ev) },
+                { mut v, id => text(mut v, "info", "Detail for #$id", t, Text { muted: true, fill: true }) },
+                cfg, 860.0)
+        }
+    }
+    fn on(mut s: TableProProbe, msg: TableProMsg, mut _cmds: ui.Cmds<TableProMsg>) {
+        match msg {
+            .Ev(ev) => match ev {
+                .Sort { col } => {
+                    if s.state.sort_col == .Some(col) && s.state.sort_order == .Asc {
+                        s.state.sort_order = .Desc
+                    } else {
+                        s.state.sort_col = .Some(col)
+                        s.state.sort_order = .Asc
+                    }
+                }
+                .ResizeColumn { col, width } => {
+                    while s.state.col_widths.len() <= col { s.state.col_widths.push(0.0) }
+                    s.state.col_widths[col] = width
+                }
+                .ToggleColumn { col } => {
+                    s.state.hidden_cols = bloodlineui.core.table_toggle_column_visible(s.state.hidden_cols.view_of(), col, 0u64)
+                }
+                .Search { query } => s.state.search_query = query.clone()
+                .ToggleFilter { id } => {
+                    for i in 0..s.state.filters.len() {
+                        if s.state.filters[i].id == id {
+                            s.state.filters[i].active = !s.state.filters[i].active
+                        }
+                    }
+                }
+                .ClearFilters => {
+                    s.state.filters = table_clear_filters(s.state.filters.view_of())
+                }
+                .ToggleRow { id } => {
+                    s.state.selected_ids = bloodlineui.core.id_set_toggle(s.state.selected_ids.view_of(), id)
+                }
+                .ToggleAll => {
+                    if s.state.selected_ids.len() == 2u64 { s.state.selected_ids = [] }
+                    else { s.state.selected_ids = [10u64, 20u64] }
+                }
+                .ClearSelection => s.state.selected_ids = []
+                .ToggleExpand { id } => {
+                    s.state.expanded_ids = bloodlineui.core.id_set_toggle(s.state.expanded_ids.view_of(), id)
+                }
+                .RowAction { id } => s.last_row_action = id
+                .BulkAction { id } => s.last_bulk_action = id.clone()
+            }
+        }
+    }
+}
+
+test "data_table_pro handles resize drag, primary-protected visibility, filter clear preserving search, row expand and bulk bar" {
+    let m = TableProProbe {
+        state: TableProState {
+            search_query: "alpha",
+            col_widths: [0.0, 130.0, 120.0],
+            filters: [
+                TableFilterChip { id: "ready", label: "Ready", active: true },
+                TableFilterChip { id: "core", label: "Core", active: false }
+            ],
+            bulk_actions: [
+                TableBulkAction { id: "archive", label: "Archive", kind: .Primary }
+            ]
+        }
+    }
+    let scene = ui.Scene.open<TableProMsg>(1024, 920.0, 720.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let pro = ui.key("wrap").child("pro")
+    let tbl = pro.child("table")
+
+    // Initially toolbar is visible (single desktop row combining search + filters), bulk-bar is absent,
+    // and primary column toggle displays the lock icon pill.
+    assert scene.rect_of(pro.child("toolbar")).is_some()
+    assert scene.rect_of(pro.child("bulk-bar")).is_none()
+    let .Some(sr_r) = scene.rect_of(pro.child("toolbar").child("search-row")) else { assert false; return }
+    let .Some(fl_r) = scene.rect_of(pro.child("toolbar").child("filters")) else { assert false; return }
+    assert sr_r.x + sr_r.w <= fl_r.x + 1.0 && std.f32.abs(sr_r.y - fl_r.y) < 12.0
+    assert scene.rect_of(pro.child("column-toggles").child("col-toggle-name").child("lock")).is_some()
+
+    // Clearing filter chips clears active flags while preserving search_query == "alpha".
+    scene.input(mut m, .Activate { id: pro.child("toolbar").child("filters").child("clear-filters") })
+    assert !m.state.filters[0].active && m.state.search_query == "alpha"
+
+    // Column visibility: primary column 0 cannot be hidden; column 1 toggles off and hides cell c-1.
+    scene.input(mut m, .Activate { id: pro.child("column-toggles").child("col-toggle-name") })
+    assert !bloodlineui.core.id_set_contains(m.state.hidden_cols.view_of(), 0u64)
+    assert bloodlineui.core.table_toggle_column_visible(m.state.hidden_cols.view_of(), 0u64, 0u64).is_empty()
+    scene.input(mut m, .Activate { id: pro.child("column-toggles").child("col-toggle-role") })
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert bloodlineui.core.id_set_contains(m.state.hidden_cols.view_of(), 1u64)
+    assert scene.rect_of(tbl.index(10).child("main").child("c-1")).is_none()
+
+    // Column resize drag on "size" (column 2): drag right increases width, drag far left clamps to min_col_width (72.0).
+    let handle_id = tbl.child("header").child("col-size").child("resize-size")
+    let .Some(hr) = scene.rect_of(handle_id) else { assert false; return }
+    let hx = hr.x + hr.w * 0.5
+    let hy = hr.y + hr.h * 0.5
+    scene.input(mut m, .Down { x: hx, y: hy })
+    scene.input(mut m, .Move { x: hx + 40.0, y: hy })
+    scene.input(mut m, .Up { x: hx + 40.0, y: hy })
+    assert m.state.col_widths[2] >= 155.0 && m.state.col_widths[2] <= 165.0
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(hr2) = scene.rect_of(handle_id) else { assert false; return }
+    let hx2 = hr2.x + hr2.w * 0.5
+    let hy2 = hr2.y + hr2.h * 0.5
+    scene.input(mut m, .Down { x: hx2, y: hy2 })
+    scene.input(mut m, .Move { x: hx2 - 200.0, y: hy2 })
+    scene.input(mut m, .Up { x: hx2 - 200.0, y: hy2 })
+    assert m.state.col_widths[2] == 72.0
+
+    // Expandable in-flow row detail + row action overflow hook.
+    assert scene.rect_of(tbl.index(10).child("detail")).is_none()
+    scene.input(mut m, .Activate { id: tbl.index(10).child("main").child("expand") })
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(tbl.index(10).child("detail").child("info")).is_some()
+    scene.input(mut m, .Activate { id: tbl.index(10).child("main").child("c-actions").child("more") })
+    assert m.last_row_action == 10u64
+
+    // Bulk selection bar replaces search/filter toolbar when selected_ids.len() > 0.
+    scene.input(mut m, .Activate { id: tbl.index(10).child("main").child("pick") })
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(pro.child("toolbar")).is_none()
+    assert scene.rect_of(pro.child("bulk-bar")).is_some()
+    scene.input(mut m, .Activate { id: pro.child("bulk-bar").child("bulk-archive") })
+    assert m.last_bulk_action == "archive"
+    scene.input(mut m, .Activate { id: pro.child("bulk-bar").child("clear-selection") })
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.state.selected_ids.is_empty() && scene.rect_of(pro.child("toolbar")).is_some()
+}
+
+// ============================================================================
+// P1 — Native Virtualization (virtual_list, virtual_table, virtual_tree @ 500+ items)
+// ============================================================================
+
+priv struct VirtualListProbe {
+    items: Vec<VirtualRow>
+    list: ui.VList
+    selected: u64 = 1u64
+}
+
+@derive(Copy)
+priv enum VirtualListMsg { Select(u64), Scroll(f32) }
+
+impl ui.App<VirtualListMsg> for VirtualListProbe {
+    fn draw(s: VirtualListProbe, mut v: ui.View<VirtualListMsg>) {
+        let t = bloodlineui.core.theme(false)
+        virtual_list(mut v, "vlist", s.items.view_of(), s.list, s.selected, t,
+            { id => .Select(id) }, { dy => .Scroll(dy) },
+            VirtualSpec { height: 240.0, row_height: 40.0, rev: 1u64 })
+    }
+    fn on(mut s: VirtualListProbe, msg: VirtualListMsg, mut _cmds: ui.Cmds<VirtualListMsg>) {
+        match msg {
+            .Select(id) => s.selected = id
+            .Scroll(dy) => { let _ = s.list.scroll_by(dy) }
+        }
+    }
+}
+
+priv struct VirtualTableProbe {
+    rows: Vec<TableRow>
+    list: ui.VList
+    sort_col: Option<u64> = .None
+    sort_order: SortOrder = .None
+    all_toggles: u64 = 0u64
+}
+
+@derive(Copy)
+priv enum VirtualTableMsg { Sort(u64), Row(u64), All, Scroll(f32) }
+
+impl ui.App<VirtualTableMsg> for VirtualTableProbe {
+    fn draw(s: VirtualTableProbe, mut v: ui.View<VirtualTableMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let cols = [
+            TableColumn { id: "name", title: "Name", sortable: true },
+            TableColumn { id: "val", title: "Value", numeric: true, sortable: true, width: 100.0 }
+        ]
+        virtual_table(mut v, "vtbl", cols, s.rows.view_of(), s.list, s.sort_col, s.sort_order, t,
+            { c => .Sort(c) }, { id => .Row(id) }, .All, { dy => .Scroll(dy) },
+            VirtualSpec { height: 240.0, row_height: 40.0, rev: 1u64 }, 640.0)
+    }
+    fn on(mut s: VirtualTableProbe, msg: VirtualTableMsg, mut _cmds: ui.Cmds<VirtualTableMsg>) {
+        match msg {
+            .Sort(c) => { s.sort_col = .Some(c); s.sort_order = .Asc }
+            .Row(id) => {
+                for i in 0..s.rows.len() {
+                    if s.rows[i].id == id { s.rows[i].selected = !s.rows[i].selected; break }
+                }
+            }
+            .All => s.all_toggles += 1u64
+            .Scroll(dy) => { let _ = s.list.scroll_by(dy) }
+        }
+    }
+}
+
+priv struct VirtualTreeProbe {
+    rows: Vec<VirtualTreeRow>
+    list: ui.VList
+    selected: u64 = 0u64
+    last_toggled: Option<u64> = .None
+}
+
+@derive(Copy)
+priv enum VirtualTreeMsg { Select(u64), Toggle(u64), Scroll(f32) }
+
+impl ui.App<VirtualTreeMsg> for VirtualTreeProbe {
+    fn draw(s: VirtualTreeProbe, mut v: ui.View<VirtualTreeMsg>) {
+        let t = bloodlineui.core.theme(false)
+        virtual_tree(mut v, "vtree", s.rows.view_of(), s.list, s.selected, t,
+            { id => .Select(id) }, { id => .Toggle(id) }, { dy => .Scroll(dy) },
+            VirtualSpec { height: 240.0, row_height: 40.0, rev: 1u64 })
+    }
+    fn on(mut s: VirtualTreeProbe, msg: VirtualTreeMsg, mut _cmds: ui.Cmds<VirtualTreeMsg>) {
+        match msg {
+            .Select(id) => s.selected = id
+            .Toggle(id) => {
+                s.last_toggled = .Some(id)
+                for i in 0..s.rows.len() {
+                    if s.rows[i].id == id { s.rows[i].expanded = !s.rows[i].expanded; break }
+                }
+            }
+            .Scroll(dy) => { let _ = s.list.scroll_by(dy) }
+        }
+    }
+}
+
+test "virtual_list, virtual_table and virtual_tree virtualize 500+ items with sticky headers, scrolling and roving keys" {
+    let shell = ui.FakeShell {}
+
+    // 1. virtual_list with 600 rows (sticky group header every 50 rows).
+    let vitems: Vec<VirtualRow> = []
+    for i in 0u64..600u64 {
+        let is_head = i % 50u64 == 0u64
+        vitems.push(VirtualRow {
+            id: i,
+            title: if is_head { "Group ${i / 50u64}" } else { "Item $i" },
+            subtitle: if is_head { "" } else { "Sub $i" },
+            value: if is_head { "" } else { "$i" },
+            is_header: is_head
+        })
+    }
+    let vl = vlist_from_rows(vitems.view_of(), 40.0, 240.0, 80.0)
+    let _ = vl.scroll_to(ui.engine.units(40.0 * 265.0))
+    let lm = VirtualListProbe { items: move vitems, list: move vl }
+    let lscene = ui.Scene.open<VirtualListMsg>(512, 600.0, 320.0)
+    lscene.prefer(.Instant)
+    let _ = lscene.step_outline(lm, mut shell, ui.OutlineText {})
+    let lat = lm.list.shown()
+    assert lat.count == 600u64 && lat.first >= 260u64 && (lat.end - lat.first) < 20u64
+    assert lscene.slab.v.decl.len() < 260u64
+    let lrows = ui.key("vlist").child("rows")
+    assert lscene.rect_of(lrows.child("sticky")).is_some()
+    assert lscene.rect_of(lrows.index(265)).is_some()
+    assert lscene.rect_of(lrows.index(5)).is_none()
+    // Proportional right-edge scrollbar track & thumb reflects scroll position in 600 rows.
+    let lsb = ui.key("vlist").child("scrollbar").child("track")
+    let .Some(ltrack_r) = lscene.rect_of(lsb) else { assert false; return }
+    let .Some(lthumb_r) = lscene.rect_of(lsb.child("thumb")) else { assert false; return }
+    assert std.f32.abs(ltrack_r.w - 5.0) <= 0.5 && lthumb_r.y > ltrack_r.y + 40.0
+    lscene.input(mut lm, .Activate { id: lrows.index(265) })
+    assert lm.selected == 265u64
+    lscene.input(mut lm, .Focus { id: lrows.index(265) })
+    lscene.input(mut lm, .Key { key: .Down })
+    assert lm.selected == 266u64
+
+    // 2. virtual_table with 550 rows + fixed header + proportional scrollbar + sort + wheel scroll.
+    let trows: Vec<TableRow> = []
+    for i in 0u64..550u64 {
+        trows.push(TableRow { id: i, cells: ["Row $i", "${i * 2u64}"], status: "OK", status_tone: .Success })
+    }
+    let tl = vlist_from_count(550u64, 40.0, 240.0, 80.0)
+    let tm = VirtualTableProbe { rows: move trows, list: move tl }
+    let tscene = ui.Scene.open<VirtualTableMsg>(512, 680.0, 360.0)
+    tscene.prefer(.Instant)
+    let _ = tscene.step_outline(tm, mut shell, ui.OutlineText {})
+    let tat = tm.list.shown()
+    assert tat.count == 550u64 && (tat.end - tat.first) < 20u64
+    let vtbl = ui.key("vtbl")
+    assert tscene.rect_of(vtbl.child("header")).is_some()
+    assert tscene.rect_of(vtbl.child("viewport").child("scrollbar").child("track").child("thumb")).is_some()
+    tscene.input(mut tm, .Activate { id: vtbl.child("header").child("col-name") })
+    assert tm.sort_col == .Some(0u64) && tm.sort_order == .Asc
+    let .Some(tr_rect) = tscene.rect_of(vtbl.child("viewport").child("rows")) else { assert false; return }
+    tscene.input(mut tm, .Wheel { x: tr_rect.x + 20.0, y: tr_rect.y + 20.0, dy: 400.0 })
+    assert tm.list.offset() > 0i64
+
+    // 3. virtual_tree with 520 rows + proportional scrollbar + disclosure + Left/Right/Down keys.
+    let tree_rows: Vec<VirtualTreeRow> = []
+    for i in 0u64..520u64 {
+        let is_folder = i % 10u64 == 0u64
+        tree_rows.push(VirtualTreeRow {
+            id: i,
+            label: if is_folder { "Folder $i" } else { "File $i" },
+            depth: if is_folder { 0u64 } else { 1u64 },
+            has_children: is_folder,
+            expanded: i == 0u64
+        })
+    }
+    let trl = vlist_from_count(520u64, 40.0, 240.0, 80.0)
+    let trm = VirtualTreeProbe { rows: move tree_rows, list: move trl }
+    let trscene = ui.Scene.open<VirtualTreeMsg>(512, 600.0, 320.0)
+    trscene.prefer(.Instant)
+    let _ = trscene.step_outline(trm, mut shell, ui.OutlineText {})
+    let trat = trm.list.shown()
+    assert trat.count == 520u64 && (trat.end - trat.first) < 20u64
+    let vtree_rows = ui.key("vtree").child("rows")
+    assert trscene.rect_of(ui.key("vtree").child("scrollbar").child("track").child("thumb")).is_some()
+    // Row 0 is expanded folder -> Right moves to first child (row 1); Left from row 1 moves to parent (row 0); Left on expanded row 0 collapses it.
+    trscene.input(mut trm, .Focus { id: vtree_rows.index(0) })
+    trscene.input(mut trm, .Key { key: .Right })
+    assert trm.selected == 1u64
+    trscene.input(mut trm, .Focus { id: vtree_rows.index(1) })
+    trscene.input(mut trm, .Key { key: .Left })
+    assert trm.selected == 0u64
+    trscene.input(mut trm, .Focus { id: vtree_rows.index(0) })
+    trscene.input(mut trm, .Key { key: .Left })
+    assert trm.last_toggled == .Some(0u64) && !trm.rows[0].expanded
+}
+
+// ============================================================================
+// P1 — Interactive chart_view (multi-series, hover crosshair, tooltip & Ctx.dropped() == 0)
+// ============================================================================
+
+@derive(Copy)
+priv struct ChartViewProbe {
+    hovered: Option<u64> = .None
+    selected: Option<u64> = .Some(1u64)
+}
+
+@derive(Copy)
+priv enum ChartViewMsg { Ev(ChartEvent) }
+
+impl ui.App<ChartViewMsg> for ChartViewProbe {
+    fn draw(s: ChartViewProbe, mut v: ui.View<ChartViewMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let series = [
+            ChartSeries { id: "cpu", name: "CPU", values: [22.0, 48.0, 61.0, 39.0, 74.0, 52.0, 41.0], unit: "%", area: true },
+            ChartSeries { id: "mem", name: "Memory", values: [35.0, 40.0, 44.0, 51.0, 58.0, 49.0, 46.0], unit: "%", area: true }
+        ]
+        let labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        v.col("wrap", ui.Box { w: .Fixed { pt: 640.0 }, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            chart_view(mut v, "perf", "Utilization", series, labels, s.hovered, s.selected, t,
+                { ev => .Ev(ev) }, ChartSpec { height: 200.0, show_area: true }, 608.0)
+        }
+    }
+    fn on(mut s: ChartViewProbe, msg: ChartViewMsg, mut _cmds: ui.Cmds<ChartViewMsg>) {
+        match msg {
+            .Ev(.Hover { index }) => s.hovered = index
+            .Ev(.Select { index }) => s.selected = .Some(index)
+        }
+    }
+}
+
+test "chart_view renders circular markers, aligned 7-day X-axis, active selected tooltip and stays within canvas budget" {
+    // 1. Direct Ctx stress test: 4 series x 200 points = 800 points with area fill & halo crosshair -> Ctx.dropped() == 0!
+    let t = bloodlineui.core.theme(false)
+    let heavy: Vec<ChartSeries> = []
+    for s in 0u64..4u64 {
+        let vals: Vec<f32> = []
+        for i in 0u64..200u64 {
+            vals.push(((i * (s + 3u64)) % 97u64).to_f32())
+        }
+        heavy.push(ChartSeries { id: "s-$s", name: "Series $s", values: move vals, area: true })
+    }
+    let ctx = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, 600.0, 220.0), 0u64)
+    chart_paint_canvas(mut ctx, heavy.view_of(), .Some(100u64), .Some(50u64), t, ChartSpec { show_area: true })
+    assert ctx.dropped() == 0u64
+    assert ctx.len() > 0u64 && ctx.len() <= ui.canvas.CTX_STROKES
+    assert ctx.tri_len() > 0u64 && ctx.tri_len() <= ui.canvas.CTX_TRIS
+
+    // 2. 7-day chart with circular dots + halo markers also stays strictly within budget.
+    let week = [
+        ChartSeries { id: "r", name: "Render", values: [4.2, 5.1, 4.6, 6.4, 5.8, 4.9, 4.3], area: true },
+        ChartSeries { id: "l", name: "Layout", values: [1.8, 2.1, 1.9, 2.8, 2.4, 2.0, 1.7] }
+    ]
+    let wctx = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, 600.0, 210.0), 0u64)
+    chart_paint_canvas(mut wctx, week, .None, .Some(3u64), t, ChartSpec {})
+    assert wctx.dropped() == 0u64 && wctx.len() <= ui.canvas.CTX_STROKES
+
+    // 3. Full Scene interaction: selected point shows floating tooltip immediately; no selection hides tooltip;
+    //    all 7 X-axis labels mount aligned to canvas pad_x inset; hover overrides selected.
+    let m = ChartViewProbe { hovered: .None, selected: .None }
+    let scene = ui.Scene.open<ChartViewMsg>(512, 700.0, 420.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let perf = ui.key("wrap").child("perf")
+    let body = perf.child("body")
+    let plot_wrap = body.child("plot-wrap")
+    let plot = plot_wrap.child("plot")
+    let .Some(pr) = scene.rect_of(plot) else { assert false; return }
+    assert scene.rect_of(plot_wrap.child("tooltip-anchor").child("tooltip")).is_none()
+
+    // All 7 X-axis labels render and start inset by canvas pad_x (10pt).
+    let xaxis = perf.child("x-axis")
+    let .Some(x0_r) = scene.rect_of(xaxis.child("x-0")) else { assert false; return }
+    let .Some(x6_r) = scene.rect_of(xaxis.child("x-6")) else { assert false; return }
+    assert x0_r.x >= pr.x + 9.0 && x6_r.x + x6_r.w <= pr.x + pr.w - 9.0
+
+    // Setting selected (without hover) displays the active floating tooltip card.
+    m.selected = .Some(3u64)
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(plot_wrap.child("tooltip-anchor").child("tooltip")).is_some()
+
+    // Hover near 50% across 7-point plot -> index 3 ("Thu") and floating tooltip remains mounted.
+    let hx = pr.x + 10.0 + (pr.w - 20.0) * 0.5
+    let hy = pr.y + pr.h * 0.5
+    scene.input(mut m, .Move { x: hx, y: hy })
+    assert m.hovered == .Some(3u64)
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(plot_wrap.child("tooltip-anchor").child("tooltip")).is_some()
+    for c in 0..scene.slab.v.decl.canvases.len() {
+        assert scene.slab.v.decl.canvases[c].dropped == 0u32
+    }
+
+    // Click selects index 3; keyboard Right advances to 4.
+    scene.input(mut m, .Down { x: hx, y: hy })
+    assert m.selected == .Some(3u64)
+    scene.input(mut m, .Focus { id: plot })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.selected == .Some(4u64)
+}
+
+// ============================================================================
+// P2 — Drag-to-Reorder sortable_list (drag + drop indicator + keyboard fallback)
+// ============================================================================
+
+priv struct SortableProbe {
+    items: Vec<SortableItem>
+    drag: SortableDrag = SortableDrag {}
+}
+
+@derive(Copy)
+priv enum SortableMsg { Ev(SortableEvent) }
+
+impl ui.App<SortableMsg> for SortableProbe {
+    fn draw(s: SortableProbe, mut v: ui.View<SortableMsg>) {
+        let t = bloodlineui.core.theme(false)
+        v.col("wrap", ui.Box { w: .Fixed { pt: 440.0 }, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            sortable_list(mut v, "sort", s.items.view_of(), s.drag, t, { ev => .Ev(ev) }, 48.0)
+        }
+    }
+    fn on(mut s: SortableProbe, msg: SortableMsg, mut _cmds: ui.Cmds<SortableMsg>) {
+        match msg {
+            .Ev(.DragStart { from }) => s.drag = SortableDrag { dragging: .Some(from), target: .Some(from) }
+            .Ev(.DragOver { from, to }) => s.drag = SortableDrag { dragging: .Some(from), target: .Some(to) }
+            .Ev(.Commit { from, to }) => {
+                bloodlineui.core.reorder_vec(mut s.items, from, to)
+                s.drag = SortableDrag {}
+            }
+            .Ev(.Cancel) => s.drag = SortableDrag {}
+        }
+    }
+}
+
+test "sortable_list reorders via drag with drop insertion indicator and via keyboard Up/Down fallback" {
+    let m = SortableProbe {
+        items: [
+            SortableItem { id: 100, title: "First" },
+            SortableItem { id: 200, title: "Second" },
+            SortableItem { id: 300, title: "Third" },
+            SortableItem { id: 400, title: "Fourth" }
+        ]
+    }
+    let scene = ui.Scene.open<SortableMsg>(512, 520.0, 420.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let list = ui.key("wrap").child("sort")
+
+    // No drop indicator before dragging; clean hairline divider separates idle rows.
+    assert scene.rect_of(list.child("drop-3").child("indicator")).is_none()
+    assert scene.rect_of(list.child("drop-1").child("rule")).is_some()
+
+    // Drag item 0 (id=100) down by 2 row pitches (2 * 51 = 102pt) -> target index 2 -> drop-3 indicator renders.
+    let grip0 = list.index(100).child("grip")
+    let .Some(gr) = scene.rect_of(grip0) else { assert false; return }
+    let gx = gr.x + gr.w * 0.5
+    let gy = gr.y + gr.h * 0.5
+    scene.input(mut m, .Down { x: gx, y: gy })
+    assert m.drag.dragging == .Some(0u64)
+    scene.input(mut m, .Move { x: gx, y: gy + 102.0 })
+    assert m.drag.target == .Some(2u64)
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(list.child("drop-3").child("indicator")).is_some()
+    scene.input(mut m, .Up { x: gx, y: gy + 102.0 })
+    assert m.drag.dragging.is_none()
+    assert m.items[0].id == 200u64 && m.items[1].id == 300u64 && m.items[2].id == 100u64 && m.items[3].id == 400u64
+
+    // Keyboard fallback: focus grip on index 2 (id=100) and press Up -> moves to index 1.
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Focus { id: list.index(100).child("grip") })
+    scene.input(mut m, .Key { key: .Up })
+    assert m.items[0].id == 200u64 && m.items[1].id == 100u64 && m.items[2].id == 300u64
+    // Move down button moves item 1 (id=100) back to index 2.
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: list.index(100).child("move-down") })
+    assert m.items[1].id == 300u64 && m.items[2].id == 100u64
+}
+
+// ============================================================================
+// Layout Lint Gate — ui.lint_layout(check_viewport_read: true) across data widgets
+// ============================================================================
+
+@derive(Copy)
+priv struct DataLintProbe { hovered: Option<u64> = .Some(2u64) }
+
+@derive(Copy)
+priv enum DataLintMsg { Noop }
+
+impl ui.App<DataLintMsg> for DataLintProbe {
+    fn draw(s: DataLintProbe, mut v: ui.View<DataLintMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let recs = [
+            Entry { id: 1, name: "Alpha", location: "West", value: "12" },
+            Entry { id: 2, name: "Beta", location: "East", value: "24" }
+        ]
+        let acc_items = [
+            AccordionItem { id: 1, title: "Overview", body: "Summary text" },
+            AccordionItem { id: 2, title: "Details", body: "More text" }
+        ]
+        let cols = [
+            TableColumn { id: "name", title: "Name", sortable: true },
+            TableColumn { id: "role", title: "Role", width: 140.0 },
+            TableColumn { id: "size", title: "Size", numeric: true, sortable: true, width: 110.0 }
+        ]
+        let rows = [
+            TableRow { id: 1, cells: ["Alpha", "Core", "12 KB"], status: "Ready", status_tone: .Success },
+            TableRow { id: 2, cells: ["Beta", "Infra", "24 KB"], status: "Draft", status_tone: .Warning }
+        ]
+        let pro_state = TableProState {
+            search_query: "",
+            filters: [TableFilterChip { id: "ok", label: "Ready", active: true }],
+            expanded_ids: [1u64]
+        }
+        let series = [
+            ChartSeries { id: "a", name: "Latency", values: [12.0, 18.0, 15.0, 22.0], unit: "ms", area: true },
+            ChartSeries { id: "b", name: "Target", values: [15.0, 15.0, 15.0, 15.0], unit: "ms" }
+        ]
+        let sort_items = [
+            SortableItem { id: 1, title: "Step 1", subtitle: "Prepare" },
+            SortableItem { id: 2, title: "Step 2", subtitle: "Ship", badge: "Next", badge_tone: .Accent }
+        ]
+        let pts = [
+            Observation { id: 1, label: "Q1", value: 10.0, readout: "10" },
+            Observation { id: 2, label: "Q2", value: 24.0, readout: "24" }
+        ]
+        v.col("stage", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_LG) }) { mut v =>
+            records(mut v, "recs", recs, 1u64, ["Name", "Region", "Count"], .Columns, t, { _ => .Noop }, 860.0)
+            accordion_list(mut v, "acc", acc_items, [1u64], t, { _ => .Noop }, .Multiple)
+            data_table_pro(mut v, "pro", cols, rows, pro_state, t,
+                { move _ => .Noop },
+                { mut v, id => text(mut v, "d", "Row $id", t, Text { muted: true, fill: true }) },
+                TableConfig { row_actions: true }, 860.0)
+            chart_view(mut v, "chart", "Metrics", series, ["M", "T", "W", "T"], s.hovered, .Some(1u64), t,
+                { _ => .Noop }, ChartSpec { height: 180.0 }, 860.0)
+            history(mut v, "hist", pts, 2u64, .Trend, t, { _ => .Noop }, 860.0)
+            sortable_list(mut v, "sort", sort_items, SortableDrag {}, t, { _ => .Noop }, 48.0)
+        }
+    }
+    fn on(mut _s: DataLintProbe, _msg: DataLintMsg, mut _cmds: ui.Cmds<DataLintMsg>) {}
+}
+
+test "data widgets pass ui.lint_layout with check_viewport_read enabled" {
+    let m = DataLintProbe {}
+    let scene = ui.Scene.open<DataLintMsg>(2048, 920.0, 2200.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let cfg = ui.LayoutLintConfig {
+        viewport: ui.Rect.new(0.0, 0.0, 920.0, 2200.0),
+        theme: .Light,
+        check_viewport_read: true,
+        check_text_below_6pt: true
+    }
+    let findings = ui.lint_layout(scene, cfg)
+    assert findings.is_empty()
+}
+
+test "RTL accordion inset, chart LTR pinning, data_table_pro numeric column alignment and theme_rev_mix invalidation" {
+    // 1. theme_rev_mix must distinguish style preset, RTL, density, locale, accent and extra state bits.
+    let base = bloodlineui.core.theme(false)
+    let r_base = theme_rev_mix(1u64, 42u64, base, 0u64)
+    assert r_base != theme_rev_mix(1u64, 42u64, base.with_style(.LiquidGlass), 0u64)
+    assert r_base != theme_rev_mix(1u64, 42u64, base.with_density(.Compact), 0u64)
+    assert r_base != theme_rev_mix(1u64, 42u64, base.with_rtl(true), 0u64)
+    assert r_base != theme_rev_mix(1u64, 42u64, base.with_locale(.Zh), 0u64)
+    assert r_base != theme_rev_mix(1u64, 42u64, base.with_accent(0x112233u32, 0xffffffu32, 0xddeeffu32), 0u64)
+    assert r_base != theme_rev_mix(1u64, 42u64, base, 1u64)
+
+    // 2. Numeric column header sort text and numeric body cell align on their trailing edge when resizable.
+    let m = DataLintProbe {}
+    let scene = ui.Scene.open<DataLintMsg>(2048, 920.0, 2200.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let pro = ui.key("stage").child("pro").child("table")
+    let .Some(hdr_sort) = scene.rect_of(pro.child("header").child("col-size").child("sort")) else { assert false; return }
+    let .Some(cell_v) = scene.rect_of(pro.index(1).child("main").child("c-2").child("v")) else { assert false; return }
+    // Header sort box has SPACE_XS (4pt) right padding; cell_v's right edge aligns with hdr_sort's inner right edge.
+    let hdr_right = hdr_sort.x + hdr_sort.w - bloodlineui.core.SPACE_XS
+    let cell_right = cell_v.x + cell_v.w
+    assert std.f32.abs(hdr_right - cell_right) <= 1.5
+}
+
+@derive(Copy)
+priv struct DataRtlProbe {}
+@derive(Copy)
+priv enum DataRtlMsg { Noop }
+
+impl ui.App<DataRtlMsg> for DataRtlProbe {
+    fn draw(_s: DataRtlProbe, mut v: ui.View<DataRtlMsg>) {
+        let t = bloodlineui.core.theme(false).with_rtl(true)
+        let acc_items = [AccordionItem { id: 1, title: "Title", body: "Body copy" }]
+        let series = [ChartSeries { id: "a", name: "Latency", values: [10.0, 20.0, 30.0] }]
+        let pts = [
+            Observation { id: 1, label: "Q1", value: 10.0, readout: "10" },
+            Observation { id: 2, label: "Q2", value: 24.0, readout: "24" }
+        ]
+        v.col("stage", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_MD), style: v.style(ui.Style { direction: .RightToLeft }) }) { mut v =>
+            accordion_list(mut v, "acc", acc_items, [1u64], t, { _ => .Noop }, .Multiple)
+            chart_view(mut v, "chart", "Metrics", series, ["Jan", "Feb", "Mar"], .Some(0u64), .None, t,
+                { _ => .Noop }, ChartSpec { height: 140.0 }, 600.0)
+            history(mut v, "hist", pts, 1u64, .Trend, t, { _ => .Noop }, 600.0)
+        }
+    }
+    fn on(mut _s: DataRtlProbe, _msg: DataRtlMsg, mut _cmds: ui.Cmds<DataRtlMsg>) {}
+}
+
+test "RTL accordion indents from right edge and charts pin axes to LTR" {
+    let scene = ui.Scene.open<DataRtlMsg>(1024, 680.0, 900.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(DataRtlProbe {}, mut shell, ui.OutlineText {})
+    let stage = ui.key("stage")
+
+    // Accordion body indents on physical right (matching chevron on right), not left.
+    let acc_row = stage.child("acc").index(1)
+    let .Some(body_r) = scene.rect_of(acc_row.child("body")) else { assert false; return }
+    let .Some(copy_r) = scene.rect_of(acc_row.child("body").child("copy")) else { assert false; return }
+    let left_gap = copy_r.x - body_r.x
+    let right_gap = (body_r.x + body_r.w) - (copy_r.x + copy_r.w)
+    assert right_gap > left_gap + 16.0
+
+    // Chart y-axis stays on physical left of plot, and x-axis labels stay left-to-right.
+    let chart = stage.child("chart")
+    let .Some(yaxis_r) = scene.rect_of(chart.child("body").child("y-axis")) else { assert false; return }
+    let .Some(plot_r) = scene.rect_of(chart.child("body").child("plot-wrap")) else { assert false; return }
+    assert yaxis_r.x < plot_r.x
+    let .Some(x0) = scene.rect_of(chart.child("x-axis").child("x-0")) else { assert false; return }
+    let .Some(x2) = scene.rect_of(chart.child("x-axis").child("x-2")) else { assert false; return }
+    assert x0.x < x2.x
+
+    // History trend x-axis stays left-to-right.
+    let hist = stage.child("hist")
+    let .Some(hx0) = scene.rect_of(hist.child("x-axis").child("x-first")) else { assert false; return }
+    let .Some(hx1) = scene.rect_of(hist.child("x-axis").child("x-last")) else { assert false; return }
+    assert hx0.x < hx1.x
+}
+
+@derive(Copy)
+priv struct RtlTableProbe {}
+
+impl ui.App<DataRtlMsg> for RtlTableProbe {
+    fn draw(_s: RtlTableProbe, mut v: ui.View<DataRtlMsg>) {
+        let t = bloodlineui.core.theme(false).with_rtl(true)
+        let cols = [
+            TableColumn { id: "name", title: "Name", sortable: true },
+            TableColumn { id: "size", title: "Size", numeric: true, sortable: true, width: 120.0 }
+        ]
+        let rows = [
+            TableRow { id: 1, cells: ["Alpha", "12 KB"], status: "Ready", status_tone: .Success }
+        ]
+        let vlist = vlist_from_count(1u64, bloodlineui.core.ROW_HEIGHT, 120.0)
+        // Deliberately mount without an RTL ancestor to verify standalone RTL table parity.
+        v.col("stage", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            data_table(mut v, "dt", cols, rows, .None, .None, t, { _ => .Noop }, { _ => .Noop }, .Noop, 640.0)
+            data_table_pro(mut v, "dtp", cols, rows, TableProState {}, t, { move _ => .Noop }, { mut _v, _id => () }, TableConfig {}, 640.0)
+            virtual_table(mut v, "vt", cols, rows, vlist, .None, .None, t, { _ => .Noop }, { _ => .Noop }, .Noop, { _ => .Noop }, VirtualSpec { height: 120.0 }, 640.0)
+        }
+    }
+    fn on(mut _s: RtlTableProbe, _msg: DataRtlMsg, mut _cmds: ui.Cmds<DataRtlMsg>) {}
+}
+
+test "standalone RTL data_table, data_table_pro and virtual_table align numeric headers and body cells on trailing left edge" {
+    let scene = ui.Scene.open<DataRtlMsg>(2048, 720.0, 900.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(RtlTableProbe {}, mut shell, ui.OutlineText {})
+    let stage = ui.key("stage")
+
+    // data_table: header and body columns mirror in RTL, and numeric text aligns to physical left edge.
+    let dt = stage.child("dt")
+    let .Some(dt_hdr_name) = scene.rect_of(dt.child("header").child("col-name")) else { assert false; return }
+    let .Some(dt_hdr_size) = scene.rect_of(dt.child("header").child("col-size")) else { assert false; return }
+    let .Some(dt_body_name) = scene.rect_of(dt.index(1).child("c-0")) else { assert false; return }
+    let .Some(dt_body_size) = scene.rect_of(dt.index(1).child("c-1")) else { assert false; return }
+    let .Some(dt_num_v) = scene.rect_of(dt.index(1).child("c-1").child("v")) else { assert false; return }
+    assert dt_hdr_size.x < dt_hdr_name.x && dt_body_size.x < dt_body_name.x
+    assert std.f32.abs(dt_num_v.x - (dt_body_size.x + bloodlineui.core.SPACE_XS)) <= 1.5
+
+    // data_table_pro: numeric value's physical left edge aligns with sort title's physical left edge (past 16pt resize grip).
+    let dtp = stage.child("dtp").child("table")
+    let .Some(dtp_sort) = scene.rect_of(dtp.child("header").child("col-size").child("sort")) else { assert false; return }
+    let .Some(dtp_num_v) = scene.rect_of(dtp.index(1).child("main").child("c-1").child("v")) else { assert false; return }
+    assert std.f32.abs(dtp_num_v.x - (dtp_sort.x + bloodlineui.core.SPACE_XS)) <= 1.5
+
+    // virtual_table: standalone RTL mirrors body rows to match header and aligns numeric value to trailing left edge.
+    let vt = stage.child("vt")
+    let vt_rows = vt.child("viewport").child("rows")
+    let .Some(vt_hdr_name) = scene.rect_of(vt.child("header").child("col-name")) else { assert false; return }
+    let .Some(vt_hdr_size) = scene.rect_of(vt.child("header").child("col-size")) else { assert false; return }
+    let .Some(vt_body_name) = scene.rect_of(vt_rows.index(0).child("row").child("c-0")) else { assert false; return }
+    let .Some(vt_body_size) = scene.rect_of(vt_rows.index(0).child("row").child("c-1")) else { assert false; return }
+    let .Some(vt_num_v) = scene.rect_of(vt_rows.index(0).child("row").child("c-1").child("v")) else { assert false; return }
+    assert vt_hdr_size.x < vt_hdr_name.x && vt_body_size.x < vt_body_name.x
+    assert std.f32.abs(vt_num_v.x - (vt_body_size.x + bloodlineui.core.SPACE_XS)) <= 1.5
+    // 1-row virtual_table does not overflow viewport -> no scrollbar mounted.
+    assert scene.rect_of(vt.child("viewport").child("scrollbar")).is_none()
+}

@@ -7,8 +7,8 @@
     "title_zh": "可计量完成进度",
     "use": "Show completed files when the total is known.",
     "use_zh": "总量明确时展示精确已完成计数与有界进度条。",
-    "api": "bloodlineui.task_counter",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.task_counter",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Task status",
@@ -18,8 +18,8 @@
     "title_zh": "不定长等待",
     "use": "Let people stop waiting for a device.",
     "use_zh": "等待耗时未知时不伪造进度，并提供随时停止出口。",
-    "api": "bloodlineui.request_wait",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.request_wait",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Task status",
@@ -29,8 +29,8 @@
     "title_zh": "分阶段任务进度",
     "use": "Track completion by stage.",
     "use_zh": "按顺序呈现每个阶段的已完成、进行中与排队状态。",
-    "api": "bloodlineui.task_steps",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.task_steps",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Task status",
@@ -40,8 +40,8 @@
     "title_zh": "后台任务托盘",
     "use": "Inspect background exports without leaving the file list.",
     "use_zh": "在不离开当前文件列表的情况下按需展开后台任务。",
-    "api": "bloodlineui.task_tray",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.task_tray",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Empty and failure",
@@ -51,8 +51,8 @@
     "title_zh": "首次使用空态",
     "use": "Offer the first meaningful action in an empty workspace.",
     "use_zh": "空白工作区直接提供唯一有意义的起步操作。",
-    "api": "bloodlineui.empty_start",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.empty_start",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Empty and failure",
@@ -62,8 +62,8 @@
     "title_zh": "筛选无结果",
     "use": "Clear a filter that hides all files.",
     "use_zh": "保留当前筛选条件并提供一键清除筛选的入口。",
-    "api": "bloodlineui.no_matches",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.no_matches",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Empty and failure",
@@ -73,8 +73,8 @@
     "title_zh": "保留数据并重试",
     "use": "Keep the last file list usable after a failed refresh.",
     "use_zh": "刷新失败时保留上次可用列表并在顶部提供重试恢复。",
-    "api": "bloodlineui.refresh_recovery",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.refresh_recovery",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Empty and failure",
@@ -84,8 +84,8 @@
     "title_zh": "离线可用提示条",
     "use": "Browse downloaded files while offline.",
     "use_zh": "离线期间明确提示本地文件可用，并提供非阻塞重连。",
-    "api": "bloodlineui.connection_strip",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.connection_strip",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Notification and undo",
@@ -95,8 +95,8 @@
     "title_zh": "轻量完成回执",
     "use": "Confirm a save without interrupting work.",
     "use_zh": "以不打断工作流的轻量提示条确认操作完成。",
-    "api": "bloodlineui.acknowledgement",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.acknowledgement",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Notification and undo",
@@ -106,8 +106,8 @@
     "title_zh": "可撤销操作条",
     "use": "Undo an archive action while it can still be reversed.",
     "use_zh": "在可逆时间窗口内为归档等动作提供就地撤销入口。",
-    "api": "bloodlineui.reversal_strip",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.reversal_strip",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Notification and undo",
@@ -117,8 +117,8 @@
     "title_zh": "阻塞待处理提示",
     "use": "Explain what blocks the next step and how to fix it.",
     "use_zh": "说明当前阻塞原因并给出唯一的修复动作。",
-    "api": "bloodlineui.action_needed",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.action_needed",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Notification and undo",
@@ -128,8 +128,8 @@
     "title_zh": "通知历史记录",
     "use": "Select a notification to see its context.",
     "use_zh": "点选历史通知条目查看其关联上下文。",
-    "api": "bloodlineui.event_history",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.event_history",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Confirmation and recovery",
@@ -139,8 +139,8 @@
     "title_zh": "就地轻量确认",
     "use": "Confirm a reversible interruption in place.",
     "use_zh": "可重新开始的轻量中断无需弹窗，直接在原位确认。",
-    "api": "bloodlineui.quick_decision",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.quick_decision",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Confirmation and recovery",
@@ -150,8 +150,8 @@
     "title_zh": "影响对象核对",
     "use": "List the files that will be permanently deleted.",
     "use_zh": "在永久删除前明确列出受影响的全部文件清单。",
-    "api": "bloodlineui.impact_review",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.impact_review",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Confirmation and recovery",
@@ -161,8 +161,8 @@
     "title_zh": "精确口令门禁",
     "use": "Require an exact phrase before resetting the workspace.",
     "use_zh": "高风险重置前要求精确输入确认短语再激活危险操作。",
-    "api": "bloodlineui.phrase_gate",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.phrase_gate",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Confirmation and recovery",
@@ -172,8 +172,8 @@
     "title_zh": "版本冲突恢复",
     "use": "Compare a saved version with a recovered draft.",
     "use_zh": "并列对比已保存版本与未保存草稿，由用户明确取舍。",
-    "api": "bloodlineui.version_resolution",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.version_resolution",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / On-demand information",
@@ -183,8 +183,8 @@
     "title_zh": "就近说明提示",
     "use": "Explain a choice next to the control.",
     "use_zh": "在设置项旁按需展开简要说明，避免界面冗长。",
-    "api": "bloodlineui.local_help",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.local_help",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / On-demand information",
@@ -194,8 +194,8 @@
     "title_zh": "诊断详情折叠",
     "use": "Reveal diagnostic details on request.",
     "use_zh": "默认展示清晰结论与恢复动作，按需展开技术诊断码。",
-    "api": "bloodlineui.details_toggle",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.details_toggle",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / On-demand information",
@@ -205,8 +205,8 @@
     "title_zh": "有限步引导",
     "use": "Offer a short guide with a way out at each step.",
     "use_zh": "提供有限步长的上下文引导，每一步都允许跳过退出。",
-    "api": "bloodlineui.walkthrough",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.walkthrough",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / On-demand information",
@@ -216,8 +216,8 @@
     "title_zh": "自适应检查面板",
     "use": "Inspect a file while keeping its controls in reach.",
     "use_zh": "宽窗并排、窄窗堆叠呈现详情检查器，主控件始终可及。",
-    "api": "bloodlineui.context_inspector",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.context_inspector",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Layered notices",
@@ -227,8 +227,8 @@
     "title_zh": "非阻塞通知堆叠",
     "use": "Stack non-blocking notices with inline recovery actions.",
     "use_zh": "最多堆叠四条带语义图标与恢复动作的非阻塞通知。",
-    "api": "bloodlineui.toast_stack",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.toast_stack",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Layered notices",
@@ -238,8 +238,8 @@
     "title_zh": "已知骨架占位",
     "use": "Hold the real layout shape while content loads.",
     "use_zh": "加载期间用旋转指示器与真实行高骨架保持版式稳定。",
-    "api": "bloodlineui.loading_skeleton",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.loading_skeleton",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Layered notices",
@@ -249,8 +249,8 @@
     "title_zh": "气泡面板与模态框",
     "use": "Choose an anchored popover for quick edits or a single dialog for a decision.",
     "use_zh": "轻量调节使用锚定气泡面板，重大决策使用单层模态弹窗。",
-    "api": "bloodlineui.popover_panel",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.popover_panel",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Base primitives",
@@ -260,8 +260,8 @@
     "title_zh": "选择原语",
     "use": "Combine tri-state checkboxes, toggle switches and roving radio groups.",
     "use_zh": "统一呈现支持主题密度与 RTL 的三态复选框、拨动开关与单选组。",
-    "api": "bloodlineui.checkbox · switch · radio_group",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.checkbox · switch · radio_group",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Base primitives",
@@ -271,8 +271,8 @@
     "title_zh": "滑块与分段控件",
     "use": "Adjust continuous values, ordered ranges and single-silhouette segment switches.",
     "use_zh": "使用单值滑块、双端区间滑块与单轮廓分段控件调节连续与离散参数。",
-    "api": "bloodlineui.slider · range_slider · segmented_control",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.slider · range_slider · segmented_control",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Base primitives",
@@ -282,8 +282,8 @@
     "title_zh": "横幅、标签与卡片",
     "use": "Compose semantic alert banners, removable tags, links, structured cards and empty states.",
     "use_zh": "组合语义提示横幅、可移除标签、行内链接、结构化卡片与空态容器。",
-    "api": "bloodlineui.alert_banner · tag · link · card · empty_state",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.alert_banner · tag · link · card · empty_state",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   },
   {
     "family": "Feedback / Base primitives",
@@ -293,7 +293,7 @@
     "title_zh": "浮层提示与锚定通知",
     "use": "Layer non-blocking tooltips, hover cards and corner-anchored toasts with overflow badges.",
     "use_zh": "展示非阻塞浮层提示框、悬停详情卡片以及带溢出计数的边角锚定通知堆叠。",
-    "api": "bloodlineui.tooltip_box · hover_card · toast_stack",
-    "example": "gallery/patterns/feedback.blood"
+    "api": "bloodlineui.desktop.tooltip_box · hover_card · toast_stack",
+    "example": "apps/studio_desktop/patterns/feedback.blood"
   }
 ]

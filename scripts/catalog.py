@@ -14,7 +14,9 @@ for group in groups:
             if not all(isinstance(row.get(key), str) and row[key].strip() for key in ("family", "family_zh", "slug", "title", "title_zh", "use", "use_zh", "api", "example")):
                 raise ValueError(f"invalid row in {path}")
             api_name = row["api"].split(" · ",1)[0].split(".")[-1]
-            source = (root / "packages" / "kit" / (group + ".blood")).read_text() + "\n" + (root / "packages" / "kit" / "primitives.blood").read_text()
+            if not row["api"].startswith("bloodlineui.desktop."):
+                raise ValueError(f"expected bloodlineui.desktop.* API for {row['slug']}: {row['api']}")
+            source = (root / "packages" / "desktop" / (group + ".blood")).read_text() + "\n" + (root / "packages" / "desktop" / "primitives.blood").read_text()
             if f"pub fn {api_name}(" not in source and f"pub fn {api_name}<" not in source:
                 raise ValueError(f"public API missing for {row['slug']}: {api_name}")
             if not (root / row["example"]).is_file():
@@ -56,7 +58,7 @@ for group in groups:
         out.append(f'    if id.starts_with("{prefix}") {{ pattern_{group}(s, mut v, id); return }}')
 out += ["}", ""]
 result = "\n".join(out)
-p = root / "gallery" / "catalog.blood"
+p = root / "apps" / "studio_desktop" / "catalog.blood"
 data = {"scene_count": len(rows), "families": len({r["family"] for r in rows}), "groups": list(groups), "patterns": rows}
 j = root / "docs" / "catalog.json"
 json_data = json.dumps(data, ensure_ascii=False, indent=2) + "\n"

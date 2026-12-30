@@ -18,7 +18,7 @@ PALETTE_FUNCS = {
     "theme_high_contrast": ("high-contrast", True),
 }
 
-source = (Path(__file__).resolve().parents[1] / "packages/kit/foundation.blood").read_text()
+source = (Path(__file__).resolve().parents[1] / "packages/core/theme.blood").read_text()
 fn_blocks = re.findall(
     r"(?:pub|priv)\s+fn\s+(theme(?:_[a-z_]+)?)\s*\([^)]*\)\s*->\s*Theme\s*\{(.*?)\n\}",
     source,

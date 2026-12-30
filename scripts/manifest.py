@@ -29,6 +29,7 @@ print(f'''Package {{
     deps: [
         Dep {{ name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }}
         Dep {{ name: "ui.app", source: .Blood, allow_ffi: true }}
-        Dep {{ name: "bloodlineui", source: .Git {{ url: "{url}", rev: "{revision}", path: "packages/kit" }} }}
+        Dep {{ name: "bloodlineui.core", source: .Git {{ url: "{url}", rev: "{revision}", path: "packages/core" }} }}
+        Dep {{ name: "bloodlineui.desktop", source: .Git {{ url: "{url}", rev: "{revision}", path: "packages/desktop" }} }}
     ]
 }}''')

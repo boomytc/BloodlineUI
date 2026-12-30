@@ -7,8 +7,8 @@
     "title_zh": "快速创建",
     "use": "Create a project from its name.",
     "use_zh": "仅输入名称即可直接创建项目。",
-    "api": "bloodlineui.form_quick",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_quick",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Entry",
@@ -18,8 +18,8 @@
     "title_zh": "成对资料字段",
     "use": "Check both fields before saving the profile.",
     "use_zh": "同时校验两项关联字段后再保存资料。",
-    "api": "bloodlineui.form_pair",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_pair",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Entry",
@@ -29,8 +29,8 @@
     "title_zh": "分步向导",
     "use": "Keep earlier answers when moving between steps.",
     "use_zh": "在多步配置间前进或返回时完整保留已填内容。",
-    "api": "bloodlineui.form_wizard",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_wizard",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Entry",
@@ -40,8 +40,8 @@
     "title_zh": "提交前核对",
     "use": "Review the profile before confirming it.",
     "use_zh": "在最终确认前切换到核对视图检查全部资料。",
-    "api": "bloodlineui.form_review",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_review",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Selection",
@@ -51,8 +51,8 @@
     "title_zh": "分段切换",
     "use": "Switch views of the same files.",
     "use_zh": "在同一组文件的多种视图模式间即时切换。",
-    "api": "bloodlineui.form_segments",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_segments",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Selection",
@@ -62,8 +62,8 @@
     "title_zh": "说明型单选",
     "use": "Compare how each sync option uses your network.",
     "use_zh": "结合说明文案对比各同步方案对网络的影响。",
-    "api": "bloodlineui.form_option_list",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_option_list",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Selection",
@@ -73,8 +73,8 @@
     "title_zh": "独立多选清单",
     "use": "Choose any combination of notification channels.",
     "use_zh": "自由勾选任意组合的通知渠道并显示已选数量。",
-    "api": "bloodlineui.form_checklist",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_checklist",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Selection",
@@ -84,8 +84,8 @@
     "title_zh": "双栏穿梭选择",
     "use": "Move files between two lists.",
     "use_zh": "在可选项与已包含两列之间明确添加或移除项目。",
-    "api": "bloodlineui.form_transfer",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_transfer",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Search",
@@ -95,8 +95,8 @@
     "title_zh": "实时内联搜索",
     "use": "Find a file by name or collection.",
     "use_zh": "输入关键词即可按名称或所属分组实时筛选文件。",
-    "api": "bloodlineui.form_live_search",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_live_search",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Search",
@@ -106,8 +106,8 @@
     "title_zh": "分类范围搜索",
     "use": "Keep the query when switching file types.",
     "use_zh": "切换文件类型分类时保留当前输入的搜索词。",
-    "api": "bloodlineui.form_scoped_search",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_scoped_search",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Search",
@@ -117,8 +117,8 @@
     "title_zh": "渐进式高级筛选",
     "use": "Apply several filters together and keep the previous results while editing.",
     "use_zh": "展开组合筛选条件统一应用，编辑期间保留上一次结果。",
-    "api": "bloodlineui.form_advanced_search",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_advanced_search",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Search",
@@ -128,8 +128,8 @@
     "title_zh": "历史与建议词搜索",
     "use": "Start with a recent search or type for suggestions.",
     "use_zh": "空框时显示最近搜索，输入时切换为实时建议词。",
-    "api": "bloodlineui.form_history_search",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_history_search",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Values and dates",
@@ -139,8 +139,8 @@
     "title_zh": "有界数量步进",
     "use": "Adjust the number of copies within a fixed range.",
     "use_zh": "在固定上下限范围内增减份数，边界处禁用按钮。",
-    "api": "bloodlineui.form_stepper",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_stepper",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Values and dates",
@@ -150,8 +150,8 @@
     "title_zh": "滑块与精确预设",
     "use": "Drag to adjust zoom or choose an exact preset.",
     "use_zh": "拖动滑块连续调整缩放比例，或一键切到常用预设值。",
-    "api": "bloodlineui.form_slider_presets",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_slider_presets",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Values and dates",
@@ -161,8 +161,8 @@
     "title_zh": "有序数值区间",
     "use": "Set start and end without crossing the other limit.",
     "use_zh": "分别调节起点与终点，自动保持上下界不交叉。",
-    "api": "bloodlineui.form_interval",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_interval",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Values and dates",
@@ -172,8 +172,8 @@
     "title_zh": "日期与时间录入",
     "use": "Check the date and local time before scheduling.",
     "use_zh": "实时校验真实公历日期与 24 小时制时间后再安排日程。",
-    "api": "bloodlineui.form_schedule",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_schedule",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Preferences and access",
@@ -183,8 +183,8 @@
     "title_zh": "即时偏好开关",
     "use": "Apply personal settings immediately.",
     "use_zh": "低风险个人偏好通过开关即时生效，并标识锁定项。",
-    "api": "bloodlineui.form_preferences",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_preferences",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Preferences and access",
@@ -194,8 +194,8 @@
     "title_zh": "权限草稿提交",
     "use": "Save or discard permission changes together.",
     "use_zh": "高影响权限变更先在草稿中调整，再统一保存或放弃。",
-    "api": "bloodlineui.form_permissions",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_permissions",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Preferences and access",
@@ -205,8 +205,8 @@
     "title_zh": "互斥策略选择",
     "use": "Compare a new sync policy with the saved one.",
     "use_zh": "对比新策略与当前已保存策略，支持一键恢复默认。",
-    "api": "bloodlineui.form_policy",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_policy",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Preferences and access",
@@ -216,8 +216,8 @@
     "title_zh": "二次防护重置",
     "use": "Review what a reset removes before committing.",
     "use_zh": "执行破坏性重置前明确展示影响范围并要求二次确认。",
-    "api": "bloodlineui.form_guarded_setting",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_guarded_setting",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Structured inputs",
@@ -227,8 +227,8 @@
     "title_zh": "可筛选下拉框",
     "use": "Pick one option from a longer list by typing to narrow it.",
     "use_zh": "在较长选项列表中通过输入实时收窄范围并点选。",
-    "api": "bloodlineui.form_combobox",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_combobox",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Structured inputs",
@@ -238,8 +238,8 @@
     "title_zh": "日历选择器",
     "use": "Choose a civil date directly from a monthly grid.",
     "use_zh": "在真实月历网格中切换月份并直接点选日期。",
-    "api": "bloodlineui.form_calendar",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_calendar",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Structured inputs",
@@ -249,8 +249,8 @@
     "title_zh": "分段验证码",
     "use": "Enter or paste a fixed-length one-time security code.",
     "use_zh": "以固定位数的独立字符格输入或粘贴一次性验证码。",
-    "api": "bloodlineui.form_otp",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_otp",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Structured inputs",
@@ -260,8 +260,8 @@
     "title_zh": "快捷键录制",
     "use": "Capture a keyboard shortcut with modifiers in place.",
     "use_zh": "就地录制带修饰键的桌面快捷键组合并支持清除。",
-    "api": "bloodlineui.form_shortcut",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_shortcut",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Rich inputs",
@@ -271,8 +271,8 @@
     "title_zh": "多行文本编辑",
     "use": "Write multiline prose or code with line numbers, grapheme counts and validation.",
     "use_zh": "编辑多行正文或代码，支持行号显示、字符计数与边界校验。",
-    "api": "bloodlineui.form_textarea",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_textarea",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Rich inputs",
@@ -282,8 +282,8 @@
     "title_zh": "数值输入框",
     "use": "Type or step bounded decimal values with tabular numerals and unit suffix.",
     "use_zh": "支持直接输入或步进调整带精度、上下限与单位后缀的数值。",
-    "api": "bloodlineui.form_number_input",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_number_input",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Rich inputs",
@@ -293,8 +293,8 @@
     "title_zh": "多选标签下拉",
     "use": "Filter and pick multiple labels rendered as removable chips inside the field.",
     "use_zh": "通过筛选下拉框多选标签，并在输入栏中以可移除芯片展示已选项。",
-    "api": "bloodlineui.form_multi_combobox",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_multi_combobox",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Rich inputs",
@@ -304,8 +304,8 @@
     "title_zh": "日期区间与时间",
     "use": "Choose an ordered civil date span alongside a 24-hour clock picker.",
     "use_zh": "在有序公历区间选择器旁搭配 24 小时制时间步进器设定窗口。",
-    "api": "bloodlineui.form_date_range · form_time_picker",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_date_range · form_time_picker",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   },
   {
     "family": "Forms / Rich inputs",
@@ -315,7 +315,7 @@
     "title_zh": "拾色器",
     "use": "Adjust saturation, brightness, hue and hex code with live swatch preview.",
     "use_zh": "通过二维饱和明度画布、色相条与十六进制输入实时选取颜色。",
-    "api": "bloodlineui.form_color_picker",
-    "example": "gallery/patterns/forms.blood"
+    "api": "bloodlineui.desktop.form_color_picker",
+    "example": "apps/studio_desktop/patterns/forms.blood"
   }
 ]

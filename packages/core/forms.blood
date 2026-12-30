@@ -1,0 +1,437 @@
+namespace bloodlineui.core
+
+// Pure headless form validation, civil calendar, date range, OTP, textarea,
+// number, time, HSV/sRGB/hex color and initials helpers shared across targets.
+
+/// Valid endpoint edits never invert the supplied interval.
+@derive(Copy)
+pub struct FormRange { pub low: f32, pub high: f32 }
+
+pub fn form_range_edit(range: FormRange, lower: bool, value: f32, min: f32, max: f32) -> FormRange {
+    let floor = std.f32.min(min, max)
+    let ceil = std.f32.max(min, max)
+    let start = std.f32.clamp(std.f32.min(range.low, range.high), floor, ceil)
+    let end = std.f32.clamp(std.f32.max(range.low, range.high), start, ceil)
+    if !value.is_finite() { return FormRange { low: start, high: end } }
+    if lower { FormRange { low: std.f32.clamp(value, floor, end), high: end } }
+    else { FormRange { low: start, high: std.f32.clamp(value, start, ceil) } }
+}
+
+priv fn form_digits(value: str, at: u64, length: u64) -> Option<u64> {
+    if at + length > value.len() { return .None }
+    let number: u64 = 0
+    for i in at..(at + length) {
+        let digit = value.byte(i)
+        if digit < 48u8 || digit > 57u8 { return .None }
+        number = number * 10 + (digit - 48u8).to_u64()
+    }
+    .Some(number)
+}
+
+/// An actual ISO civil date validator, including leap years and month length.
+pub fn form_valid_date(value: str) -> bool {
+    if value.len() != 10 || value.byte(4) != 45u8 || value.byte(7) != 45u8 { return false }
+    let year = form_digits(value, 0, 4) ?? 0
+    let month = form_digits(value, 5, 2) ?? 0
+    let day = form_digits(value, 8, 2) ?? 0
+    if year == 0 || month == 0 || month > 12 || day == 0 { return false }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+    let lengths: [u64; 12] = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    day <= lengths[month - 1]
+}
+
+/// A real local 24-hour time validator; 24:00 is not a valid wall-clock time.
+pub fn form_valid_time(value: str) -> bool {
+    if value.len() != 5 || value.byte(2) != 58u8 { return false }
+    let hour = form_digits(value, 0, 2) ?? 24
+    let minute = form_digits(value, 3, 2) ?? 60
+    hour < 24 && minute < 60
+}
+
+/// Civil calendar date with real leap-year and day-of-week calculations.
+@derive(Copy, Eq)
+pub struct CalendarDate {
+    pub year: u64
+    pub month: u64
+    pub day: u64
+}
+
+pub fn calendar_days_in_month(year: u64, month: u64) -> u64 {
+    if month == 0 || month > 12 { return 30 }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+    let lengths: [u64; 12] = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    lengths[month - 1]
+}
+
+/// Returns 0 for Sunday through 6 for Saturday (Sakamoto's civil calendar algorithm).
+pub fn calendar_weekday(year: u64, month: u64, day: u64) -> u64 {
+    if month == 0 || month > 12 || year == 0 { return 0 }
+    let offsets: [u64; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4]
+    let y = if month < 3 { year - 1 } else { year }
+    (y + y / 4 - y / 100 + y / 400 + offsets[month - 1] + day) % 7
+}
+
+pub fn calendar_step_month(year: u64, month: u64, delta: i64) -> (u64, u64) {
+    let m = std.num.clamp(month, 1u64, 12u64)
+    let total = year.to_i64() * 12 + (m - 1).to_i64() + delta
+    if total < 12 { return (1u64, 1u64) }
+    ((total / 12).to_u64(), (total % 12 + 1).to_u64())
+}
+
+/// Compare two civil dates: -1 if a < b, 0 if equal, +1 if a > b.
+pub fn calendar_compare(a: CalendarDate, b: CalendarDate) -> i32 {
+    if a.year != b.year { return if a.year < b.year { -1 } else { 1 } }
+    if a.month != b.month { return if a.month < b.month { -1 } else { 1 } }
+    if a.day != b.day { return if a.day < b.day { -1 } else { 1 } }
+    0
+}
+
+/// Zero-pad a two-digit calendar or clock number.
+pub fn pad2(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+pub fn calendar_format_iso(d: CalendarDate) -> str {
+    "${d.year}-${pad2(d.month)}-${pad2(d.day)}"
+}
+
+/// English civil month display name for 1..=12.
+pub fn calendar_month_name(month: u64) -> str {
+    let names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    names[std.num.clamp(month, 1u64, 12u64) - 1].clone()
+}
+
+/// Ordered inclusive date range enforcing end >= start.
+@derive(Copy, Eq)
+pub struct DateRange {
+    pub start: CalendarDate
+    pub end: CalendarDate
+}
+
+/// Normalize any pair of dates so end >= start.
+pub fn date_range_normalize(start: CalendarDate, end: CalendarDate) -> DateRange {
+    if calendar_compare(start, end) <= 0 { DateRange { start, end } } else { DateRange { start: end, end: start } }
+}
+
+/// Apply a picked date to either start or end while strictly preserving end >= start.
+pub fn date_range_apply(current: DateRange, picked: CalendarDate, picking_end: bool) -> DateRange {
+    let norm = date_range_normalize(current.start, current.end)
+    if picking_end {
+        if calendar_compare(picked, norm.start) < 0 {
+            DateRange { start: picked, end: norm.start }
+        } else {
+            DateRange { start: norm.start, end: picked }
+        }
+    } else {
+        if calendar_compare(picked, norm.end) > 0 {
+            DateRange { start: picked, end: picked }
+        } else {
+            DateRange { start: picked, end: norm.end }
+        }
+    }
+}
+
+/// Normalize typed or pasted OTP text to bounded ASCII characters.
+pub fn otp_normalize(raw: str, length: u64, digits_only: bool) -> str {
+    let limit = std.num.clamp(length, 4u64, 8u64)
+    let out = ""
+    for ch in raw.chars() {
+        if out.len() >= limit { break }
+        let digit = ch >= '0' && ch <= '9'
+        let alpha = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+        if digit { out.push_scalar(ch) }
+        else if !digits_only && alpha { out.push_scalar(std.text.fold_char(ch)) }
+    }
+    move out
+}
+
+/// Normalize CRLF/CR line endings to LF and clamp to max_len graphemes when max_len > 0.
+pub fn textarea_normalize(raw: str, max_len: u64) -> str {
+    let norm = std.text.Builder.with_capacity(raw.len())
+    let prev_cr = false
+    for ch in raw.chars() {
+        if ch == 13u32 {
+            norm.push_str("\n")
+            prev_cr = true
+        } else if ch == 10u32 && prev_cr {
+            prev_cr = false
+        } else {
+            norm.push_scalar(ch)
+            prev_cr = false
+        }
+    }
+    let clean = norm.finish()
+    if max_len == 0u64 { return move clean }
+    let pos = 0u64
+    let g_count = 0u64
+    let n = clean.len()
+    while pos < n && g_count < max_len {
+        let next = std.text.next_grapheme(clean, pos)
+        if next <= pos { break }
+        pos = next
+        g_count += 1
+    }
+    if pos >= n { return move clean }
+    let out = std.text.Builder.with_capacity(pos)
+    out.push_str_range(clean, 0, pos)
+    out.finish()
+}
+
+/// Remove the last grapheme cluster from a UTF-8 string safely.
+pub fn textarea_backspace(value: str) -> str {
+    if value.is_empty() { return "" }
+    let cut = std.text.prev_grapheme(value, value.len())
+    let out = std.text.Builder.with_capacity(cut)
+    out.push_str_range(value, 0, cut)
+    out.finish()
+}
+
+/// Count logical lines in a multiline text value (always >= 1).
+pub fn textarea_line_count(value: str) -> u64 {
+    let lines = 1u64
+    for i in 0..value.len() {
+        if value.byte(i) == 10u8 { lines += 1 }
+    }
+    lines
+}
+
+/// Bounds, step and decimal precision for numeric input controls.
+@derive(Copy)
+pub struct NumberInputSpec {
+    pub min_v: f64 = 0.0
+    pub max_v: f64 = 100.0
+    pub step: f64 = 1.0
+    pub decimals: u8 = 0u8
+    pub disabled: bool = false
+    pub full: bool = false
+}
+
+/// Clamp a floating-point value into [min_v, max_v], handling non-finite values safely.
+pub fn number_clamp(val: f64, spec: NumberInputSpec) -> f64 {
+    let lo = if spec.min_v.is_finite() { spec.min_v } else { 0.0 }
+    let hi = if spec.max_v.is_finite() { spec.max_v } else { lo }
+    let floor = std.f64.min(lo, hi)
+    let ceil = std.f64.max(lo, hi)
+    if !val.is_finite() { return floor }
+    std.f64.clamp(val, floor, ceil)
+}
+
+/// Step a numeric value by delta_steps * step and clamp within spec bounds.
+pub fn number_step(val: f64, delta_steps: i32, spec: NumberInputSpec) -> f64 {
+    let s = if spec.step.is_finite() && spec.step > 0.0 { spec.step } else { 1.0 }
+    let cur = number_clamp(val, spec)
+    number_clamp(cur + delta_steps.to_f64() * s, spec)
+}
+
+/// Format a finite number with fixed decimal places (0..=6) in tabular-friendly ASCII.
+pub fn number_format(val: f64, decimals: u8) -> str {
+    if !val.is_finite() { return "0" }
+    let d = std.num.min(decimals, 6u8)
+    if d == 0u8 {
+        let r = val.round().to_i64()
+        return "$r"
+    }
+    let scale = 1u64
+    for _ in 0..d.to_u64() { scale *= 10u64 }
+    let scaled = (val * scale.to_f64()).round().to_i64()
+    let neg = scaled < 0
+    let mag = if neg { (-scaled).to_u64() } else { scaled.to_u64() }
+    let whole = mag / scale
+    let frac = mag % scale
+    let frac_raw = "$frac"
+    let out = std.text.Builder.with_capacity(24)
+    if neg { out.push_str("-") }
+    out.push_u64(whole)
+    out.push_str(".")
+    if frac_raw.len() < d.to_u64() {
+        for _ in 0..(d.to_u64() - frac_raw.len()) { out.push_str("0") }
+    }
+    out.push_str(frac_raw)
+    out.finish()
+}
+
+/// Parse a decimal number string without throwing; rejects empty or malformed input.
+pub fn number_parse(raw: str) -> Option<f64> {
+    let s = raw.trim()
+    if s.is_empty() { return .None }
+    let i = 0u64
+    let n = s.len()
+    let neg = false
+    if s.byte(0) == 45u8 { neg = true; i = 1 }
+    else if s.byte(0) == 43u8 { i = 1 }
+    let acc: f64 = 0.0
+    let frac_div: f64 = 1.0
+    let seen_dot = false
+    let digits = 0u64
+    while i < n {
+        let b = s.byte(i)
+        if b == 46u8 {
+            if seen_dot { return .None }
+            seen_dot = true
+        } else if b >= 48u8 && b <= 57u8 {
+            let d = (b - 48u8).to_u64().to_f64()
+            if seen_dot {
+                frac_div *= 10.0
+                acc += d / frac_div
+            } else {
+                acc = acc * 10.0 + d
+            }
+            digits += 1
+        } else {
+            return .None
+        }
+        i += 1
+    }
+    if digits == 0 { return .None }
+    let res = if neg { -acc } else { acc }
+    if res.is_finite() { .Some(res) } else { .None }
+}
+
+/// Structured 24-hour wall-clock time (hour 0..23, minute 0..59).
+@derive(Copy, Eq)
+pub struct TimeValue {
+    pub hour: u64
+    pub minute: u64
+}
+
+/// Clamp/wrap hour into 0..23 and minute into 0..59.
+pub fn time_normalize(hour: u64, minute: u64) -> TimeValue {
+    TimeValue { hour: hour % 24u64, minute: minute % 60u64 }
+}
+
+/// Step the hour field modulo 24.
+pub fn time_step_hour(val: TimeValue, delta: i32) -> TimeValue {
+    let base = (val.hour % 24u64).to_i64()
+    let next = ((base + delta.to_i64()) % 24 + 24) % 24
+    TimeValue { hour: next.to_u64(), minute: val.minute % 60u64 }
+}
+
+/// Step the minute field modulo 60.
+pub fn time_step_minute(val: TimeValue, delta: i32) -> TimeValue {
+    let base = (val.minute % 60u64).to_i64()
+    let next = ((base + delta.to_i64()) % 60 + 60) % 60
+    TimeValue { hour: val.hour % 24u64, minute: next.to_u64() }
+}
+
+/// Format a TimeValue as strict 24-hour HH:MM.
+pub fn time_format_24h(val: TimeValue) -> str {
+    let norm = time_normalize(val.hour, val.minute)
+    "${pad2(norm.hour)}:${pad2(norm.minute)}"
+}
+
+/// HSV color coordinates: h in [0, 360), s in [0, 1], v in [0, 1].
+@derive(Copy)
+pub struct HsvColor {
+    pub h: f32
+    pub s: f32
+    pub v: f32
+}
+
+/// Clamp HSV coordinates into finite canonical ranges.
+pub fn hsv_clamp(c: HsvColor) -> HsvColor {
+    let h = if c.h.is_finite() { std.f32.rem_euclid(c.h, 360.0) } else { 0.0 }
+    let s = if c.s.is_finite() { std.f32.clamp(c.s, 0.0, 1.0) } else { 0.0 }
+    let v = if c.v.is_finite() { std.f32.clamp(c.v, 0.0, 1.0) } else { 0.0 }
+    HsvColor { h, s, v }
+}
+
+/// Convert HSV color coordinates into packed 24-bit sRGB (0xRRGGBB).
+pub fn hsv_to_rgb(c: HsvColor) -> u32 {
+    let n = hsv_clamp(c)
+    let chroma = n.v * n.s
+    let sector = n.h / 60.0
+    let x = chroma * (1.0 - std.f32.abs(std.f32.rem_euclid(sector, 2.0) - 1.0))
+    let m = n.v - chroma
+    let (r1, g1, b1): (f32, f32, f32) = if sector < 1.0 {
+        (chroma, x, 0.0)
+    } else if sector < 2.0 {
+        (x, chroma, 0.0)
+    } else if sector < 3.0 {
+        (0.0, chroma, x)
+    } else if sector < 4.0 {
+        (0.0, x, chroma)
+    } else if sector < 5.0 {
+        (x, 0.0, chroma)
+    } else {
+        (chroma, 0.0, x)
+    }
+    let r = std.f32.clamp((r1 + m) * 255.0, 0.0, 255.0).round().to_u32()
+    let g = std.f32.clamp((g1 + m) * 255.0, 0.0, 255.0).round().to_u32()
+    let b = std.f32.clamp((b1 + m) * 255.0, 0.0, 255.0).round().to_u32()
+    (r << 16u32) | (g << 8u32) | b
+}
+
+/// Convert packed 24-bit sRGB (0xRRGGBB) into HSV color coordinates.
+pub fn rgb_to_hsv(rgb: u32) -> HsvColor {
+    let r = ((rgb >> 16u32) & 0xffu32).to_f32() / 255.0
+    let g = ((rgb >> 8u32) & 0xffu32).to_f32() / 255.0
+    let b = (rgb & 0xffu32).to_f32() / 255.0
+    let max_c = std.f32.max(r, std.f32.max(g, b))
+    let min_c = std.f32.min(r, std.f32.min(g, b))
+    let delta = max_c - min_c
+    let h = if delta <= 1e-6 {
+        0.0
+    } else if max_c == r {
+        60.0 * std.f32.rem_euclid((g - b) / delta, 6.0)
+    } else if max_c == g {
+        60.0 * (((b - r) / delta) + 2.0)
+    } else {
+        60.0 * (((r - g) / delta) + 4.0)
+    }
+    let s = if max_c <= 1e-6 { 0.0 } else { delta / max_c }
+    HsvColor { h: std.f32.rem_euclid(h, 360.0), s, v: max_c }
+}
+
+priv fn hex_nibble(n: u32) -> u32 {
+    if n < 10u32 { 48u32 + n } else { 65u32 + (n - 10u32) }
+}
+
+/// Format packed 24-bit sRGB as uppercase "#RRGGBB".
+pub fn rgb_to_hex(rgb: u32) -> str {
+    let out = std.text.Builder.with_capacity(7)
+    out.push_str("#")
+    for shift in [20u32, 16u32, 12u32, 8u32, 4u32, 0u32] {
+        out.push_scalar(hex_nibble((rgb >> shift) & 0xfu32))
+    }
+    out.finish()
+}
+
+priv fn parse_hex_byte(b: u8) -> Option<u32> {
+    if b >= 48u8 && b <= 57u8 { return .Some((b - 48u8).to_u32()) }
+    if b >= 65u8 && b <= 70u8 { return .Some((10u8 + (b - 65u8)).to_u32()) }
+    if b >= 97u8 && b <= 102u8 { return .Some((10u8 + (b - 97u8)).to_u32()) }
+    .None
+}
+
+/// Parse "#RRGGBB" or "RRGGBB" hex color into packed 24-bit sRGB.
+pub fn hex_to_rgb(raw: str) -> Option<u32> {
+    let s = raw.trim()
+    let start = if !s.is_empty() && s.byte(0) == 35u8 { 1u64 } else { 0u64 }
+    if s.len() - start != 6u64 { return .None }
+    let acc = 0u32
+    for i in 0u64..6u64 {
+        let .Some(d) = parse_hex_byte(s.byte(start + i)) else { return .None }
+        acc = (acc << 4u32) | d
+    }
+    .Some(acc)
+}
+
+/// Extract up to two initials from a display name (one scalar for wide/CJK scripts).
+pub fn avatar_initials(name: str) -> str {
+    let parts = name.trim().split(" ")
+    let out = ""
+    let count = 0u64
+    for part in parts {
+        let trimmed = part.trim()
+        if trimmed.is_empty() { continue }
+        let wide = false
+        for ch in trimmed.chars() {
+            wide = ch >= 0x2E80u32
+            if !wide || count == 0 {
+                out.push_scalar(ch)
+                count += 1
+            }
+            break
+        }
+        if wide || count >= 2 { break }
+    }
+    if out.is_empty() { "?" } else { move out }
+}

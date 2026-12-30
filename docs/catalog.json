@@ -17,8 +17,8 @@
       "title_zh": "紧凑侧轨",
       "use": "Keep frequent destinations beside your files.",
       "use_zh": "将常用入口固定在文件区一侧。",
-      "api": "bloodlineui.route_rail",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.route_rail",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -29,8 +29,8 @@
       "title_zh": "入口索引",
       "use": "Show full destination names before opening a section.",
       "use_zh": "在进入分区前展示完整的目的地名称。",
-      "api": "bloodlineui.route_index",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.route_index",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -41,8 +41,8 @@
       "title_zh": "模式顶栏",
       "use": "Switch between reading, outline and properties for one document.",
       "use_zh": "在同一文档的阅读、大纲与属性视图之间切换。",
-      "api": "bloodlineui.mode_header",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.mode_header",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -53,8 +53,8 @@
       "title_zh": "折叠侧栏",
       "use": "Hide the folder index to make room for the files.",
       "use_zh": "收起目录列表，为文件内容腾出空间。",
-      "api": "bloodlineui.folding_sidebar",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.folding_sidebar",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -65,8 +65,8 @@
       "title_zh": "上下文检查器",
       "use": "Review properties without leaving the document.",
       "use_zh": "在不离开当前文档的前提下查看并调整属性。",
-      "api": "bloodlineui.context_pane",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.context_pane",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -77,8 +77,8 @@
       "title_zh": "主从浏览",
       "use": "Keep your place while reading different records.",
       "use_zh": "切换查看不同记录时保持当前列表位置。",
-      "api": "bloodlineui.record_browser",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.record_browser",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -89,8 +89,8 @@
       "title_zh": "已打开标签条",
       "use": "Switch between short titles and close individual documents.",
       "use_zh": "在短标题文档间切换并单独关闭某个文档。",
-      "api": "bloodlineui.document_strip",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.document_strip",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -101,8 +101,8 @@
       "title_zh": "已打开文档列表",
       "use": "Keep long filenames visible beside the editor.",
       "use_zh": "在编辑器旁完整展示较长的文件名。",
-      "api": "bloodlineui.document_index",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.document_index",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -113,8 +113,8 @@
       "title_zh": "双栏对比",
       "use": "Choose a document independently in each pane.",
       "use_zh": "在左右两个窗格中分别独立选择要对比的文档。",
-      "api": "bloodlineui.comparison_workspace",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.comparison_workspace",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -125,8 +125,8 @@
       "title_zh": "路径面包屑",
       "use": "Jump directly to a parent folder.",
       "use_zh": "通过路径链直接跳转回任意上级目录。",
-      "api": "bloodlineui.location_chain",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.location_chain",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -137,8 +137,8 @@
       "title_zh": "层级树索引",
       "use": "Expand folders without changing the selected item.",
       "use_zh": "展开或收起文件夹时保持当前选中项不变。",
-      "api": "bloodlineui.hierarchy_index",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.hierarchy_index",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -149,8 +149,8 @@
       "title_zh": "逐级钻取",
       "use": "Move one level at a time and back up the same path.",
       "use_zh": "每次深入一级目录，并沿原路径逐级返回。",
-      "api": "bloodlineui.level_browser",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.level_browser",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -161,8 +161,8 @@
       "title_zh": "命令工具栏",
       "use": "Keep frequent actions beside the review command.",
       "use_zh": "将高频辅助动作与主审阅操作并排放置。",
-      "api": "bloodlineui.command_header",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.command_header",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -173,8 +173,8 @@
       "title_zh": "批量操作条",
       "use": "Select documents to reveal group actions.",
       "use_zh": "选中文档后在上下文中浮现批量操作。",
-      "api": "bloodlineui.batch_command_bar",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.batch_command_bar",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -185,8 +185,8 @@
       "title_zh": "展开更多命令",
       "use": "Show occasional actions only when needed.",
       "use_zh": "仅在需要时就地展开低频次要命令。",
-      "api": "bloodlineui.expandable_commands",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.expandable_commands",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -197,8 +197,8 @@
       "title_zh": "命令面板",
       "use": "Search and run commands or jump to a section from the keyboard.",
       "use_zh": "通过键盘实时搜索并执行命令或跳转到指定分区。",
-      "api": "bloodlineui.command_palette",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.command_palette",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -209,8 +209,8 @@
       "title_zh": "动作菜单",
       "use": "Keep secondary commands and toggles in an anchored menu.",
       "use_zh": "将次要命令与开关项收纳在锚定菜单中。",
-      "api": "bloodlineui.action_menu",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.action_menu",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -221,8 +221,8 @@
       "title_zh": "可调分栏",
       "use": "Drag or nudge the divider to balance two working panes.",
       "use_zh": "拖拽或按键微调分隔条，平衡两个工作窗格的比例。",
-      "api": "bloodlineui.resizable_split",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.resizable_split",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -233,8 +233,8 @@
       "title_zh": "四向抽屉",
       "use": "Open supplementary settings from any edge without leaving the canvas.",
       "use_zh": "在不离开主画布的前提下从左/右/上/下任意边缘展开补充设置。",
-      "api": "bloodlineui.drawer_sheet",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.drawer_sheet",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -245,8 +245,8 @@
       "title_zh": "右键菜单",
       "use": "Open pointer-anchored actions in a blocking overlay with roving keyboard keys.",
       "use_zh": "在指针位置弹出遮罩层右键菜单，支持键盘漫游与边界自适应。",
-      "api": "bloodlineui.context_menu",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.context_menu",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -257,8 +257,8 @@
       "title_zh": "级联子菜单",
       "use": "Branch grouped commands into a second-level panel with diagonal hover safety.",
       "use_zh": "将分组命令延展至二级子菜单面板，提供对角悬停安全通道与方向键导航。",
-      "api": "bloodlineui.cascading_submenu",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.cascading_submenu",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -269,8 +269,8 @@
       "title_zh": "多栏可调分栏",
       "use": "Balance three or more panes horizontally or vertically with drag and arrow keys.",
       "use_zh": "沿水平或垂直轴拖动或按键调整三栏及以上窗格比例，自动约束最小尺寸。",
-      "api": "bloodlineui.resizable_multi_split",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.resizable_multi_split",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -281,8 +281,8 @@
       "title_zh": "停靠工作区",
       "use": "Organize tiled panes with switchable, closable, reorderable tabs and pane zoom.",
       "use_zh": "在平铺工作区中管理可切换、可关闭、可重排的标签组与单面板最大化。",
-      "api": "bloodlineui.dock_area",
-      "example": "gallery/patterns/navigation.blood",
+      "api": "bloodlineui.desktop.dock_area",
+      "example": "apps/studio_desktop/patterns/navigation.blood",
       "group": "navigation"
     },
     {
@@ -293,8 +293,8 @@
       "title_zh": "快速创建",
       "use": "Create a project from its name.",
       "use_zh": "仅输入名称即可直接创建项目。",
-      "api": "bloodlineui.form_quick",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_quick",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -305,8 +305,8 @@
       "title_zh": "成对资料字段",
       "use": "Check both fields before saving the profile.",
       "use_zh": "同时校验两项关联字段后再保存资料。",
-      "api": "bloodlineui.form_pair",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_pair",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -317,8 +317,8 @@
       "title_zh": "分步向导",
       "use": "Keep earlier answers when moving between steps.",
       "use_zh": "在多步配置间前进或返回时完整保留已填内容。",
-      "api": "bloodlineui.form_wizard",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_wizard",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -329,8 +329,8 @@
       "title_zh": "提交前核对",
       "use": "Review the profile before confirming it.",
       "use_zh": "在最终确认前切换到核对视图检查全部资料。",
-      "api": "bloodlineui.form_review",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_review",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -341,8 +341,8 @@
       "title_zh": "分段切换",
       "use": "Switch views of the same files.",
       "use_zh": "在同一组文件的多种视图模式间即时切换。",
-      "api": "bloodlineui.form_segments",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_segments",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -353,8 +353,8 @@
       "title_zh": "说明型单选",
       "use": "Compare how each sync option uses your network.",
       "use_zh": "结合说明文案对比各同步方案对网络的影响。",
-      "api": "bloodlineui.form_option_list",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_option_list",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -365,8 +365,8 @@
       "title_zh": "独立多选清单",
       "use": "Choose any combination of notification channels.",
       "use_zh": "自由勾选任意组合的通知渠道并显示已选数量。",
-      "api": "bloodlineui.form_checklist",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_checklist",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -377,8 +377,8 @@
       "title_zh": "双栏穿梭选择",
       "use": "Move files between two lists.",
       "use_zh": "在可选项与已包含两列之间明确添加或移除项目。",
-      "api": "bloodlineui.form_transfer",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_transfer",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -389,8 +389,8 @@
       "title_zh": "实时内联搜索",
       "use": "Find a file by name or collection.",
       "use_zh": "输入关键词即可按名称或所属分组实时筛选文件。",
-      "api": "bloodlineui.form_live_search",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_live_search",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -401,8 +401,8 @@
       "title_zh": "分类范围搜索",
       "use": "Keep the query when switching file types.",
       "use_zh": "切换文件类型分类时保留当前输入的搜索词。",
-      "api": "bloodlineui.form_scoped_search",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_scoped_search",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -413,8 +413,8 @@
       "title_zh": "渐进式高级筛选",
       "use": "Apply several filters together and keep the previous results while editing.",
       "use_zh": "展开组合筛选条件统一应用，编辑期间保留上一次结果。",
-      "api": "bloodlineui.form_advanced_search",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_advanced_search",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -425,8 +425,8 @@
       "title_zh": "历史与建议词搜索",
       "use": "Start with a recent search or type for suggestions.",
       "use_zh": "空框时显示最近搜索，输入时切换为实时建议词。",
-      "api": "bloodlineui.form_history_search",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_history_search",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -437,8 +437,8 @@
       "title_zh": "有界数量步进",
       "use": "Adjust the number of copies within a fixed range.",
       "use_zh": "在固定上下限范围内增减份数，边界处禁用按钮。",
-      "api": "bloodlineui.form_stepper",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_stepper",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -449,8 +449,8 @@
       "title_zh": "滑块与精确预设",
       "use": "Drag to adjust zoom or choose an exact preset.",
       "use_zh": "拖动滑块连续调整缩放比例，或一键切到常用预设值。",
-      "api": "bloodlineui.form_slider_presets",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_slider_presets",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -461,8 +461,8 @@
       "title_zh": "有序数值区间",
       "use": "Set start and end without crossing the other limit.",
       "use_zh": "分别调节起点与终点，自动保持上下界不交叉。",
-      "api": "bloodlineui.form_interval",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_interval",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -473,8 +473,8 @@
       "title_zh": "日期与时间录入",
       "use": "Check the date and local time before scheduling.",
       "use_zh": "实时校验真实公历日期与 24 小时制时间后再安排日程。",
-      "api": "bloodlineui.form_schedule",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_schedule",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -485,8 +485,8 @@
       "title_zh": "即时偏好开关",
       "use": "Apply personal settings immediately.",
       "use_zh": "低风险个人偏好通过开关即时生效，并标识锁定项。",
-      "api": "bloodlineui.form_preferences",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_preferences",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -497,8 +497,8 @@
       "title_zh": "权限草稿提交",
       "use": "Save or discard permission changes together.",
       "use_zh": "高影响权限变更先在草稿中调整，再统一保存或放弃。",
-      "api": "bloodlineui.form_permissions",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_permissions",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -509,8 +509,8 @@
       "title_zh": "互斥策略选择",
       "use": "Compare a new sync policy with the saved one.",
       "use_zh": "对比新策略与当前已保存策略，支持一键恢复默认。",
-      "api": "bloodlineui.form_policy",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_policy",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -521,8 +521,8 @@
       "title_zh": "二次防护重置",
       "use": "Review what a reset removes before committing.",
       "use_zh": "执行破坏性重置前明确展示影响范围并要求二次确认。",
-      "api": "bloodlineui.form_guarded_setting",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_guarded_setting",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -533,8 +533,8 @@
       "title_zh": "可筛选下拉框",
       "use": "Pick one option from a longer list by typing to narrow it.",
       "use_zh": "在较长选项列表中通过输入实时收窄范围并点选。",
-      "api": "bloodlineui.form_combobox",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_combobox",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -545,8 +545,8 @@
       "title_zh": "日历选择器",
       "use": "Choose a civil date directly from a monthly grid.",
       "use_zh": "在真实月历网格中切换月份并直接点选日期。",
-      "api": "bloodlineui.form_calendar",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_calendar",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -557,8 +557,8 @@
       "title_zh": "分段验证码",
       "use": "Enter or paste a fixed-length one-time security code.",
       "use_zh": "以固定位数的独立字符格输入或粘贴一次性验证码。",
-      "api": "bloodlineui.form_otp",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_otp",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -569,8 +569,8 @@
       "title_zh": "快捷键录制",
       "use": "Capture a keyboard shortcut with modifiers in place.",
       "use_zh": "就地录制带修饰键的桌面快捷键组合并支持清除。",
-      "api": "bloodlineui.form_shortcut",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_shortcut",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -581,8 +581,8 @@
       "title_zh": "多行文本编辑",
       "use": "Write multiline prose or code with line numbers, grapheme counts and validation.",
       "use_zh": "编辑多行正文或代码，支持行号显示、字符计数与边界校验。",
-      "api": "bloodlineui.form_textarea",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_textarea",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -593,8 +593,8 @@
       "title_zh": "数值输入框",
       "use": "Type or step bounded decimal values with tabular numerals and unit suffix.",
       "use_zh": "支持直接输入或步进调整带精度、上下限与单位后缀的数值。",
-      "api": "bloodlineui.form_number_input",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_number_input",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -605,8 +605,8 @@
       "title_zh": "多选标签下拉",
       "use": "Filter and pick multiple labels rendered as removable chips inside the field.",
       "use_zh": "通过筛选下拉框多选标签，并在输入栏中以可移除芯片展示已选项。",
-      "api": "bloodlineui.form_multi_combobox",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_multi_combobox",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -617,8 +617,8 @@
       "title_zh": "日期区间与时间",
       "use": "Choose an ordered civil date span alongside a 24-hour clock picker.",
       "use_zh": "在有序公历区间选择器旁搭配 24 小时制时间步进器设定窗口。",
-      "api": "bloodlineui.form_date_range · form_time_picker",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_date_range · form_time_picker",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -629,8 +629,8 @@
       "title_zh": "拾色器",
       "use": "Adjust saturation, brightness, hue and hex code with live swatch preview.",
       "use_zh": "通过二维饱和明度画布、色相条与十六进制输入实时选取颜色。",
-      "api": "bloodlineui.form_color_picker",
-      "example": "gallery/patterns/forms.blood",
+      "api": "bloodlineui.desktop.form_color_picker",
+      "example": "apps/studio_desktop/patterns/forms.blood",
       "group": "forms"
     },
     {
@@ -641,8 +641,8 @@
       "title_zh": "阅读型行列表",
       "use": "Scan filenames and their collections.",
       "use_zh": "以主副两行层次快速浏览文件名与所属分组。",
-      "api": "bloodlineui.records · RecordLayout.Readable",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.records · RecordLayout.Readable",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -653,8 +653,8 @@
       "title_zh": "对齐列视图",
       "use": "Sort by date while keeping the selected file.",
       "use_zh": "按日期排序或筛选时保持当前选中文件的稳定标识。",
-      "api": "bloodlineui.records · RecordLayout.Columns",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.records · RecordLayout.Columns",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -665,8 +665,8 @@
       "title_zh": "分组记录列表",
       "use": "Find recent files by date group.",
       "use_zh": "按时间分组标题归类并定位近期文件。",
-      "api": "bloodlineui.records · RecordLayout.Sections",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.records · RecordLayout.Sections",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -677,8 +677,8 @@
       "title_zh": "文件网格",
       "use": "Browse files by format and name.",
       "use_zh": "按文件格式标识与名称在自适应网格中浏览素材。",
-      "api": "bloodlineui.assets · AssetLayout.Tiles",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.assets · AssetLayout.Tiles",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -689,8 +689,8 @@
       "title_zh": "搜索结果列表",
       "use": "Search by filename or collection.",
       "use_zh": "按文件名或所属集合实时检索并突出上下文信息。",
-      "api": "bloodlineui.assets · AssetLayout.Matches",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.assets · AssetLayout.Matches",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -701,8 +701,8 @@
       "title_zh": "焦点素材条",
       "use": "Step through files without losing your place.",
       "use_zh": "前后步进浏览当前聚焦素材，同时通过底部条保持位置感。",
-      "api": "bloodlineui.assets · AssetLayout.Strip",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.assets · AssetLayout.Strip",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -713,8 +713,8 @@
       "title_zh": "属性键值表",
       "use": "Read the properties of one file.",
       "use_zh": "以清晰的键值对齐方式查阅单个文件的属性元数据。",
-      "api": "bloodlineui.details · DetailLayout.Facts",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.details · DetailLayout.Facts",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -725,8 +725,8 @@
       "title_zh": "可展开属性",
       "use": "Open a property for more detail.",
       "use_zh": "点击任意属性行就地展开进一步解释说明。",
-      "api": "bloodlineui.details · DetailLayout.Expand",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.details · DetailLayout.Expand",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -737,8 +737,8 @@
       "title_zh": "预览与属性并排",
       "use": "Read the findings or appendix alongside file properties.",
       "use_zh": "在文件属性旁直接阅读正文结论或附录内容。",
-      "api": "bloodlineui.details · DetailLayout.Preview",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.details · DetailLayout.Preview",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -749,8 +749,8 @@
       "title_zh": "属性对比矩阵",
       "use": "Compare storage options by attribute.",
       "use_zh": "按统一维度并列比较多个存储方案的关键属性。",
-      "api": "bloodlineui.compare · CompareLayout.Attributes",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.compare · CompareLayout.Attributes",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -761,8 +761,8 @@
       "title_zh": "量化评分条",
       "use": "Compare exact scores on a common scale.",
       "use_zh": "在同一比例尺下直观对比各候选方案的量化得分。",
-      "api": "bloodlineui.compare · CompareLayout.Scores",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.compare · CompareLayout.Scores",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -773,8 +773,8 @@
       "title_zh": "选中展开详情",
       "use": "Inspect the selected option in detail.",
       "use_zh": "仅对当前选中方案展开完整维度，保持列表清爽。",
-      "api": "bloodlineui.compare · CompareLayout.Choices",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.compare · CompareLayout.Choices",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -785,8 +785,8 @@
       "title_zh": "计量条形图",
       "use": "Compare daily file counts from zero.",
       "use_zh": "以零基线横向条形对比每日文件数量。",
-      "api": "bloodlineui.history · HistoryLayout.Bars",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.history · HistoryLayout.Bars",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -797,8 +797,8 @@
       "title_zh": "交互趋势折线",
       "use": "Select a point to inspect the change that day.",
       "use_zh": "点击折线上的任意数据点或明细行查看当日变动。",
-      "api": "bloodlineui.history · HistoryLayout.Trend",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.history · HistoryLayout.Trend",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -809,8 +809,8 @@
       "title_zh": "变更事件流",
       "use": "Trace the people and events behind each change.",
       "use_zh": "按时间顺序回溯每次变动对应的事件与记录人。",
-      "api": "bloodlineui.history · HistoryLayout.Events",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.history · HistoryLayout.Events",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -821,8 +821,8 @@
       "title_zh": "可排序数据表格",
       "use": "Sort columns, select rows in bulk, and scan status badges.",
       "use_zh": "支持列排序、全选/半选复选框以及语义状态徽标。",
-      "api": "bloodlineui.data_table",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.data_table",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -833,8 +833,8 @@
       "title_zh": "分页导航栏",
       "use": "Step across a large collection with stable page windows.",
       "use_zh": "通过稳定页码窗口与省略号高效翻阅大集合数据。",
-      "api": "bloodlineui.pagination",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.pagination",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -845,8 +845,8 @@
       "title_zh": "手风琴折叠区",
       "use": "Expand one or several unbounded reference sections in single or multi mode.",
       "use_zh": "以单展或多展模式在原位展开任意数量的说明分组。",
-      "api": "bloodlineui.accordion_list",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.accordion_list",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -857,8 +857,8 @@
       "title_zh": "成员与在线状态",
       "use": "Scan contributors with initials avatars, roles, and status.",
       "use_zh": "结合首字母头像、角色分工与状态徽标浏览协作成员。",
-      "api": "bloodlineui.member_list",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.member_list",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -869,8 +869,8 @@
       "title_zh": "七层全功能表格",
       "use": "Search, filter chips, toggle or resize columns, expand rows and run bulk actions.",
       "use_zh": "集搜索、筛选芯片、列显隐与列宽拖拽、行展开详情及批量操作栏于一体。",
-      "api": "bloodlineui.data_table_pro",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.data_table_pro",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -881,8 +881,8 @@
       "title_zh": "虚拟列表与虚拟树",
       "use": "Window hundreds of rows or tree nodes with sticky section headers and roving keys.",
       "use_zh": "基于原生虚拟化窗口流畅承载海量列表与层级树，支持吸顶分组头与键盘漫游。",
-      "api": "bloodlineui.virtual_list · virtual_tree",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.virtual_list · virtual_tree",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -893,8 +893,8 @@
       "title_zh": "拖拽排序列表",
       "use": "Reorder prioritized steps via drag handles, drop indicators or keyboard fallbacks.",
       "use_zh": "通过拖拽手柄、零位移插入指示线或上下移按钮重新排列任务顺序。",
-      "api": "bloodlineui.sortable_list",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.sortable_list",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -905,8 +905,8 @@
       "title_zh": "交互式多序列图表",
       "use": "Compare multi-series trends with budgeted area fills, crosshair and hover tooltip.",
       "use_zh": "在预算受控的多序列折线/面积图中通过悬停准星与浮层提示对比趋势。",
-      "api": "bloodlineui.chart_view",
-      "example": "gallery/patterns/data.blood",
+      "api": "bloodlineui.desktop.chart_view",
+      "example": "apps/studio_desktop/patterns/data.blood",
       "group": "data"
     },
     {
@@ -917,8 +917,8 @@
       "title_zh": "可计量完成进度",
       "use": "Show completed files when the total is known.",
       "use_zh": "总量明确时展示精确已完成计数与有界进度条。",
-      "api": "bloodlineui.task_counter",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.task_counter",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -929,8 +929,8 @@
       "title_zh": "不定长等待",
       "use": "Let people stop waiting for a device.",
       "use_zh": "等待耗时未知时不伪造进度，并提供随时停止出口。",
-      "api": "bloodlineui.request_wait",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.request_wait",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -941,8 +941,8 @@
       "title_zh": "分阶段任务进度",
       "use": "Track completion by stage.",
       "use_zh": "按顺序呈现每个阶段的已完成、进行中与排队状态。",
-      "api": "bloodlineui.task_steps",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.task_steps",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -953,8 +953,8 @@
       "title_zh": "后台任务托盘",
       "use": "Inspect background exports without leaving the file list.",
       "use_zh": "在不离开当前文件列表的情况下按需展开后台任务。",
-      "api": "bloodlineui.task_tray",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.task_tray",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -965,8 +965,8 @@
       "title_zh": "首次使用空态",
       "use": "Offer the first meaningful action in an empty workspace.",
       "use_zh": "空白工作区直接提供唯一有意义的起步操作。",
-      "api": "bloodlineui.empty_start",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.empty_start",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -977,8 +977,8 @@
       "title_zh": "筛选无结果",
       "use": "Clear a filter that hides all files.",
       "use_zh": "保留当前筛选条件并提供一键清除筛选的入口。",
-      "api": "bloodlineui.no_matches",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.no_matches",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -989,8 +989,8 @@
       "title_zh": "保留数据并重试",
       "use": "Keep the last file list usable after a failed refresh.",
       "use_zh": "刷新失败时保留上次可用列表并在顶部提供重试恢复。",
-      "api": "bloodlineui.refresh_recovery",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.refresh_recovery",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1001,8 +1001,8 @@
       "title_zh": "离线可用提示条",
       "use": "Browse downloaded files while offline.",
       "use_zh": "离线期间明确提示本地文件可用，并提供非阻塞重连。",
-      "api": "bloodlineui.connection_strip",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.connection_strip",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1013,8 +1013,8 @@
       "title_zh": "轻量完成回执",
       "use": "Confirm a save without interrupting work.",
       "use_zh": "以不打断工作流的轻量提示条确认操作完成。",
-      "api": "bloodlineui.acknowledgement",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.acknowledgement",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1025,8 +1025,8 @@
       "title_zh": "可撤销操作条",
       "use": "Undo an archive action while it can still be reversed.",
       "use_zh": "在可逆时间窗口内为归档等动作提供就地撤销入口。",
-      "api": "bloodlineui.reversal_strip",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.reversal_strip",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1037,8 +1037,8 @@
       "title_zh": "阻塞待处理提示",
       "use": "Explain what blocks the next step and how to fix it.",
       "use_zh": "说明当前阻塞原因并给出唯一的修复动作。",
-      "api": "bloodlineui.action_needed",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.action_needed",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1049,8 +1049,8 @@
       "title_zh": "通知历史记录",
       "use": "Select a notification to see its context.",
       "use_zh": "点选历史通知条目查看其关联上下文。",
-      "api": "bloodlineui.event_history",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.event_history",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1061,8 +1061,8 @@
       "title_zh": "就地轻量确认",
       "use": "Confirm a reversible interruption in place.",
       "use_zh": "可重新开始的轻量中断无需弹窗，直接在原位确认。",
-      "api": "bloodlineui.quick_decision",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.quick_decision",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1073,8 +1073,8 @@
       "title_zh": "影响对象核对",
       "use": "List the files that will be permanently deleted.",
       "use_zh": "在永久删除前明确列出受影响的全部文件清单。",
-      "api": "bloodlineui.impact_review",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.impact_review",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1085,8 +1085,8 @@
       "title_zh": "精确口令门禁",
       "use": "Require an exact phrase before resetting the workspace.",
       "use_zh": "高风险重置前要求精确输入确认短语再激活危险操作。",
-      "api": "bloodlineui.phrase_gate",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.phrase_gate",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1097,8 +1097,8 @@
       "title_zh": "版本冲突恢复",
       "use": "Compare a saved version with a recovered draft.",
       "use_zh": "并列对比已保存版本与未保存草稿，由用户明确取舍。",
-      "api": "bloodlineui.version_resolution",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.version_resolution",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1109,8 +1109,8 @@
       "title_zh": "就近说明提示",
       "use": "Explain a choice next to the control.",
       "use_zh": "在设置项旁按需展开简要说明，避免界面冗长。",
-      "api": "bloodlineui.local_help",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.local_help",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1121,8 +1121,8 @@
       "title_zh": "诊断详情折叠",
       "use": "Reveal diagnostic details on request.",
       "use_zh": "默认展示清晰结论与恢复动作，按需展开技术诊断码。",
-      "api": "bloodlineui.details_toggle",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.details_toggle",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1133,8 +1133,8 @@
       "title_zh": "有限步引导",
       "use": "Offer a short guide with a way out at each step.",
       "use_zh": "提供有限步长的上下文引导，每一步都允许跳过退出。",
-      "api": "bloodlineui.walkthrough",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.walkthrough",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1145,8 +1145,8 @@
       "title_zh": "自适应检查面板",
       "use": "Inspect a file while keeping its controls in reach.",
       "use_zh": "宽窗并排、窄窗堆叠呈现详情检查器，主控件始终可及。",
-      "api": "bloodlineui.context_inspector",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.context_inspector",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1157,8 +1157,8 @@
       "title_zh": "非阻塞通知堆叠",
       "use": "Stack non-blocking notices with inline recovery actions.",
       "use_zh": "最多堆叠四条带语义图标与恢复动作的非阻塞通知。",
-      "api": "bloodlineui.toast_stack",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.toast_stack",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1169,8 +1169,8 @@
       "title_zh": "已知骨架占位",
       "use": "Hold the real layout shape while content loads.",
       "use_zh": "加载期间用旋转指示器与真实行高骨架保持版式稳定。",
-      "api": "bloodlineui.loading_skeleton",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.loading_skeleton",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1181,8 +1181,8 @@
       "title_zh": "气泡面板与模态框",
       "use": "Choose an anchored popover for quick edits or a single dialog for a decision.",
       "use_zh": "轻量调节使用锚定气泡面板，重大决策使用单层模态弹窗。",
-      "api": "bloodlineui.popover_panel",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.popover_panel",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1193,8 +1193,8 @@
       "title_zh": "选择原语",
       "use": "Combine tri-state checkboxes, toggle switches and roving radio groups.",
       "use_zh": "统一呈现支持主题密度与 RTL 的三态复选框、拨动开关与单选组。",
-      "api": "bloodlineui.checkbox · switch · radio_group",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.checkbox · switch · radio_group",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1205,8 +1205,8 @@
       "title_zh": "滑块与分段控件",
       "use": "Adjust continuous values, ordered ranges and single-silhouette segment switches.",
       "use_zh": "使用单值滑块、双端区间滑块与单轮廓分段控件调节连续与离散参数。",
-      "api": "bloodlineui.slider · range_slider · segmented_control",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.slider · range_slider · segmented_control",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1217,8 +1217,8 @@
       "title_zh": "横幅、标签与卡片",
       "use": "Compose semantic alert banners, removable tags, links, structured cards and empty states.",
       "use_zh": "组合语义提示横幅、可移除标签、行内链接、结构化卡片与空态容器。",
-      "api": "bloodlineui.alert_banner · tag · link · card · empty_state",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.alert_banner · tag · link · card · empty_state",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1229,8 +1229,8 @@
       "title_zh": "浮层提示与锚定通知",
       "use": "Layer non-blocking tooltips, hover cards and corner-anchored toasts with overflow badges.",
       "use_zh": "展示非阻塞浮层提示框、悬停详情卡片以及带溢出计数的边角锚定通知堆叠。",
-      "api": "bloodlineui.tooltip_box · hover_card · toast_stack",
-      "example": "gallery/patterns/feedback.blood",
+      "api": "bloodlineui.desktop.tooltip_box · hover_card · toast_stack",
+      "example": "apps/studio_desktop/patterns/feedback.blood",
       "group": "feedback"
     },
     {
@@ -1241,8 +1241,8 @@
       "title_zh": "片段时间线",
       "use": "Jump to a clip and inspect its timing or frame number.",
       "use_zh": "在连续片段间快速定位并切换查看时长或精确帧号。",
-      "api": "bloodlineui.workflow · FlowDesign.Timeline",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.Timeline",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1253,8 +1253,8 @@
       "title_zh": "素材备选架",
       "use": "Find local media by name or scene and keep a shortlist across searches.",
       "use_zh": "按文件名或场景检索本地素材，并在多次搜索间保留备选清单。",
-      "api": "bloodlineui.workflow · FlowDesign.AssetShelf",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.AssetShelf",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1265,8 +1265,8 @@
       "title_zh": "双画面同步对比",
       "use": "Compare two positions in sync or hold one frame for reference.",
       "use_zh": "同步对比母版与成片画面，或锁定参考帧进行对照。",
-      "api": "bloodlineui.workflow · FlowDesign.Comparison",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.Comparison",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1277,8 +1277,8 @@
       "title_zh": "队列监视器",
       "use": "Check output names one at a time. Cancel or retry an individual file.",
       "use_zh": "逐项核验输出文件名，支持针对单个文件取消或重试。",
-      "api": "bloodlineui.workflow · FlowDesign.Queue",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.Queue",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1289,8 +1289,8 @@
       "title_zh": "批量预设规划",
       "use": "Select sources and build an output list for a video or audio preset.",
       "use_zh": "勾选源素材并按视频或音频预设生成输出清单。",
-      "api": "bloodlineui.workflow · FlowDesign.BatchSelection",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.BatchSelection",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1301,8 +1301,8 @@
       "title_zh": "批量状态汇总",
       "use": "Inspect a batch by status and retry conflicting names.",
       "use_zh": "按状态分组查看批处理任务并对冲突项执行重试。",
-      "api": "bloodlineui.workflow · FlowDesign.BatchStatus",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.BatchStatus",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1313,8 +1313,8 @@
       "title_zh": "对话协作",
       "use": "Ask about duration, audio or credits in the sample notes.",
       "use_zh": "围绕示例笔记中的时长、音频或片尾字幕进行问答。",
-      "api": "bloodlineui.workflow · FlowDesign.Dialogue",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.Dialogue",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1325,8 +1325,8 @@
       "title_zh": "委托任务审阅",
       "use": "Review the source and destination before approving a local draft.",
       "use_zh": "批准本地草稿前逐项核查数据来源、权限与写入位置。",
-      "api": "bloodlineui.workflow · FlowDesign.TaskReview",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.TaskReview",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1337,8 +1337,8 @@
       "title_zh": "任务简报构建",
       "use": "Combine a goal, selected sources and limits into a reusable brief.",
       "use_zh": "将目标、选定素材与输出模式组合成可复用的任务简报。",
-      "api": "bloodlineui.workflow · FlowDesign.Brief",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.Brief",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1349,8 +1349,8 @@
       "title_zh": "命令执行历史",
       "use": "Try ls, help or inspect in the sample console. Reuse a previous command.",
       "use_zh": "在示例控制台中尝试 ls、help 或 inspect，并一键复用历史命令。",
-      "api": "bloodlineui.workflow · FlowDesign.Terminal",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.Terminal",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1361,8 +1361,8 @@
       "title_zh": "预检事件日志",
       "use": "Filter open issues, inspect a conflict and retry with a safe name.",
       "use_zh": "筛选未解决问题，查看重名冲突并以安全名称重试。",
-      "api": "bloodlineui.workflow · FlowDesign.LogStream",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.LogStream",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1373,8 +1373,8 @@
       "title_zh": "补丁变更审阅",
       "use": "Compare changed lines and apply only the files you select.",
       "use_zh": "查看每个文件的增删行差异，仅应用勾选的变更。",
-      "api": "bloodlineui.workflow · FlowDesign.ChangeReview",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.ChangeReview",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1385,8 +1385,8 @@
       "title_zh": "导入校验清单",
       "use": "Import supported files into a temporary library and undo a selection.",
       "use_zh": "将受支持的文件导入临时媒体库，并支持单条撤销。",
-      "api": "bloodlineui.workflow · FlowDesign.ImportList",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.ImportList",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1397,8 +1397,8 @@
       "title_zh": "导出配置表单",
       "use": "Choose a format and handle name conflicts before adding an export.",
       "use_zh": "选择导出格式并处理重名冲突策略后再加入导出清单。",
-      "api": "bloodlineui.workflow · FlowDesign.ExportForm",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.ExportForm",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1409,8 +1409,8 @@
       "title_zh": "分节大纲编辑",
       "use": "Edit several sections independently and save one at a time.",
       "use_zh": "独立编辑文档中的各个章节并逐节保存更改。",
-      "api": "bloodlineui.workflow · FlowDesign.OutlineEditor",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.OutlineEditor",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1421,8 +1421,8 @@
       "title_zh": "差异查看器",
       "use": "Inspect unified or side-by-side code hunks with jump navigation and collapse controls.",
       "use_zh": "在统一与双栏对比视图间切换审阅代码差异，支持变更块跳转与折叠。",
-      "api": "bloodlineui.diff_viewer",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.diff_viewer",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1433,8 +1433,8 @@
       "title_zh": "结构化笔记阅读",
       "use": "Read Markdown headings, callouts, lists, fenced code blocks and pipe tables beside an outline.",
       "use_zh": "在章节大纲旁阅读含标题、语义提示块、列表、围栏代码与表格的 Markdown 文档。",
-      "api": "bloodlineui.rich_notes",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.rich_notes",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     },
     {
@@ -1445,8 +1445,8 @@
       "title_zh": "工作区顶底栏",
       "use": "Switch view modes with a toggle group and monitor live status below.",
       "use_zh": "通过顶部切换组调整编辑模式并在底部状态栏监视实时信息。",
-      "api": "bloodlineui.workflow · FlowDesign.WorkspaceBar",
-      "example": "gallery/patterns/workflows.blood",
+      "api": "bloodlineui.desktop.workflow · FlowDesign.WorkspaceBar",
+      "example": "apps/studio_desktop/patterns/workflows.blood",
       "group": "workflows"
     }
   ]

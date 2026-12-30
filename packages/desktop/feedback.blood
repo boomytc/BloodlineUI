@@ -1,0 +1,689 @@
+namespace bloodlineui.desktop
+
+priv fn fb_title<Msg>(mut v: ui.View<Msg>, key: str, label: str, t: bloodlineui.core.Theme) {
+    text(mut v, key, label, t, Text { strong: true, fill: true, size: 15.0 })
+}
+
+priv fn fb_note<Msg>(mut v: ui.View<Msg>, key: str, message: str, t: bloodlineui.core.Theme) {
+    if !message.is_empty() { text(mut v, key, message, t, Text { muted: true, fill: true }) }
+}
+
+priv fn fb_button<Msg>(mut v: ui.View<Msg>, key: str, title: str, t: bloodlineui.core.Theme, kind: ActionStyle, move msg: Msg) {
+    action(mut v, key, title, t, Action { kind }, move msg)
+}
+
+priv fn fb_disclosure<Msg>(mut v: ui.View<Msg>, key: str, labels: [str; 2], expanded: bool, t: bloodlineui.core.Theme, move toggle: Msg) {
+    action_pair(mut v, key, labels, expanded, t, Action { kind: .Ghost }, move toggle)
+    v.describe(if expanded { ui.EXPANDED } else { 0u8 }, "")
+}
+
+/// An actual measurable task: a bounded bar plus the exact completed units.
+pub fn task_counter<Msg>(mut v: ui.View<Msg>, key: str, task: bloodlineui.core.TaskCount, t: bloodlineui.core.Theme, move stop: Option<Msg>, available: f32 = 0.0) {
+    let avail = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
+    let width = std.f32.max(8.0, std.f32.min(420.0, avail - 56.0))
+    let done = task.total > 0 && task.finished >= task.total
+    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        v.row("status", ui.Box { align: .Center, gap: 8.0, min_h: bloodlineui.core.CONTROL_HEIGHT }) { mut v =>
+            fb_title(mut v, "task", task.name, t)
+            if move stop is .Some(msg) {
+                if !done { fb_button(mut v, "stop", bloodlineui.core.tr(t, "Cancel task", "取消任务"), t, .Ghost, move msg) }
+            }
+        }
+        if task.fraction() is .Some(amount) {
+            let finished = std.num.min(task.finished, task.total)
+            // Reserve the final ratio from the first frame, even when the count grows by a digit.
+            let total = task.total
+            let done_word = bloodlineui.core.tr(t, "complete", "已完成")
+            let span = v.measure_text("$total/$total", ui.Font { size_pt: bloodlineui.core.METRIC_SIZE, face: ui.FACE_MONO })
+            let caption = v.measure_text(done_word, ui.Font { size_pt: bloodlineui.core.BODY_SIZE })
+            let ink = if done { t.success } else { t.text }
+            if span + bloodlineui.core.SPACE_SM + caption > width {
+                text(mut v, "count", bloodlineui.core.tr(t, "$finished / $total complete", "已完成 $finished / $total"), t, Text { mono: true, fill: true, ink: .Some(ink) })
+            } else {
+                v.row("count", ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center }) { mut v =>
+                    number(mut v, "ratio", "$finished/$total", bloodlineui.core.METRIC_SIZE, ink, .Fixed { pt: span.ceil() })
+                    text(mut v, "label", done_word, t, Text { muted: true, fill: true })
+                }
+            }
+            v.describe_live_polite()
+            progress(mut v, "progress", amount, t, width)
+        } else {
+            text(mut v, "count", if task.finished == 0 { bloodlineui.core.tr(t, "In progress", "进行中") } else { bloodlineui.core.tr(t, "${task.finished} complete so far", "已完成 ${task.finished} 项") }, t, Text { muted: true })
+            v.describe_live_polite()
+            v.spacer("pending", .Fill, .Fixed { pt: 6.0 })
+        }
+    }
+}
+
+/// An indeterminate request has no estimated fraction or ticking countdown.
+pub fn request_wait<Msg>(mut v: ui.View<Msg>, key: str, name: str, note: str, t: bloodlineui.core.Theme, move stop: Msg) {
+    v.row(key, ui.Box { gap: 12.0, align: .Center }) { mut v =>
+        v.col("status", ui.Box { gap: 6.0 }) { mut v =>
+            fb_title(mut v, "name", name, t)
+            v.describe_live_polite()
+            fb_note(mut v, "explain", note, t)
+        }
+        fb_button(mut v, "stop", bloodlineui.core.tr(t, "Stop waiting", "停止等待"), t, .Ghost, move stop)
+    }
+}
+
+/// An ordered multi-stage operation. The caller, not a timer, advances completed stages.
+pub fn task_steps<Msg>(mut v: ui.View<Msg>, key: str, stages: [str], finished: u64, t: bloodlineui.core.Theme, move stop: Option<Msg>) {
+    v.col(key, ui.Box { gap: 4.0 }) { mut v =>
+        for i in 0..stages.len() {
+            let done = i < finished
+            let active = i == finished
+            let state = if done { bloodlineui.core.tr(t, "Done", "已完成") } else if active { bloodlineui.core.tr(t, "In progress", "进行中") } else { bloodlineui.core.tr(t, "Queued", "排队中") }
+            v.row_ix(i, ui.Box { align: .Center, min_h: bloodlineui.core.ROW_HEIGHT, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                text(mut v, "label", stages[i], t, Text { fill: true, muted: !done && !active })
+                text(mut v, "state", state, t, Text { ink: .Some(if done { t.success } else if active { t.accent } else { t.muted }) })
+                if active || (done && i + 1 == stages.len()) { v.describe_live_polite() }
+            }
+        }
+        if move stop is .Some(msg) {
+            if finished < stages.len() { fb_button(mut v, "stop", bloodlineui.core.tr(t, "Cancel remaining", "取消剩余步骤"), t, .Ghost, move msg) }
+        }
+    }
+}
+
+/// A task counter inside workspace chrome, with an optionally expanded queue.
+pub fn task_tray<Msg>(mut v: ui.View<Msg>, key: str, label: str, active: u64, queued: u64, expanded: bool, t: bloodlineui.core.Theme, move toggle: Msg, body: (mut ui.View<Msg>) -> ()) {
+    v.col(key, ui.Box { gap: 8.0 }) { mut v =>
+        v.row("summary", ui.Box { align: .Center, gap: 12.0 }) { mut v =>
+            text(mut v, "label", label, t, Text { strong: true })
+            let status = if active == 0 && queued == 0 { bloodlineui.core.tr(t, "No pending tasks", "无待处理任务") } else if queued == 0 { bloodlineui.core.tr(t, "$active active", "$active 项进行中") } else { bloodlineui.core.tr(t, "$active active, $queued queued", "$active 项进行中，$queued 项排队中") }
+            text(mut v, "status", status, t, Text { fill: true, muted: true })
+            v.describe_live_polite()
+            fb_disclosure(mut v, "toggle", [bloodlineui.core.tr(t, "Show tasks", "展开任务"), bloodlineui.core.tr(t, "Hide tasks", "收起任务")], expanded, t, move toggle)
+        }
+        if expanded {
+            divider(mut v, "edge", t, false)
+            body(mut v)
+        }
+    }
+}
+
+/// Copy for a workspace that has never contained an object.
+pub struct EmptyStartSpec {
+    pub title: str
+    pub detail: str = ""
+    pub create_label: str
+}
+
+/// First-use empty workspace. There is exactly one action that adds the missing content.
+pub fn empty_start<Msg>(mut v: ui.View<Msg>, key: str, spec: EmptyStartSpec, t: bloodlineui.core.Theme, move create: Msg) {
+    v.col(key, ui.Box { align: .Center, gap: 12.0, pad: ui.Insets.xy(12.0, 26.0) }) { mut v =>
+        v.text("title", spec.title, v.style(ui.Style { color: .Some(color(t.text)), font: ui.Font { size_pt: 20.0, face: ui.FACE_SEMIBOLD } }))
+        v.describe_heading()
+        if !spec.detail.is_empty() { text(mut v, "explain", spec.detail, t, Text { muted: true }) }
+        fb_button(mut v, "create", spec.create_label, t, .Primary, move create)
+    }
+}
+
+/// A zero-result filter state preserves the user's active query and exposes its removal.
+pub fn no_matches<Msg>(mut v: ui.View<Msg>, key: str, query: str, t: bloodlineui.core.Theme, move clear: Msg) {
+    v.col(key, ui.Box { gap: 12.0 }) { mut v =>
+        fb_title(mut v, "title", bloodlineui.core.tr(t, "No matching results", "无匹配结果"), t)
+        v.row("query", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            text(mut v, "query", query, t, Text { fill: true, muted: true })
+            fb_button(mut v, "clear", bloodlineui.core.tr(t, "Clear filter", "清除筛选"), t, .Secondary, move clear)
+        }
+    }
+}
+
+/// Failed refresh: keep the previous usable data in place while recovery is offered.
+pub fn refresh_recovery<Msg>(mut v: ui.View<Msg>, key: str, reason: str, retrying: bool, t: bloodlineui.core.Theme, move retry: Msg, body: (mut ui.View<Msg>) -> ()) {
+    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_MD }) { mut v =>
+        v.row("failure", ui.Box { gap: 12.0, align: .Center, min_h: 60.0 }) { mut v =>
+            v.col("summary", ui.Box { gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                text(mut v, "title", if retrying { bloodlineui.core.tr(t, "Refreshing", "正在刷新") } else { bloodlineui.core.tr(t, "Refresh failed", "刷新失败") }, t,
+                    Text { strong: true, ink: .Some(if retrying { t.text } else { t.danger }) })
+                v.describe_live_polite()
+                fb_note(mut v, "reason", reason, t)
+            }
+            action_pair(mut v, "retry", [bloodlineui.core.tr(t, "Retry refresh", "重试刷新"), bloodlineui.core.tr(t, "Retrying", "正在重试")], retrying, t, Action { disabled: retrying }, move retry)
+        }
+        body(mut v)
+    }
+}
+
+/// Offline access remains usable; the reconnect action does not block local interaction.
+pub fn connection_strip<Msg>(mut v: ui.View<Msg>, key: str, available: str, reconnecting: bool, t: bloodlineui.core.Theme, move retry: Msg) {
+    v.row(key, ui.Box { gap: 12.0, align: .Center, min_h: 60.0 }) { mut v =>
+        v.col("summary", ui.Box { gap: bloodlineui.core.SPACE_XS }) { mut v =>
+            text(mut v, "offline", bloodlineui.core.tr(t, "Offline", "已离线"), t, Text { strong: true, ink: .Some(t.warning) })
+            fb_note(mut v, "available", available, t)
+        }
+        action_pair(mut v, "connect", [bloodlineui.core.tr(t, "Reconnect", "重新连接"), bloodlineui.core.tr(t, "Connecting", "连接中")], reconnecting, t, Action { disabled: reconnecting }, move retry)
+        v.describe_live_polite()
+    }
+}
+
+/// A passive acknowledgement never interrupts the current work.
+pub fn acknowledgement<Msg>(mut v: ui.View<Msg>, key: str, message: str, t: bloodlineui.core.Theme, move dismiss: Msg) {
+    v.row(key, ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(12.0), style: surface_style(mut v, t, .Raised, false) }) { mut v =>
+        text(mut v, "done", message, t, Text { fill: true, ink: .Some(t.success), strong: true })
+        v.describe_live_polite()
+        fb_button(mut v, "dismiss", bloodlineui.core.tr(t, "Dismiss", "关闭"), t, .Ghost, move dismiss)
+    }
+}
+
+/// A reversible operation, with an explicit undo window controlled by the application.
+pub fn reversal_strip<Msg>(mut v: ui.View<Msg>, key: str, notice: str, can_undo: bool, t: bloodlineui.core.Theme, move undo: Msg, move dismiss: Msg) {
+    v.col(key, ui.Box { gap: 8.0, pad: ui.Insets.all(12.0), style: surface_style(mut v, t, .Raised, false) }) { mut v =>
+        fb_title(mut v, "notice", notice, t)
+        v.describe_live_polite()
+        v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            if can_undo { fb_button(mut v, "undo", bloodlineui.core.tr(t, "Undo", "撤销"), t, .Secondary, move undo) }
+            else { text(mut v, "expired", bloodlineui.core.tr(t, "Undo unavailable", "无法撤销"), t, Text { muted: true }) }
+            v.spacer("space", .Fill, .Hug)
+            fb_button(mut v, "dismiss", bloodlineui.core.tr(t, "Dismiss", "关闭"), t, .Ghost, move dismiss)
+        }
+    }
+}
+
+/// Named description and action for a blocked workflow.
+pub struct RequiredActionSpec {
+    pub title: str
+    pub cause: str
+    pub resolve_label: str
+    pub pending: bool = false
+}
+
+/// A persistent blocker with a single recovery action.
+pub fn action_needed<Msg>(mut v: ui.View<Msg>, key: str, spec: RequiredActionSpec, t: bloodlineui.core.Theme, move resolve: Msg) {
+    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        text(mut v, "title", spec.title, t, Text { fill: true, strong: true, ink: .Some(t.warning) })
+        fb_note(mut v, "cause", spec.cause, t)
+        action_pair(mut v, "resolve", [spec.resolve_label.clone(), bloodlineui.core.tr(t, "Working…", "处理中…")], spec.pending, t, Action { kind: .Primary, disabled: spec.pending }, move resolve)
+        v.describe_live_polite()
+    }
+}
+
+/// One historical notification, with stable identity provided by the client.
+pub struct EventNotice {
+    pub id: str
+    pub title: str
+    pub detail: str = ""
+    pub unread: bool = false
+}
+
+/// Event history; choose an entry to open its original context.
+pub fn event_history<Msg>(mut v: ui.View<Msg>, key: str, notices: [EventNotice], selected: str, t: bloodlineui.core.Theme, send: (u64) -> Msg) {
+    v.col(key, ui.Box { gap: 4.0 }) { mut v =>
+        for i in 0..notices.len() {
+            let item = notices[i]
+            let active = item.id == selected
+            let ev_r = bloodlineui.core.preset_control_radius(t, bloodlineui.core.control_metrics_for(.Md, t.density))
+            let outline_active = active && (t.is_high_contrast() || t.effective_style() == .Editorial)
+            let style = v.style(ui.Style {
+                bg: .Some(if active { color(t.accent_soft) } else { ui.Color.clear() }),
+                hover_bg: .Some(color(if active { t.accent_soft } else { t.raised })),
+                pressed_bg: .Some(color(t.accent_soft)), corners: preset_corners(t), radius: ev_r, animate: !t.is_reduced_motion(),
+                border_w: if outline_active { 1.0 } else { 0.0 },
+                border: if outline_active { .Some(color(t.accent)) } else { .None },
+                focus_for: v.scope_id().child(item.id).child("open"),
+                direction: theme_direction(t)
+            })
+            v.col(item.id, ui.Box {}) { mut v =>
+                v.col("open", ui.Box { gap: bloodlineui.core.SPACE_XS, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, 10.0), style }) { mut v =>
+                    v.row("heading", ui.Box { align: .Center, gap: 8.0, style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
+                        text(mut v, "title", item.title, t, Text { strong: true, fill: true, size: 15.0, ink: if active { .Some(t.accent) } else { .None } })
+                        if item.unread { text(mut v, "unread", bloodlineui.core.tr(t, "Unread", "未读"), t, Text { ink: .Some(t.accent) }) }
+                    }
+                    fb_note(mut v, "detail", item.detail, t)
+                }
+                v.on_click(send(i))
+                v.describe(ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }), if item.unread { bloodlineui.core.tr(t, "Unread ${item.title}", "未读 ${item.title}") } else { item.title })
+            }
+        }
+    }
+}
+
+/// A small reversible action can be confirmed in flow, without a modal.
+pub fn quick_decision<Msg>(mut v: ui.View<Msg>, key: str, title: str, action_label: str, t: bloodlineui.core.Theme, move cancel: Msg, move proceed: Msg) {
+    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        fb_title(mut v, "question", title, t)
+        v.row("actions", ui.Box { justify: .End, gap: 8.0 }) { mut v =>
+            fb_button(mut v, "cancel", bloodlineui.core.tr(t, "Cancel", "取消"), t, .Ghost, move cancel)
+            fb_button(mut v, "proceed", action_label, t, .Primary, move proceed)
+        }
+    }
+}
+
+/// Review exact affected objects before an irreversible multi-object action.
+pub fn impact_review<Msg>(mut v: ui.View<Msg>, key: str, title: str, impact: str, affected: [str], label: str, t: bloodlineui.core.Theme, move cancel: Msg, move proceed: Msg) {
+    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_MD }) { mut v =>
+        fb_title(mut v, "title", title, t)
+        fb_note(mut v, "impact", impact, t)
+        v.scroll("affected", ui.Box { h: .Fixed { pt: std.f32.max(28.0, std.f32.min(140.0, affected.len().to_f32() * 28.0)) }, gap: 4.0 }) { mut v =>
+            for i in 0..affected.len() { text(mut v, "$i", affected[i], t, Text { fill: true }) }
+        }
+        divider(mut v, "edge", t, false)
+        v.row("actions", ui.Box { justify: .End, gap: 8.0 }) { mut v =>
+            fb_button(mut v, "cancel", bloodlineui.core.tr(t, "Keep items", "保留项目"), t, .Ghost, move cancel)
+            action(mut v, "proceed", label, t, Action { kind: .Danger, disabled: affected.len() == 0 }, move proceed)
+        }
+    }
+}
+
+/// Consequence, expected phrase and observed input for an irreversible action.
+pub struct PhraseGateSpec {
+    pub title: str
+    pub consequence: str
+    pub phrase: str
+    pub draft: str
+    pub confirm_label: str
+}
+
+/// Irreversible reset: type a deliberate phrase and activate a separate action.
+pub fn phrase_gate<Msg>(mut v: ui.View<Msg>, key: str, spec: PhraseGateSpec, t: bloodlineui.core.Theme, edit: (move str) -> Msg, move cancel: Msg, move proceed: Msg) {
+    v.col(key, ui.Box { gap: 12.0 }) { mut v =>
+        fb_title(mut v, "title", spec.title, t)
+        fb_note(mut v, "consequence", spec.consequence, t)
+        let missing = spec.phrase.trim().is_empty()
+        let mismatch = !spec.draft.is_empty() && !spec.phrase.starts_with(spec.draft)
+        let prompt = if missing { bloodlineui.core.tr(t, "Confirmation unavailable", "当前不可确认") } else { bloodlineui.core.tr(t, "Type ${spec.phrase}", "请输入 ${spec.phrase}") }
+        let error = if !missing && mismatch { bloodlineui.core.tr(t, "Match the letters, case and spacing.", "请完全匹配字符、大小写和空格。") } else { "" }
+        v.col("caption", ui.Box { style: v.style(ui.Style { opacity: if spec.draft.is_empty() { 0.0 } else { 1.0 } }) }) { mut v =>
+            text(mut v, "label", prompt, t, Text { strong: true, fill: true })
+            v.decorative()
+        }
+        let base = field_style_sized(mut v, t, FieldStyleSpec { invalid: !error.is_empty(), empty: spec.draft.is_empty() })
+        let style = if missing { v.style(ui.Style { bg: .Some(color(t.raised)), color: .Some(color(t.muted)), ..v.lookup_style(base) }) } else { base }
+        v.field("phrase", prompt, spec.draft, ui.FieldSpec { h: .Fixed { pt: field_height(t) }, style }, edit)
+        if missing { v.describe(ui.DISABLED, "") }
+        v.col("error-space", ui.Box { min_h: 18.0 }) { mut v =>
+            if !error.is_empty() {
+                text(mut v, "error", error, t, Text { size: bloodlineui.core.META_SIZE, ink: .Some(t.danger), fill: true })
+                v.describe_live_polite()
+            }
+        }
+        v.row("actions", ui.Box { justify: .End, gap: 8.0 }) { mut v =>
+            fb_button(mut v, "cancel", bloodlineui.core.tr(t, "Cancel", "取消"), t, .Ghost, move cancel)
+            action(mut v, "confirm", spec.confirm_label, t, Action { kind: .Danger, disabled: !bloodlineui.core.exact_approval(spec.phrase, spec.draft) }, move proceed)
+        }
+    }
+}
+
+/// A conflict between a current version and an unsaved recoverable version.
+pub fn version_resolution<Msg>(mut v: ui.View<Msg>, key: str, current: str, recovered: str, t: bloodlineui.core.Theme, move keep: Msg, move restore: Msg) {
+    v.col(key, ui.Box { gap: 12.0 }) { mut v =>
+        fb_title(mut v, "title", bloodlineui.core.tr(t, "Recover unsaved changes?", "是否恢复未保存的更改？"), t)
+        text(mut v, "current", current, t, Text { fill: true })
+        fb_button(mut v, "keep", bloodlineui.core.tr(t, "Keep current", "保留当前版本"), t, .Ghost, move keep)
+        divider(mut v, "versions", t, false)
+        text(mut v, "recovered", recovered, t, Text { fill: true })
+        fb_button(mut v, "restore", bloodlineui.core.tr(t, "Restore draft", "恢复草稿"), t, .Primary, move restore)
+    }
+}
+
+/// Secondary explanation next to the preference it describes, only when requested.
+pub fn local_help<Msg>(mut v: ui.View<Msg>, key: str, title: str, explanation: str, shown: bool, t: bloodlineui.core.Theme, move toggle: Msg) {
+    v.col(key, ui.Box { gap: 8.0 }) { mut v =>
+        v.row("setting", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
+            text(mut v, "label", title, t, Text { fill: true, strong: true })
+            fb_disclosure(mut v, "help", [bloodlineui.core.tr(t, "Help", "说明"), bloodlineui.core.tr(t, "Hide help", "隐藏说明")], shown, t, move toggle)
+        }
+        if shown { fb_note(mut v, "answer", explanation, t) }
+    }
+}
+
+/// Diagnostic detail disclosure. The body is not mounted when closed.
+pub fn details_toggle<Msg>(mut v: ui.View<Msg>, key: str, label: str, expanded: bool, t: bloodlineui.core.Theme, move toggle: Msg, body: (mut ui.View<Msg>) -> ()) {
+    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        action(mut v, "toggle", if expanded { bloodlineui.core.tr(t, "Hide details", "隐藏详情") } else { label }, t, Action { kind: .Ghost, full: true }, move toggle)
+        v.describe(if expanded { ui.EXPANDED } else { 0u8 }, "")
+        if expanded {
+            let det_base = surface_style(mut v, t, .Raised, false)
+            v.col("details", ui.Box { gap: 6.0, pad: ui.Insets.all(12.0), style: v.style(ui.Style { fade_enter: !t.is_reduced_motion(), ..v.lookup_style(det_base) }) }) { mut v => body(mut v) }
+        }
+    }
+}
+
+/// A step has one short title and instruction; progress comes from the caller.
+pub struct GuidePage {
+    pub heading: str
+    pub instruction: str
+}
+
+/// Finite contextual walkthrough that never blocks exiting.
+pub fn walkthrough<Msg>(mut v: ui.View<Msg>, key: str, pages: [GuidePage], at: u64, t: bloodlineui.core.Theme, move previous: Msg, move next: Msg, move exit: Msg) {
+    if at >= pages.len() { return }
+    v.col(key, ui.Box { gap: 12.0, pad: ui.Insets.all(12.0), style: surface_style(mut v, t, .Raised, false) }) { mut v =>
+        v.row("position", ui.Box { align: .Center }) { mut v =>
+            text(mut v, "count", bloodlineui.core.tr(t, "${at + 1} of ${pages.len()}", "第 ${at + 1} / ${pages.len()} 步"), t, Text { muted: true, fill: true })
+            fb_button(mut v, "exit", bloodlineui.core.tr(t, "Skip guide", "跳过引导"), t, .Ghost, move exit)
+        }
+        fb_title(mut v, "title", pages[at].heading, t)
+        v.describe_live_polite()
+        fb_note(mut v, "instruction", pages[at].instruction, t)
+        v.row("navigation", ui.Box { justify: .End, gap: 8.0 }) { mut v =>
+            action(mut v, "back", bloodlineui.core.tr(t, "Back", "上一步"), t, Action { kind: .Ghost, disabled: at == 0 }, move previous)
+            action_pair(mut v, "next", [bloodlineui.core.tr(t, "Next", "下一步"), bloodlineui.core.tr(t, "Done", "完成")], at + 1 == pages.len(), t, Action { kind: .Primary }, move next)
+        }
+    }
+}
+
+/// Keep the object visible beside an optional nonmodal inspector.
+pub fn context_inspector<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, name: str, expanded: bool, t: bloodlineui.core.Theme, move toggle: Msg, content: (mut ui.View<Msg>) -> (), details: (mut ui.View<Msg>) -> (), available: f32 = 0.0) {
+    let avail = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
+    let fade = !t.is_reduced_motion()
+    v.col(key, ui.Box { gap: 12.0 }) { mut v =>
+        v.row("toolbar", ui.Box { justify: .End }) { mut v =>
+            fb_disclosure(mut v, "toggle", [bloodlineui.core.tr(t, "Show inspector", "显示检查器"), bloodlineui.core.tr(t, "Hide inspector", "隐藏检查器")], expanded, t, move toggle)
+        }
+        if avail < 680.0 {
+            v.col("workspace", ui.Box { gap: 12.0 }) { mut v =>
+                v.col("main", ui.Box { gap: 8.0 }) { mut v => content(mut v) }
+                if expanded {
+                    divider(mut v, "edge", t, false)
+                    v.col("inspector", ui.Box { gap: 8.0, style: v.style(ui.Style { fade_enter: fade }) }) { mut v =>
+                        fb_title(mut v, "title", name, t)
+                        details(mut v)
+                    }
+                }
+            }
+        } else {
+            v.row("workspace", ui.Box { gap: bloodlineui.core.SPACE_MD }) { mut v =>
+                v.col("main", ui.Box { gap: 8.0 }) { mut v => content(mut v) }
+                if expanded {
+                    divider(mut v, "edge", t, true)
+                    v.col("inspector", ui.Box { w: .Fixed { pt: 240.0 }, gap: 8.0, style: v.style(ui.Style { fade_enter: fade }) }) { mut v =>
+                        fb_title(mut v, "title", name, t)
+                        details(mut v)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One non-blocking notification in a caller-owned toast stack.
+pub struct ToastEntry {
+    pub id: u64
+    pub title: str
+    pub detail: str = ""
+    pub level: bloodlineui.core.ToastLevel = .Info
+    pub action_label: str = ""
+}
+
+priv fn fb_glass_shadow_style<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme, overlay: bool, blocks_input: bool) -> ui.StyleId {
+    let base = overlay_glass_shadow_style(mut v, t, 0.0, blocks_input)
+    if overlay { base } else { v.style(ui.Style { overlay: false, ..v.lookup_style(base) }) }
+}
+
+priv fn toast_card<Msg: std.Storable>(mut v: ui.View<Msg>, item: ToastEntry, t: bloodlineui.core.Theme,
+    overlay: bool, on_action: (u64) -> Msg, on_dismiss: (u64) -> Msg) {
+    let (glyph, ink): (IconGlyph, u32) = match item.level {
+        .Info => (.Info, t.accent)
+        .Success => (.Success, t.success)
+        .Warning => (.Warning, t.warning)
+        .Danger => (.Error, t.danger)
+    }
+    let base_card = if overlay { overlay_surface_unfrosted_style(mut v, t, true) } else { popup_surface_style(mut v, t) }
+    let card_style = v.style(ui.Style { direction: theme_direction(t), ..v.lookup_style(base_card) })
+    v.row_ix(item.id, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD, align: .Center, pad: ui.Insets.all(bloodlineui.core.SPACE_MD), style: card_style }) { mut v =>
+        icon(mut v, "tone", glyph, 18.0, ink)
+        v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+            text(mut v, "title", item.title, t, Text { strong: true, fill: true })
+            if !item.detail.is_empty() { text(mut v, "detail", item.detail, t, Text { size: bloodlineui.core.META_SIZE, muted: true, fill: true }) }
+        }
+        v.describe_live_polite()
+        if !item.action_label.is_empty() {
+            action(mut v, "act", item.action_label, t, Action { kind: .Outline, size: .Sm }, on_action(item.id))
+        }
+        icon_button(mut v, "dismiss", .Close, bloodlineui.core.tr(t, "Dismiss ${item.title}", "关闭 ${item.title}"), t, Action { kind: .Ghost, size: .Sm }, on_dismiss(item.id))
+    }
+}
+
+priv fn toast_items<Msg: std.Storable>(mut v: ui.View<Msg>, items: [ToastEntry], max_visible: u64, t: bloodlineui.core.Theme,
+    overlay: bool, on_action: (u64) -> Msg, on_dismiss: (u64) -> Msg) {
+    let shown = bloodlineui.core.toast_visible_count(items.len(), max_visible)
+    let overflow = bloodlineui.core.toast_overflow_count(items.len(), max_visible)
+    let use_glass = t.is_glass()
+    for i in 0..shown {
+        let item = items[i]
+        if use_glass {
+            v.col("glass-shadow-${item.id}", ui.Box {
+                w: .Fill, h: .Hug,
+                style: fb_glass_shadow_style(mut v, t, overlay, true)
+            }) { mut v =>
+                toast_card(mut v, item, t, overlay, on_action, on_dismiss)
+            }
+        } else {
+            toast_card(mut v, item, t, overlay, on_action, on_dismiss)
+        }
+    }
+    if overflow > 0u64 {
+        badge(mut v, "overflow", bloodlineui.core.tr(t, "+$overflow more", "还有 $overflow 条"), .Neutral, t)
+    }
+}
+
+/// Bounded stack of non-blocking toasts with semantic icon, optional action, dismiss control,
+/// explicit overflow count badge and optional corner overlay anchoring.
+pub fn toast_stack<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [ToastEntry], t: bloodlineui.core.Theme,
+    on_action: (u64) -> Msg, on_dismiss: (u64) -> Msg,
+    anchor: bloodlineui.core.ToastAnchor = .Inline, max_visible: u64 = 4u64) {
+    if anchor == .Inline {
+        v.col(key, ui.Box { gap: bloodlineui.core.SPACE_SM, max_w: 440.0 }) { mut v =>
+            if items.is_empty() {
+                text(mut v, "empty", bloodlineui.core.tr(t, "No active notifications", "暂无通知"), t, Text { muted: true })
+                return
+            }
+            toast_items(mut v, items, max_visible, t, false, on_action, on_dismiss)
+        }
+        return
+    }
+    if items.is_empty() { return }
+    let (align, justify): (ui.Align, ui.Justify) = match anchor {
+        .TopRight => (.End, .Start)
+        .BottomRight => (.End, .End)
+        .TopLeft => (.Start, .Start)
+        .BottomLeft => (.Start, .End)
+        .Inline => (.Start, .Start)
+    }
+    let card_w = std.f32.min(380.0, std.f32.max(240.0, v.vp().w - 2.0 * bloodlineui.core.SPACE_LG))
+    let dir = theme_direction(t)
+    v.col(key, ui.Box { w: .Fill, h: .Fill, align, justify, pad: ui.Insets.all(bloodlineui.core.SPACE_LG),
+        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: .LeftToRight }) }) { mut v =>
+        overlay_floating(mut v, "floating", t) { mut v =>
+            v.col("list", ui.Box { w: .Fixed { pt: card_w }, gap: bloodlineui.core.SPACE_SM,
+                style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) }) { mut v =>
+                toast_items(mut v, items, max_visible, t, true, on_action, on_dismiss)
+            }
+        }
+    }
+}
+
+/// Known-shape loading surface with an animated header and skeleton rows honoring reduced motion;
+/// replaces cleanly with live content when ready.
+pub fn loading_skeleton<Msg>(mut v: ui.View<Msg>, key: str, loading: bool, status_label: str, row_count: u64, t: bloodlineui.core.Theme,
+    content: (mut ui.View<Msg>) -> ()) {
+    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_MD }) { mut v =>
+        if loading {
+            v.row("header", ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center }) { mut v =>
+                if t.is_reduced_motion() {
+                    icon(mut v, "spin", .Refresh, 16.0, t.accent)
+                } else {
+                    spinner(mut v, "spin", 16.0, t.accent)
+                }
+                text(mut v, "status", status_label, t, Text { muted: true, fill: true })
+                v.describe_live_polite()
+            }
+            skeleton_rows(mut v, "rows", std.num.clamp(row_count, 1u64, 6u64), t)
+        } else {
+            v.col("ready", ui.Box { gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { fade_enter: !t.is_reduced_motion() }) }) { mut v =>
+                content(mut v)
+            }
+        }
+    }
+}
+
+/// Layout and overlay options for a contextual popover panel.
+@derive(Copy)
+pub struct PopoverSpec {
+    pub overlay: bool = false
+    pub min_w: f32 = 260.0
+    pub max_w: f32 = 360.0
+}
+
+priv fn popover_card<Msg: std.Clone>(mut v: ui.View<Msg>, title: str, t: bloodlineui.core.Theme, move close: Msg,
+    spec: PopoverSpec, body: (mut ui.View<Msg>) -> ()) {
+    let min_w = if spec.min_w.is_finite() && spec.min_w > 0.0 { spec.min_w } else { 260.0 }
+    let max_w = if spec.max_w.is_finite() && spec.max_w >= min_w { spec.max_w } else { std.f32.max(min_w, 360.0) }
+    let box = if spec.overlay {
+        let clamped_w = std.f32.min(max_w, std.f32.max(200.0, v.vp().w - 2.0 * bloodlineui.core.SPACE_LG))
+        ui.Box { w: .Fixed { pt: clamped_w }, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD), style: overlay_surface_style(mut v, t, true) }
+    } else {
+        ui.Box { w: .Hug, min_w, max_w, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD), style: popup_surface_style(mut v, t) }
+    }
+    let card_g = v.open_col("popover", box)
+    let hdr_g = v.open_row("header", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: theme_direction(t) }) })
+    text(mut v, "title", title, t, Text { strong: true, fill: true })
+    icon_button(mut v, "close", .Close, bloodlineui.core.tr(t, "Close $title", "关闭 $title"), t, Action { kind: .Ghost, size: .Sm }, close.clone())
+    v.on_key(.Escape, ui.Mods {}, close.clone())
+    v.end(move hdr_g)
+    divider(mut v, "rule", t, false)
+    body(mut v)
+    v.end(move card_g)
+    v.on_key(.Escape, ui.Mods {}, move close)
+}
+
+/// Anchored contextual popover sharing the unified popup surface and Escape dismissal.
+/// Pass `PopoverSpec { overlay: true }` (or call `popover_panel_overlay`) to render inside a
+/// true overlay backdrop with click-outside dismissal.
+pub fn popover_panel<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, trigger_label: str, open: bool, title: str, t: bloodlineui.core.Theme,
+    move toggle: Msg, move close: Msg, spec: PopoverSpec = PopoverSpec {}, body: (mut ui.View<Msg>) -> ()) {
+    if spec.overlay {
+        let root = v.open_stack(key, ui.Box { w: .Fill, h: if open { .Fill } else { .Hug }, align: .Start })
+        defer v.end(move root)
+        action(mut v, "trigger", trigger_label, t, Action { kind: .Outline, selected: open }, move toggle)
+        v.describe(if open { ui.EXPANDED } else { 0u8 }, trigger_label)
+        if open {
+            v.on_key(.Escape, ui.Mods {}, close.clone())
+            let g = open_overlay_backdrop(mut v, "overlay", t, close.clone())
+            popover_card(mut v, title, t, move close, spec, body)
+            end_overlay_backdrop(mut v, move g)
+        }
+        return
+    }
+    let root = v.open_col(key, ui.Box { gap: bloodlineui.core.SPACE_XS, align: .Start })
+    defer v.end(move root)
+    action(mut v, "trigger", trigger_label, t, Action { kind: .Outline, selected: open }, move toggle)
+    v.describe(if open { ui.EXPANDED } else { 0u8 }, trigger_label)
+    if open {
+        v.on_key(.Escape, ui.Mods {}, close.clone())
+        if t.is_glass() {
+            let sh = v.open_col("glass-shadow", ui.Box { w: .Hug, h: .Hug, style: fb_glass_shadow_style(mut v, t, false, true) })
+            popover_card(mut v, title, t, move close, spec, body)
+            v.end(move sh)
+        } else {
+            popover_card(mut v, title, t, move close, spec, body)
+        }
+    }
+}
+
+/// Convenience wrapper for `popover_panel` mounted in the native overlay layer with click-outside and Escape dismissal.
+pub fn popover_panel_overlay<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, trigger_label: str, open: bool, title: str, t: bloodlineui.core.Theme,
+    move toggle: Msg, move close: Msg, body: (mut ui.View<Msg>) -> ()) {
+    popover_panel(mut v, key, trigger_label, open, title, t, move toggle, move close, PopoverSpec { overlay: true }, body)
+}
+
+/// Title, consequence, overlay layering and confirmation semantics for a single non-nested decision dialog.
+pub struct ModalSpec {
+    pub title: str
+    pub description: str = ""
+    pub confirm_label: str
+    pub destructive: bool = false
+    pub overlay: bool = false
+}
+
+priv fn modal_dialog_card<Msg: std.Clone>(mut v: ui.View<Msg>, spec: ModalSpec, t: bloodlineui.core.Theme,
+    move cancel: Msg, move confirm: Msg, body: (mut ui.View<Msg>) -> ()) {
+    let box = if spec.overlay {
+        let dialog_w = std.f32.min(440.0, std.f32.max(240.0, v.vp().w - 2.0 * bloodlineui.core.SPACE_LG))
+        ui.Box { w: .Fixed { pt: dialog_w }, gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: overlay_surface_style(mut v, t, true) }
+    } else {
+        ui.Box { max_w: 440.0, gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: popup_surface_style(mut v, t) }
+    }
+    let dlg = v.open_col("dialog", box)
+    let hdr = v.open_row("header", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: theme_direction(t) }) })
+    heading(mut v, "title", spec.title, t, bloodlineui.core.SECTION_SIZE)
+    icon_button(mut v, "close", .Close, bloodlineui.core.tr(t, "Close ${spec.title}", "关闭 ${spec.title}"), t, Action { kind: .Ghost, size: .Sm }, cancel.clone())
+    v.on_key(.Escape, ui.Mods {}, cancel.clone())
+    v.end(move hdr)
+    if !spec.description.is_empty() { text(mut v, "description", spec.description, t, Text { muted: true, fill: true }) }
+    body(mut v)
+    divider(mut v, "rule", t, false)
+    let acts = v.open_row("actions", ui.Box { gap: bloodlineui.core.SPACE_SM, justify: .End, style: v.style(ui.Style { direction: theme_direction(t) }) })
+    action(mut v, "cancel", bloodlineui.core.tr(t, "Cancel", "取消"), t, Action { kind: .Ghost }, cancel.clone())
+    v.on_key(.Escape, ui.Mods {}, cancel.clone())
+    action(mut v, "confirm", spec.confirm_label, t, Action { kind: if spec.destructive { .Danger } else { .Primary } }, move confirm)
+    v.on_key(.Escape, ui.Mods {}, cancel.clone())
+    v.end(move acts)
+    v.end(move dlg)
+    v.describe_dialog()
+    v.on_key(.Escape, ui.Mods {}, move cancel)
+}
+
+/// Single focused decision dialog over a scrim. Never nest modals inside modals.
+/// Set `ModalSpec.overlay = true` (or call `modal_dialog_overlay`) to render in the native overlay pass
+/// with scrim click-to-dismiss, input blocking and Escape dismissal. For keyboard focus restoration,
+/// record the opening trigger's `ui.Id` before opening and call `cmds.focus(trigger_id)` when handling
+/// `cancel` or `confirm`.
+pub fn modal_dialog<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, spec: ModalSpec, t: bloodlineui.core.Theme,
+    move cancel: Msg, move confirm: Msg, body: (mut ui.View<Msg>) -> ()) {
+    if !open { return }
+    if spec.overlay {
+        let g = open_overlay_backdrop(mut v, key, t, cancel.clone())
+        defer end_overlay_backdrop(mut v, move g)
+        modal_dialog_card(mut v, spec, t, move cancel, move confirm, body)
+        return
+    }
+    let scrim_alpha: f32 = if t.is_glass() { if t.dark { 0.42 } else { 0.24 } } else { if t.dark { 0.65 } else { 0.45 } }
+    let root = v.open_col(key, ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_LG), align: .Center, justify: .Center,
+        style: v.style(ui.Style { bg: .Some(color(t.page).with_alpha(scrim_alpha)), corners: preset_corners(t), radius: bloodlineui.core.preset_surface_radius(t), fade_enter: !t.is_reduced_motion() }) })
+    defer v.end(move root)
+    if t.is_glass() {
+        let sh = v.open_col("glass-shadow", ui.Box { w: .Fill, max_w: 440.0, h: .Hug, style: fb_glass_shadow_style(mut v, t, false, true) })
+        modal_dialog_card(mut v, spec, t, move cancel, move confirm, body)
+        v.end(move sh)
+    } else {
+        modal_dialog_card(mut v, spec, t, move cancel, move confirm, body)
+    }
+}
+
+/// Convenience wrapper for `modal_dialog` rendered inside `overlay_backdrop` (`overlay: true, blocks_input: true`).
+/// Callers should restore keyboard focus to the trigger via `cmds.focus(trigger_id)` on `cancel` / `confirm`.
+pub fn modal_dialog_overlay<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, spec: ModalSpec, t: bloodlineui.core.Theme,
+    move cancel: Msg, move confirm: Msg, body: (mut ui.View<Msg>) -> ()) {
+    if !open { return }
+    let layered = ModalSpec {
+        title: spec.title.clone(),
+        description: spec.description.clone(),
+        confirm_label: spec.confirm_label.clone(),
+        destructive: spec.destructive,
+        overlay: true
+    }
+    modal_dialog(mut v, key, open, layered, t, move cancel, move confirm, body)
+}
+
+test "task fraction reports unknown totals and does not invent completion" {
+    let unknown = bloodlineui.core.TaskCount { name: "unknown", finished: 9, total: 0 }
+    let start = bloodlineui.core.TaskCount { name: "new", finished: 0, total: 4 }
+    let partial = bloodlineui.core.TaskCount { name: "partial", finished: 1, total: 4 }
+    let over = bloodlineui.core.TaskCount { name: "overcount", finished: 7, total: 4 }
+    assert unknown.fraction().is_none()
+    assert start.fraction() == .Some(0.0)
+    assert partial.fraction() == .Some(0.25)
+    assert over.fraction() == .Some(1.0)
+}
+
+test "irreversible approval requires a deliberate exact nonempty phrase" {
+    assert !bloodlineui.core.exact_approval("", "")
+    assert !bloodlineui.core.exact_approval("RESET", "")
+    assert !bloodlineui.core.exact_approval("RESET", "reset")
+    assert !bloodlineui.core.exact_approval("RESET", " RESET")
+    assert bloodlineui.core.exact_approval("RESET", "RESET")
+}

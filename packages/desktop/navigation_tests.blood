@@ -1,0 +1,1661 @@
+namespace bloodlineui.desktop
+
+priv fn nav_right_down_event(x: f32, y: f32) -> ui.engine.HostEvent {
+    ui.engine.HostEvent {
+        kind: ui.engine.EV_DOWN,
+        mods: 1u32 << ui.engine.BUTTON_SHIFT,
+        a: (x * 16.0).round().to_i32(),
+        b: (y * 16.0).round().to_i32(),
+        t_ns: 10u64
+    }
+}
+
+priv fn nav_right_up_event(x: f32, y: f32) -> ui.engine.HostEvent {
+    ui.engine.HostEvent {
+        kind: ui.engine.EV_UP,
+        mods: 1u32 << ui.engine.BUTTON_SHIFT,
+        a: (x * 16.0).round().to_i32(),
+        b: (y * 16.0).round().to_i32(),
+        t_ns: 20u64
+    }
+}
+
+// 1. Overlay command_palette: scrim click dismiss, Escape dismiss, background input blocking, roving Home/End.
+priv struct NavOverlayPaletteProbe {
+    open: bool = true
+    query: str = ""
+    highlighted: u64 = 0
+    ran: i64 = -1
+    bg_clicks: u64 = 0
+    dismisses: u64 = 0
+}
+
+priv enum NavOverlayPaletteMsg {
+    Bg
+    Query(str)
+    Highlight(u64)
+    Run(u64)
+    Close
+}
+
+impl ui.App<NavOverlayPaletteMsg> for NavOverlayPaletteProbe {
+    fn draw(s: NavOverlayPaletteProbe, mut v: ui.View<NavOverlayPaletteMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let cmds = [
+            PaletteCommand { id: "new", title: "New file", group: "File", shortcut: "Cmd+N" },
+            PaletteCommand { id: "locked", title: "Archive", group: "File", unavailable: true },
+            PaletteCommand { id: "export", title: "Export PDF", group: "File", shortcut: "Cmd+E" },
+            PaletteCommand { id: "prefs", title: "Preferences", group: "App", shortcut: "Cmd+," }
+        ]
+        v.stack("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.col("base", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(bloodlineui.core.SPACE_LG) }) { mut v =>
+                action(mut v, "bg-btn", "Background", t, Action {}, .Bg)
+            }
+            if s.open {
+                command_palette(mut v, "pal", s.query, cmds, s.highlighted, t,
+                    { move q => .Query(move q) }, { i => .Highlight(i) }, { i => .Run(i) }, .Close, true)
+            }
+        }
+    }
+    fn on(mut s: NavOverlayPaletteProbe, msg: NavOverlayPaletteMsg, mut _cmds: ui.Cmds<NavOverlayPaletteMsg>) {
+        match msg {
+            .Bg => s.bg_clicks += 1
+            .Query(q) => { s.query = q.clone(); s.highlighted = 0 }
+            .Highlight(i) => s.highlighted = i
+            .Run(i) => s.ran = i.to_i64()
+            .Close => { s.open = false; s.dismisses += 1 }
+        }
+    }
+}
+
+test "command_palette overlay blocks background clicks, supports Home/End roving and dismisses on scrim or Escape" {
+    let m = NavOverlayPaletteProbe {}
+    let scene = ui.Scene.open<NavOverlayPaletteMsg>(256, 720.0, 520.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let stage = ui.key("stage")
+    let pal = stage.child("pal")
+    let panel = pal.child("center").child("content").child("panel")
+    let query = panel.child("search").child("query")
+    let .Some(bg_r) = scene.rect_of(stage.child("base").child("bg-btn")) else { assert false; return }
+    let .Some(panel_r) = scene.rect_of(panel) else { assert false; return }
+    assert panel_r.w <= 560.0 && panel_r.w >= 280.0
+
+    // Roving from search field: Down skips disabled index 1 -> 2, End -> 3, Home -> 0, Enter runs 0.
+    scene.input(mut m, .Focus { id: query })
+    scene.input(mut m, .Key { key: .Down })
+    assert m.highlighted == 2
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .End })
+    assert m.highlighted == 3
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .Home })
+    assert m.highlighted == 0
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .Enter })
+    assert m.ran == 0
+
+    // Clicking over background button hits scrim (dismissing overlay) instead of firing bg-btn.
+    let bx = bg_r.x + 8.0
+    let by = bg_r.y + 8.0
+    assert bx < panel_r.x || by < panel_r.y
+    scene.input(mut m, .Down { x: bx, y: by })
+    scene.input(mut m, .Up { x: bx, y: by })
+    assert !m.open && m.dismisses == 1 && m.bg_clicks == 0
+
+    // Reopen and verify unfocused Escape dismisses cleanly.
+    m.open = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .Escape })
+    assert !m.open && m.dismisses == 2
+}
+
+// 2. Roving action_menu_overlay + menu_roving_index.
+@derive(Copy)
+priv struct NavActionMenuProbe {
+    opened: bool = false
+    highlighted: u64 = 0
+    chosen: i64 = -1
+    closed: u64 = 0
+    inline_opened: bool = false
+    inline_chosen: i64 = -1
+}
+
+@derive(Copy)
+priv enum NavActionMenuMsg { Toggle, Highlight(u64), Pick(u64), Close, InlineToggle, InlinePick(u64), InlineClose }
+
+impl ui.App<NavActionMenuMsg> for NavActionMenuProbe {
+    fn draw(s: NavActionMenuProbe, mut v: ui.View<NavActionMenuMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let items = [
+            MenuAction { id: "rename", title: "Rename", section: "Edit" },
+            MenuAction { id: "locked", title: "Locked", unavailable: true },
+            MenuAction { id: "duplicate", title: "Duplicate", shortcut: "Cmd+D" },
+            MenuAction { id: "delete", title: "Delete", danger: true }
+        ]
+        v.col("wrap", ui.Box { gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            action_menu_overlay(mut v, "ov-menu", "Actions", s.opened, items, s.highlighted, t,
+                .Toggle, { i => .Highlight(i) }, { i => .Pick(i) }, .Close, .Overlay)
+            action_menu(mut v, "opt-menu", "Quick", s.inline_opened, items, t,
+                .InlineToggle, { i => .InlinePick(i) }, .InlineClose, MenuOptions { overlay: true, highlighted: .Some(2u64) })
+        }
+    }
+    fn on(mut s: NavActionMenuProbe, msg: NavActionMenuMsg, mut _cmds: ui.Cmds<NavActionMenuMsg>) {
+        match msg {
+            .Toggle => s.opened = !s.opened
+            .Highlight(i) => s.highlighted = i
+            .Pick(i) => { s.chosen = i.to_i64(); s.opened = false }
+            .Close => { s.opened = false; s.closed += 1 }
+            .InlineToggle => s.inline_opened = !s.inline_opened
+            .InlinePick(i) => { s.inline_chosen = i.to_i64(); s.inline_opened = false }
+            .InlineClose => s.inline_opened = false
+        }
+    }
+}
+
+test "action_menu_overlay skips disabled items on Up/Down/Home/End, activates via Enter and dismisses via Escape" {
+    let items = [
+        MenuAction { id: "a", title: "A" },
+        MenuAction { id: "b", title: "B", unavailable: true },
+        MenuAction { id: "c", title: "C" },
+        MenuAction { id: "d", title: "D", unavailable: true }
+    ]
+    assert menu_roving_index(items, 0, .Down) == .Some(2u64)
+    assert menu_roving_index(items, 2, .Down) == .Some(0u64)
+    assert menu_roving_index(items, 0, .Up) == .Some(2u64)
+    assert menu_roving_index(items, 2, .Home) == .Some(0u64)
+    assert menu_roving_index(items, 0, .End) == .Some(2u64)
+
+    let m = NavActionMenuProbe {}
+    let scene = ui.Scene.open<NavActionMenuMsg>(256, 600.0, 520.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let menu = ui.key("wrap").child("ov-menu")
+    let trigger = menu.child("trigger")
+    scene.input(mut m, .Activate { id: trigger })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.opened && scene.rect_of(menu.child("popup").child("duplicate")).is_some()
+
+    // Focus trigger and navigate: Down skips disabled index 1 -> 2, End -> 3, Up -> 2, Home -> 0.
+    scene.input(mut m, .Focus { id: trigger })
+    scene.input(mut m, .Key { key: .Down })
+    assert m.highlighted == 2
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .End })
+    assert m.highlighted == 3
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .Up })
+    assert m.highlighted == 2
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .Enter })
+    assert m.chosen == 2 && !m.opened
+
+    // Reopen and verify Escape closes cleanly.
+    scene.input(mut m, .Activate { id: trigger })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.opened
+    scene.input(mut m, .Key { key: .Escape })
+    assert !m.opened && m.closed == 1
+
+    // Verify action_menu with MenuOptions { overlay: true } opens and closes via Escape.
+    let opt_trigger = ui.key("wrap").child("opt-menu").child("trigger")
+    scene.input(mut m, .Activate { id: opt_trigger })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.inline_opened
+    scene.input(mut m, .Key { key: .Escape })
+    assert !m.inline_opened
+}
+
+// 3. 4-edge overlay drawer_sheet: Left, Right, Top, Bottom + scrim click + Escape + background block.
+@derive(Copy)
+priv struct NavDrawerProbe {
+    open: bool = true
+    edge: DrawerEdge = .Right
+    bg_clicks: u64 = 0
+    closes: u64 = 0
+}
+
+@derive(Copy)
+priv enum NavDrawerMsg { Bg, Close }
+
+impl ui.App<NavDrawerMsg> for NavDrawerProbe {
+    fn draw(s: NavDrawerProbe, mut v: ui.View<NavDrawerMsg>) {
+        let t = bloodlineui.core.theme(false)
+        drawer_sheet(mut v, "drawer", s.open, "Inspector", 240.0, t, .Close,
+            { mut v =>
+                v.col("main-inner", ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_LG) }) { mut v =>
+                    action(mut v, "bg-btn", "Main action", t, Action {}, .Bg)
+                }
+            },
+            { mut v => text(mut v, "content", "Sheet details", t, Text { fill: true }) },
+            720.0, s.edge)
+    }
+    fn on(mut s: NavDrawerProbe, msg: NavDrawerMsg, mut _cmds: ui.Cmds<NavDrawerMsg>) {
+        match msg {
+            .Bg => s.bg_clicks += 1
+            .Close => { s.open = false; s.closes += 1 }
+        }
+    }
+}
+
+test "drawer_sheet supports all 4 edges as true blocking overlay with scrim click and Escape dismiss" {
+    let shell = ui.FakeShell {}
+    let drawer = ui.key("drawer")
+    let layer = drawer.child("layer")
+
+    // Right edge: sheet on right, scrim on left; clicking scrim over bg-btn closes without firing bg-btn.
+    let m = NavDrawerProbe { open: true, edge: .Right }
+    let scene = ui.Scene.open<NavDrawerMsg>(256, 720.0, 480.0)
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(r_sheet) = scene.rect_of(layer.child("sheet")) else { assert false; return }
+    let .Some(r_scrim) = scene.rect_of(layer.child("scrim")) else { assert false; return }
+    assert r_scrim.x + r_scrim.w <= r_sheet.x + 1.0
+    assert r_sheet.x + r_sheet.w >= 719.0
+    let .Some(bg_r) = scene.rect_of(drawer.child("main").child("main-inner").child("bg-btn")) else { assert false; return }
+    scene.input(mut m, .Down { x: bg_r.x + 8.0, y: bg_r.y + 8.0 })
+    scene.input(mut m, .Up { x: bg_r.x + 8.0, y: bg_r.y + 8.0 })
+    assert !m.open && m.closes == 1 && m.bg_clicks == 0
+
+    // Left edge: sheet on left, scrim on right; unfocused Escape dismisses.
+    m.open = true
+    m.edge = .Left
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(l_sheet) = scene.rect_of(layer.child("sheet")) else { assert false; return }
+    let .Some(l_scrim) = scene.rect_of(layer.child("scrim")) else { assert false; return }
+    assert l_sheet.x <= 1.0 && l_scrim.x >= l_sheet.x + l_sheet.w - 1.0
+    scene.input(mut m, .Key { key: .Escape })
+    assert !m.open && m.closes == 2
+
+    // Top edge: sheet on top, scrim below.
+    m.open = true
+    m.edge = .Top
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(t_sheet) = scene.rect_of(layer.child("sheet")) else { assert false; return }
+    let .Some(t_scrim) = scene.rect_of(layer.child("scrim")) else { assert false; return }
+    assert t_sheet.y <= 1.0 && t_scrim.y >= t_sheet.y + t_sheet.h - 1.0
+
+    // Bottom edge: scrim above, sheet below; clicking scrim dismisses.
+    m.open = true
+    m.edge = .Bottom
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(b_sheet) = scene.rect_of(layer.child("sheet")) else { assert false; return }
+    let .Some(b_scrim) = scene.rect_of(layer.child("scrim")) else { assert false; return }
+    assert b_scrim.y <= 1.0 && b_sheet.y >= b_scrim.y + b_scrim.h - 1.0
+    scene.input(mut m, .Down { x: b_scrim.x + 20.0, y: b_scrim.y + 10.0 })
+    scene.input(mut m, .Up { x: b_scrim.x + 20.0, y: b_scrim.y + 10.0 })
+    assert !m.open && m.closes == 3
+}
+
+// 4. Roving keyboard navigation across route_rail, route_index, mode_header (LTR + RTL), document_strip, document_index, hierarchy_index.
+@derive(Copy)
+priv struct NavRovingProbe {
+    rtl: bool = false
+    rail_sel: u64 = 0
+    index_sel: u64 = 0
+    mode_sel: u64 = 0
+    strip_sel: u64 = 0
+    doc_sel: u64 = 0
+    tree_sel: u64 = 0
+    tree_expanded: bool = false
+}
+
+@derive(Copy)
+priv enum NavRovingMsg {
+    Rail(u64)
+    Index(u64)
+    Mode(u64)
+    Strip(u64)
+    StripClose(u64)
+    Doc(u64)
+    DocClose(u64)
+    TreeSel(u64)
+    TreeToggle(u64)
+}
+
+impl ui.App<NavRovingMsg> for NavRovingProbe {
+    fn draw(s: NavRovingProbe, mut v: ui.View<NavRovingMsg>) {
+        let t = bloodlineui.core.theme(false).with_rtl(s.rtl)
+        let routes = [
+            Destination { id: "a", title: "Alpha", compact: "A" },
+            Destination { id: "b", title: "Blocked", compact: "B", unavailable: true },
+            Destination { id: "c", title: "Gamma", compact: "G" }
+        ]
+        let files = [
+            OpenFile { id: "f0", title: "main.blood" },
+            OpenFile { id: "f1", title: "nav.blood" },
+            OpenFile { id: "f2", title: "test.blood", protected: true }
+        ]
+        let tree = [
+            TreeEntry { id: "dir", title: "src", folder: true, expanded: s.tree_expanded },
+            TreeEntry { id: "item", title: "app.blood", level: 1 }
+        ]
+        v.col("root", ui.Box { gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_SM) }) { mut v =>
+            route_rail(mut v, "rail", routes, routes[s.rail_sel].id, t) { i => .Rail(i) }
+            route_index(mut v, "idx", routes, routes[s.index_sel].id, t) { i => .Index(i) }
+            mode_header(mut v, "modes", routes, routes[s.mode_sel].id, t) { i => .Mode(i) }
+            document_strip(mut v, "strip", files, files[s.strip_sel].id, t, { i => .Strip(i) }, { i => .StripClose(i) })
+            document_index(mut v, "docs", files, files[s.doc_sel].id, t, { i => .Doc(i) }, { i => .DocClose(i) })
+            hierarchy_index(mut v, "tree", tree, tree[s.tree_sel].id, t, { i => .TreeSel(i) }, { i => .TreeToggle(i) })
+        }
+    }
+    fn on(mut s: NavRovingProbe, msg: NavRovingMsg, mut _cmds: ui.Cmds<NavRovingMsg>) {
+        match msg {
+            .Rail(i) => s.rail_sel = i
+            .Index(i) => s.index_sel = i
+            .Mode(i) => s.mode_sel = i
+            .Strip(i) => s.strip_sel = i
+            .StripClose(_) => ()
+            .Doc(i) => s.doc_sel = i
+            .DocClose(_) => ()
+            .TreeSel(i) => s.tree_sel = i
+            .TreeToggle(_) => s.tree_expanded = !s.tree_expanded
+        }
+    }
+}
+
+test "route_rail, route_index, mode_header, document_strip, document_index and hierarchy_index support RTL-aware roving" {
+    let m = NavRovingProbe {}
+    let scene = ui.Scene.open<NavRovingMsg>(512, 820.0, 960.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let root = ui.key("root")
+
+    // route_rail & route_index skip unavailable index 1 on Down/Up.
+    scene.input(mut m, .Focus { id: root.child("rail").child("a") })
+    scene.input(mut m, .Key { key: .Down })
+    assert m.rail_sel == 2
+    scene.input(mut m, .Key { key: .Home })
+    assert m.rail_sel == 0
+
+    scene.input(mut m, .Focus { id: root.child("idx").child("a") })
+    scene.input(mut m, .Key { key: .Down })
+    assert m.index_sel == 2
+    scene.input(mut m, .Focus { id: root.child("idx").child("c") })
+    scene.input(mut m, .Key { key: .Up })
+    assert m.index_sel == 0
+
+    // mode_header horizontal roving (LTR: Right from 0 skips 1 -> 2).
+    scene.input(mut m, .Focus { id: root.child("modes").child("a") })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.mode_sel == 2
+
+    // document_strip horizontal roving & document_index vertical roving.
+    scene.input(mut m, .Focus { id: root.child("strip").child("f0").child("file") })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.strip_sel == 1
+    scene.input(mut m, .Key { key: .End })
+    assert m.strip_sel == 2
+
+    scene.input(mut m, .Focus { id: root.child("docs").child("f0").child("file") })
+    scene.input(mut m, .Key { key: .Down })
+    assert m.doc_sel == 1
+    scene.input(mut m, .Key { key: .End })
+    assert m.doc_sel == 2
+
+    // hierarchy_index vertical roving + Right expand / Left collapse in LTR.
+    scene.input(mut m, .Focus { id: root.child("tree").child("dir").child("select") })
+    scene.input(mut m, .Key { key: .Down })
+    assert m.tree_sel == 1
+    scene.input(mut m, .Key { key: .Right })
+    assert m.tree_expanded
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Focus { id: root.child("tree").child("dir").child("select") })
+    scene.input(mut m, .Key { key: .Left })
+    assert !m.tree_expanded
+
+    // RTL flips horizontal roving in document_strip and expand/collapse in hierarchy_index.
+    m.rtl = true
+    m.strip_sel = 1
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Focus { id: root.child("strip").child("f1").child("file") })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.strip_sel == 0
+    scene.input(mut m, .Focus { id: root.child("tree").child("dir").child("select") })
+    scene.input(mut m, .Key { key: .Left })
+    assert m.tree_expanded
+}
+
+// 5. context_menu: right-click coordinates, edge clamping, blocking overlay, roving keys, scrim & Escape dismiss.
+@derive(Copy)
+priv struct NavContextMenuProbe {
+    menu: ContextMenuState = ContextMenuState {}
+    chosen: i64 = -1
+    target_clicks: u64 = 0
+    closes: u64 = 0
+}
+
+@derive(Copy)
+priv enum NavContextMenuMsg { TargetClick, Open(f32, f32), Highlight(u64), Pick(u64), Close }
+
+impl ui.App<NavContextMenuMsg> for NavContextMenuProbe {
+    fn draw(s: NavContextMenuProbe, mut v: ui.View<NavContextMenuMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let items = [
+            MenuAction { id: "copy", title: "Copy", shortcut: "Cmd+C" },
+            MenuAction { id: "paste", title: "Paste", unavailable: true },
+            MenuAction { id: "delete", title: "Delete", danger: true }
+        ]
+        context_menu(mut v, "ctx", s.menu, items, t,
+            { x, y => .Open(x, y) }, { i => .Highlight(i) }, { i => .Pick(i) }, .Close) { mut v =>
+            v.col("canvas", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(bloodlineui.core.SPACE_LG) }) { mut v =>
+                action(mut v, "btn", "Canvas action", t, Action {}, .TargetClick)
+            }
+        }
+    }
+    fn on(mut s: NavContextMenuProbe, msg: NavContextMenuMsg, mut _cmds: ui.Cmds<NavContextMenuMsg>) {
+        match msg {
+            .TargetClick => s.target_clicks += 1
+            .Open(x, y) => s.menu = ContextMenuState { open: true, x, y, highlighted: 0 }
+            .Highlight(i) => s.menu = ContextMenuState { highlighted: i, ..s.menu }
+            .Pick(i) => { s.chosen = i.to_i64(); s.menu = ContextMenuState { open: false, ..s.menu } }
+            .Close => { s.closes += 1; s.menu = ContextMenuState { open: false, ..s.menu } }
+        }
+    }
+}
+
+test "context_menu opens at right-click coordinates, clamps to viewport, roves keys and dismisses on scrim or Escape" {
+    let clamped = bloodlineui.core.context_menu_position(580.0, 470.0, 220.0, 140.0, 600.0, 500.0)
+    assert clamped.x == 380.0 && clamped.y == 360.0
+    let nan_pos = bloodlineui.core.context_menu_position(0.0 / 0.0, -20.0, 200.0, 100.0, 600.0, 500.0)
+    assert nan_pos.x == 0.0 && nan_pos.y == 0.0
+
+    let m = NavContextMenuProbe {}
+    let scene = ui.Scene.open<NavContextMenuMsg>(256, 600.0, 460.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    // Right-click at (180, 140) opens the overlay context menu positioned near (180, 140).
+    let dispatched = ui.engine.dispatch_host_event(nav_right_down_event(180.0, 140.0), mut scene, mut m)
+    let _ = ui.engine.dispatch_host_event(nav_right_up_event(180.0, 140.0), mut scene, mut m)
+    assert dispatched && m.menu.open
+    assert std.f32.abs(m.menu.x - 180.0) <= 1.0 && std.f32.abs(m.menu.y - 140.0) <= 1.0
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let popup = ui.key("ctx").child("overlay").child("anchor").child("popup")
+    let .Some(pr) = scene.rect_of(popup) else { assert false; return }
+    assert std.f32.abs(pr.x - 180.0) <= 1.0 && std.f32.abs(pr.y - 140.0) <= 1.0
+
+    // Keyboard roving inside overlay: Down skips disabled Paste (1) -> Delete (2), Enter picks 2.
+    scene.input(mut m, .Key { key: .Down })
+    assert m.menu.highlighted == 2
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .Enter })
+    assert m.chosen == 2 && !m.menu.open
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    // Reopen and verify clicking scrim over background button dismisses without clicking bg button.
+    let _ = ui.engine.dispatch_host_event(nav_right_down_event(220.0, 180.0), mut scene, mut m)
+    let _ = ui.engine.dispatch_host_event(nav_right_up_event(220.0, 180.0), mut scene, mut m)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.menu.open
+    let .Some(btn_r) = scene.rect_of(ui.key("ctx").child("target").child("canvas").child("btn")) else { assert false; return }
+    scene.input(mut m, .Down { x: btn_r.x + 8.0, y: btn_r.y + 8.0 })
+    scene.input(mut m, .Up { x: btn_r.x + 8.0, y: btn_r.y + 8.0 })
+    assert !m.menu.open && m.closes == 1 && m.target_clicks == 0
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    // Reopen and verify Escape dismisses.
+    let _ = ui.engine.dispatch_host_event(nav_right_down_event(100.0, 120.0), mut scene, mut m)
+    let _ = ui.engine.dispatch_host_event(nav_right_up_event(100.0, 120.0), mut scene, mut m)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.menu.open
+    scene.input(mut m, .Key { key: .Escape })
+    assert !m.menu.open && m.closes == 2
+}
+
+// 6. cascading_submenu: safe-triangle diagonal hover corridor + Right/Left/Up/Down/Escape keyboard nav.
+priv struct NavSubmenuProbe {
+    sub: bloodlineui.core.SubmenuState = bloodlineui.core.SubmenuState {}
+    picked_parent: i64 = -1
+    picked_child: i64 = -1
+    dismissed: u64 = 0
+}
+
+@derive(Copy)
+priv enum NavSubmenuMsg { Event(bloodlineui.core.SubmenuEvent) }
+
+impl ui.App<NavSubmenuMsg> for NavSubmenuProbe {
+    fn draw(s: NavSubmenuProbe, mut v: ui.View<NavSubmenuMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let entries = [
+            SubmenuEntry {
+                id: "export", title: "Export",
+                children: [
+                    MenuAction { id: "pdf", title: "PDF" },
+                    MenuAction { id: "locked", title: "EPS", unavailable: true },
+                    MenuAction { id: "svg", title: "SVG" }
+                ]
+            },
+            SubmenuEntry { id: "rename", title: "Rename" },
+            SubmenuEntry { id: "info", title: "Info" }
+        ]
+        v.col("wrap", ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            cascading_submenu(mut v, "casc", entries, s.sub, t, { ev => .Event(ev) }, false)
+        }
+    }
+    fn on(mut s: NavSubmenuProbe, msg: NavSubmenuMsg, mut _cmds: ui.Cmds<NavSubmenuMsg>) {
+        match msg {
+            .Event(ev) => {
+                match ev {
+                    .SelectParent(p) => s.picked_parent = p.to_i64()
+                    .SelectChild { parent, child } => { s.picked_parent = parent.to_i64(); s.picked_child = child.to_i64() }
+                    .Dismiss => s.dismissed += 1
+                    _ => ()
+                }
+                s.sub = bloodlineui.core.submenu_reduce(s.sub, ev)
+            }
+        }
+    }
+}
+
+test "cascading_submenu preserves open submenu inside safe-triangle hover corridor and handles Right/Left/Escape" {
+    let sub_rect = bloodlineui.core.Rect { x: 224.0, y: 0.0, w: 220.0, h: 120.0 }
+    let opened_state = bloodlineui.core.SubmenuState { parent_index: 0, open_parent: .Some(0u64), child_index: 0, hover_x: 100.0, hover_y: 20.0, has_hover: true }
+    // Diagonal movement toward submenu stays safe; straight down exits corridor.
+    assert bloodlineui.core.submenu_hover_safe(opened_state, bloodlineui.core.Point { x: 180.0, y: 50.0 }, sub_rect)
+    assert !bloodlineui.core.submenu_hover_safe(opened_state, bloodlineui.core.Point { x: 60.0, y: 80.0 }, sub_rect)
+
+    let m = NavSubmenuProbe {}
+    let scene = ui.Scene.open<NavSubmenuMsg>(256, 640.0, 420.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let casc = ui.key("wrap").child("casc")
+    let export_row = casc.child("parent").child("export")
+    let rename_row = casc.child("parent").child("rename")
+    let .Some(er) = scene.rect_of(export_row) else { assert false; return }
+    let .Some(rr) = scene.rect_of(rename_row) else { assert false; return }
+
+    // Pointer hover onto Export opens submenu and records hover anchor.
+    scene.input(mut m, .Move { x: er.x + 120.0, y: er.y + er.h * 0.5 })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.sub.open_parent == .Some(0u64) && m.sub.has_hover
+    assert scene.rect_of(casc.child("submenu-slot").child("submenu").child("pdf")).is_some()
+
+    // Diagonal move across Rename toward submenu stays inside safe corridor (submenu remains open!).
+    scene.input(mut m, .Move { x: rr.x + rr.w - 16.0, y: rr.y + 8.0 })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.sub.open_parent == .Some(0u64)
+
+    // Moving far left on Rename exits the safe corridor and closes the submenu.
+    scene.input(mut m, .Move { x: rr.x + 12.0, y: rr.y + rr.h * 0.5 })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.sub.open_parent.is_none()
+
+    // Keyboard: Right opens submenu, Down skips unavailable EPS (1) -> SVG (2), Left closes, Escape dismisses.
+    scene.input(mut m, .Focus { id: export_row })
+    scene.input(mut m, .Key { key: .Right })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.sub.open_parent == .Some(0u64)
+    let pdf_row = casc.child("submenu-slot").child("submenu").child("pdf")
+    scene.input(mut m, .Focus { id: pdf_row })
+    scene.input(mut m, .Key { key: .Down })
+    assert m.sub.child_index == 2
+    scene.input(mut m, .Key { key: .Left })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.sub.open_parent.is_none()
+    scene.input(mut m, .Focus { id: export_row })
+    scene.input(mut m, .Key { key: .Escape })
+    assert m.dismissed == 1
+}
+
+// 7. Vertical resizable_split & resizable_multi_split.
+@derive(Copy)
+priv struct NavVerticalSplitProbe { ratio: f32 = 0.4 }
+@derive(Copy)
+priv enum NavVerticalSplitMsg { Resize(f32) }
+
+impl ui.App<NavVerticalSplitMsg> for NavVerticalSplitProbe {
+    fn draw(s: NavVerticalSplitProbe, mut v: ui.View<NavVerticalSplitMsg>) {
+        let t = bloodlineui.core.theme(false)
+        resizable_split(mut v, "vsplit", s.ratio, 0.2, 0.8, t, { r => .Resize(r) },
+            { mut v => text(mut v, "top", "Top pane", t, Text {}) },
+            { mut v => text(mut v, "bottom", "Bottom pane", t, Text {}) },
+            412.0, .Vertical)
+    }
+    fn on(mut s: NavVerticalSplitProbe, msg: NavVerticalSplitMsg, mut _cmds: ui.Cmds<NavVerticalSplitMsg>) {
+        match msg { .Resize(r) => s.ratio = r }
+    }
+}
+
+test "vertical resizable_split supports drag and Up/Down/Home/End keyboard resizing" {
+    let m = NavVerticalSplitProbe {}
+    let scene = ui.Scene.open<NavVerticalSplitMsg>(128, 600.0, 500.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let root = ui.key("vsplit")
+    let handle = root.child("handle")
+    let .Some(r1) = scene.rect_of(root.child("first")) else { assert false; return }
+    let .Some(rh) = scene.rect_of(handle) else { assert false; return }
+    let .Some(r2) = scene.rect_of(root.child("second")) else { assert false; return }
+    assert r1.y + r1.h <= rh.y + 1.0 && rh.y + rh.h <= r2.y + 1.0
+
+    // Keyboard Up/Down/Home/End.
+    scene.input(mut m, .Focus { id: handle })
+    scene.input(mut m, .Key { key: .Down })
+    assert std.f32.abs(m.ratio - 0.45) < 0.001
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .Up })
+    assert std.f32.abs(m.ratio - 0.40) < 0.001
+    scene.input(mut m, .Key { key: .Home })
+    assert std.f32.abs(m.ratio - 0.20) < 0.001
+    scene.input(mut m, .Key { key: .End })
+    assert std.f32.abs(m.ratio - 0.80) < 0.001
+
+    // Drag handle down by 80pt on 400pt usable height -> +0.20 (from 0.40 to 0.60).
+    m.ratio = 0.4
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(hd) = scene.rect_of(handle) else { assert false; return }
+    let hx = hd.x + hd.w * 0.5
+    let hy = hd.y + hd.h * 0.5
+    scene.input(mut m, .Down { x: hx, y: hy })
+    scene.input(mut m, .Move { x: hx, y: hy + 80.0 })
+    scene.input(mut m, .Up { x: hx, y: hy + 80.0 })
+    assert std.f32.abs(m.ratio - 0.60) < 0.01
+}
+
+priv struct NavMultiSplitProbe {
+    fractions: Vec<f32> = [0.3, 0.4, 0.3]
+    axis: bloodlineui.core.SplitAxis = .Horizontal
+}
+
+priv enum NavMultiSplitMsg { Resize(Vec<f32>) }
+
+impl ui.App<NavMultiSplitMsg> for NavMultiSplitProbe {
+    fn draw(s: NavMultiSplitProbe, mut v: ui.View<NavMultiSplitMsg>) {
+        let t = bloodlineui.core.theme(false)
+        resizable_multi_split(mut v, "msplit", 3, s.fractions.view_of(), 0.15, t,
+            { move f => .Resize(move f) },
+            { mut v, idx => text(mut v, "lbl", "Pane $idx", t, Text {}) },
+            if s.axis == .Horizontal { 924.0 } else { 424.0 }, s.axis)
+    }
+    fn on(mut s: NavMultiSplitProbe, msg: NavMultiSplitMsg, mut _cmds: ui.Cmds<NavMultiSplitMsg>) {
+        match msg { .Resize(f) => s.fractions = f.clone() }
+    }
+}
+
+test "resizable_multi_split normalizes fractions, clamps min_fraction, and responds to drag and keyboard" {
+    let norm = bloodlineui.core.multi_split_normalize([0.01, 0.98, 0.01], 3, 0.15)
+    assert norm.len() == 3 && norm[0] >= 0.149 && norm[1] >= 0.149 && norm[2] >= 0.149
+    assert std.f32.abs(norm[0] + norm[1] + norm[2] - 1.0) < 0.001
+
+    let adj = bloodlineui.core.multi_split_adjust([0.3, 0.4, 0.3], 0, 0.5, 0.15)
+    assert std.f32.abs(adj[0] - 0.55) < 0.001 && std.f32.abs(adj[1] - 0.15) < 0.001 && std.f32.abs(adj[2] - 0.3) < 0.001
+
+    let m = NavMultiSplitProbe {}
+    let scene = ui.Scene.open<NavMultiSplitMsg>(256, 960.0, 480.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let h0 = ui.key("msplit").child("handle-0")
+    let h1 = ui.key("msplit").child("handle-1")
+    assert scene.rect_of(h0).is_some() && scene.rect_of(h1).is_some()
+
+    // Keyboard stepping on handle-0 shifts pane 0 & 1 without disturbing pane 2.
+    scene.input(mut m, .Focus { id: h0 })
+    scene.input(mut m, .Key { key: .Right })
+    assert std.f32.abs(m.fractions[0] - 0.35) < 0.001 && std.f32.abs(m.fractions[1] - 0.35) < 0.001 && std.f32.abs(m.fractions[2] - 0.30) < 0.001
+
+    // Drag handle-1 right by 90pt on 900pt usable width -> +0.10 to pane 1, -0.10 to pane 2.
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(h1r) = scene.rect_of(h1) else { assert false; return }
+    let x1 = h1r.x + h1r.w * 0.5
+    let y1 = h1r.y + h1r.h * 0.5
+    scene.input(mut m, .Down { x: x1, y: y1 })
+    scene.input(mut m, .Move { x: x1 + 90.0, y: y1 })
+    scene.input(mut m, .Up { x: x1 + 90.0, y: y1 })
+    assert std.f32.abs(m.fractions[1] - 0.45) < 0.01 && std.f32.abs(m.fractions[2] - 0.20) < 0.01
+
+    // Vertical 3-pane split responds to Up/Down/Home keys cleanly.
+    m.axis = .Vertical
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Focus { id: h0 })
+    scene.input(mut m, .Key { key: .Home })
+    assert std.f32.abs(m.fractions[0] - 0.15) < 0.001
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Focus { id: h0 })
+    scene.input(mut m, .Key { key: .Down })
+    assert std.f32.abs(m.fractions[0] - 0.20) < 0.001
+}
+
+// 8. dock_area: tab switch, close, keyboard nav, drag reorder/reparent, zoom/restore.
+priv struct NavDockProbe {
+    panes: Vec<DockPane> = []
+    zoomed: Option<u64> = .None
+}
+
+@derive(Copy)
+priv enum NavDockMsg { Act(DockAction) }
+
+impl ui.App<NavDockMsg> for NavDockProbe {
+    fn draw(s: NavDockProbe, mut v: ui.View<NavDockMsg>) {
+        let t = bloodlineui.core.theme(false)
+        dock_area(mut v, "dock", s.panes.view_of(), s.zoomed, t, { a => .Act(a) },
+            { mut v, pi, _ti, tab_id => text(mut v, "doc", "Pane $pi: $tab_id", t, Text { fill: true }) },
+            800.0, .Horizontal)
+    }
+    fn on(mut s: NavDockProbe, msg: NavDockMsg, mut _cmds: ui.Cmds<NavDockMsg>) {
+        match msg {
+            .Act(a) => {
+                let (next_panes, next_zoom) = dock_apply(s.panes.view_of(), s.zoomed, a)
+                s.panes = move next_panes
+                s.zoomed = next_zoom
+            }
+        }
+    }
+}
+
+priv fn nav_sample_dock_panes() -> Vec<DockPane> {
+    [
+        DockPane {
+            id: "left", title: "Editor", active_tab: 0,
+            tabs: [
+                DockTab { id: "t0", title: "Main", closable: false },
+                DockTab { id: "t1", title: "Nav", closable: true },
+                DockTab { id: "t2", title: "Tests", closable: true }
+            ]
+        },
+        DockPane {
+            id: "right", title: "Output", active_tab: 0,
+            tabs: [
+                DockTab { id: "r0", title: "Logs", closable: true }
+            ]
+        }
+    ]
+}
+
+test "dock_area supports tab switching, keyboard nav, close, drag reorder/reparent and pane zoom/restore" {
+    let m = NavDockProbe { panes: nav_sample_dock_panes(), zoomed: .None }
+    let scene = ui.Scene.open<NavDockMsg>(512, 820.0, 420.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let dock = ui.key("dock")
+    let left_tabs = dock.child("left").child("tabbar").child("tabs")
+    assert scene.rect_of(dock.child("left")).is_some()
+    assert scene.rect_of(dock.child("right")).is_some()
+    // Non-closable t0 has no close button; closable t1 has one.
+    assert scene.rect_of(left_tabs.child("t0").child("close")).is_none()
+    assert scene.rect_of(left_tabs.child("t1").child("close")).is_some()
+
+    // Real pointer click on tab t1 switches active tab even with drag-to-reorder attached.
+    let .Some(t1_click) = scene.rect_of(left_tabs.child("t1").child("select")) else { assert false; return }
+    scene.input(mut m, .Down { x: t1_click.x + t1_click.w * 0.5, y: t1_click.y + t1_click.h * 0.5 })
+    scene.input(mut m, .Up { x: t1_click.x + t1_click.w * 0.5, y: t1_click.y + t1_click.h * 0.5 })
+    assert m.panes[0].active_tab == 1
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    // Keyboard tab navigation: Right -> 2, Home -> 0, End -> 2.
+    scene.input(mut m, .Focus { id: left_tabs.child("t1").child("select") })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.panes[0].active_tab == 2
+    scene.input(mut m, .Key { key: .Home })
+    assert m.panes[0].active_tab == 0
+
+    // Drag tab t0 right by one tab width -> reorders t0 after t1.
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(t0r) = scene.rect_of(left_tabs.child("t0").child("select")) else { assert false; return }
+    let drag_dx = std.f32.max(54.0, t0r.w)
+    scene.input(mut m, .Down { x: t0r.x + 8.0, y: t0r.y + t0r.h * 0.5 })
+    scene.input(mut m, .Move { x: t0r.x + 8.0 + drag_dx, y: t0r.y + t0r.h * 0.5 })
+    scene.input(mut m, .Up { x: t0r.x + 8.0 + drag_dx, y: t0r.y + t0r.h * 0.5 })
+    assert m.panes[0].tabs[0].id == "t1" && m.panes[0].tabs[1].id == "t0"
+
+    // Drag tab t1 far across into right pane -> reparents t1 from pane 0 to pane 1.
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(t1r) = scene.rect_of(left_tabs.child("t1").child("select")) else { assert false; return }
+    scene.input(mut m, .Down { x: t1r.x + 8.0, y: t1r.y + t1r.h * 0.5 })
+    scene.input(mut m, .Move { x: t1r.x + 260.0, y: t1r.y + t1r.h * 0.5 })
+    scene.input(mut m, .Up { x: t1r.x + 260.0, y: t1r.y + t1r.h * 0.5 })
+    assert m.panes[0].tabs.len() == 2 && m.panes[1].tabs.len() == 2 && m.panes[1].tabs[1].id == "t1"
+
+    // Close tab t2 in pane 0.
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: left_tabs.child("t2").child("close") })
+    assert m.panes[0].tabs.len() == 1 && m.panes[0].tabs[0].id == "t0"
+
+    // Zoom pane 0 hides pane 1; clicking zoom again restores both panes.
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: dock.child("left").child("tabbar").child("zoom") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.zoomed == .Some(0u64)
+    assert scene.rect_of(dock.child("left")).is_some() && scene.rect_of(dock.child("right")).is_none()
+    scene.input(mut m, .Activate { id: dock.child("left").child("tabbar").child("zoom") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.zoomed.is_none() && scene.rect_of(dock.child("right")).is_some()
+}
+
+// 9. Layout lint verification (zero v.width() viewport reads, zero layout/text findings).
+@derive(Copy)
+priv struct NavLintProbe {}
+@derive(Copy)
+priv enum NavLintMsg { Noop }
+
+impl ui.App<NavLintMsg> for NavLintProbe {
+    fn draw(_s: NavLintProbe, mut v: ui.View<NavLintMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let routes = [
+            Destination { id: "a", title: "Overview", compact: "O" },
+            Destination { id: "b", title: "Settings", compact: "S" }
+        ]
+        let files = [
+            OpenFile { id: "f0", title: "main.blood" },
+            OpenFile { id: "f1", title: "nav.blood" }
+        ]
+        let tree = [
+            TreeEntry { id: "root", title: "src", folder: true, expanded: true },
+            TreeEntry { id: "leaf", title: "nav.blood", level: 1 }
+        ]
+        let panes = nav_sample_dock_panes()
+        v.col("stage", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            mode_header(mut v, "modes", routes, "a", t) { _ => .Noop }
+            document_strip(mut v, "strip", files, "f0", t, { _ => .Noop }, { _ => .Noop })
+            v.row("row", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+                route_rail(mut v, "rail", routes, "a", t) { _ => .Noop }
+                v.col("tree-col", ui.Box { w: .Fill }) { mut v =>
+                    hierarchy_index(mut v, "tree", tree, "leaf", t, { _ => .Noop }, { _ => .Noop })
+                }
+            }
+            resizable_split(mut v, "hsplit", 0.4, 0.2, 0.8, t, { _ => .Noop },
+                { mut v => text(mut v, "l", "Left", t, Text {}) },
+                { mut v => text(mut v, "r", "Right", t, Text {}) }, 840.0, .Horizontal)
+            resizable_split(mut v, "vsplit", 0.5, 0.2, 0.8, t, { _ => .Noop },
+                { mut v => text(mut v, "t", "Top", t, Text {}) },
+                { mut v => text(mut v, "b", "Bottom", t, Text {}) }, 160.0, .Vertical)
+            resizable_multi_split(mut v, "msplit", 3, [0.3, 0.4, 0.3], 0.15, t, { move _ => .Noop },
+                { mut v, idx => text(mut v, "p", "Pane $idx", t, Text {}) }, 840.0, .Horizontal)
+            dock_area(mut v, "dock", panes.view_of(), .None, t, { _ => .Noop },
+                { mut v, _p, _t, id => text(mut v, "c", id, t, Text {}) }, 840.0, .Horizontal)
+        }
+    }
+    fn on(mut _s: NavLintProbe, _msg: NavLintMsg, mut _cmds: ui.Cmds<NavLintMsg>) {}
+}
+
+test "navigation components pass ui.lint_layout with check_viewport_read and check_text_below_6pt" {
+    let m = NavLintProbe {}
+    let scene = ui.Scene.open<NavLintMsg>(512, 920.0, 960.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let cfg = ui.LayoutLintConfig {
+        viewport: ui.Rect.new(0.0, 0.0, 920.0, 960.0),
+        theme: .Light,
+        check_viewport_read: true,
+        check_text_below_6pt: true
+    }
+    let findings = ui.lint_layout(scene, cfg)
+    assert findings.is_empty()
+}
+
+// 10. Visual alignment & concentric geometry invariants for unified split/compound rows and RTL sidebar_group.
+@derive(Copy)
+priv struct CompoundAlignProbe {
+    expanded: bool = false
+    rtl: bool = false
+    glass: bool = false
+}
+
+@derive(Copy)
+priv enum CompoundAlignMsg { Toggle, Noop }
+
+impl ui.App<CompoundAlignMsg> for CompoundAlignProbe {
+    fn draw(s: CompoundAlignProbe, mut v: ui.View<CompoundAlignMsg>) {
+        let base = if s.glass { bloodlineui.core.theme_styled(false, .LiquidGlass, .Zh) } else { bloodlineui.core.theme(false, .Zh) }
+        let t = base.with_rtl(s.rtl)
+        let files = [OpenFile { id: "f0", title: "forms.blood" }]
+        let tree = [
+            TreeEntry { id: "dir", title: "packages", folder: true, expanded: true },
+            TreeEntry { id: "leaf", title: "sidebar.blood", level: 1 }
+        ]
+        let panes = nav_sample_dock_panes()
+        let opts = [FormOption { key: "o0", title: "Forms" }]
+        v.col("stage", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            v.col("sidebar", ui.Box { w: .Fixed { pt: 232.0 }, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                sidebar_group(mut v, "forms", "表单与控件", SidebarGroup { current: true, expanded: s.expanded },
+                    t, .Toggle, { mut v, ink => icon(mut v, "sym", .Layers, 16.0, ink) }) { mut v =>
+                    sidebar_item(mut v, "child", "输入框", false, t, .Noop)
+                }
+            }
+            document_strip(mut v, "strip", files, "f0", t, { _ => .Noop }, { _ => .Noop })
+            hierarchy_index(mut v, "tree", tree, "dir", t, { _ => .Noop }, { _ => .Noop })
+            dock_area(mut v, "dock", panes.view_of(), .None, t, { _ => .Noop },
+                { mut v, _p, _t, id => text(mut v, "c", id, t, Text {}) }, 720.0, .Horizontal)
+            tag(mut v, "chip", "Accent", .Accent, t, true, .Some(.Noop), .Some(.Noop))
+            form_multi_combobox(mut v, "multi", "Tags", "Pick tags", opts, [0u64], "", true, t,
+                .Noop, { move _ => .Noop }, { _ => .Noop }, .Noop)
+        }
+    }
+    fn on(mut s: CompoundAlignProbe, msg: CompoundAlignMsg, mut _cmds: ui.Cmds<CompoundAlignMsg>) {
+        match msg {
+            .Toggle => s.expanded = !s.expanded
+            .Noop => ()
+        }
+    }
+}
+
+priv fn assert_nested_aligned(outer: ui.Rect, primary: ui.Rect, secondary: ui.Rect, expected_inset: f32) {
+    assert std.f32.abs(primary.h - secondary.h) < 0.5
+    assert std.f32.abs(primary.y - secondary.y) < 0.5
+    assert std.f32.abs((primary.y - outer.y) - expected_inset) < 1.0
+    assert std.f32.abs((outer.y + outer.h) - (primary.y + primary.h) - expected_inset) < 1.0
+    assert primary.x >= outer.x && secondary.x >= outer.x
+    assert primary.x + primary.w <= outer.x + outer.w + 0.5
+    assert secondary.x + secondary.w <= outer.x + outer.w + 0.5
+}
+
+test "compound split rows enforce unified pill geometry, concentric heights and RTL sidebar_group parity" {
+    let m = CompoundAlignProbe {}
+    let scene = ui.Scene.open<CompoundAlignMsg>(512, 820.0, 960.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let stage = ui.key("stage")
+
+    // 1. sidebar_group: single unified 40pt pill header (no nested "open" or "toggle" buttons); clicking anywhere toggles.
+    let sg_hdr = stage.child("sidebar").child("forms").child("header")
+    let .Some(hdr_r) = scene.rect_of(sg_hdr) else { assert false; return }
+    let .Some(title_r) = scene.rect_of(sg_hdr.child("title")) else { assert false; return }
+    let .Some(chev_r) = scene.rect_of(sg_hdr.child("chevron")) else { assert false; return }
+    assert scene.rect_of(sg_hdr.child("open")).is_none()
+    assert scene.rect_of(sg_hdr.child("toggle")).is_none()
+    assert std.f32.abs(hdr_r.h - bloodlineui.core.ROW_HEIGHT) < 0.5
+    assert title_r.x < chev_r.x
+    // Pointer click on left title area immediately expands on first click, second click collapses.
+    scene.input(mut m, .Down { x: title_r.x + 8.0, y: title_r.y + title_r.h * 0.5 })
+    scene.input(mut m, .Up { x: title_r.x + 8.0, y: title_r.y + title_r.h * 0.5 })
+    assert m.expanded
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Down { x: chev_r.x + chev_r.w * 0.5, y: chev_r.y + chev_r.h * 0.5 })
+    scene.input(mut m, .Up { x: chev_r.x + chev_r.w * 0.5, y: chev_r.y + chev_r.h * 0.5 })
+    assert !m.expanded
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    // 2. document_strip file_row: unified 40pt pill enclosing concentric 34pt "file" & "close-file".
+    let f0 = stage.child("strip").child("f0")
+    let .Some(f0_r) = scene.rect_of(f0) else { assert false; return }
+    let .Some(file_r) = scene.rect_of(f0.child("file")) else { assert false; return }
+    let .Some(close_r) = scene.rect_of(f0.child("close-file")) else { assert false; return }
+    assert_nested_aligned(f0_r, file_r, close_r, 3.0)
+
+    // 3. hierarchy_index: unified 40pt pill enclosing concentric 34pt "disclosure" & "select".
+    let dir_row = stage.child("tree").child("dir")
+    let .Some(dir_r) = scene.rect_of(dir_row) else { assert false; return }
+    let .Some(disc_r) = scene.rect_of(dir_row.child("disclosure")) else { assert false; return }
+    let .Some(sel_r) = scene.rect_of(dir_row.child("select")) else { assert false; return }
+    assert_nested_aligned(dir_r, disc_r, sel_r, 3.0)
+
+    // 4. dock_area tab: unified 30pt pill enclosing concentric 24pt "select" & "close".
+    let tab1 = stage.child("dock").child("left").child("tabbar").child("tabs").child("t1")
+    let .Some(t1_r) = scene.rect_of(tab1) else { assert false; return }
+    let .Some(t1_sel) = scene.rect_of(tab1.child("select")) else { assert false; return }
+    let .Some(t1_cls) = scene.rect_of(tab1.child("close")) else { assert false; return }
+    assert_nested_aligned(t1_r, t1_sel, t1_cls, 3.0)
+
+    // 5. tag: equal-height 20pt "select" & "remove" centered inside 24pt chip.
+    let chip = stage.child("chip")
+    let .Some(chip_r) = scene.rect_of(chip) else { assert false; return }
+    let .Some(csel_r) = scene.rect_of(chip.child("select")) else { assert false; return }
+    let .Some(crem_r) = scene.rect_of(chip.child("remove")) else { assert false; return }
+    assert_nested_aligned(chip_r, csel_r, crem_r, 2.0)
+
+    // 6. form_multi_combobox: toggle button sits concentrically inside trigger-bar.
+    let mbar = stage.child("multi").child("trigger-bar")
+    let .Some(mbar_r) = scene.rect_of(mbar) else { assert false; return }
+    let .Some(mtog_r) = scene.rect_of(mbar.child("toggle")) else { assert false; return }
+    assert mtog_r.x >= mbar_r.x && mtog_r.x + mtog_r.w <= mbar_r.x + mbar_r.w + 0.5
+    assert mtog_r.y >= mbar_r.y && mtog_r.y + mtog_r.h <= mbar_r.y + mbar_r.h + 0.5
+
+    // 7. LTR vs RTL keyboard disclosure parity on unified sidebar_group header.
+    scene.input(mut m, .Focus { id: sg_hdr })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.expanded
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .Left })
+    assert !m.expanded
+
+    m.rtl = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(title_rtl) = scene.rect_of(sg_hdr.child("title")) else { assert false; return }
+    let .Some(chev_rtl) = scene.rect_of(sg_hdr.child("chevron")) else { assert false; return }
+    assert chev_rtl.x < title_rtl.x
+    scene.input(mut m, .Focus { id: sg_hdr })
+    scene.input(mut m, .Key { key: .Left })
+    assert m.expanded
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .Right })
+    assert !m.expanded
+
+    // 8. RTL sidebar_group items indent from physical right (no double-mirroring).
+    m.expanded = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let items = stage.child("sidebar").child("forms").child("items")
+    let .Some(items_r) = scene.rect_of(items) else { assert false; return }
+    let .Some(item_r) = scene.rect_of(items.child("child")) else { assert false; return }
+    let left_pad = item_r.x - items_r.x
+    let right_pad = (items_r.x + items_r.w) - (item_r.x + item_r.w)
+    assert right_pad >= bloodlineui.core.SPACE_XL - 1.0 && left_pad <= 1.0
+
+    // 9. LiquidGlass compound rows keep whole-row hover on outer container and ZERO nested inner hover_bg halo.
+    m.rtl = false
+    m.glass = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let inner_ids = [f0.child("file"), dir_row.child("select"), tab1.child("select"), chip.child("select")]
+    let outer_ids = [f0, dir_row, tab1, chip]
+    let inner_seen = 0u64
+    let outer_seen = 0u64
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        for inner_id in inner_ids {
+            if nid == inner_id {
+                assert st.hover_bg.is_none()
+                inner_seen += 1
+            }
+        }
+        for outer_id in outer_ids {
+            if nid == outer_id {
+                assert st.hover_bg.is_some()
+                outer_seen += 1
+            }
+        }
+    }
+    assert inner_seen == 4u64 && outer_seen == 4u64
+}
+
+test "cascading_submenu clears stale open_parent on HighlightParent and dock_area stacks cleanly at 640pt" {
+    // 1. Moving parent highlight away from an open submenu clears stale open_parent.
+    let st = bloodlineui.core.SubmenuState { parent_index: 0, open_parent: .Some(0u64), child_index: 1, has_hover: true }
+    let moved = bloodlineui.core.submenu_reduce(st, .HighlightParent(1u64))
+    assert moved.parent_index == 1u64 && moved.open_parent.is_none() && !moved.has_hover
+    let kept = bloodlineui.core.submenu_reduce(st, .HighlightParent(0u64))
+    assert kept.open_parent == .Some(0u64)
+
+    // 2. dock_area with 2 panes stays horizontal at 800pt stage width.
+    let m = NavDockProbe { panes: nav_sample_dock_panes(), zoomed: .None }
+    let scene = ui.Scene.open<NavDockMsg>(512, 820.0, 600.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(p0) = scene.rect_of(ui.key("dock").child("left")) else { assert false; return }
+    let .Some(p1) = scene.rect_of(ui.key("dock").child("right")) else { assert false; return }
+    assert p0.x < p1.x
+}
+
+priv struct NarrowDockProbe {
+    panes: Vec<DockPane> = []
+}
+
+impl ui.App<NavDockMsg> for NarrowDockProbe {
+    fn draw(s: NarrowDockProbe, mut v: ui.View<NavDockMsg>) {
+        let t = bloodlineui.core.theme(false)
+        dock_area(mut v, "dock", s.panes.view_of(), .None, t, { a => .Act(a) },
+            { mut v, pi, _ti, tab_id => text(mut v, "doc", "Pane $pi: $tab_id", t, Text { fill: true }) },
+            580.0, .Horizontal)
+    }
+    fn on(mut _s: NarrowDockProbe, _msg: NavDockMsg, mut _cmds: ui.Cmds<NavDockMsg>) {}
+}
+
+test "dock_area stacks 2 panes vertically at 580pt narrow stage width" {
+    let m = NarrowDockProbe { panes: nav_sample_dock_panes() }
+    let scene = ui.Scene.open<NavDockMsg>(512, 600.0, 640.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(p0) = scene.rect_of(ui.key("dock").child("left")) else { assert false; return }
+    let .Some(p1) = scene.rect_of(ui.key("dock").child("right")) else { assert false; return }
+    assert p0.y + p0.h <= p1.y + 0.5 && std.f32.abs(p0.x - p1.x) < 1.0
+}
+
+@derive(Copy)
+priv struct NavCraftProbe {
+    glass: bool = false
+    open_row: u64 = 1
+}
+
+impl ui.App<NavLintMsg> for NavCraftProbe {
+    fn draw(s: NavCraftProbe, mut v: ui.View<NavLintMsg>) {
+        let t = if s.glass { bloodlineui.core.theme_styled(false, .LiquidGlass) } else { bloodlineui.core.theme(false) }
+        let entries = [
+            SubmenuEntry { id: "new", title: "New" },
+            SubmenuEntry {
+                id: "export", title: "Export as",
+                children: [
+                    MenuAction { id: "pdf", title: "PDF", section: "Print" },
+                    MenuAction { id: "md", title: "Markdown", section: "Source" }
+                ]
+            },
+            SubmenuEntry {
+                id: "share", title: "Share",
+                children: [
+                    MenuAction { id: "ro", title: "Read-only", checked: true }
+                ]
+            }
+        ]
+        let menu_items = [
+            MenuAction { id: "rename", title: "Rename", section: "Edit" },
+            MenuAction { id: "copy", title: "Copy" }
+        ]
+        let checked_items = [
+            MenuAction { id: "wrap", title: "Word wrap", checked: true },
+            MenuAction { id: "minimap", title: "Minimap" }
+        ]
+        let cmds = [PaletteCommand { id: "open", title: "Open file" }]
+        let panes = nav_sample_dock_panes()
+        v.col("wrap", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            command_palette(mut v, "pal", "", cmds, 0, t, { move _ => .Noop }, { _ => .Noop }, { _ => .Noop }, .Noop, false)
+            action_menu_overlay(mut v, "plain-menu", "Plain", true, menu_items, 0, t, .Noop, { _ => .Noop }, { _ => .Noop }, .Noop, .Overlay)
+            action_menu(mut v, "chk-menu", "Checked", true, checked_items, t, .Noop, { _ => .Noop }, .Noop)
+            cascading_submenu(mut v, "casc", entries, bloodlineui.core.SubmenuState { parent_index: s.open_row, open_parent: .Some(s.open_row) }, t, { _ => .Noop }, s.glass)
+            resizable_multi_split(mut v, "ms", 3, [0.3, 0.4, 0.3], 0.15, t, { move _ => .Noop },
+                { mut v, idx => text(mut v, "p", if idx == 0 { "Short" } else { "Longer pane content" }, t, Text { fill: true }) },
+                760.0, .Horizontal)
+            drawer_sheet(mut v, "dr", true, "Settings", 240.0, t, .Noop,
+                { mut v => text(mut v, "m", "Host", t, Text {}) },
+                { mut v => text(mut v, "s", "Body", t, Text {}) }, 760.0, .Right)
+            dock_area(mut v, "dock", panes.view_of(), .None, t, { _ => .Noop },
+                { mut v, _p, _t, id => text(mut v, "c", id, t, Text {}) }, 760.0, .Horizontal)
+        }
+    }
+    fn on(mut _s: NavCraftProbe, _msg: NavLintMsg, mut _cmds: ui.Cmds<NavLintMsg>) {}
+}
+
+test "navigation craft: submenu vertical offset, conditional check-lane, uniform multi-split, flush drawer, dock_area 260pt + shaded tabbar, muted palette placeholder & glass shadows" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<NavLintMsg>(1024, 840.0, 1800.0)
+    scene.prefer(.Instant)
+
+    let m = NavCraftProbe { glass: false, open_row: 1 }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let wrap = ui.key("wrap")
+    let t = bloodlineui.core.theme(false)
+
+    // 1. Submenu vertically aligns with parent row 1 (offset ~36pt below parent top).
+    let .Some(par_r) = scene.rect_of(wrap.child("casc").child("parent")) else { assert false; return }
+    let .Some(sub_r) = scene.rect_of(wrap.child("casc").child("submenu-slot").child("submenu")) else { assert false; return }
+    assert sub_r.y >= par_r.y + 30.0
+
+    // 2. Conditional check-lane: omitted when no items are checked, present when an item is checked.
+    assert scene.rect_of(wrap.child("plain-menu").child("popup").child("rename").child("check-lane")).is_none()
+    assert scene.rect_of(wrap.child("casc").child("submenu-slot").child("submenu").child("pdf").child("check-lane")).is_none()
+    assert scene.rect_of(wrap.child("chk-menu").child("popup").child("wrap").child("check-lane")).is_some()
+
+    // 3. resizable_multi_split horizontal panes share uniform >= 220pt height.
+    let .Some(mp0) = scene.rect_of(wrap.child("ms").child("pane-0")) else { assert false; return }
+    let .Some(mp1) = scene.rect_of(wrap.child("ms").child("pane-1")) else { assert false; return }
+    let .Some(mp2) = scene.rect_of(wrap.child("ms").child("pane-2")) else { assert false; return }
+    assert mp0.h >= 220.0 && std.f32.abs(mp0.h - mp1.h) < 1.0 && std.f32.abs(mp1.h - mp2.h) < 1.0
+
+    // 4. drawer_sheet main fills flush >= 260pt height matching sheet.
+    let .Some(dr_main) = scene.rect_of(wrap.child("dr").child("main")) else { assert false; return }
+    let .Some(dr_sheet) = scene.rect_of(wrap.child("dr").child("layer").child("sheet")) else { assert false; return }
+    assert dr_main.h >= 260.0 && std.f32.abs(dr_main.h - dr_sheet.h) <= 1.0
+
+    // 5. dock_area pane has >= 260pt workspace height and shaded tabbar header.
+    let .Some(dp0) = scene.rect_of(wrap.child("dock").child("left")) else { assert false; return }
+    assert dp0.h >= 260.0
+    let tabbar_id = wrap.child("dock").child("left").child("tabbar")
+    let pal_q_id = wrap.child("pal").child("search").child("query")
+    let tabbar_shaded = false
+    let pal_muted = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == tabbar_id { tabbar_shaded = st.bg.is_some() }
+        if nid == pal_q_id { pal_muted = st.color == .Some(color(t.muted)) }
+    }
+    assert tabbar_shaded && pal_muted
+
+    // 6. LiquidGlass overlays wrap action_menu_overlay and cascading_submenu with outer drop shadows.
+    m.glass = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let menu_sh = wrap.child("plain-menu").child("popup-shadow")
+    let par_sh = wrap.child("casc").child("parent-shadow")
+    let sub_sh = wrap.child("casc").child("submenu-slot").child("submenu-shadow")
+    let has_menu_sh = false
+    let has_par_sh = false
+    let has_sub_sh = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == menu_sh { has_menu_sh = st.shadow_blur > 0.0 }
+        if nid == par_sh { has_par_sh = st.shadow_blur > 0.0 }
+        if nid == sub_sh { has_sub_sh = st.shadow_blur > 0.0 }
+    }
+    assert has_menu_sh && has_par_sh && has_sub_sh
+}
+
+// 11. Live .Move drag resize (zero drift across multi-frame redraws) + 1px hairline inside 8pt split handles.
+@derive(Copy)
+priv struct NavLiveHorizSplitProbe { ratio: f32 = 0.4 }
+
+impl ui.App<NavVerticalSplitMsg> for NavLiveHorizSplitProbe {
+    fn draw(s: NavLiveHorizSplitProbe, mut v: ui.View<NavVerticalSplitMsg>) {
+        let t = bloodlineui.core.theme(false)
+        resizable_split(mut v, "hsplit", s.ratio, 0.2, 0.8, t, { r => .Resize(r) },
+            { mut v => text(mut v, "l", "Left", t, Text {}) },
+            { mut v => text(mut v, "r", "Right", t, Text {}) },
+            808.0, .Horizontal)
+    }
+    fn on(mut s: NavLiveHorizSplitProbe, msg: NavVerticalSplitMsg, mut _cmds: ui.Cmds<NavVerticalSplitMsg>) {
+        match msg { .Resize(r) => s.ratio = r }
+    }
+}
+
+test "resizable_split and resizable_multi_split emit live .Move updates with zero drift and 1px hairline handles" {
+    let shell = ui.FakeShell {}
+
+    // 1. Horizontal resizable_split: 8pt hit zone enclosing full-height 1px hairline; live multi-frame drag with redraws.
+    let hm = NavLiveHorizSplitProbe { ratio: 0.4 }
+    let hscene = ui.Scene.open<NavVerticalSplitMsg>(256, 808.0, 320.0)
+    hscene.prefer(.Instant)
+    let _ = hscene.step_outline(hm, mut shell, ui.OutlineText {})
+    let h_handle = ui.key("hsplit").child("handle")
+    let h_grip = h_handle.child("grip")
+    let .Some(hr) = hscene.rect_of(h_handle) else { assert false; return }
+    let .Some(gr) = hscene.rect_of(h_grip) else { assert false; return }
+    assert std.f32.abs(hr.w - 8.0) < 0.05 && std.f32.abs(gr.w - 1.0) < 0.05 && std.f32.abs(gr.h - hr.h) < 1.0
+
+    let hx = hr.x + hr.w * 0.5
+    let hy = hr.y + hr.h * 0.5
+    hscene.input(mut hm, .Down { x: hx, y: hy })
+    // Move +80pt on 800pt usable width -> live update to 0.50 BEFORE .Up.
+    hscene.input(mut hm, .Move { x: hx + 80.0, y: hy })
+    assert std.f32.abs(hm.ratio - 0.50) < 0.005
+    let _ = hscene.step_outline(hm, mut shell, ui.OutlineText {})
+    // Continue dragging +160pt total after redraw -> exact 0.60 (zero double-count drift!).
+    hscene.input(mut hm, .Move { x: hx + 160.0, y: hy })
+    assert std.f32.abs(hm.ratio - 0.60) < 0.005
+    let _ = hscene.step_outline(hm, mut shell, ui.OutlineText {})
+    // Reverse back to -80pt from start -> exact 0.30, then release -> remains 0.30.
+    hscene.input(mut hm, .Move { x: hx - 80.0, y: hy })
+    assert std.f32.abs(hm.ratio - 0.30) < 0.005
+    let _ = hscene.step_outline(hm, mut shell, ui.OutlineText {})
+    hscene.input(mut hm, .Up { x: hx - 80.0, y: hy })
+    assert std.f32.abs(hm.ratio - 0.30) < 0.005
+
+    // 2. Vertical resizable_split: full-width 1px hairline + live .Move update across redraws.
+    let vm = NavVerticalSplitProbe { ratio: 0.4 }
+    let vscene = ui.Scene.open<NavVerticalSplitMsg>(256, 600.0, 500.0)
+    vscene.prefer(.Instant)
+    let _ = vscene.step_outline(vm, mut shell, ui.OutlineText {})
+    let v_handle = ui.key("vsplit").child("handle")
+    let .Some(vr) = vscene.rect_of(v_handle) else { assert false; return }
+    let .Some(vgr) = vscene.rect_of(v_handle.child("grip")) else { assert false; return }
+    assert std.f32.abs(vr.h - 8.0) < 0.05 && std.f32.abs(vgr.h - 1.0) < 0.05 && std.f32.abs(vgr.w - vr.w) < 1.0
+    let vx = vr.x + vr.w * 0.5
+    let vy = vr.y + vr.h * 0.5
+    vscene.input(mut vm, .Down { x: vx, y: vy })
+    vscene.input(mut vm, .Move { x: vx, y: vy + 40.4 })
+    assert std.f32.abs(vm.ratio - 0.50) < 0.005
+    let _ = vscene.step_outline(vm, mut shell, ui.OutlineText {})
+    vscene.input(mut vm, .Move { x: vx, y: vy + 80.8 })
+    assert std.f32.abs(vm.ratio - 0.60) < 0.005
+    vscene.input(mut vm, .Up { x: vx, y: vy + 80.8 })
+    assert std.f32.abs(vm.ratio - 0.60) < 0.005
+
+    // 3. resizable_multi_split: live .Move update across redraws + clamp + release with zero drift.
+    let mm = NavMultiSplitProbe { fractions: [0.3, 0.4, 0.3], axis: .Horizontal }
+    let mscene = ui.Scene.open<NavMultiSplitMsg>(256, 960.0, 480.0)
+    mscene.prefer(.Instant)
+    let _ = mscene.step_outline(mm, mut shell, ui.OutlineText {})
+    let mh0 = ui.key("msplit").child("handle-0")
+    let .Some(mhr) = mscene.rect_of(mh0) else { assert false; return }
+    let mx = mhr.x + mhr.w * 0.5
+    let my = mhr.y + mhr.h * 0.5
+    mscene.input(mut mm, .Down { x: mx, y: my })
+    mscene.input(mut mm, .Move { x: mx + 90.8, y: my })
+    assert std.f32.abs(mm.fractions[0] - 0.40) < 0.005 && std.f32.abs(mm.fractions[1] - 0.30) < 0.005
+    let _ = mscene.step_outline(mm, mut shell, ui.OutlineText {})
+    mscene.input(mut mm, .Move { x: mx + 181.6, y: my })
+    assert std.f32.abs(mm.fractions[0] - 0.50) < 0.005 && std.f32.abs(mm.fractions[1] - 0.20) < 0.005
+    let _ = mscene.step_outline(mm, mut shell, ui.OutlineText {})
+    mscene.input(mut mm, .Up { x: mx + 181.6, y: my })
+    assert std.f32.abs(mm.fractions[0] - 0.50) < 0.005 && std.f32.abs(mm.fractions[2] - 0.30) < 0.005
+}
+
+// 12. Command palette borderless search, quiet ghost keycaps, and 28pt bottom status footer.
+test "command_palette renders borderless search input, quiet ghost shortcuts, and 28pt status footer" {
+    let m = NavOverlayPaletteProbe { open: true, query: "" }
+    let scene = ui.Scene.open<NavOverlayPaletteMsg>(256, 720.0, 520.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let panel = ui.key("stage").child("pal").child("center").child("content").child("panel")
+    let query_id = panel.child("search").child("query")
+    let esc_id = panel.child("search").child("esc")
+    let footer_id = panel.child("footer")
+    let .Some(fr) = scene.rect_of(footer_id) else { assert false; return }
+    assert std.f32.abs(fr.h - 28.0) < 0.5
+    assert scene.rect_of(footer_id.child("count")).is_some()
+    assert scene.rect_of(footer_id.child("hints")).is_some()
+
+    let query_borderless = false
+    let esc_ghost = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == query_id {
+            query_borderless = st.border_w == 0.0 && st.border.is_none() && st.bg == .Some(ui.Color.clear()) && st.hover_bg == .Some(ui.Color.clear()) && st.pressed_bg == .Some(ui.Color.clear())
+        }
+        if nid == esc_id {
+            esc_ghost = st.border_w == 0.0 && st.border.is_none() && st.bg.is_some()
+        }
+    }
+    assert query_borderless && esc_ghost
+}
+
+// 13. drawer_sheet docked edge CornerRadii vs LiquidGlass 8pt floating inset with matching shadow radii.
+@derive(Copy)
+priv struct NavDrawerRadiiProbe {
+    edge: DrawerEdge = .Right
+    preset: bloodlineui.core.StylePreset = .Standard
+}
+
+impl ui.App<NavDrawerMsg> for NavDrawerRadiiProbe {
+    fn draw(s: NavDrawerRadiiProbe, mut v: ui.View<NavDrawerMsg>) {
+        let t = bloodlineui.core.theme_styled(false, s.preset)
+        drawer_sheet(mut v, "drawer", true, "Inspector", 240.0, t, .Close,
+            { mut v => text(mut v, "m", "Host", t, Text {}) },
+            { mut v => text(mut v, "s", "Body", t, Text {}) },
+            720.0, s.edge)
+    }
+    fn on(mut _s: NavDrawerRadiiProbe, _msg: NavDrawerMsg, mut _cmds: ui.Cmds<NavDrawerMsg>) {}
+}
+
+priv fn find_style_radii<Msg>(scene: ui.Scene<Msg>, target: ui.Id) -> Option<ui.CornerRadii> {
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == target {
+            return scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()].radii
+        }
+    }
+    .None
+}
+
+test "drawer_sheet flattens docked-edge CornerRadii in Standard and insets 8pt with all-4 rounded radii in LiquidGlass" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<NavDrawerMsg>(256, 720.0, 480.0)
+    scene.prefer(.Instant)
+    let sheet_id = ui.key("drawer").child("layer").child("sheet")
+    let shadow_id = ui.key("drawer").child("sheet-shadow-layer").child("sheet-shadow")
+    let std_r = bloodlineui.core.preset_popup_radius(bloodlineui.core.theme(false))
+
+    // Right: top-left & bottom-left rounded only.
+    let m = NavDrawerRadiiProbe { edge: .Right, preset: .Standard }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert find_style_radii(scene, sheet_id) == .Some(ui.CornerRadii.new(std_r, 0.0, 0.0, std_r))
+
+    // Left: top-right & bottom-right rounded only.
+    m.edge = .Left
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert find_style_radii(scene, sheet_id) == .Some(ui.CornerRadii.new(0.0, std_r, std_r, 0.0))
+
+    // Top: bottom-left & bottom-right rounded only.
+    m.edge = .Top
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert find_style_radii(scene, sheet_id) == .Some(ui.CornerRadii.new(0.0, 0.0, std_r, std_r))
+
+    // Bottom: top-left & top-right rounded only.
+    m.edge = .Bottom
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert find_style_radii(scene, sheet_id) == .Some(ui.CornerRadii.new(std_r, std_r, 0.0, 0.0))
+
+    // LiquidGlass: inset 8pt on all sides, all-4 corners rounded on both sheet and outer shadow wrapper.
+    m.edge = .Right
+    m.preset = .LiquidGlass
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let glass_r = bloodlineui.core.preset_popup_radius(bloodlineui.core.theme_styled(false, .LiquidGlass))
+    let expected_glass: Option<ui.CornerRadii> = .Some(ui.CornerRadii.new(glass_r, glass_r, glass_r, glass_r))
+    assert find_style_radii(scene, sheet_id) == expected_glass
+    assert find_style_radii(scene, shadow_id) == expected_glass
+    let .Some(sr) = scene.rect_of(sheet_id) else { assert false; return }
+    let .Some(shr) = scene.rect_of(shadow_id) else { assert false; return }
+    assert sr.y >= 7.5 && (720.0 - (sr.x + sr.w)) >= 7.5
+    assert std.f32.abs(sr.x - shr.x) < 1.0 && std.f32.abs(sr.y - shr.y) < 1.0 && std.f32.abs(sr.h - shr.h) < 1.0
+}
+
+// 14. Sectioned context_menu height clamping prevents bottom viewport clipping.
+@derive(Copy)
+priv struct NavSectionedCtxProbe {
+    menu: ContextMenuState = ContextMenuState { open: true, x: 120.0, y: 310.0, highlighted: 0 }
+}
+
+impl ui.App<NavContextMenuMsg> for NavSectionedCtxProbe {
+    fn draw(s: NavSectionedCtxProbe, mut v: ui.View<NavContextMenuMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let items = [
+            MenuAction { id: "a", title: "Cut", section: "Clipboard" },
+            MenuAction { id: "b", title: "Copy", section: "Clipboard" },
+            MenuAction { id: "c", title: "Rename", section: "File" },
+            MenuAction { id: "d", title: "Duplicate", section: "File" },
+            MenuAction { id: "e", title: "Archive", section: "Danger Zone" },
+            MenuAction { id: "f", title: "Delete", danger: true }
+        ]
+        context_menu(mut v, "ctx", s.menu, items, t,
+            { x, y => .Open(x, y) }, { i => .Highlight(i) }, { i => .Pick(i) }, .Close) { mut v =>
+            v.rect("bg", ui.Box { w: .Fill, h: .Fill })
+        }
+    }
+    fn on(mut _s: NavSectionedCtxProbe, _msg: NavContextMenuMsg, mut _cmds: ui.Cmds<NavContextMenuMsg>) {}
+}
+
+test "sectioned context_menu estimates section headers and dividers so popup clamps inside viewport" {
+    let items = [
+        MenuAction { id: "a", title: "Cut", section: "Clipboard" },
+        MenuAction { id: "b", title: "Copy", section: "Clipboard" },
+        MenuAction { id: "c", title: "Rename", section: "File" },
+        MenuAction { id: "d", title: "Duplicate", section: "File" },
+        MenuAction { id: "e", title: "Archive", section: "Danger Zone" },
+        MenuAction { id: "f", title: "Delete", danger: true }
+    ]
+    let est = context_menu_height(items)
+    assert est > items.len().to_f32() * 38.0 + 16.0
+
+    let m = NavSectionedCtxProbe {}
+    let scene = ui.Scene.open<NavContextMenuMsg>(256, 600.0, 360.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(pr) = scene.rect_of(ui.key("ctx").child("overlay").child("anchor").child("popup")) else { assert false; return }
+    assert pr.y >= 0.0 && pr.y + pr.h <= 360.5
+}
+
+// 15. De-outlined active tabs/rows, unified hairline dock container, zero glass-on-glass, and quiet tab close.
+@derive(Copy)
+priv struct NavQuietChromeProbe {
+    preset: bloodlineui.core.StylePreset = .Standard
+    high_contrast: bool = false
+}
+
+impl ui.App<NavLintMsg> for NavQuietChromeProbe {
+    fn draw(s: NavQuietChromeProbe, mut v: ui.View<NavLintMsg>) {
+        let t = if s.high_contrast { bloodlineui.core.theme_high_contrast(false) } else { bloodlineui.core.theme_styled(false, s.preset) }
+        let routes = [
+            Destination { id: "r0", title: "Overview" },
+            Destination { id: "r1", title: "Settings" }
+        ]
+        let files = [
+            OpenFile { id: "f0", title: "nav.blood" },
+            OpenFile { id: "f1", title: "sidebar.blood" }
+        ]
+        let panes = nav_sample_dock_panes()
+        v.col("wrap", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_SM) }) { mut v =>
+            mode_header(mut v, "modes", routes, "r0", t) { _ => .Noop }
+            document_strip(mut v, "strip", files, "f0", t, { _ => .Noop }, { _ => .Noop })
+            dock_area(mut v, "dock", panes.view_of(), .None, t, { _ => .Noop },
+                { mut v, _p, _t, id => text(mut v, "c", id, t, Text {}) }, 760.0, .Horizontal)
+        }
+    }
+    fn on(mut _s: NavQuietChromeProbe, _msg: NavLintMsg, mut _cmds: ui.Cmds<NavLintMsg>) {}
+}
+
+test "active tabs/rows are borderless in Standard/Elevated, outlined in Editorial/AAA, and dock_area uses unified hairline frame without glass-on-glass" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<NavLintMsg>(512, 820.0, 640.0)
+    scene.prefer(.Instant)
+    let wrap = ui.key("wrap")
+    let mode_active = wrap.child("modes").child("r0")
+    let file_active = wrap.child("strip").child("f0")
+    let dock_id = wrap.child("dock")
+    let dock_active_tab = dock_id.child("left").child("tabbar").child("tabs").child("t0")
+    let dock_inactive_tab = dock_id.child("left").child("tabbar").child("tabs").child("t1")
+    let dock_close = dock_inactive_tab.child("close")
+
+    // Standard: borderless active mode/file/dock tabs, borderless inactive dock tab, quiet close opacity, 1px hairline between panes.
+    let m = NavQuietChromeProbe { preset: .Standard, high_contrast: false }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(lp) = scene.rect_of(dock_id.child("left")) else { assert false; return }
+    let .Some(rp) = scene.rect_of(dock_id.child("right")) else { assert false; return }
+    assert std.f32.abs((rp.x - (lp.x + lp.w)) - 1.0) < 0.5
+    let std_mode_ok = false
+    let std_file_ok = false
+    let std_tab_act_ok = false
+    let std_tab_inact_ok = false
+    let std_close_quiet = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == mode_active { std_mode_ok = st.border_w == 0.0 && st.border.is_none() }
+        if nid == file_active { std_file_ok = st.border_w == 0.0 && st.border.is_none() }
+        if nid == dock_active_tab { std_tab_act_ok = st.border_w == 0.0 && st.border.is_none() }
+        if nid == dock_inactive_tab { std_tab_inact_ok = st.border_w == 0.0 && st.border.is_none() }
+        if nid == dock_close { std_close_quiet = st.opacity < 0.7 && st.hover_opacity == .Some(1.0) }
+    }
+    assert std_mode_ok && std_file_ok && std_tab_act_ok && std_tab_inact_ok && std_close_quiet
+
+    // LiquidGlass: outer dock frame uses glass .Surface, inner active tab stays .Flat (no glass-on-glass).
+    m.preset = .LiquidGlass
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let dock_glass = false
+    let tab_flat = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == dock_id { dock_glass = st.glass == .Surface }
+        if nid == dock_active_tab { tab_flat = st.glass == .Flat && st.border_w == 0.0 }
+    }
+    assert dock_glass && tab_flat
+
+    // Editorial & High-Contrast AAA preserve 1.0 accent outline on active tabs/rows.
+    m.preset = .Editorial
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let ed_t = bloodlineui.core.theme_styled(false, .Editorial)
+    let ed_ok = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == dock_active_tab {
+            let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+            ed_ok = st.border_w == 1.0 && st.border == .Some(color(ed_t.accent))
+        }
+    }
+    assert ed_ok
+
+    m.high_contrast = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let hc_t = bloodlineui.core.theme_high_contrast(false)
+    let hc_ok = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == mode_active {
+            let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+            hc_ok = st.border_w == 1.0 && st.border == .Some(color(hc_t.accent))
+        }
+    }
+    assert hc_ok
+}
+
+// 16. sidebar_item_rich & sidebar_section_label rendering, click dispatch, and preset border discipline.
+@derive(Copy)
+priv struct NavRichSidebarProbe {
+    selected: u64 = 0
+    added: u64 = 0
+    preset: bloodlineui.core.StylePreset = .Elevated
+}
+
+@derive(Copy)
+priv enum NavRichSidebarMsg { Select(u64), AddThread }
+
+impl ui.App<NavRichSidebarMsg> for NavRichSidebarProbe {
+    fn draw(s: NavRichSidebarProbe, mut v: ui.View<NavRichSidebarMsg>) {
+        let t = bloodlineui.core.theme_styled(false, s.preset)
+        v.col("rail", ui.Box { w: .Fixed { pt: 248.0 }, gap: bloodlineui.core.SPACE_XS, pad: ui.Insets.all(bloodlineui.core.SPACE_SM) }) { mut v =>
+            sidebar_section_label(mut v, "sec-threads", "Threads", t,
+                .Some(SidebarSectionAction { glyph: .Plus, label: "New thread", msg: .AddThread }))
+            sidebar_item_rich(mut v, "t0", "Refactor split handles", s.selected == 0,
+                SidebarItemMeta { status: .Some(.Success), badge: "3", meta: "1d" }, t, .Select(0))
+            sidebar_item_rich(mut v, "t1", "Audit dock hairlines", s.selected == 1,
+                SidebarItemMeta { status: .Some(.Warning), meta: "26d" }, t, .Select(1))
+        }
+    }
+    fn on(mut s: NavRichSidebarProbe, msg: NavRichSidebarMsg, mut _cmds: ui.Cmds<NavRichSidebarMsg>) {
+        match msg {
+            .Select(i) => s.selected = i
+            .AddThread => s.added += 1
+        }
+    }
+}
+
+test "sidebar_item_rich and sidebar_section_label render status/badge/meta, handle clicks, and stay borderless in Elevated" {
+    let m = NavRichSidebarProbe {}
+    let scene = ui.Scene.open<NavRichSidebarMsg>(256, 320.0, 400.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let rail = ui.key("rail")
+    let t0 = rail.child("t0")
+    let t1 = rail.child("t1")
+    let sec_act = rail.child("sec-threads").child("action")
+
+    let .Some(dot_r) = scene.rect_of(t0.child("status")) else { assert false; return }
+    let .Some(lbl_r) = scene.rect_of(t0.child("label")) else { assert false; return }
+    let .Some(bdg_r) = scene.rect_of(t0.child("badge")) else { assert false; return }
+    let .Some(meta_r) = scene.rect_of(t0.child("meta")) else { assert false; return }
+    assert dot_r.x < lbl_r.x && lbl_r.x < bdg_r.x && bdg_r.x < meta_r.x
+    assert scene.rect_of(t1.child("badge")).is_none() && scene.rect_of(t1.child("meta")).is_some()
+
+    // Elevated active row is borderless soft fill with subtle shadow (no accent border stroke).
+    let elev_borderless = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == t0 {
+            let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+            elev_borderless = st.border_w == 0.0 && st.shadow_blur > 0.0
+        }
+    }
+    assert elev_borderless
+
+    // Clicking second rich item selects it; clicking section header ghost action increments added.
+    let .Some(t1_r) = scene.rect_of(t1) else { assert false; return }
+    scene.input(mut m, .Down { x: t1_r.x + 12.0, y: t1_r.y + t1_r.h * 0.5 })
+    scene.input(mut m, .Up { x: t1_r.x + 12.0, y: t1_r.y + t1_r.h * 0.5 })
+    assert m.selected == 1
+    scene.input(mut m, .Activate { id: sec_act })
+    assert m.added == 1
+}

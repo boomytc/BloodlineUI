@@ -1,0 +1,376 @@
+namespace bloodlineui.core
+
+/// Supported interface languages. Callers hold the active locale on Theme.
+@derive(Copy, Eq)
+pub enum Locale { En, Zh }
+
+/// Global spacing/sizing density for controls.
+@derive(Copy, Eq)
+pub enum Density { Compact, Default, Comfortable }
+
+/// Platform-independent reading/layout direction derived from Theme RTL state.
+@derive(Copy, Eq)
+pub enum LayoutDirection { LeftToRight, RightToLeft }
+
+/// Bit flags packed on Theme to keep Theme <= 64 bytes while remaining Copy.
+pub const THEME_RTL: u8 = 1u8
+pub const THEME_REDUCED_MOTION: u8 = 2u8
+pub const THEME_HIGH_CONTRAST: u8 = 4u8
+pub const THEME_STYLE_SHIFT: u8 = 3u8
+pub const THEME_STYLE_MASK: u8 = 0x18u8
+
+/// Global aesthetic preset applied coherently across all surfaces, controls, fields and overlays.
+@derive(Copy, Eq)
+pub enum StylePreset { Standard, LiquidGlass, Editorial, Elevated }
+
+/// Structural surface role resolved coherently by the active StylePreset.
+@derive(Copy, Eq)
+pub enum SurfaceRole { Panel, Raised, Bar, Pill, Floating, Modal }
+
+/// Configuration for product-ready Apple Liquid Glass surfaces (<= 32B Copy).
+@derive(Copy, Eq)
+pub struct GlassSurfaceSpec {
+    pub overlay: bool = false
+    pub blocks_input: bool = true
+    pub pill: bool = false
+    pub frosted: bool = false
+    pub tint: Option<u32> = .None
+    pub radius: f32 = 16.0
+}
+
+/// Semantic values for a calm UI surface. RGB values are encoded sRGB.
+@derive(Copy)
+pub struct Theme {
+    pub dark: bool
+    pub page: u32
+    pub panel: u32
+    pub raised: u32
+    pub text: u32
+    pub muted: u32
+    pub border: u32
+    pub accent: u32
+    pub on_accent: u32
+    pub accent_soft: u32
+    pub success: u32
+    pub warning: u32
+    pub danger: u32
+    pub success_soft: u32 = 0xe6f4ec
+    pub warning_soft: u32 = 0xfbf1e2
+    pub danger_soft: u32 = 0xfbeaea
+    pub locale: Locale = .En
+    pub density: Density = .Default
+    pub flags: u8 = 0u8
+}
+
+/// Set appearance and language outside the draw loop; the visual language is identical in both appearances.
+pub fn theme(dark: bool, locale: Locale = .En) -> Theme {
+    if dark {
+        Theme { dark: true, page: 0x171a20, panel: 0x20252d, raised: 0x2c343f, text: 0xf0f3f7,
+            muted: 0xabb5c3, border: 0x37404c, accent: 0x9bbcf8, on_accent: 0x142742,
+            accent_soft: 0x293b56, success: 0x8dd4ae, warning: 0xf0c27b, danger: 0xf5a3a3,
+            success_soft: 0x1d3328, warning_soft: 0x362b1c, danger_soft: 0x3a2124, locale }
+    } else {
+        Theme { dark: false, page: 0xf6f7f9, panel: 0xffffff, raised: 0xecf0f5, text: 0x202933,
+            muted: 0x586779, border: 0xd9dfe7, accent: 0x2c5d9e, on_accent: 0xffffff,
+            accent_soft: 0xe2eafa, success: 0x237543, warning: 0x8a5312, danger: 0xb33b3b,
+            success_soft: 0xe6f4ec, warning_soft: 0xfbf1e2, danger_soft: 0xfbeaea, locale }
+    }
+}
+
+/// Glacial cool-tint LiquidGlass light and dark palettes (WCAG AA >= 4.9 light / >= 6.1 dark).
+priv fn theme_liquid_glass(dark: bool, locale: Locale) -> Theme {
+    if dark {
+        Theme { dark: true, page: 0x101724, panel: 0x1b2436, raised: 0x26334a, text: 0xf1f6fc,
+            muted: 0xaec0d6, border: 0x445674, accent: 0x8ac5ff, on_accent: 0x0c223d,
+            accent_soft: 0x223958, success: 0x85deb0, warning: 0xf4c880, danger: 0xfca5a5,
+            success_soft: 0x193328, warning_soft: 0x362b1a, danger_soft: 0x3b2025, locale }
+    } else {
+        Theme { dark: false, page: 0xe4ebf5, panel: 0xf8fbff, raised: 0xe9f0fa, text: 0x162231,
+            muted: 0x4c5f77, border: 0xb9c9df, accent: 0x0f5cc0, on_accent: 0xffffff,
+            accent_soft: 0xdceaff, success: 0x196e40, warning: 0x864f0c, danger: 0xb53339,
+            success_soft: 0xe0f3e9, warning_soft: 0xfbf0de, danger_soft: 0xfce7e8, locale }
+    }
+}
+
+/// Warm archival paper and espresso Editorial light and dark palettes (WCAG AA >= 5.2 light / >= 6.7 dark).
+priv fn theme_editorial(dark: bool, locale: Locale) -> Theme {
+    if dark {
+        Theme { dark: true, page: 0x161412, panel: 0x201d19, raised: 0x2d2823, text: 0xf4efe6,
+            muted: 0xbbb2a5, border: 0x463f37, accent: 0xf0a384, on_accent: 0x281108,
+            accent_soft: 0x3c261e, success: 0x8fd4aa, warning: 0xf0c47e, danger: 0xf5a29c,
+            success_soft: 0x1d3225, warning_soft: 0x352a1b, danger_soft: 0x3a2120, locale }
+    } else {
+        Theme { dark: false, page: 0xf6f3ec, panel: 0xfffdf9, raised: 0xede8de, text: 0x1c1917,
+            muted: 0x575148, border: 0xcbc3b5, accent: 0x9c3419, on_accent: 0xffffff,
+            accent_soft: 0xf6e7e0, success: 0x256b43, warning: 0x844f0d, danger: 0xa9302c,
+            success_soft: 0xe6f2ea, warning_soft: 0xfaf0df, danger_soft: 0xfae7e6, locale }
+    }
+}
+
+/// Recessed cool canvas with lifted pure cards and indigo-violet Elevated palettes (WCAG AA >= 4.7 light / >= 6.2 dark).
+priv fn theme_elevated(dark: bool, locale: Locale) -> Theme {
+    if dark {
+        Theme { dark: true, page: 0x11131a, panel: 0x1c202b, raised: 0x282e3d, text: 0xf1f3f9,
+            muted: 0xaeb5c9, border: 0x3c4358, accent: 0xaba6ff, on_accent: 0x171442,
+            accent_soft: 0x2b294f, success: 0x8ad8af, warning: 0xf2c57e, danger: 0xf8a4ac,
+            success_soft: 0x1a3327, warning_soft: 0x362b1c, danger_soft: 0x3b2126, locale }
+    } else {
+        Theme { dark: false, page: 0xeaedf5, panel: 0xffffff, raised: 0xeef1f8, text: 0x1b2030,
+            muted: 0x525b72, border: 0xd4dae6, accent: 0x4942c4, on_accent: 0xffffff,
+            accent_soft: 0xe6e5fb, success: 0x1f7245, warning: 0x88510f, danger: 0xb53642,
+            success_soft: 0xe4f4eb, warning_soft: 0xfbf0df, danger_soft: 0xfce8ea, locale }
+    }
+}
+
+/// High-contrast light and dark themes meeting WCAG AAA (>= 7.0:1) across all foreground/surface pairs.
+pub fn theme_high_contrast(dark: bool, locale: Locale = .En) -> Theme {
+    if dark {
+        Theme { dark: true, page: 0x090b0f, panel: 0x11151c, raised: 0x1c222d, text: 0xffffff,
+            muted: 0xd0d9e4, border: 0x7c8a9c, accent: 0x9bc4ff, on_accent: 0x091629,
+            accent_soft: 0x162945, success: 0x86e8b0, warning: 0xffcf7a, danger: 0xffa3a3,
+            success_soft: 0x102b1c, warning_soft: 0x2d1f0a, danger_soft: 0x321216, locale,
+            flags: THEME_HIGH_CONTRAST }
+    } else {
+        Theme { dark: false, page: 0xf7f8fa, panel: 0xffffff, raised: 0xe8edf3, text: 0x0b0f14,
+            muted: 0x2d3846, border: 0x596675, accent: 0x0d3d82, on_accent: 0xffffff,
+            accent_soft: 0xdce8fa, success: 0x0d5228, warning: 0x633600, danger: 0x8c1616,
+            success_soft: 0xdcf5e7, warning_soft: 0xfdf0d5, danger_soft: 0xfde2e2, locale,
+            flags: THEME_HIGH_CONTRAST }
+    }
+}
+
+/// Whether right-to-left layout mirroring is enabled on the theme.
+pub fn Theme.is_rtl(t: Theme) -> bool { (t.flags & THEME_RTL) != 0u8 }
+
+/// Whether reduced motion is enabled on the theme.
+pub fn Theme.is_reduced_motion(t: Theme) -> bool { (t.flags & THEME_REDUCED_MOTION) != 0u8 }
+
+/// Whether the theme uses a WCAG AAA high-contrast palette.
+pub fn Theme.is_high_contrast(t: Theme) -> bool { (t.flags & THEME_HIGH_CONTRAST) != 0u8 }
+
+/// Raw configured aesthetic preset packed in Theme.flags.
+pub fn Theme.style_preset(t: Theme) -> StylePreset {
+    match (t.flags & THEME_STYLE_MASK) >> THEME_STYLE_SHIFT {
+        1u8 => .LiquidGlass
+        2u8 => .Editorial
+        3u8 => .Elevated
+        _ => .Standard
+    }
+}
+
+/// Effective runtime style preset. High-contrast AAA always degrades to opaque Standard.
+pub fn Theme.effective_style(t: Theme) -> StylePreset {
+    if t.is_high_contrast() { .Standard } else { t.style_preset() }
+}
+
+/// Whether Apple-style Liquid Glass optics are active on this theme.
+pub fn Theme.is_glass(t: Theme) -> bool { t.effective_style() == .LiquidGlass }
+
+/// Return a copy of the theme with the requested global aesthetic preset and its tuned palette
+/// (preserving density, locale, RTL, reduced motion; high-contrast AAA retains its opaque AAA palette).
+pub fn Theme.with_style(t: Theme, preset: StylePreset) -> Theme {
+    let bits: u8 = match preset {
+        .Standard => 0u8
+        .LiquidGlass => 1u8
+        .Editorial => 2u8
+        .Elevated => 3u8
+    }
+    let flags = (t.flags & (0xffu8 ^ THEME_STYLE_MASK)) | (bits << THEME_STYLE_SHIFT)
+    if t.is_high_contrast() {
+        return Theme { flags, ..t }
+    }
+    let base = match preset {
+        .Standard => theme(t.dark, t.locale)
+        .LiquidGlass => theme_liquid_glass(t.dark, t.locale)
+        .Editorial => theme_editorial(t.dark, t.locale)
+        .Elevated => theme_elevated(t.dark, t.locale)
+    }
+    Theme { density: t.density, flags, ..base }
+}
+
+/// Convenience constructor selecting appearance, style preset and locale together.
+pub fn theme_styled(dark: bool, preset: StylePreset, locale: Locale = .En) -> Theme {
+    theme(dark, locale).with_style(preset)
+}
+
+/// Return a copy of the theme with the requested interface language.
+pub fn Theme.with_locale(t: Theme, locale: Locale) -> Theme {
+    Theme { locale, ..t }
+}
+
+/// Return a copy of the theme with the requested control density.
+pub fn Theme.with_density(t: Theme, density: Density) -> Theme {
+    Theme { density, ..t }
+}
+
+/// Return a copy of the theme with the requested right-to-left layout flag.
+pub fn Theme.with_rtl(t: Theme, rtl: bool) -> Theme {
+    let flags = if rtl { t.flags | THEME_RTL } else { t.flags & (0xffu8 ^ THEME_RTL) }
+    Theme { flags, ..t }
+}
+
+/// Return a copy of the theme with reduced motion enabled or disabled.
+pub fn Theme.with_reduced_motion(t: Theme, reduced_motion: bool) -> Theme {
+    let flags = if reduced_motion { t.flags | THEME_REDUCED_MOTION } else { t.flags & (0xffu8 ^ THEME_REDUCED_MOTION) }
+    Theme { flags, ..t }
+}
+
+/// Return a copy of the theme with a custom accent triad.
+pub fn Theme.with_accent(t: Theme, accent: u32, on_accent: u32, accent_soft: u32) -> Theme {
+    Theme { accent, on_accent, accent_soft, ..t }
+}
+
+/// Map the theme's RTL setting to the platform-independent layout direction.
+pub fn layout_direction(t: Theme) -> LayoutDirection {
+    if t.is_rtl() { .RightToLeft } else { .LeftToRight }
+}
+
+/// Pick localized copy based on the active Theme locale.
+pub fn tr(t: Theme, en: str, zh: str) -> str {
+    if t.locale == .Zh { zh.clone() } else { en.clone() }
+}
+
+/// Caller-supplied localization entry for extensible copy tables.
+pub struct CopyEntry {
+    pub key: str
+    pub en: str
+    pub zh: str
+}
+
+/// Look up localized copy from a caller-provided table before falling back to inline copy.
+pub fn tr_lookup(t: Theme, entries: [CopyEntry], key: str, fallback_en: str, fallback_zh: str) -> str {
+    for i in 0..entries.len() {
+        if entries[i].key == key {
+            return tr(t, entries[i].en, entries[i].zh)
+        }
+    }
+    tr(t, fallback_en, fallback_zh)
+}
+
+/// Four-point spacing scale, from related controls to independent sections.
+pub const SPACE_XS: f32 = 4.0
+pub const SPACE_SM: f32 = 8.0
+pub const SPACE_MD: f32 = 12.0
+pub const SPACE_LG: f32 = 16.0
+pub const SPACE_XL: f32 = 24.0
+pub const ROW_HEIGHT: f32 = 40.0
+pub const INSET_RADIUS: f32 = 4.0
+pub const SURFACE_RADIUS: f32 = 10.0
+pub const POPUP_RADIUS: f32 = 10.0
+pub const META_SIZE: f32 = 13.0
+pub const SECTION_SIZE: f32 = 17.0
+pub const TITLE_SIZE: f32 = 24.0
+pub const METRIC_SIZE: f32 = 28.0
+
+/// Shared point sizes for single-line controls.
+pub const CONTROL_HEIGHT: f32 = 36.0
+pub const CONTROL_INSET: f32 = SPACE_MD
+pub const CONTROL_RADIUS: f32 = 7.0
+pub const BODY_SIZE: f32 = 14.0
+
+/// Unified control density scale: height, padding, type, icon, gap and radius step together.
+@derive(Copy, Eq)
+pub enum ControlSize { Sm, Md, Lg }
+
+@derive(Copy)
+pub struct ControlMetrics {
+    pub height: f32
+    pub inset_x: f32
+    pub font_pt: f32
+    pub icon_pt: f32
+    pub gap: f32
+    pub radius: f32
+}
+
+/// Density-aware control metrics for compact, default and comfortable layouts.
+pub fn control_metrics_for(size: ControlSize, density: Density) -> ControlMetrics {
+    match density {
+        .Compact => match size {
+            .Sm => ControlMetrics { height: 24.0, inset_x: 8.0, font_pt: 12.0, icon_pt: 13.0, gap: SPACE_XS, radius: 5.0 }
+            .Md => ControlMetrics { height: 30.0, inset_x: 10.0, font_pt: META_SIZE, icon_pt: 15.0, gap: 5.0, radius: 6.0 }
+            .Lg => ControlMetrics { height: 36.0, inset_x: 14.0, font_pt: BODY_SIZE, icon_pt: 16.0, gap: 6.0, radius: CONTROL_RADIUS }
+        }
+        .Default => match size {
+            .Sm => ControlMetrics { height: 28.0, inset_x: 10.0, font_pt: META_SIZE, icon_pt: 14.0, gap: SPACE_XS, radius: 6.0 }
+            .Md => ControlMetrics { height: CONTROL_HEIGHT, inset_x: CONTROL_INSET, font_pt: BODY_SIZE, icon_pt: 16.0, gap: 6.0, radius: CONTROL_RADIUS }
+            .Lg => ControlMetrics { height: 42.0, inset_x: SPACE_LG, font_pt: 15.0, icon_pt: 18.0, gap: SPACE_SM, radius: 8.0 }
+        }
+        .Comfortable => match size {
+            .Sm => ControlMetrics { height: 32.0, inset_x: CONTROL_INSET, font_pt: META_SIZE, icon_pt: 15.0, gap: 6.0, radius: CONTROL_RADIUS }
+            .Md => ControlMetrics { height: 40.0, inset_x: SPACE_LG, font_pt: BODY_SIZE, icon_pt: 17.0, gap: SPACE_SM, radius: 8.0 }
+            .Lg => ControlMetrics { height: 48.0, inset_x: 20.0, font_pt: 16.0, icon_pt: 20.0, gap: 10.0, radius: 9.0 }
+        }
+    }
+}
+
+pub fn control_metrics(size: ControlSize) -> ControlMetrics {
+    control_metrics_for(size, .Default)
+}
+
+/// Outer surface corner radius for cards, tables and bordered containers.
+pub fn preset_surface_radius(t: Theme) -> f32 {
+    match t.effective_style() {
+        .Standard => SURFACE_RADIUS
+        .LiquidGlass => 16.0
+        .Editorial => 2.0
+        .Elevated => 14.0
+    }
+}
+
+/// Floating popup, menu, dialog and sheet corner radius.
+pub fn preset_popup_radius(t: Theme) -> f32 {
+    match t.effective_style() {
+        .Standard => POPUP_RADIUS
+        .LiquidGlass => 18.0
+        .Editorial => 2.0
+        .Elevated => 16.0
+    }
+}
+
+/// Control corner radius scaled from ControlMetrics for the active style preset.
+pub fn preset_control_radius(t: Theme, m: ControlMetrics) -> f32 {
+    match t.effective_style() {
+        .Standard => m.radius
+        .LiquidGlass => m.radius + 2.0
+        .Editorial => std.f32.min(2.0, m.radius)
+        .Elevated => m.radius + 2.0
+    }
+}
+
+/// Concentric inner corner radius inside a container padded by `inset`.
+pub fn preset_inset_radius(t: Theme, outer: f32, inset: f32) -> f32 {
+    let floor: f32 = if t.effective_style() == .Editorial { 1.0 } else { 2.0 }
+    std.f32.max(floor, outer - inset)
+}
+
+priv fn srgb_channel_linear(byte: u32) -> f64 {
+    let v = (byte & 0xffu32).to_f64() / 255.0
+    if v <= 0.04045 { v / 12.92 } else { std.f64.pow((v + 0.055) / 1.055, 2.4) }
+}
+
+/// WCAG 2.1 relative luminance for a packed 24-bit sRGB color (0xRRGGBB).
+pub fn srgb_luminance(rgb: u32) -> f64 {
+    let r = srgb_channel_linear(rgb >> 16u32)
+    let g = srgb_channel_linear(rgb >> 8u32)
+    let b = srgb_channel_linear(rgb)
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/// WCAG 2.1 contrast ratio between two packed 24-bit sRGB colors in [1.0, 21.0].
+pub fn contrast_ratio(fg: u32, bg: u32) -> f64 {
+    let l1 = srgb_luminance(fg)
+    let l2 = srgb_luminance(bg)
+    let hi = std.f64.max(l1, l2)
+    let lo = std.f64.min(l1, l2)
+    (hi + 0.05) / (lo + 0.05)
+}
+
+/// Whether `fg` and `bg` meet WCAG 2.1 AA normal-text contrast (>= 4.5:1).
+pub fn meets_aa(fg: u32, bg: u32) -> bool {
+    contrast_ratio(fg, bg) >= 4.5
+}
+
+/// Whether `fg` and `bg` meet WCAG 2.1 AAA normal-text contrast (>= 7.0:1).
+pub fn meets_aaa(fg: u32, bg: u32) -> bool {
+    contrast_ratio(fg, bg) >= 7.0
+}

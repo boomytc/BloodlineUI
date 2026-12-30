@@ -7,8 +7,8 @@
     "title_zh": "紧凑侧轨",
     "use": "Keep frequent destinations beside your files.",
     "use_zh": "将常用入口固定在文件区一侧。",
-    "api": "bloodlineui.route_rail",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.route_rail",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Primary navigation",
@@ -18,8 +18,8 @@
     "title_zh": "入口索引",
     "use": "Show full destination names before opening a section.",
     "use_zh": "在进入分区前展示完整的目的地名称。",
-    "api": "bloodlineui.route_index",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.route_index",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Primary navigation",
@@ -29,8 +29,8 @@
     "title_zh": "模式顶栏",
     "use": "Switch between reading, outline and properties for one document.",
     "use_zh": "在同一文档的阅读、大纲与属性视图之间切换。",
-    "api": "bloodlineui.mode_header",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.mode_header",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Panel layout",
@@ -40,8 +40,8 @@
     "title_zh": "折叠侧栏",
     "use": "Hide the folder index to make room for the files.",
     "use_zh": "收起目录列表，为文件内容腾出空间。",
-    "api": "bloodlineui.folding_sidebar",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.folding_sidebar",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Panel layout",
@@ -51,8 +51,8 @@
     "title_zh": "上下文检查器",
     "use": "Review properties without leaving the document.",
     "use_zh": "在不离开当前文档的前提下查看并调整属性。",
-    "api": "bloodlineui.context_pane",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.context_pane",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Panel layout",
@@ -62,8 +62,8 @@
     "title_zh": "主从浏览",
     "use": "Keep your place while reading different records.",
     "use_zh": "切换查看不同记录时保持当前列表位置。",
-    "api": "bloodlineui.record_browser",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.record_browser",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Document layout",
@@ -73,8 +73,8 @@
     "title_zh": "已打开标签条",
     "use": "Switch between short titles and close individual documents.",
     "use_zh": "在短标题文档间切换并单独关闭某个文档。",
-    "api": "bloodlineui.document_strip",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.document_strip",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Document layout",
@@ -84,8 +84,8 @@
     "title_zh": "已打开文档列表",
     "use": "Keep long filenames visible beside the editor.",
     "use_zh": "在编辑器旁完整展示较长的文件名。",
-    "api": "bloodlineui.document_index",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.document_index",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Document layout",
@@ -95,8 +95,8 @@
     "title_zh": "双栏对比",
     "use": "Choose a document independently in each pane.",
     "use_zh": "在左右两个窗格中分别独立选择要对比的文档。",
-    "api": "bloodlineui.comparison_workspace",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.comparison_workspace",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Hierarchy and location",
@@ -106,8 +106,8 @@
     "title_zh": "路径面包屑",
     "use": "Jump directly to a parent folder.",
     "use_zh": "通过路径链直接跳转回任意上级目录。",
-    "api": "bloodlineui.location_chain",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.location_chain",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Hierarchy and location",
@@ -117,8 +117,8 @@
     "title_zh": "层级树索引",
     "use": "Expand folders without changing the selected item.",
     "use_zh": "展开或收起文件夹时保持当前选中项不变。",
-    "api": "bloodlineui.hierarchy_index",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.hierarchy_index",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Hierarchy and location",
@@ -128,8 +128,8 @@
     "title_zh": "逐级钻取",
     "use": "Move one level at a time and back up the same path.",
     "use_zh": "每次深入一级目录，并沿原路径逐级返回。",
-    "api": "bloodlineui.level_browser",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.level_browser",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Commands",
@@ -139,8 +139,8 @@
     "title_zh": "命令工具栏",
     "use": "Keep frequent actions beside the review command.",
     "use_zh": "将高频辅助动作与主审阅操作并排放置。",
-    "api": "bloodlineui.command_header",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.command_header",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Commands",
@@ -150,8 +150,8 @@
     "title_zh": "批量操作条",
     "use": "Select documents to reveal group actions.",
     "use_zh": "选中文档后在上下文中浮现批量操作。",
-    "api": "bloodlineui.batch_command_bar",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.batch_command_bar",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Commands",
@@ -161,8 +161,8 @@
     "title_zh": "展开更多命令",
     "use": "Show occasional actions only when needed.",
     "use_zh": "仅在需要时就地展开低频次要命令。",
-    "api": "bloodlineui.expandable_commands",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.expandable_commands",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Workspace and overlays",
@@ -172,8 +172,8 @@
     "title_zh": "命令面板",
     "use": "Search and run commands or jump to a section from the keyboard.",
     "use_zh": "通过键盘实时搜索并执行命令或跳转到指定分区。",
-    "api": "bloodlineui.command_palette",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.command_palette",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Workspace and overlays",
@@ -183,8 +183,8 @@
     "title_zh": "动作菜单",
     "use": "Keep secondary commands and toggles in an anchored menu.",
     "use_zh": "将次要命令与开关项收纳在锚定菜单中。",
-    "api": "bloodlineui.action_menu",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.action_menu",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Workspace and overlays",
@@ -194,8 +194,8 @@
     "title_zh": "可调分栏",
     "use": "Drag or nudge the divider to balance two working panes.",
     "use_zh": "拖拽或按键微调分隔条，平衡两个工作窗格的比例。",
-    "api": "bloodlineui.resizable_split",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.resizable_split",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Workspace and overlays",
@@ -205,8 +205,8 @@
     "title_zh": "四向抽屉",
     "use": "Open supplementary settings from any edge without leaving the canvas.",
     "use_zh": "在不离开主画布的前提下从左/右/上/下任意边缘展开补充设置。",
-    "api": "bloodlineui.drawer_sheet",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.drawer_sheet",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Workspace surfaces",
@@ -216,8 +216,8 @@
     "title_zh": "右键菜单",
     "use": "Open pointer-anchored actions in a blocking overlay with roving keyboard keys.",
     "use_zh": "在指针位置弹出遮罩层右键菜单，支持键盘漫游与边界自适应。",
-    "api": "bloodlineui.context_menu",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.context_menu",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Workspace surfaces",
@@ -227,8 +227,8 @@
     "title_zh": "级联子菜单",
     "use": "Branch grouped commands into a second-level panel with diagonal hover safety.",
     "use_zh": "将分组命令延展至二级子菜单面板，提供对角悬停安全通道与方向键导航。",
-    "api": "bloodlineui.cascading_submenu",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.cascading_submenu",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Workspace surfaces",
@@ -238,8 +238,8 @@
     "title_zh": "多栏可调分栏",
     "use": "Balance three or more panes horizontally or vertically with drag and arrow keys.",
     "use_zh": "沿水平或垂直轴拖动或按键调整三栏及以上窗格比例，自动约束最小尺寸。",
-    "api": "bloodlineui.resizable_multi_split",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.resizable_multi_split",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   },
   {
     "family": "Navigation / Workspace surfaces",
@@ -249,7 +249,7 @@
     "title_zh": "停靠工作区",
     "use": "Organize tiled panes with switchable, closable, reorderable tabs and pane zoom.",
     "use_zh": "在平铺工作区中管理可切换、可关闭、可重排的标签组与单面板最大化。",
-    "api": "bloodlineui.dock_area",
-    "example": "gallery/patterns/navigation.blood"
+    "api": "bloodlineui.desktop.dock_area",
+    "example": "apps/studio_desktop/patterns/navigation.blood"
   }
 ]

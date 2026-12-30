@@ -1,0 +1,480 @@
+namespace studio
+
+priv fn form_channels(t: bloodlineui.core.Theme) -> [bloodlineui.desktop.FormOption; 3] {
+    [
+        bloodlineui.desktop.FormOption { key: "desktop", title: bloodlineui.core.tr(t, "Desktop notification", "桌面通知") },
+        bloodlineui.desktop.FormOption { key: "email", title: bloodlineui.core.tr(t, "Email digest", "邮件摘要") },
+        bloodlineui.desktop.FormOption { key: "mobile", title: bloodlineui.core.tr(t, "Mobile push", "移动端推送") }
+    ]
+}
+
+priv fn form_files(t: bloodlineui.core.Theme) -> [bloodlineui.desktop.FormOption; 5] {
+    [
+        bloodlineui.desktop.FormOption { key: "brief", title: "project brief.pdf", detail: bloodlineui.core.tr(t, "Design documents", "设计文档"), scope: 1 },
+        bloodlineui.desktop.FormOption { key: "roadmap", title: "release roadmap.pdf", detail: bloodlineui.core.tr(t, "Planning", "发布规划"), scope: 1 },
+        bloodlineui.desktop.FormOption { key: "cover", title: "cover photo.png", detail: bloodlineui.core.tr(t, "Artwork", "视觉素材"), scope: 2 },
+        bloodlineui.desktop.FormOption { key: "diagram", title: "system diagram.png", detail: bloodlineui.core.tr(t, "Design documents", "设计文档"), scope: 2 },
+        bloodlineui.desktop.FormOption { key: "interview", title: "interview audio.wav", detail: bloodlineui.core.tr(t, "Research", "用户调研"), scope: 3 }
+    ]
+}
+
+priv fn form_email(value: str) -> bool {
+    let parts = value.split("@")
+    parts.len() == 2 && !parts[0].trim().is_empty() && parts[1].contains(".") && !parts[1].starts_with(".") && !parts[1].ends_with(".") && !value.contains(" ") && !value.contains("..") && !value.contains("\t")
+}
+
+priv fn form_name(key: str, label: str, value: str, t: bloodlineui.core.Theme) -> bloodlineui.desktop.FormField {
+    bloodlineui.desktop.FormField { key: key.clone(), label: label.clone(), value: value.clone(), required: true,
+        error: if !value.is_empty() && value.trim().is_empty() { bloodlineui.core.tr(t, "Enter a name.", "请输入名称。") } else { "" } }
+}
+
+priv fn form_email_field(label: str, value: str, t: bloodlineui.core.Theme) -> bloodlineui.desktop.FormField {
+    bloodlineui.desktop.FormField { key: "email", label: label.clone(), value: value.clone(), required: true,
+        error: if !value.is_empty() && !form_email(value) { bloodlineui.core.tr(t, "Try a format like name@example.com.", "请输入类似 name@example.com 的邮箱格式。") } else { "" } }
+}
+
+priv fn form_profile(s: Model) -> [bloodlineui.desktop.FormField; 2] {
+    let t = s.theme
+    [
+        form_name("name", bloodlineui.core.tr(t, "Display name", "显示名称"), s.pattern_text, t),
+        form_email_field(bloodlineui.core.tr(t, "Work email", "工作邮箱"), s.pattern_aux_text, t)
+    ]
+}
+
+priv fn form_policies(t: bloodlineui.core.Theme) -> [bloodlineui.desktop.FormOption; 3] {
+    [
+        bloodlineui.desktop.FormOption { key: "wifi", title: bloodlineui.core.tr(t, "Only on Wi-Fi", "仅在 Wi-Fi 下同步"), detail: bloodlineui.core.tr(t, "Save mobile data.", "节省移动网络流量。") },
+        bloodlineui.desktop.FormOption { key: "any", title: bloodlineui.core.tr(t, "Any network", "任意网络自动同步"), detail: bloodlineui.core.tr(t, "Keep files up to date wherever you work.", "随时随地保持文件为最新版本。") },
+        bloodlineui.desktop.FormOption { key: "manual", title: bloodlineui.core.tr(t, "Manual sync", "仅手动同步"), detail: bloodlineui.core.tr(t, "Transfer files only when you request it.", "仅在主动触发时传输文件。") }
+    ]
+}
+
+priv fn form_pick_file(index: u64) -> Msg { .PatternSecondary(index + 1) }
+
+priv fn form_feedback(mut v: ui.View<Msg>, t: bloodlineui.core.Theme, value: str) {
+    if !value.is_empty() {
+        bloodlineui.desktop.text(mut v, "feedback", value, t, bloodlineui.desktop.Text { ink: .Some(t.success), fill: true })
+        v.describe_live_polite()
+    }
+}
+
+priv struct FormProject { key: str, name: str, shared: bool, archived: bool }
+
+priv fn form_projects(s: Model, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let projects = [
+        FormProject { key: "Design library", name: bloodlineui.core.tr(t, "Design library", "设计组件库"), shared: true, archived: false },
+        FormProject { key: "Launch plan", name: bloodlineui.core.tr(t, "Launch plan", "发布计划"), shared: false, archived: false },
+        FormProject { key: "Design archive", name: bloodlineui.core.tr(t, "Design archive", "设计归档"), shared: true, archived: true },
+        FormProject { key: "Field notes", name: bloodlineui.core.tr(t, "Field notes", "调研手记"), shared: false, archived: true }
+    ]
+    let active = s.pattern_saved_flags[1]
+    let shared_only = s.pattern_saved_flags[2]
+    let past = s.pattern_saved_flags[3]
+    let query = s.pattern_aux_text.trim()
+    let changed = s.pattern_text != s.pattern_aux_text || s.pattern_flags[1] != active ||
+        s.pattern_flags[2] != shared_only || s.pattern_flags[3] != past
+    bloodlineui.desktop.divider(mut v, "line", t, false)
+    bloodlineui.desktop.heading(mut v, "applied", if changed { bloodlineui.core.tr(t, "Previous results", "上一次筛选结果") } else { bloodlineui.core.tr(t, "Projects", "项目列表") }, t, 16.0)
+    let matches = 0u64
+    for project in projects {
+        if active != past && project.archived != past { continue }
+        if shared_only && !project.shared { continue }
+        if !bloodlineui.desktop.form_match(bloodlineui.desktop.FormOption { key: project.key.clone(), title: project.name.clone(), detail: project.key.clone() }, query) { continue }
+        matches += 1
+        v.row(project.key, ui.Box { align: .Center, gap: 12.0 }) { mut v =>
+            bloodlineui.desktop.text(mut v, "name", project.name, t, bloodlineui.desktop.Text { fill: true })
+            if project.shared { bloodlineui.desktop.text(mut v, "shared", bloodlineui.core.tr(t, "Shared", "已共享"), t, bloodlineui.desktop.Text { muted: true }) }
+            bloodlineui.desktop.text(mut v, "status", if project.archived { bloodlineui.core.tr(t, "Archived", "已归档") } else { bloodlineui.core.tr(t, "Active", "进行中") }, t, bloodlineui.desktop.Text { muted: true })
+        }
+    }
+    if matches == 0 { bloodlineui.desktop.text(mut v, "none", bloodlineui.core.tr(t, "No matching projects", "无匹配项目"), t, bloodlineui.desktop.Text { muted: true }) }
+}
+
+priv fn form_submitted_text(scene: str, t: bloodlineui.core.Theme) -> str {
+    match scene {
+        "pattern:form-quick" => bloodlineui.core.tr(t, "Project created", "项目已创建")
+        "pattern:form-pair" => bloodlineui.core.tr(t, "Profile saved", "资料已保存")
+        "pattern:form-wizard" => bloodlineui.core.tr(t, "Workspace created", "工作区已创建")
+        "pattern:form-form-review" => bloodlineui.core.tr(t, "Profile confirmed", "资料已确认")
+        "pattern:form-schedule" => bloodlineui.core.tr(t, "Meeting scheduled", "会议已安排")
+        _ => ""
+    }
+}
+
+priv fn form_color_preset(mut v: ui.View<Msg>, key: str, label: str, rgb: u32, selected: bool, t: bloodlineui.core.Theme) {
+    let m = bloodlineui.core.control_metrics_for(.Sm, t.density)
+    let is_glass = t.is_glass()
+    let corners = if is_glass { ui.CornerShape.Capsule } else { bloodlineui.desktop.preset_corners(t) }
+    let r = if is_glass { 0.0 } else { bloodlineui.core.preset_control_radius(t, m) }
+    let bg = if selected {
+        if is_glass { bloodlineui.desktop.color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.88 }) }
+        else { bloodlineui.desktop.color(t.accent_soft) }
+    } else if is_glass {
+        bloodlineui.desktop.color(t.panel).with_alpha(if t.dark { 0.68 } else { 0.78 })
+    } else {
+        ui.Color.clear()
+    }
+    let edge = if selected { bloodlineui.desktop.color(t.accent) }
+        else if is_glass { if t.dark { ui.Color.from_rgb(0xffffffu32, 0.24) } else { bloodlineui.desktop.color(t.text).with_alpha(0.18) } }
+        else { bloodlineui.desktop.color(t.border) }
+    let st = v.style(ui.Style {
+        bg: .Some(bg), border: .Some(edge), border_w: 1.0, corners, radius: r,
+        glass: if is_glass { .Pill } else { .Flat },
+        glass_rim: if is_glass { .Some(bloodlineui.desktop.glass_rim_for(t, true)) } else { .None },
+        hover_bg: .Some(bloodlineui.desktop.color(t.raised)),
+        pressed_bg: .Some(bloodlineui.desktop.color(t.accent_soft)),
+        focus_for: v.scope_id().child(key),
+        direction: bloodlineui.desktop.theme_direction(t)
+    })
+    let msg = Msg.PatternColor { hsv: bloodlineui.core.rgb_to_hsv(rgb) }
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: m.height }, gap: 6.0, align: .Center,
+        pad: ui.Insets.xy(m.inset_x, 0.0), style: st }) { mut v =>
+        v.rect("swatch", ui.Box { w: .Fixed { pt: 8.0 }, h: .Fixed { pt: 8.0 },
+            style: v.style(ui.Style {
+                bg: .Some(bloodlineui.desktop.color(rgb)), corners: .Circle,
+                border: .Some(bloodlineui.desktop.color(t.text).with_alpha(0.18)), border_w: 1.0
+            }) })
+        v.decorative()
+        bloodlineui.desktop.text(mut v, "label", label, t, bloodlineui.desktop.Text {
+            size: m.font_pt, strong: selected,
+            ink: if selected { .Some(t.accent) } else { .None }
+        })
+    }
+    v.on_click(msg.clone())
+    v.on_key(.Enter, ui.Mods {}, msg.clone())
+    v.on_key(.Space, ui.Mods {}, move msg)
+    v.describe(ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }), label)
+}
+
+priv fn pattern_forms(s: Model, mut v: ui.View<Msg>, scene: str) {
+    let t = s.theme
+    v.col("forms", ui.Box { max_w: 680.0, gap: 18.0 }) { mut v =>
+        let submitted = match scene {
+            "pattern:form-quick" | "pattern:form-pair" | "pattern:form-wizard" | "pattern:form-form-review" | "pattern:form-schedule" => !s.pattern_last.is_empty()
+            _ => false
+        }
+        if submitted {
+            form_feedback(mut v, t, form_submitted_text(scene, t))
+            bloodlineui.desktop.heading(mut v, "result", s.pattern_text, t, 18.0)
+            if !s.pattern_aux_text.is_empty() { bloodlineui.desktop.text(mut v, "detail", s.pattern_aux_text, t, bloodlineui.desktop.Text { fill: true }) }
+            if scene == "pattern:form-quick" || scene == "pattern:form-schedule" {
+                bloodlineui.desktop.action(mut v, "another", if scene == "pattern:form-quick" { bloodlineui.core.tr(t, "Create another project", "继续创建新项目") } else { bloodlineui.core.tr(t, "Schedule another meeting", "继续安排会议") }, t, bloodlineui.desktop.Action {}, .Reset)
+            }
+            return
+        }
+        match scene {
+            "pattern:form-quick" => {
+                let field = form_name("project", bloodlineui.core.tr(t, "Project name", "项目名称"), s.pattern_text, t)
+                bloodlineui.desktop.form_quick(mut v, "quick", field, bloodlineui.core.tr(t, "Create project", "创建项目"), !s.pattern_text.trim().is_empty(), t,
+                    { move value => .PatternText { value: move value } }, .PatternAction { label: "Project created" })
+            }
+            "pattern:form-pair" => {
+                let fields = form_profile(s)
+                bloodlineui.desktop.form_pair(mut v, "pair", fields[0], fields[1], bloodlineui.core.tr(t, "Save profile", "保存资料"), !s.pattern_text.trim().is_empty() && form_email(s.pattern_aux_text), t,
+                    { move value => .PatternText { value: move value } }, { move value => .PatternAuxText { value: move value } },
+                    .PatternAction { label: "Profile saved" }, .Reset)
+            }
+            "pattern:form-wizard" => {
+                let steps = if t.locale == .Zh { ["创建工作区", "邀请协作者", "确认配置"] } else { ["Create a workspace", "Invite a teammate", "Confirm setup"] }
+                let ready = !s.pattern_text.trim().is_empty() && (s.pattern_choice == 0 || form_email(s.pattern_aux_text))
+                bloodlineui.desktop.form_wizard(mut v, "wizard", steps, s.pattern_choice, ready, bloodlineui.core.tr(t, "Create workspace", "创建工作区"), t,
+                    { value => .PatternChoose { value } }, .PatternAction { label: "Workspace created" }) { mut v =>
+                    if s.pattern_choice == 0 {
+                        bloodlineui.desktop.form_field(mut v, "name", form_name("name", bloodlineui.core.tr(t, "Workspace name", "工作区名称"), s.pattern_text, t), t,
+                            { move value => .PatternText { value: move value } })
+                    } else if s.pattern_choice == 1 {
+                        let f = form_email_field(bloodlineui.core.tr(t, "Email", "邮箱"), s.pattern_aux_text, t)
+                        bloodlineui.desktop.form_field(mut v, "invite", f, t, { move value => .PatternAuxText { value: move value } })
+                    } else {
+                        bloodlineui.desktop.text(mut v, "workspace", s.pattern_text, t, bloodlineui.desktop.Text { strong: true, size: 19.0, fill: true })
+                        bloodlineui.desktop.text(mut v, "teammate", s.pattern_aux_text, t, bloodlineui.desktop.Text { muted: true })
+                    }
+                }
+            }
+            "pattern:form-form-review" => {
+                let fields = form_profile(s)
+                bloodlineui.desktop.form_review(mut v, "review", fields, bloodlineui.desktop.FormReviewState { editing: s.pattern_flags[0], ready: !s.pattern_text.trim().is_empty() && form_email(s.pattern_aux_text) }, bloodlineui.core.tr(t, "Confirm profile", "确认资料"), t,
+                    .PatternToggle { index: 0 }, .PatternAction { label: "Profile confirmed" }) { mut v =>
+                    bloodlineui.desktop.form_field(mut v, "name", fields[0], t, { move value => .PatternText { value: move value } })
+                    bloodlineui.desktop.form_field(mut v, "email", fields[1], t, { move value => .PatternAuxText { value: move value } })
+                }
+            }
+            "pattern:form-segments" => {
+                let labels = if t.locale == .Zh { ["列表", "网格", "时间线"] } else { ["List", "Grid", "Timeline"] }
+                bloodlineui.desktop.form_segments(mut v, "segments", labels, s.pattern_choice, t, |value| .PatternChoose { value })
+                let selected = std.num.min(s.pattern_choice, 2u64)
+                bloodlineui.desktop.divider(mut v, "line", t, false)
+                let files = ["Brief.pdf", "Cover.png", "Notes.md"]
+                if selected == 0 {
+                    for i in 0..3 { bloodlineui.desktop.text(mut v, "$i", files[i], t, bloodlineui.desktop.Text {}) }
+                } else if selected == 1 {
+                    v.row("grid", ui.Box { gap: 12.0 }) { mut v =>
+                        for i in 0..3 { bloodlineui.desktop.surface(mut v, "$i", t, ui.Box { h: .Fixed { pt: 70.0 }, pad: ui.Insets.all(12.0) }) { mut v => bloodlineui.desktop.text(mut v, "name", files[i], t, bloodlineui.desktop.Text {}) } }
+                    }
+                } else {
+                    for i in 0..3 {
+                        v.row_ix(i, ui.Box { gap: 16.0 }) { mut v =>
+                            bloodlineui.desktop.text(mut v, "date", bloodlineui.core.tr(t, "Day ${i + 1}", "第 ${i + 1} 天"), t, bloodlineui.desktop.Text { muted: true })
+                            bloodlineui.desktop.text(mut v, "file", files[i], t, bloodlineui.desktop.Text {})
+                        }
+                    }
+                }
+            }
+            "pattern:form-rich-choice" => {
+                let options = form_policies(t)
+                bloodlineui.desktop.form_option_list(mut v, "choices", options, s.pattern_choice, t, { value => .PatternChoose { value } })
+            }
+            "pattern:form-checklist" => {
+                let items = form_channels(t)
+                bloodlineui.desktop.form_checklist(mut v, "channels", bloodlineui.core.tr(t, "Notification channels", "通知渠道"), items, s.pattern_flags[0..3], t, { index => .PatternToggle { index } })
+            }
+            "pattern:form-transfer" => {
+                let items = [
+                    bloodlineui.desktop.FormOption { key: "design", title: bloodlineui.core.tr(t, "Design files", "设计源文件") },
+                    bloodlineui.desktop.FormOption { key: "guides", title: bloodlineui.core.tr(t, "User guides", "使用手册") },
+                    bloodlineui.desktop.FormOption { key: "source", title: bloodlineui.core.tr(t, "Source archive", "源码归档") }
+                ]
+                bloodlineui.desktop.form_transfer(mut v, "transfer", items, s.pattern_flags[0..3], t, { index => .PatternToggle { index } })
+            }
+            "pattern:form-live-search" | "pattern:form-scoped-search" => {
+                let items = form_files(t)
+                if s.pattern_secondary > 0 && s.pattern_secondary <= items.len() {
+                    let file = items[s.pattern_secondary - 1]
+                    bloodlineui.desktop.action(mut v, "back", bloodlineui.core.tr(t, "Back to results", "返回搜索结果"), t, bloodlineui.desktop.Action { kind: .Ghost }, .PatternSecondary(0))
+                    bloodlineui.desktop.heading(mut v, "file", file.title, t, 18.0)
+                    bloodlineui.desktop.text(mut v, "context", file.detail, t, bloodlineui.desktop.Text { muted: true })
+                } else if scene == "pattern:form-scoped-search" {
+                    let filters = if t.locale == .Zh { ["全部", "文档", "图像", "音频"] } else { ["All", "Documents", "Images", "Audio"] }
+                    bloodlineui.desktop.form_scoped_search(mut v, "search", s.pattern_text, filters, s.pattern_choice, items, t,
+                        { move value => .PatternText { value: move value } }, |value| .PatternChoose { value }, form_pick_file)
+                } else {
+                    bloodlineui.desktop.form_live_search(mut v, "search", s.pattern_text, items, t, { move value => .PatternText { value: move value } }, form_pick_file)
+                }
+            }
+            "pattern:form-advanced-search" => {
+                bloodlineui.desktop.form_advanced_search(mut v, "advanced", s.pattern_text, s.pattern_flags[0], t,
+                    { move value => .PatternText { value: move value } }, .PatternToggle { index: 0 },
+                    .PatternSaveFlags, .Reset) { mut v =>
+                    let items = [
+                        bloodlineui.desktop.FormOption { key: "active", title: bloodlineui.core.tr(t, "Active projects", "进行中的项目") },
+                        bloodlineui.desktop.FormOption { key: "shared", title: bloodlineui.core.tr(t, "Shared with me", "与我共享") },
+                        bloodlineui.desktop.FormOption { key: "archived", title: bloodlineui.core.tr(t, "Archived projects", "已归档项目") }
+                    ]
+                    bloodlineui.desktop.form_checklist(mut v, "filter-group", bloodlineui.core.tr(t, "Project filters", "项目筛选条件"), items, s.pattern_flags[1..4], t, { index => .PatternToggle { index: index + 1 } })
+                }
+                if s.pattern_last == "Saved" { form_projects(s, mut v) }
+            }
+            "pattern:form-history-search" => {
+                let recent = if t.locale == .Zh { ["年度预算", "发布说明", "团队合照"] } else { ["budget", "release notes", "team photos"] }
+                let suggestions = if t.locale == .Zh {
+                    ["2026 年度预算", "发布说明草稿", "团队合照", "调研简报", "项目封面"]
+                } else {
+                    ["budget 2026", "release notes draft", "team photos", "research brief", "project cover"]
+                }
+                bloodlineui.desktop.form_history_search(mut v, "history", s.pattern_text, recent, suggestions, t,
+                    { move value => .PatternText { value: move value } }, { move value => .PatternText { value: move value } })
+            }
+            "pattern:form-stepper" => bloodlineui.desktop.form_stepper(mut v, "quantity", bloodlineui.core.tr(t, "Copies", "打印份数"), s.pattern_choice + 1, 1, 20, "", t, { value => .PatternChoose { value: value - 1 } })
+            "pattern:form-slider-presets" => bloodlineui.desktop.form_slider_presets(mut v, "zoom", bloodlineui.core.tr(t, "Zoom (%)", "缩放比例 (%)"), s.pattern_progress, 0.0, 100.0, [25.0, 50.0, 75.0, 100.0], t, |value| .PatternProgress { value })
+            "pattern:form-interval" => bloodlineui.desktop.form_interval(mut v, "duration", bloodlineui.core.FormRange { low: s.pattern_progress, high: s.pattern_secondary.to_f32() }, 0.0, 100.0, t,
+                    |value| .PatternProgress { value }, |value| .PatternSecondary { value: value.round().to_u64() })
+            "pattern:form-schedule" => {
+                bloodlineui.desktop.form_schedule(mut v, "meeting", s.pattern_text, s.pattern_aux_text, t,
+                    { move value => .PatternText { value: move value } }, { move value => .PatternAuxText { value: move value } },
+                    .PatternAction { label: "Meeting scheduled" })
+            }
+            "pattern:form-preferences" => {
+                let rows = [
+                    bloodlineui.desktop.FormPreference { key: "updates", title: bloodlineui.core.tr(t, "Release notifications", "版本更新提醒"), enabled: s.pattern_flags[0] },
+                    bloodlineui.desktop.FormPreference { key: "startup", title: bloodlineui.core.tr(t, "Open at login", "登录时自动启动"), enabled: s.pattern_flags[1] },
+                    bloodlineui.desktop.FormPreference { key: "privacy", title: bloodlineui.core.tr(t, "Local-only storage", "仅本地存储"), enabled: true, locked: true }
+                ]
+                bloodlineui.desktop.form_preferences(mut v, "preferences", rows, t, { index => .PatternToggle { index } })
+            }
+            "pattern:form-permissions" => {
+                let rows = [
+                    bloodlineui.desktop.FormPreference { key: "view", title: bloodlineui.core.tr(t, "View files", "查看文件"), enabled: true, locked: true },
+                    bloodlineui.desktop.FormPreference { key: "edit", title: bloodlineui.core.tr(t, "Edit files", "编辑文件"), consequence: bloodlineui.core.tr(t, "Changes affect everyone with access.", "修改将同步影响所有具备访问权限的成员。"), enabled: s.pattern_flags[1] },
+                    bloodlineui.desktop.FormPreference { key: "share", title: bloodlineui.core.tr(t, "Invite others", "邀请其他成员"), enabled: s.pattern_flags[2] }
+                ]
+                let dirty = s.pattern_flags[1] != s.pattern_saved_flags[1] || s.pattern_flags[2] != s.pattern_saved_flags[2]
+                bloodlineui.desktop.form_permissions(mut v, "permissions", rows, dirty, t, { index => .PatternToggle { index } }, .PatternSaveFlags, .PatternRestoreFlags)
+                if !dirty && !s.pattern_last.is_empty() {
+                    form_feedback(mut v, t, if s.pattern_last == "Saved" { bloodlineui.core.tr(t, "Permissions saved", "权限设置已保存") } else { bloodlineui.core.tr(t, "Changes discarded", "已放弃未保存的更改") })
+                }
+            }
+            "pattern:form-policy" => {
+                let items = form_policies(t)
+                bloodlineui.desktop.form_policy(mut v, "policy", items, s.pattern_choice, s.pattern_secondary, 0, t,
+                    { value => .PatternChoose { value } }, .PatternSecondary { value: s.pattern_choice })
+                if s.pattern_choice != s.pattern_secondary && s.pattern_secondary < items.len() {
+                    bloodlineui.desktop.action(mut v, "revert", bloodlineui.core.tr(t, "Revert to ${items[s.pattern_secondary].title}", "恢复为“${items[s.pattern_secondary].title}”"), t, bloodlineui.desktop.Action { kind: .Ghost }, .PatternChoose(s.pattern_secondary))
+                }
+            }
+            "pattern:form-guarded-setting" => {
+                if s.pattern_last.is_empty() {
+                    bloodlineui.desktop.form_guarded_setting(mut v, "reset", bloodlineui.core.tr(t, "Local preferences", "本地偏好设置"), bloodlineui.core.tr(t, "Custom settings will be lost. Your documents stay intact.", "自定义偏好将被清空，但您的文档内容会完整保留。"), s.pattern_flags[0], bloodlineui.core.tr(t, "Reset local settings", "重置本地设置"), t,
+                        .PatternToggle { index: 0 }, .PatternToggle { index: 0 }, .PatternAction { label: "Reset local settings" })
+                } else { form_feedback(mut v, t, bloodlineui.core.tr(t, "Default settings restored", "已恢复默认设置")) }
+            }
+            "pattern:form-combobox" => {
+                let regions = [
+                    bloodlineui.desktop.FormOption { key: "us-west", title: bloodlineui.core.tr(t, "US West (Oregon)", "美国西部（俄勒冈）"), detail: bloodlineui.core.tr(t, "Low latency for North America", "北美地区低延迟节点") },
+                    bloodlineui.desktop.FormOption { key: "eu-central", title: bloodlineui.core.tr(t, "EU Central (Frankfurt)", "欧洲中部（法兰克福）"), detail: bloodlineui.core.tr(t, "GDPR regional residency", "符合 GDPR 区域合规存储") },
+                    bloodlineui.desktop.FormOption { key: "ap-east", title: bloodlineui.core.tr(t, "Asia Pacific (Singapore)", "亚太（新加坡）"), detail: bloodlineui.core.tr(t, "Regional mirror for East Asia", "东亚与东南亚区域镜像") },
+                    bloodlineui.desktop.FormOption { key: "ap-northeast", title: bloodlineui.core.tr(t, "Asia Pacific (Tokyo)", "亚太（东京）"), detail: bloodlineui.core.tr(t, "High-bandwidth archive node", "高带宽归档节点") },
+                    bloodlineui.desktop.FormOption { key: "local", title: bloodlineui.core.tr(t, "Local machine only", "仅保存在本机"), detail: bloodlineui.core.tr(t, "Offline storage without sync", "完全离线，不进行云端同步"), disabled: false }
+                ]
+                let picked: Option<u64> = if s.pattern_secondary > 0 && s.pattern_secondary <= regions.len() { .Some(s.pattern_secondary - 1) } else { .Some(0u64) }
+                bloodlineui.desktop.form_combobox(mut v, "region", bloodlineui.core.tr(t, "Storage region", "存储区域"), bloodlineui.core.tr(t, "Select a region", "请选择区域"), regions, picked, s.pattern_text, s.pattern_flags[0], t,
+                    .PatternToggle { index: 0 },
+                    { move value => .PatternText { value: move value } },
+                    { idx => .PatternSecondary { value: idx + 1 } },
+                    .PatternToggle { index: 0 })
+            }
+            "pattern:form-calendar" => {
+                let ym = if s.pattern_choice >= 100 { s.pattern_choice } else { 202612u64 }
+                let view_y = ym / 100
+                let view_m = ym % 100
+                let sel_raw = if s.pattern_secondary >= 10000 { s.pattern_secondary } else { 20261229u64 }
+                let sel = bloodlineui.core.CalendarDate { year: sel_raw / 10000, month: (sel_raw / 100) % 100, day: sel_raw % 100 }
+                let today = bloodlineui.core.CalendarDate { year: 2026, month: 12, day: 29 }
+                let (py, pm) = bloodlineui.core.calendar_step_month(view_y, view_m, -1)
+                let (ny, nm) = bloodlineui.core.calendar_step_month(view_y, view_m, 1)
+                bloodlineui.desktop.form_calendar(mut v, "calendar", view_y, view_m, sel, today, t,
+                    .PatternChoose { value: py * 100 + pm },
+                    .PatternChoose { value: ny * 100 + nm },
+                    { d => .PatternSecondary { value: d.year * 10000 + d.month * 100 + d.day } })
+            }
+            "pattern:form-otp" => {
+                let clean = bloodlineui.core.otp_normalize(s.pattern_text, 6, true)
+                let err = if clean.len() == 6 && clean == "000000" { bloodlineui.core.tr(t, "Code expired. Request a new code.", "验证码已过期，请重新获取。") } else { "" }
+                bloodlineui.desktop.form_otp(mut v, "otp", bloodlineui.core.tr(t, "Six-digit verification code", "六位数字验证码"), s.pattern_text, 6, true, err, t,
+                    { move value => .PatternText { value: move value } })
+                if clean.len() == 6 && err.is_empty() {
+                    form_feedback(mut v, t, bloodlineui.core.tr(t, "Code $clean ready to verify", "验证码 $clean 已就绪"))
+                }
+            }
+            "pattern:form-shortcut" => {
+                bloodlineui.desktop.form_shortcut(mut v, "shortcut", bloodlineui.core.tr(t, "Open command palette", "打开命令面板"), s.pattern_text, s.pattern_flags[0], t,
+                    .PatternToggle { index: 0 },
+                    .PatternToggle { index: 0 },
+                    { move value => .PatternText { value: move value } },
+                    .PatternAction { label: "clear-shortcut" })
+                if !s.pattern_last.is_empty() {
+                    let shown = if t.locale == .Zh && s.pattern_last == "Shortcut cleared" { "已清除快捷键" }
+                        else if t.locale == .Zh && s.pattern_last.starts_with("Recorded ") { "已录制 ${s.pattern_last[9..s.pattern_last.len()]}" }
+                        else { s.pattern_last.clone() }
+                    bloodlineui.desktop.text(mut v, "status", shown, t, bloodlineui.desktop.Text { muted: true })
+                }
+            }
+            "pattern:form-textarea" => {
+                let code_mode = s.pattern_flags[0]
+                v.row("mode-bar", ui.Box { align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                    bloodlineui.desktop.switch(mut v, "code-mode", bloodlineui.core.tr(t, "Monospace & line numbers", "等宽字体与行号"), code_mode, t, .PatternToggle { index: 0 })
+                }
+                let err = if s.pattern_text.trim().is_empty() { bloodlineui.core.tr(t, "Enter at least one line of release notes.", "请至少输入一行发布说明。") } else { "" }
+                bloodlineui.desktop.form_textarea(mut v, "editor", bloodlineui.core.tr(t, "Release notes", "发布说明"), s.pattern_text, t,
+                    { move value => .PatternText { value: move value } },
+                    bloodlineui.desktop.TextareaSpec {
+                        placeholder: bloodlineui.core.tr(t, "Summarize notable changes…", "填写本次版本的主要变更…"),
+                        error: move err,
+                        min_h: 112.0,
+                        max_h: 220.0,
+                        max_len: 280u64,
+                        mono: code_mode,
+                        show_line_numbers: code_mode
+                    })
+            }
+            "pattern:form-number-input" => {
+                let fine = !s.pattern_flags[0]
+                let spec = bloodlineui.core.NumberInputSpec {
+                    min_v: 0.0, max_v: 100.0,
+                    step: if fine { 0.5 } else { 5.0 },
+                    decimals: if fine { 1u8 } else { 0u8 }
+                }
+                let err = if !s.pattern_text.is_empty() && bloodlineui.core.number_parse(s.pattern_text).is_none() {
+                    bloodlineui.core.tr(t, "Enter a valid number between 0 and 100.", "请输入 0 到 100 之间的有效数字。")
+                } else { "" }
+                bloodlineui.desktop.switch(mut v, "fine-step", bloodlineui.core.tr(t, "Coarse integer step (5 pt)", "整数步进（5 pt）"), s.pattern_flags[0], t, .PatternToggle { index: 0 })
+                bloodlineui.desktop.form_number_input(mut v, "spacing", bloodlineui.core.tr(t, "Panel padding", "面板内边距"),
+                    s.pattern_number, s.pattern_text, "pt", err, t,
+                    { move draft => .PatternText { value: move draft } },
+                    { val => .PatternNumber { value: val } }, spec)
+                bloodlineui.desktop.text(mut v, "readout", bloodlineui.core.tr(t, "Committed value: ${bloodlineui.core.number_format(s.pattern_number, spec.decimals)} pt", "当前提交值：${bloodlineui.core.number_format(s.pattern_number, spec.decimals)} pt"),
+                    t, bloodlineui.desktop.Text { size: bloodlineui.core.META_SIZE, muted: true })
+            }
+            "pattern:form-multi-combobox" => {
+                let options = [
+                    bloodlineui.desktop.FormOption { key: "metal", title: bloodlineui.core.tr(t, "Metal GPU", "Metal 渲染") },
+                    bloodlineui.desktop.FormOption { key: "a11y", title: bloodlineui.core.tr(t, "Accessibility", "无障碍语义") },
+                    bloodlineui.desktop.FormOption { key: "rtl", title: bloodlineui.core.tr(t, "RTL layout", "RTL 镜像布局") },
+                    bloodlineui.desktop.FormOption { key: "vlist", title: bloodlineui.core.tr(t, "Virtualization", "列表虚拟化") },
+                    bloodlineui.desktop.FormOption { key: "aaa", title: bloodlineui.core.tr(t, "High contrast", "高对比度") },
+                    bloodlineui.desktop.FormOption { key: "kbd", title: bloodlineui.core.tr(t, "Keyboard nav", "键盘漫游") }
+                ]
+                let picked: Vec<u64> = []
+                for i in 0..options.len() {
+                    if s.pattern_flags[i + 1] { picked.push(i) }
+                }
+                bloodlineui.desktop.form_multi_combobox(mut v, "tags", bloodlineui.core.tr(t, "Release tags", "版本特性标签"),
+                    bloodlineui.core.tr(t, "Select one or more tags", "请选择一个或多个标签"),
+                    options, picked.view_of(), s.pattern_text, s.pattern_flags[0], t,
+                    .PatternToggle { index: 0 },
+                    { move q => .PatternText { value: move q } },
+                    { idx => .PatternToggle { index: idx + 1 } },
+                    .PatternToggle { index: 0 })
+                bloodlineui.desktop.text(mut v, "summary", bloodlineui.core.tr(t, "${picked.len()} tags selected", "已选 ${picked.len()} 个标签"),
+                    t, bloodlineui.desktop.Text { size: bloodlineui.core.META_SIZE, muted: true })
+            }
+            "pattern:form-date-time" => {
+                let ym = if s.pattern_choice >= 100 { s.pattern_choice } else { 202612u64 }
+                let view_y = ym / 100
+                let view_m = ym % 100
+                let today = bloodlineui.core.CalendarDate { year: 2026, month: 12, day: 29 }
+                let (py, pm) = bloodlineui.core.calendar_step_month(view_y, view_m, -1)
+                let (ny, nm) = bloodlineui.core.calendar_step_month(view_y, view_m, 1)
+                let pick_items = [
+                    bloodlineui.desktop.SegmentItem { key: "start", label: bloodlineui.core.tr(t, "Pick start date", "选择开始日期") },
+                    bloodlineui.desktop.SegmentItem { key: "end", label: bloodlineui.core.tr(t, "Pick end date", "选择结束日期") }
+                ]
+                let picking_end = s.pattern_flags[0]
+                let stage_w = studio_stage_width(v.vp().w)
+                bloodlineui.desktop.segmented_control(mut v, "pick-mode", pick_items, if picking_end { 1 } else { 0 }, t,
+                    { i => if (i == 1) != picking_end { .PatternToggle { index: 0 } } else { .PatternChoose { value: ym } } },
+                    .Sm, false, stage_w)
+                let side = stage_w >= 560.0
+                let holder = if side { v.open_row("date-time-row", ui.Box { gap: bloodlineui.core.SPACE_LG, align: .Start }) }
+                    else { v.open_col("date-time-row", ui.Box { gap: bloodlineui.core.SPACE_MD, align: .Start }) }
+                bloodlineui.desktop.form_date_range(mut v, "range", view_y, view_m, s.date_range, today, t,
+                    .PatternChoose { value: py * 100 + pm },
+                    .PatternChoose { value: ny * 100 + nm },
+                    { r => .PatternDateRange { range: r } }, picking_end)
+                bloodlineui.desktop.form_time_picker(mut v, "clock", bloodlineui.core.tr(t, "Cutoff time (24h)", "截止时间（24 小时）"), s.time_val, t,
+                    { tv => .PatternTime { value: tv } }, 5u64)
+                v.end(move holder)
+                let span = "${bloodlineui.core.calendar_format_iso(s.date_range.start)} – ${bloodlineui.core.calendar_format_iso(s.date_range.end)} · ${bloodlineui.core.time_format_24h(s.time_val)}"
+                bloodlineui.desktop.badge(mut v, "summary", span, .Accent, t)
+            }
+            "pattern:form-color-picker" => {
+                let active_rgb = bloodlineui.core.hsv_to_rgb(s.color_hsv)
+                v.row("presets", ui.Box { gap: bloodlineui.core.SPACE_XS, align: .Center,
+                    style: v.style(ui.Style { direction: bloodlineui.desktop.theme_direction(t) }) }) { mut v =>
+                    bloodlineui.desktop.text(mut v, "lbl", bloodlineui.core.tr(t, "Presets", "预设色"), t, bloodlineui.desktop.Text { size: bloodlineui.core.META_SIZE, muted: true })
+                    form_color_preset(mut v, "p-blue", bloodlineui.core.tr(t, "Cobalt", "钴蓝"), 0x2c5d9eu32, active_rgb == 0x2c5d9eu32, t)
+                    form_color_preset(mut v, "p-green", bloodlineui.core.tr(t, "Emerald", "翠绿"), 0x237543u32, active_rgb == 0x237543u32, t)
+                    form_color_preset(mut v, "p-amber", bloodlineui.core.tr(t, "Amber", "琥珀"), 0xc26d18u32, active_rgb == 0xc26d18u32, t)
+                    form_color_preset(mut v, "p-crimson", bloodlineui.core.tr(t, "Crimson", "绯红"), 0xb33b3bu32, active_rgb == 0xb33b3bu32, t)
+                }
+                bloodlineui.desktop.form_color_picker(mut v, "picker", bloodlineui.core.tr(t, "Accent color", "主题强调色"),
+                    s.color_hsv, s.pattern_text, t,
+                    { hsv => .PatternColor { hsv } },
+                    { move hex => .PatternText { value: move hex } })
+                let hex = bloodlineui.core.rgb_to_hex(bloodlineui.core.hsv_to_rgb(s.color_hsv))
+                bloodlineui.desktop.text(mut v, "hex-readout", bloodlineui.core.tr(t, "Active color: $hex", "当前色值：$hex"), t, bloodlineui.desktop.Text { mono: true, muted: true })
+            }
+            _ => ()
+        }
+    }
+}

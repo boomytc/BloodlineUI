@@ -1,0 +1,247 @@
+namespace bloodlineui.core
+
+test "theme locale defaults to English and switches without altering appearance tokens" {
+    let light_en = theme(false)
+    assert light_en.locale == .En && !light_en.dark
+    assert tr(light_en, "Cancel", "取消") == "Cancel"
+    let light_zh = light_en.with_locale(.Zh)
+    assert light_zh.locale == .Zh && !light_zh.dark && light_zh.accent == light_en.accent
+    assert tr(light_zh, "Cancel", "取消") == "取消"
+    let dark_zh = theme(true, .Zh)
+    assert dark_zh.locale == .Zh && dark_zh.dark
+    assert dark_zh.with_locale(.En).dark && dark_zh.with_locale(.En).locale == .En
+}
+
+test "theme high contrast, density, RTL, motion preference, accent, contrast math and tr_lookup" {
+    assert std.mem.size_of<Theme>() == 64u64
+    let base = theme(false)
+    assert base.density == .Default && !base.is_rtl() && !base.is_reduced_motion() && !base.is_high_contrast()
+    assert layout_direction(base) == .LeftToRight
+
+    let custom = base
+        .with_density(.Compact)
+        .with_rtl(true)
+        .with_reduced_motion(true)
+        .with_accent(0x114488, 0xffffff, 0xdde8f8)
+    assert custom.density == .Compact && custom.is_rtl() && custom.is_reduced_motion() && !custom.is_high_contrast()
+    assert custom.accent == 0x114488 && custom.on_accent == 0xffffff && custom.accent_soft == 0xdde8f8
+    assert layout_direction(custom) == .RightToLeft
+
+    let hc_light = theme_high_contrast(false)
+    let hc_dark = theme_high_contrast(true, .Zh)
+    assert hc_light.is_high_contrast() && !hc_light.dark && hc_light.locale == .En
+    assert hc_dark.is_high_contrast() && hc_dark.dark && hc_dark.locale == .Zh
+    assert meets_aaa(hc_light.text, hc_light.panel)
+    assert meets_aaa(hc_light.muted, hc_light.raised)
+    assert meets_aaa(hc_light.accent, hc_light.accent_soft)
+    assert meets_aaa(hc_light.on_accent, hc_light.accent)
+    assert meets_aaa(hc_dark.text, hc_dark.panel)
+    assert meets_aaa(hc_dark.muted, hc_dark.raised)
+    assert meets_aaa(hc_dark.accent, hc_dark.accent_soft)
+    assert meets_aaa(hc_dark.on_accent, hc_dark.accent)
+    assert meets_aa(base.text, base.panel) && meets_aa(base.muted, base.raised)
+
+    // StylePreset packing, distinct palettes, radius math and AAA degradation.
+    let glass = theme_styled(false, .LiquidGlass, .Zh).with_density(.Compact).with_rtl(true).with_reduced_motion(true)
+    assert glass.style_preset() == .LiquidGlass && glass.effective_style() == .LiquidGlass && glass.is_glass()
+    assert glass.density == .Compact && glass.is_rtl() && glass.is_reduced_motion() && glass.locale == .Zh
+    assert preset_surface_radius(glass) == 16.0 && preset_popup_radius(glass) == 18.0
+    assert preset_inset_radius(glass, preset_surface_radius(glass), SPACE_XS) == 12.0
+
+    let edit = glass.with_style(.Editorial)
+    assert edit.effective_style() == .Editorial && !edit.is_glass()
+    assert preset_surface_radius(edit) == 2.0 && preset_popup_radius(edit) == 2.0 && preset_inset_radius(edit, 2.0, 2.0) == 1.0
+    assert preset_control_radius(edit, control_metrics(.Md)) == 2.0
+
+    let elev = edit.with_style(.Elevated)
+    assert elev.effective_style() == .Elevated && preset_surface_radius(elev) == 14.0 && preset_popup_radius(elev) == 16.0
+    assert base.accent != glass.accent && base.accent != edit.accent && base.accent != elev.accent
+
+    let hc_glass = hc_dark.with_style(.LiquidGlass)
+    assert hc_glass.is_high_contrast() && hc_glass.style_preset() == .LiquidGlass && hc_glass.effective_style() == .Standard && !hc_glass.is_glass()
+    assert hc_glass.page == hc_dark.page && hc_glass.accent == hc_dark.accent
+
+    // Density metrics scale monotonically and control_metrics delegates to .Default.
+    let c_sm = control_metrics_for(.Sm, .Compact)
+    let d_sm = control_metrics_for(.Sm, .Default)
+    let g_sm = control_metrics_for(.Sm, .Comfortable)
+    let c_md = control_metrics_for(.Md, .Compact)
+    let d_md = control_metrics_for(.Md, .Default)
+    let g_md = control_metrics_for(.Md, .Comfortable)
+    let c_lg = control_metrics_for(.Lg, .Compact)
+    let d_lg = control_metrics_for(.Lg, .Default)
+    let g_lg = control_metrics_for(.Lg, .Comfortable)
+    assert d_sm.height == control_metrics(.Sm).height
+    assert d_md.height == control_metrics(.Md).height
+    assert d_lg.height == control_metrics(.Lg).height
+    assert c_sm.height < d_sm.height && d_sm.height < g_sm.height
+    assert c_md.height < d_md.height && d_md.height < g_md.height
+    assert c_lg.height < d_lg.height && d_lg.height < g_lg.height
+    assert c_sm.height < c_md.height && c_md.height < c_lg.height
+
+    let table: [CopyEntry; 2] = [
+        CopyEntry { key: "save", en: "Save draft", zh: "保存草稿" },
+        CopyEntry { key: "close", en: "Dismiss", zh: "关闭" }
+    ]
+    assert tr_lookup(hc_light, table, "save", "Save", "保存") == "Save draft"
+    assert tr_lookup(hc_dark, table, "save", "Save", "保存") == "保存草稿"
+    assert tr_lookup(hc_light, table, "missing", "Fallback", "回退") == "Fallback"
+    assert tr_lookup(hc_dark, table, "missing", "Fallback", "回退") == "回退"
+}
+
+test "roving focus handles wrapping, disabled skipping, all-disabled, RTL mirroring and 2D grids" {
+    let empty: [bool; 0] = []
+    assert roving_first(empty).is_none()
+    assert roving_last(empty).is_none()
+    assert roving_next(0, empty).is_none()
+    assert roving_prev(0, empty).is_none()
+
+    let all_off: [bool; 3] = [true, true, true]
+    assert roving_first(all_off).is_none()
+    assert roving_last(all_off).is_none()
+    assert roving_next(0, all_off, true).is_none()
+    assert roving_prev(0, all_off, true).is_none()
+
+    let mixed: [bool; 5] = [true, false, true, false, true]
+    assert roving_first(mixed) == .Some(1u64)
+    assert roving_last(mixed) == .Some(3u64)
+    assert roving_next(1, mixed, true) == .Some(3u64)
+    assert roving_next(3, mixed, true) == .Some(1u64)
+    assert roving_next(3, mixed, false).is_none()
+    assert roving_prev(3, mixed, true) == .Some(1u64)
+    assert roving_prev(1, mixed, true) == .Some(3u64)
+    assert roving_prev(1, mixed, false).is_none()
+
+    let all_on: [bool; 4] = [false, false, false, false]
+    assert roving_horizontal(1, .Right, .LeftToRight, all_on, true) == .Some(2u64)
+    assert roving_horizontal(1, .Left, .LeftToRight, all_on, true) == .Some(0u64)
+    assert roving_horizontal(1, .Right, .RightToLeft, all_on, true) == .Some(0u64)
+    assert roving_horizontal(1, .Left, .RightToLeft, all_on, true) == .Some(2u64)
+    assert roving_horizontal(0, .Left, .LeftToRight, all_on, false).is_none()
+    assert roving_horizontal(0, .Right, .RightToLeft, all_on, false).is_none()
+
+    let grid_dis: [bool; 8] = [false, false, false, false, true, false, false, false]
+    assert roving_grid_step(0, 3, 8, 1, 0, grid_dis) == .Some(1u64)
+    assert roving_grid_step(2, 3, 8, 1, 0, grid_dis).is_none()
+    assert roving_grid_step(3, 3, 8, -1, 0, grid_dis).is_none()
+    assert roving_grid_step(3, 3, 8, 1, 0, grid_dis) == .Some(5u64)
+    assert roving_grid_step(1, 3, 8, 0, 1, grid_dis) == .Some(7u64)
+    assert roving_grid_step(5, 3, 8, 0, 1, grid_dis).is_none()
+}
+
+test "safe_triangle_contains, toast queue, id_set and reorder_vec" {
+    let sub_right = Rect { x: 100.0, y: 50.0, w: 120.0, h: 100.0 }
+    let prev = Point { x: 50.0, y: 80.0 }
+    assert safe_triangle_contains(prev, Point { x: 75.0, y: 90.0 }, sub_right)
+    assert safe_triangle_contains(prev, Point { x: 140.0, y: 100.0 }, sub_right)
+    assert !safe_triangle_contains(prev, Point { x: 50.0, y: 125.0 }, sub_right)
+    assert !safe_triangle_contains(prev, Point { x: 30.0, y: 80.0 }, sub_right)
+    let nan = 0.0 / 0.0
+    assert !safe_triangle_contains(Point { x: nan, y: 80.0 }, Point { x: 75.0, y: 90.0 }, sub_right)
+
+    assert ToastQueueConfig {}.max_visible == 4
+    assert toast_visible_count(7) == 4 && toast_overflow_count(7) == 3
+
+    let set: Vec<u64> = []
+    for i in 0u64..80u64 { set = id_set_toggle(set.view_of(), i) }
+    set = id_set_toggle(set.view_of(), 0xffffffffffffffffu64)
+    assert set.len() == 81 && id_set_contains(set.view_of(), 64) && id_set_contains(set.view_of(), 0xffffffffffffffffu64)
+    set = id_set_toggle(set.view_of(), 64)
+    assert set.len() == 80 && !id_set_contains(set.view_of(), 64) && id_set_contains(set.view_of(), 0)
+
+    let ex1 = id_set_toggle_exclusive(set.view_of(), 999)
+    assert ex1.len() == 1 && ex1[0] == 999
+    assert id_set_toggle_exclusive(ex1.view_of(), 999).is_empty()
+
+    let items: Vec<u64> = [10, 20, 30, 40]
+    reorder_vec(mut items, 0, 2)
+    assert items[0] == 20 && items[1] == 30 && items[2] == 10 && items[3] == 40
+}
+
+test "forms core math: calendar, date range, validation, otp, textarea, number, time, hsv/hex and initials" {
+    assert form_valid_date("2024-02-29") && !form_valid_date("2026-02-29") && !form_valid_date("2026-13-01")
+    assert form_valid_time("00:00") && form_valid_time("23:59") && !form_valid_time("24:00")
+    assert calendar_days_in_month(2024, 2) == 29 && calendar_days_in_month(2026, 2) == 28
+    assert calendar_step_month(2026, 12, 1) == (2027u64, 1u64)
+    assert calendar_step_month(2026, 1, -1) == (2025u64, 12u64)
+    let d1 = CalendarDate { year: 2026, month: 12, day: 10 }
+    let d2 = CalendarDate { year: 2026, month: 12, day: 18 }
+    assert calendar_format_iso(d1) == "2026-12-10"
+    let dr = date_range_normalize(d2, d1)
+    assert dr.start == d1 && dr.end == d2
+    let dr2 = date_range_apply(dr, CalendarDate { year: 2026, month: 12, day: 25 }, false)
+    assert dr2.start == dr2.end && dr2.start.day == 25
+
+    assert otp_normalize("12-a3 456789", 6, true) == "123456"
+    assert textarea_normalize("a\r\nb\rc", 0) == "a\nb\nc"
+    assert textarea_line_count("a\nb\nc") == 3
+    assert textarea_backspace("hi") == "h"
+
+    let nspec = NumberInputSpec { min_v: 0.0, max_v: 10.0, step: 0.5, decimals: 2 }
+    assert number_step(9.75, 1, nspec) == 10.0
+    assert number_format(3.5, 2) == "3.50"
+    assert number_parse(" -12.5 ") == .Some(-12.5)
+    assert number_parse("abc").is_none()
+
+    let tv = time_step_hour(TimeValue { hour: 23, minute: 45 }, 1)
+    assert tv.hour == 0 && time_format_24h(tv) == "00:45"
+
+    let rgb = hex_to_rgb("#2C5D9E") ?? 0u32
+    assert rgb == 0x2c5d9eu32 && rgb_to_hex(rgb) == "#2C5D9E"
+    let rt = hsv_to_rgb(rgb_to_hsv(rgb))
+    assert rt == rgb
+
+    assert avatar_initials("Ada Lovelace") == "AL"
+    assert avatar_initials("林徽因") == "林"
+    assert avatar_initials("   ") == "?"
+}
+
+test "logic core math: pagination, accordion, table, toast timer, split, submenu, diff, markdown and log" {
+    let slots = pagination_slots(5, 12)
+    assert slots.len() == 7 && slots[0] == .Page { number: 1 } && slots[1] == .Ellipsis && slots[6] == .Page { number: 12 }
+
+    let acc = accordion_toggle_ids([1u64, 2u64], 2u64, .Multiple)
+    assert acc.len() == 1 && acc[0] == 1u64
+    let acc_s = accordion_toggle_ids([1u64], 3u64, .Single)
+    assert acc_s.len() == 1 && acc_s[0] == 3u64
+
+    assert table_clamp_width(20.0, 72.0, 300.0) == 72.0
+    let hidden = table_toggle_column_visible([1u64], 0u64, 0u64)
+    assert hidden.len() == 1 && hidden[0] == 1u64
+
+    assert TaskCount { name: "Build", finished: 3, total: 6 }.fraction() == .Some(0.5)
+    assert TaskCount { name: "Wait", finished: 0, total: 0 }.fraction().is_none()
+    assert exact_approval("RESET", "RESET") && !exact_approval("  ", "  ")
+
+    let tt = ToastTimerState { duration_ms: 4000u64 }
+    let tt1 = toast_tick(tt, 2500u64)
+    assert !toast_expired(tt1) && tt1.elapsed_ms == 2500u64
+    let tt2 = toast_tick(tt1, 2000u64)
+    assert toast_expired(tt2) && tt2.elapsed_ms == 4000u64
+
+    assert resizable_clamp(0.05, 0.2, 0.8) == 0.2
+    let norm = multi_split_normalize([1.0, 1.0, 1.0], 3, 0.1)
+    assert norm.len() == 3 && std.f32.abs(norm[0] + norm[1] + norm[2] - 1.0) < 0.001
+    let adj = multi_split_adjust(norm.view_of(), 0, 0.1, 0.1)
+    assert adj[0] > norm[0] && adj[1] < norm[1]
+
+    let pos = context_menu_position(950.0, 750.0, 200.0, 150.0, 1000.0, 800.0)
+    assert pos.x == 800.0 && pos.y == 650.0
+
+    let sm = submenu_reduce(SubmenuState {}, .OpenSubmenu { index: 1, x: 50.0, y: 80.0, from_pointer: true })
+    assert sm.open_parent == .Some(1u64)
+    assert submenu_hover_safe(sm, Point { x: 75.0, y: 90.0 }, Rect { x: 100.0, y: 50.0, w: 120.0, h: 100.0 })
+
+    let diff = "@@ -10,3 +10,4 @@\n ctx\n-old\n+new1\n+new2"
+    assert diff_counts(diff) == (2u64, 1u64)
+    let hunks = diff_hunks(diff)
+    assert hunks.len() == 1 && hunks[0].old_start == 10 && hunks[0].added == 2 && hunks[0].removed == 1
+    let split = diff_side_by_side_rows(diff)
+    assert split.len() == 4
+
+    let md = parse_markdown_blocks("# Title\n\n> [!TIP] Fast path\n\n- A\n- B\n\n| K | V |\n|---|---|\n| 1 | 2 |")
+    assert md.len() == 4
+
+    let log = LogEntry { id: 1, timestamp: "10:00", level: .Error, source: "gpu", message: "Metal timeout" }
+    assert log_entry_matches(log, .Error, "metal") && !log_entry_matches(log, .Warn, "metal")
+}

@@ -5,8 +5,9 @@
 ## Architecture & Toolchain
 
 - **Pinned toolchain**: Blood `0.0.26` (`workspace.blood`). Verified host: macOS arm64 (headless Metal rendering + `ui.Scene` input).
-- **Library package**: `packages/kit` (`name: "bloodlineui"`, `caps: []`). Dependencies: official `ui`, `ui.tokens`, `motion` only.
-- **Studio app**: `gallery` (`name: "studio"`, `entry: "studio.main"`, `caps: [.Env, .Stdio]`). Not a runtime dependency of `bloodlineui`.
+- **Core package**: `packages/core` (`name: "bloodlineui.core"`, `caps: []`, `deps: []`). Pure platform-independent tokens, palettes, localization, control metrics, roving focus, geometry, validation, calendar/time/number/color math, pagination, diff/Markdown/log logic. Compiles cleanly for both native desktop and `wasm32`.
+- **Desktop library package**: `packages/desktop` (`name: "bloodlineui.desktop"`, `caps: []`). Dependencies: `bloodlineui.core` plus official `ui`, `ui.tokens`, `motion` only.
+- **Studio app**: `apps/studio_desktop` (`name: "studio"`, `entry: "studio.main"`, `caps: [.Env, .Stdio]`). Not a runtime dependency of `bloodlineui.desktop`.
 - **Stateless `draw` invariant**: Library components hold no internal mutable state and perform no IO, network, model, or process effects. Callers own all state (`Model`), handle semantic messages (`Msg`), and wire side effects.
 - **Generic message bounds**: Interactive components that register callbacks alongside nested draw closures require `Msg: std.Storable` (and `std.Clone` where signatures duplicate a message).
 - **Blood 0.0.26 upstream limits**:
@@ -32,57 +33,59 @@
   - Never apply Liquid Glass to dense body/data rows (table cells, virtual list rows, diff lines, compact form lists).
 - **Concentric alignment & unified hit targets**: Compound rows (`document_strip`/`document_index`, `hierarchy_index`, `dock_area` tabs, `tag`, `data_table_pro`) share a single outer pill with whole-row outer hover (zero nested double-pill hover halo) and concentric inset secondary icon targets sized with `preset_inset_radius(t, outer, inset)`. `sidebar_group` and `form_multi_combobox` trigger bars are unified full-row click-to-toggle targets (eliminating dead clicks and nested inner capsules), mirrored automatically under RTL.
 
-## Public API by Module (`packages/kit`, namespace `bloodlineui`)
+## Public API by Package
 
-### `foundation.blood` — Tokens, Themes, Surfaces, Overlays, Core Controls
-- **Types & themes**: `Locale`, `Density`, `StylePreset`, `SurfaceRole`, `GlassSurfaceSpec`, `Theme`, `theme`, `theme_high_contrast`, `theme_styled`, `Theme.with_style/with_locale/with_density/with_rtl/with_reduced_motion/with_accent`, `Theme.is_rtl/is_reduced_motion/is_high_contrast/style_preset/effective_style/is_glass`, `theme_direction`, `motion_pref`, `tr`, `CopyEntry`, `tr_lookup`, `color`.
-- **Spacing & typography**: `SPACE_XS/SM/MD/LG/XL` (4/8/12/16/24), `ROW_HEIGHT` (40), `CONTROL_HEIGHT` (36), `CONTROL_INSET` (12), `CONTROL_RADIUS` (7), `INSET_RADIUS` (4), `SURFACE_RADIUS` / `POPUP_RADIUS` (10), `META_SIZE` (13), `BODY_SIZE` (14), `SECTION_SIZE` (17), `TITLE_SIZE` (24), `METRIC_SIZE` (28), `CONTROL_FONT`, `ControlSize` (`Sm`/`Md`/`Lg`), `ControlMetrics`, `control_metrics_for`, `control_metrics`, `Text`, `text`, `text_fit`, `number`, `heading`.
-- **Preset & glass resolvers**: `page_backdrop_style`, `preset_corners`, `preset_surface_radius`, `preset_popup_radius`, `preset_control_radius`, `preset_inset_radius`, `glass_rim_for`, `window_glass_knobs`, `glass_surface_style`, `surface_style`, `glass_surface`, `glass_bar`, `glass_pill`, `overlay_glass_shadow_style`, `glass_sheet`.
+### `packages/core` (namespace `bloodlineui.core`) — Pure Headless Tokens & Logic (`caps: []`, `deps: []`)
+- **`theme.blood`**: `Locale`, `Density`, `LayoutDirection`, `StylePreset`, `SurfaceRole`, `GlassSurfaceSpec`, `THEME_RTL/REDUCED_MOTION/HIGH_CONTRAST/STYLE_SHIFT/STYLE_MASK`, `Theme`, `theme`, `theme_high_contrast`, `theme_styled`, `Theme.with_style/with_locale/with_density/with_rtl/with_reduced_motion/with_accent`, `Theme.is_rtl/is_reduced_motion/is_high_contrast/style_preset/effective_style/is_glass`, `layout_direction`, `tr`, `CopyEntry`, `tr_lookup`, `SPACE_XS/SM/MD/LG/XL`, `ROW_HEIGHT`, `CONTROL_HEIGHT/INSET/RADIUS`, `INSET_RADIUS`, `SURFACE_RADIUS`, `POPUP_RADIUS`, `META_SIZE`, `BODY_SIZE`, `SECTION_SIZE`, `TITLE_SIZE`, `METRIC_SIZE`, `ControlSize`, `ControlMetrics`, `control_metrics_for`, `control_metrics`, `preset_surface_radius`, `preset_popup_radius`, `preset_control_radius`, `preset_inset_radius`, `srgb_luminance`, `contrast_ratio`, `meets_aa`, `meets_aaa`.
+- **`roving.blood`**: `roving_first`, `roving_last`, `roving_next`, `roving_prev`, `HorizontalStep`, `roving_horizontal` (RTL-aware via `LayoutDirection`), `roving_grid_step`, `Point`, `Rect`, `safe_triangle_contains`, `ToastQueueConfig`, `toast_visible_count`, `toast_overflow_count`, `id_set_contains`, `id_set_toggle`, `id_set_toggle_exclusive`, `reorder_move_index`, `reorder_vec`.
+- **`forms.blood`**: `FormRange`, `form_range_edit`, `form_valid_date`, `form_valid_time`, `CalendarDate`, `calendar_days_in_month`, `calendar_weekday`, `calendar_step_month`, `calendar_compare`, `pad2`, `calendar_format_iso`, `calendar_month_name`, `DateRange`, `date_range_normalize`, `date_range_apply`, `otp_normalize`, `textarea_normalize`, `textarea_backspace`, `textarea_line_count`, `NumberInputSpec`, `number_clamp`, `number_step`, `number_format`, `number_parse`, `TimeValue`, `time_normalize`, `time_step_hour`, `time_step_minute`, `time_format_24h`, `HsvColor`, `hsv_clamp`, `hsv_to_rgb`, `rgb_to_hsv`, `rgb_to_hex`, `hex_to_rgb`, `avatar_initials`.
+- **`logic.blood`**: `PageSlot`, `pagination_slots`, `AccordionMode`, `accordion_toggle_ids`, `table_clamp_width`, `table_toggle_column_visible`, `TaskCount`, `TaskCount.fraction`, `exact_approval`, `ToastLevel`, `ToastAnchor`, `ToastTimerState`, `toast_should_tick`, `toast_tick`, `toast_expired`, `SplitAxis`, `resizable_clamp`, `multi_split_normalize`, `multi_split_adjust`, `context_menu_position`, `SubmenuState`, `SubmenuEvent`, `submenu_hover_safe`, `submenu_reduce`, `DiffLineKind`, `diff_line_kind`, `diff_counts`, `diff_hunk_starts`, `DiffMode`, `DiffSplitRow`, `DiffHunk`, `diff_hunks`, `diff_side_by_side_rows`, `NoteCalloutKind`, `MarkdownBlock`, `parse_markdown_blocks`, `LogLevel`, `LogFilter`, `LogEntry`, `log_entry_matches`.
+
+### `packages/desktop` (namespace `bloodlineui.desktop`) — Native `ui.View` Primitives & Components
+
+#### `foundation.blood` — Native Surfaces, Overlays, Core Controls
+- **Native theme adapters & typography**: `theme_direction`, `motion_pref`, `color`, `CONTROL_FONT`, `Text`, `text`, `text_fit`, `number`, `heading`.
+- **Preset & glass resolvers**: `page_backdrop_style`, `preset_corners`, `glass_rim_for`, `window_glass_knobs`, `glass_surface_style`, `surface_style`, `glass_surface`, `glass_bar`, `glass_pill`, `overlay_glass_shadow_style`, `glass_sheet`.
 - **Actions, overlays, surfaces & progress**: `ActionStyle` (`Primary`/`Secondary`/`Outline`/`Ghost`/`Danger`/`Glass`), `Action`, `action_width`, `action`, `action_pair`, `popup_surface_style`, `overlay_surface_style`, `overlay_surface_unfrosted_style`, `overlay_scrim_style`, `overlay_backdrop`, `overlay_floating`, `divider`, `surface`, `FieldStyleSpec` (incl. `borderless: bool`), `field_style_sized`, `field_style`, `ProgressTone`, `progress`, `progress_indeterminate`.
 
-### `primitives.blood` & `sidebar.blood` — Vectors & Base Controls
+#### `primitives.blood` & `sidebar.blood` — Vectors & Base Controls
 - **Icons & media**: 46-glyph canvas `IconGlyph` (incl. `Maximize`/`Minimize`), `icon`, `system_icon`, `media_image`, `icon_button`.
-- **Indicators & layout**: `BadgeTone`, `badge`, `kbd`, `avatar`, `avatar_image`, `avatar_initials`, `avatar_group`, `spinner`, `skeleton`, `skeleton_rows`, `AlertTone`, `alert_banner`, `tag`, `LinkSpec`, `link`, `card`, `card_with_footer`, `empty_state`, `tooltip_box`, `hover_card`, `StatusBarSpec`, `status_bar_style`, `status_line`, `status_line_quiet`.
+- **Indicators & layout**: `BadgeTone`, `badge`, `kbd`, `avatar`, `avatar_image`, `avatar_group`, `spinner`, `skeleton`, `skeleton_rows`, `AlertTone`, `alert_banner`, `tag`, `LinkSpec`, `link`, `card`, `card_with_footer`, `empty_state`, `tooltip_box`, `hover_card`, `StatusBarSpec`, `status_bar_style`, `status_line`, `status_line_quiet`.
 - **Selection & range**: `ToggleItem`, `toggle_group`, `CheckState`, `checkbox`, `SwitchSpec`, `switch`, `RadioOption`, `radio_group`, `slider`, `range_slider`, `SegmentItem`, `segmented_control`.
 - **Sidebar**: `SidebarGroup`, `sidebar_group`, `sidebar_item`, `SidebarItemMeta`, `sidebar_item_rich`, `SidebarSectionAction`, `sidebar_section_label`.
 
-### `roving.blood` — Pure Headless State & Geometry Helpers
-- `roving_first`, `roving_last`, `roving_next`, `roving_prev`, `HorizontalStep`, `roving_horizontal` (RTL-aware), `roving_grid_step`.
-- `Point`, `Rect`, `safe_triangle_contains` (diagonal submenu hover corridor).
-- `ToastQueueConfig`, `toast_visible_count`, `toast_overflow_count`, `id_set_contains`, `id_set_toggle`, `id_set_toggle_exclusive`, `reorder_move_index`.
-
-### `navigation.blood` — Navigation, Overlays, Splits & Docking
+#### `navigation.blood` — Navigation, Overlays, Splits & Docking
 - Routes & panes: `Destination`, `route_rail`, `route_index`, `mode_header`, `folding_sidebar`, `context_pane`, `record_browser`.
 - Documents & hierarchy: `OpenFile`, `active_file`, `document_strip`, `document_index`, `comparison_workspace`, `location_chain`, `TreeEntry`, `hierarchy_index`, `level_browser`.
-- Commands & menus: `CommandEntry`, `command_header`, `batch_command_bar`, `expandable_commands`, `PaletteCommand`, `palette_match`, `command_palette`, `command_palette_frosted` (borderless search + ghost keycaps + 28pt result footer), `MenuAction`, `MenuLayer`, `MenuOptions`, `menu_roving_index`, `action_menu`, `action_menu_overlay`, `ContextMenuState`, `context_menu_height`, `context_menu_position`, `context_menu`, `SubmenuEntry`, `SubmenuState`, `SubmenuEvent`, `submenu_hover_safe`, `submenu_reduce`, `cascading_submenu`.
-- Splits, drawers & docking: `SplitAxis`, `resizable_clamp`, `resizable_split` (live `.Move` drag + 1px hairline hit zone), `multi_split_normalize`, `multi_split_adjust`, `resizable_multi_split`, `DrawerEdge` (`Left`/`Right`/`Top`/`Bottom`, flattened docked-edge radii + LiquidGlass 8pt floating sheet), `drawer_sheet`, `DockTab`, `DockPane`, `DockAction`, `dock_apply`, `dock_area` (unified hairline container + borderless active pills).
+- Commands & menus: `CommandEntry`, `command_header`, `batch_command_bar`, `expandable_commands`, `PaletteCommand`, `palette_match`, `command_palette`, `command_palette_frosted` (borderless search + ghost keycaps + 28pt result footer), `MenuAction`, `MenuLayer`, `MenuOptions`, `menu_roving_index`, `action_menu`, `action_menu_overlay`, `ContextMenuState`, `context_menu_height`, `context_menu`, `SubmenuEntry`, `cascading_submenu`.
+- Splits, drawers & docking: `resizable_split` (live `.Move` drag + 1px hairline hit zone), `resizable_multi_split`, `DrawerEdge` (`Left`/`Right`/`Top`/`Bottom`, flattened docked-edge radii + LiquidGlass 8pt floating sheet), `drawer_sheet`, `DockTab`, `DockPane`, `DockAction`, `dock_apply`, `dock_area` (unified hairline container + borderless active pills).
 
-### `forms.blood` — Structured & Rich Inputs
+#### `forms.blood` — Structured & Rich Inputs
 - Entry & selection: `FormField`, `FormOption`, `PopupMode`, `form_field`, `form_quick`, `form_pair`, `form_wizard`, `FormReviewState`, `form_review`, `form_segments`, `form_option_list`, `form_checklist`, `form_transfer`.
-- Search & bounds: `form_match`, `form_live_search`, `form_scoped_search`, `form_advanced_search`, `form_history_search`, `form_stepper`, `form_slider_presets`, `FormRange`, `form_range_edit`, `form_interval`, `form_valid_date`, `form_valid_time`, `form_schedule`.
+- Search & bounds: `form_match`, `form_live_search`, `form_scoped_search`, `form_advanced_search`, `form_history_search`, `form_stepper`, `form_slider_presets`, `form_interval`, `form_schedule`.
 - Preferences & policy: `FormPreference`, `form_preferences`, `form_permissions`, `form_policy`, `form_guarded_setting`.
-- Structured & rich inputs: `form_combobox`, `form_multi_combobox`, `CalendarDate`, `calendar_*`, `form_calendar`, `DateRange`, `date_range_*`, `form_date_range`, `otp_normalize`, `form_otp`, `shortcut_format`, `form_shortcut`, `TextareaSpec`, `textarea_*`, `form_textarea`, `NumberInputSpec`, `number_*`, `form_number_input`, `TimeValue`, `time_*`, `form_time_picker`, `HsvColor`, `hsv_to_rgb`, `rgb_to_hsv`, `rgb_to_hex`, `hex_to_rgb`, `form_color_picker`.
+- Structured & rich inputs: `form_combobox`, `form_multi_combobox`, `form_calendar`, `form_date_range`, `form_otp`, `shortcut_format`, `form_shortcut`, `TextareaSpec`, `form_textarea`, `form_number_input`, `form_time_picker`, `form_color_picker`.
 
-### `data.blood` — Views, Tables, Virtualization, Reorder & Charts
+#### `data.blood` — Views, Tables, Virtualization, Reorder & Charts
 - Structured views: `Entry`, `RecordLayout`, `AssetLayout`, `DetailLayout`, `CompareLayout`, `HistoryLayout`, `Fact`, `Alternative`, `Observation`, `records`, `entry_position`, `assets`, `details`, `compare`, `history`.
-- Tables, paging & disclosure: `SortOrder`, `TableColumn`, `TableRow`, `data_table`, `PageSlot`, `pagination_slots`, `pagination`, `AccordionEntry`, `accordion`, `AccordionMode`, `AccordionItem`, `accordion_toggle_ids`, `accordion_list`, `Member`, `member_list`.
-- Full-depth table: `TableFilterChip`, `TableBulkAction`, `TableConfig`, `TableProState`, `TableEvent`, `table_clamp_width`, `table_toggle_column_visible`, `table_clear_filters`, `data_table_pro`.
+- Tables, paging & disclosure: `SortOrder`, `TableColumn`, `TableRow`, `data_table`, `pagination`, `AccordionEntry`, `accordion`, `AccordionItem`, `accordion_list`, `Member`, `member_list`.
+- Full-depth table: `TableFilterChip`, `TableBulkAction`, `TableConfig`, `TableProState`, `TableEvent`, `table_clear_filters`, `data_table_pro`.
 - Native `v.list` virtualization: `VirtualRow`, `VirtualTreeRow`, `VirtualSpec`, `vlist_from_count`, `vlist_from_rows`, `memo_col`, `virtual_list`, `virtual_table`, `virtual_tree`.
-- Charts & reorder: `ChartSeries`, `ChartEvent`, `ChartSpec`, `chart_paint_canvas`, `chart_view`, `SortableItem`, `SortableDrag`, `SortableEvent`, `reorder_vec`, `sortable_list`.
+- Charts & reorder: `ChartSeries`, `ChartEvent`, `ChartSpec`, `chart_paint_canvas`, `chart_view`, `SortableItem`, `SortableDrag`, `SortableEvent`, `sortable_list`.
 
-### `feedback.blood` — Status, Recovery, Confirmation & Layered Notices
-- Tasks & states: `TaskCount`, `task_counter`, `request_wait`, `task_steps`, `task_tray`, `EmptyStartSpec`, `empty_start`, `no_matches`, `refresh_recovery`, `connection_strip`.
-- Notices & confirmations: `acknowledgement`, `reversal_strip`, `RequiredActionSpec`, `action_needed`, `EventNotice`, `event_history`, `quick_decision`, `impact_review`, `exact_approval`, `PhraseGateSpec`, `phrase_gate`, `version_resolution`, `local_help`, `details_toggle`, `GuidePage`, `walkthrough`, `context_inspector`.
-- Layered surfaces: `ToastLevel`, `ToastAnchor`, `ToastTimerState`, `toast_should_tick`, `toast_tick`, `toast_expired`, `ToastEntry`, `toast_stack`, `loading_skeleton`, `PopoverSpec`, `popover_panel`, `popover_panel_overlay`, `ModalSpec`, `modal_dialog`, `modal_dialog_overlay`.
+#### `feedback.blood` — Status, Recovery, Confirmation & Layered Notices
+- Tasks & states: `task_counter`, `request_wait`, `task_steps`, `task_tray`, `EmptyStartSpec`, `empty_start`, `no_matches`, `refresh_recovery`, `connection_strip`.
+- Notices & confirmations: `acknowledgement`, `reversal_strip`, `RequiredActionSpec`, `action_needed`, `EventNotice`, `event_history`, `quick_decision`, `impact_review`, `PhraseGateSpec`, `phrase_gate`, `version_resolution`, `local_help`, `details_toggle`, `GuidePage`, `walkthrough`, `context_inspector`.
+- Layered surfaces: `ToastEntry`, `toast_stack`, `loading_skeleton`, `PopoverSpec`, `popover_panel`, `popover_panel_overlay`, `ModalSpec`, `modal_dialog`, `modal_dialog_overlay`.
 
-### `workflows.blood` — Domain Workflows & Standalone Typed Components
+#### `workflows.blood` — Domain Workflows & Standalone Typed Components
 - Unified flow runner: `FlowDesign`, `FlowItemAction`, `FlowItem`, `FlowSpec`, `FlowView`, `FlowEvent`, `workflow_ready`, `workflow`.
 - Standalone typed components:
-  - `DiffMode`, `DiffLineKind`, `DiffSplitRow`, `DiffHunk`, `DiffViewerEvent`, `DiffHunkAction`, `DiffDocument`, `DiffViewerState`, `DiffReviewEvent`, `diff_line_kind`, `diff_counts`, `diff_hunk_starts`, `diff_hunks`, `diff_side_by_side_rows`, `diff_viewer`, `diff_viewer_review`.
-  - `NoteCalloutKind`, `MarkdownBlock`, `parse_markdown_blocks`, `rich_notes`.
+  - `DiffViewerEvent`, `DiffHunkAction`, `DiffDocument`, `DiffViewerState`, `DiffReviewEvent`, `diff_viewer`, `diff_viewer_review`.
+  - `rich_notes`.
   - `SyncState`, `WorkspaceAction`, `WorkspaceBarSpec`, `workspace_bar`.
   - `DialogueRole`, `DialogueStep`, `DialogueChange`, `DialogueComposerPill`, `DialogueTurn`, `DialogueStreamState`, `DialogueEvent`, `dialogue_stream`.
-  - `LogLevel`, `LogFilter`, `LogEntry`, `LogStreamEvent`, `log_entry_matches`, `log_stream`.
+  - `LogStreamEvent`, `log_stream`.
   - `TerminalLineKind`, `TerminalLine`, `TerminalConsoleState`, `TerminalConsoleEvent`, `terminal_console`.
 
 ## 34-Family / 120-Design Catalog Summary
@@ -106,9 +109,10 @@
 # Ground-truth verification suite (verified on macOS arm64, Blood 0.0.26)
 python3 scripts/catalog.py --check          # 34 families, 120 designs
 python3 scripts/contrast.py                 # 10 palettes x 32 = 320 WCAG pairs
-blood lint packages/kit gallery             # 0 lint findings
-blood test bloodlineui                      # 104 passed, 0 failed
-blood test studio                           # 18 passed, 0 failed
+blood lint packages/core packages/desktop apps/studio_desktop  # 0 lint findings
+blood test bloodlineui.core                 # pure headless core tests
+blood test bloodlineui.desktop              # native desktop component tests
+blood test studio                           # native Studio tests
 ./start.sh --build-only                     # builds build/bloodlineui-studio
 python3 scripts/interactions.py             # 103 / 103 native interaction probes
 python3 scripts/verify.py                   # 276 / 276 headless Metal PNGs

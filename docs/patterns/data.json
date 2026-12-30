@@ -7,8 +7,8 @@
     "title_zh": "阅读型行列表",
     "use": "Scan filenames and their collections.",
     "use_zh": "以主副两行层次快速浏览文件名与所属分组。",
-    "api": "bloodlineui.records · RecordLayout.Readable",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.records · RecordLayout.Readable",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Records",
@@ -18,8 +18,8 @@
     "title_zh": "对齐列视图",
     "use": "Sort by date while keeping the selected file.",
     "use_zh": "按日期排序或筛选时保持当前选中文件的稳定标识。",
-    "api": "bloodlineui.records · RecordLayout.Columns",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.records · RecordLayout.Columns",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Records",
@@ -29,8 +29,8 @@
     "title_zh": "分组记录列表",
     "use": "Find recent files by date group.",
     "use_zh": "按时间分组标题归类并定位近期文件。",
-    "api": "bloodlineui.records · RecordLayout.Sections",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.records · RecordLayout.Sections",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Asset browsing",
@@ -40,8 +40,8 @@
     "title_zh": "文件网格",
     "use": "Browse files by format and name.",
     "use_zh": "按文件格式标识与名称在自适应网格中浏览素材。",
-    "api": "bloodlineui.assets · AssetLayout.Tiles",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.assets · AssetLayout.Tiles",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Asset browsing",
@@ -51,8 +51,8 @@
     "title_zh": "搜索结果列表",
     "use": "Search by filename or collection.",
     "use_zh": "按文件名或所属集合实时检索并突出上下文信息。",
-    "api": "bloodlineui.assets · AssetLayout.Matches",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.assets · AssetLayout.Matches",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Asset browsing",
@@ -62,8 +62,8 @@
     "title_zh": "焦点素材条",
     "use": "Step through files without losing your place.",
     "use_zh": "前后步进浏览当前聚焦素材，同时通过底部条保持位置感。",
-    "api": "bloodlineui.assets · AssetLayout.Strip",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.assets · AssetLayout.Strip",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Details and preview",
@@ -73,8 +73,8 @@
     "title_zh": "属性键值表",
     "use": "Read the properties of one file.",
     "use_zh": "以清晰的键值对齐方式查阅单个文件的属性元数据。",
-    "api": "bloodlineui.details · DetailLayout.Facts",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.details · DetailLayout.Facts",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Details and preview",
@@ -84,8 +84,8 @@
     "title_zh": "可展开属性",
     "use": "Open a property for more detail.",
     "use_zh": "点击任意属性行就地展开进一步解释说明。",
-    "api": "bloodlineui.details · DetailLayout.Expand",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.details · DetailLayout.Expand",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Details and preview",
@@ -95,8 +95,8 @@
     "title_zh": "预览与属性并排",
     "use": "Read the findings or appendix alongside file properties.",
     "use_zh": "在文件属性旁直接阅读正文结论或附录内容。",
-    "api": "bloodlineui.details · DetailLayout.Preview",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.details · DetailLayout.Preview",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Comparison",
@@ -106,8 +106,8 @@
     "title_zh": "属性对比矩阵",
     "use": "Compare storage options by attribute.",
     "use_zh": "按统一维度并列比较多个存储方案的关键属性。",
-    "api": "bloodlineui.compare · CompareLayout.Attributes",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.compare · CompareLayout.Attributes",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Comparison",
@@ -117,8 +117,8 @@
     "title_zh": "量化评分条",
     "use": "Compare exact scores on a common scale.",
     "use_zh": "在同一比例尺下直观对比各候选方案的量化得分。",
-    "api": "bloodlineui.compare · CompareLayout.Scores",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.compare · CompareLayout.Scores",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Comparison",
@@ -128,8 +128,8 @@
     "title_zh": "选中展开详情",
     "use": "Inspect the selected option in detail.",
     "use_zh": "仅对当前选中方案展开完整维度，保持列表清爽。",
-    "api": "bloodlineui.compare · CompareLayout.Choices",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.compare · CompareLayout.Choices",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / History and charts",
@@ -139,8 +139,8 @@
     "title_zh": "计量条形图",
     "use": "Compare daily file counts from zero.",
     "use_zh": "以零基线横向条形对比每日文件数量。",
-    "api": "bloodlineui.history · HistoryLayout.Bars",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.history · HistoryLayout.Bars",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / History and charts",
@@ -150,8 +150,8 @@
     "title_zh": "交互趋势折线",
     "use": "Select a point to inspect the change that day.",
     "use_zh": "点击折线上的任意数据点或明细行查看当日变动。",
-    "api": "bloodlineui.history · HistoryLayout.Trend",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.history · HistoryLayout.Trend",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / History and charts",
@@ -161,8 +161,8 @@
     "title_zh": "变更事件流",
     "use": "Trace the people and events behind each change.",
     "use_zh": "按时间顺序回溯每次变动对应的事件与记录人。",
-    "api": "bloodlineui.history · HistoryLayout.Events",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.history · HistoryLayout.Events",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Tables and disclosure",
@@ -172,8 +172,8 @@
     "title_zh": "可排序数据表格",
     "use": "Sort columns, select rows in bulk, and scan status badges.",
     "use_zh": "支持列排序、全选/半选复选框以及语义状态徽标。",
-    "api": "bloodlineui.data_table",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.data_table",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Tables and disclosure",
@@ -183,8 +183,8 @@
     "title_zh": "分页导航栏",
     "use": "Step across a large collection with stable page windows.",
     "use_zh": "通过稳定页码窗口与省略号高效翻阅大集合数据。",
-    "api": "bloodlineui.pagination",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.pagination",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Tables and disclosure",
@@ -194,8 +194,8 @@
     "title_zh": "手风琴折叠区",
     "use": "Expand one or several unbounded reference sections in single or multi mode.",
     "use_zh": "以单展或多展模式在原位展开任意数量的说明分组。",
-    "api": "bloodlineui.accordion_list",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.accordion_list",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Tables and disclosure",
@@ -205,8 +205,8 @@
     "title_zh": "成员与在线状态",
     "use": "Scan contributors with initials avatars, roles, and status.",
     "use_zh": "结合首字母头像、角色分工与状态徽标浏览协作成员。",
-    "api": "bloodlineui.member_list",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.member_list",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Large collections",
@@ -216,8 +216,8 @@
     "title_zh": "七层全功能表格",
     "use": "Search, filter chips, toggle or resize columns, expand rows and run bulk actions.",
     "use_zh": "集搜索、筛选芯片、列显隐与列宽拖拽、行展开详情及批量操作栏于一体。",
-    "api": "bloodlineui.data_table_pro",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.data_table_pro",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Large collections",
@@ -227,8 +227,8 @@
     "title_zh": "虚拟列表与虚拟树",
     "use": "Window hundreds of rows or tree nodes with sticky section headers and roving keys.",
     "use_zh": "基于原生虚拟化窗口流畅承载海量列表与层级树，支持吸顶分组头与键盘漫游。",
-    "api": "bloodlineui.virtual_list · virtual_tree",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.virtual_list · virtual_tree",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Large collections",
@@ -238,8 +238,8 @@
     "title_zh": "拖拽排序列表",
     "use": "Reorder prioritized steps via drag handles, drop indicators or keyboard fallbacks.",
     "use_zh": "通过拖拽手柄、零位移插入指示线或上下移按钮重新排列任务顺序。",
-    "api": "bloodlineui.sortable_list",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.sortable_list",
+    "example": "apps/studio_desktop/patterns/data.blood"
   },
   {
     "family": "Data / Large collections",
@@ -249,7 +249,7 @@
     "title_zh": "交互式多序列图表",
     "use": "Compare multi-series trends with budgeted area fills, crosshair and hover tooltip.",
     "use_zh": "在预算受控的多序列折线/面积图中通过悬停准星与浮层提示对比趋势。",
-    "api": "bloodlineui.chart_view",
-    "example": "gallery/patterns/data.blood"
+    "api": "bloodlineui.desktop.chart_view",
+    "example": "apps/studio_desktop/patterns/data.blood"
   }
 ]

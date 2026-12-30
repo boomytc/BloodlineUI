@@ -1,0 +1,565 @@
+namespace bloodlineui.desktop
+
+// Comprehensive tests for Stage 2 forms upgrades: themed controls (zero ui.kit bypass,
+// zero v.width()), roving keyboard nav, single-surface OTP, textarea, number input,
+// multi-combobox, date range, time picker, color picker and ui.lint_layout verification.
+
+@derive(Copy)
+priv struct ThemedFormsProbe {
+    seg: u64 = 0
+    check0: bool = true
+    check1: bool = false
+    slider_v: f32 = 40.0
+    range_lo: f32 = 20.0
+    range_hi: f32 = 75.0
+    pref0: bool = false
+}
+@derive(Copy)
+priv enum ThemedFormsMsg { Seg(u64), Check(u64), Slide(f32), Low(f32), High(f32), Pref(u64) }
+
+impl ui.App<ThemedFormsMsg> for ThemedFormsProbe {
+    fn draw(s: ThemedFormsProbe, mut v: ui.View<ThemedFormsMsg>) {
+        let t = bloodlineui.core.theme_high_contrast(false).with_accent(0x0d3d82, 0xffffff, 0xdce8fa)
+        let checks = [
+            FormOption { key: "c0", title: "Email" },
+            FormOption { key: "c1", title: "Push" }
+        ]
+        let prefs = [
+            FormPreference { key: "p0", title: "Auto-update", enabled: s.pref0 },
+            FormPreference { key: "p1", title: "Locked", enabled: true, locked: true }
+        ]
+        v.col("wrap", ui.Box { gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_LG) }) { mut v =>
+            form_segments(mut v, "segs", ["Day", "Week", "Month"], s.seg, t, |i| .Seg(i))
+            form_checklist(mut v, "list", "Alerts", checks, [s.check0, s.check1], t, { i => .Check(i) })
+            form_slider_presets(mut v, "zoom", "Zoom", s.slider_v, 0.0, 100.0, [25.0, 50.0, 75.0], t, |x| .Slide(x))
+            form_interval(mut v, "iv", bloodlineui.core.FormRange { low: s.range_lo, high: s.range_hi }, 0.0, 100.0, t, |x| .Low(x), |x| .High(x))
+            form_preferences(mut v, "prefs", prefs, t, { i => .Pref(i) })
+        }
+    }
+    fn on(mut s: ThemedFormsProbe, msg: ThemedFormsMsg, mut _cmds: ui.Cmds<ThemedFormsMsg>) {
+        match msg {
+            .Seg(i) => s.seg = i
+            .Check(i) => if i == 0 { s.check0 = !s.check0 } else { s.check1 = !s.check1 }
+            .Slide(x) => s.slider_v = x
+            .Low(x) => s.range_lo = x
+            .High(x) => s.range_hi = x
+            .Pref(i) => if i == 0 { s.pref0 = !s.pref0 }
+        }
+    }
+}
+
+test "themed form_segments, form_checklist, form_slider_presets, form_interval and form_preferences pass lint_layout" {
+    let m = ThemedFormsProbe {}
+    let scene = ui.Scene.open<ThemedFormsMsg>(512, 640.0, 820.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let wrap = ui.key("wrap")
+
+    scene.input(mut m, .Focus { id: wrap.child("segs").child("seg-0") })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.seg == 1
+
+    scene.input(mut m, .Activate { id: wrap.child("list").child("c1").child("check") })
+    assert m.check1
+
+    scene.input(mut m, .Activate { id: wrap.child("zoom").child("presets").child("2") })
+    assert m.slider_v == 75.0
+
+    scene.input(mut m, .Focus { id: wrap.child("iv").child("start") })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.range_lo == 21.0
+
+    scene.input(mut m, .Activate { id: wrap.child("prefs").child("p0").child("toggle") })
+    scene.input(mut m, .Activate { id: wrap.child("prefs").child("p1").child("toggle") })
+    assert m.pref0
+
+    let cfg = ui.LayoutLintConfig {
+        viewport: ui.Rect.new(0.0, 0.0, 640.0, 820.0),
+        theme: .Light,
+        check_viewport_read: true,
+        check_text_below_6pt: true
+    }
+    assert ui.lint_layout(scene, cfg).is_empty()
+}
+
+priv struct RovingFormsProbe {
+    opt_sel: u64 = 0
+    combo_open: bool = true
+    combo_sel: Option<u64> = .Some(0u64)
+    combo_query: str = ""
+    cal_sel: bloodlineui.core.CalendarDate = bloodlineui.core.CalendarDate { year: 2026, month: 12, day: 15 }
+    rtl: bool = false
+    overlay: bool = false
+}
+priv enum RovingFormsMsg {
+    PickOpt(u64)
+    ComboToggle
+    ComboQuery(str)
+    ComboPick(u64)
+    ComboClose
+    CalPrev
+    CalNext
+    CalPick(bloodlineui.core.CalendarDate)
+}
+
+impl ui.App<RovingFormsMsg> for RovingFormsProbe {
+    fn draw(s: RovingFormsProbe, mut v: ui.View<RovingFormsMsg>) {
+        let t = bloodlineui.core.theme(false).with_rtl(s.rtl)
+        let opts = [
+            FormOption { key: "a", title: "Alpha" },
+            FormOption { key: "b", title: "Locked", disabled: true },
+            FormOption { key: "c", title: "Gamma" }
+        ]
+        v.col("root", ui.Box { gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            form_option_list(mut v, "olist", opts, s.opt_sel, t, { i => .PickOpt(i) })
+            form_combobox(mut v, "cb", "Region", "Select", opts, s.combo_sel, s.combo_query, s.combo_open, t,
+                .ComboToggle, { move q => .ComboQuery(move q) }, { i => .ComboPick(i) }, .ComboClose,
+                if s.overlay { .Overlay } else { .Inline })
+            form_calendar(mut v, "cal", 2026, 12, s.cal_sel, bloodlineui.core.CalendarDate { year: 2026, month: 12, day: 29 }, t,
+                .CalPrev, .CalNext, { d => .CalPick(d) })
+        }
+    }
+    fn on(mut s: RovingFormsProbe, msg: RovingFormsMsg, mut _cmds: ui.Cmds<RovingFormsMsg>) {
+        match msg {
+            .PickOpt(i) => s.opt_sel = i
+            .ComboToggle => s.combo_open = !s.combo_open
+            .ComboQuery(q) => s.combo_query = q.clone()
+            .ComboPick(i) => s.combo_sel = .Some(i)
+            .ComboClose => s.combo_open = false
+            .CalPrev | .CalNext => ()
+            .CalPick(d) => s.cal_sel = d
+        }
+    }
+}
+
+test "form_option_list, form_combobox and form_calendar support roving keys, disabled skip, overlay and RTL" {
+    let m = RovingFormsProbe {}
+    let scene = ui.Scene.open<RovingFormsMsg>(512, 600.0, 900.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let root = ui.key("root")
+
+    // form_option_list: Down from a skips disabled b -> c; Home -> a; End -> c.
+    scene.input(mut m, .Focus { id: root.child("olist").child("a").child("choose") })
+    scene.input(mut m, .Key { key: .Down })
+    assert m.opt_sel == 2
+    scene.input(mut m, .Key { key: .Home })
+    assert m.opt_sel == 0
+    scene.input(mut m, .Key { key: .End })
+    assert m.opt_sel == 2
+
+    // form_combobox: Down from a skips disabled b -> c; Up wraps back to a; Escape closes in overlay mode.
+    scene.input(mut m, .Focus { id: root.child("cb").child("popup").child("options").child("a") })
+    scene.input(mut m, .Key { key: .Down })
+    assert m.combo_sel == .Some(2u64)
+    scene.input(mut m, .Key { key: .Home })
+    assert m.combo_sel == .Some(0u64)
+    m.overlay = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .Escape })
+    assert !m.combo_open
+
+    // form_calendar: Right/Down/Home/End in LTR, then Left/Right mirrored in RTL.
+    scene.input(mut m, .Focus { id: root.child("cal").child("days").child("d-15") })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.cal_sel.day == 16
+    scene.input(mut m, .Key { key: .Down })
+    assert m.cal_sel.day == 22
+    scene.input(mut m, .Key { key: .Home })
+    assert m.cal_sel.day == 1
+    scene.input(mut m, .Key { key: .End })
+    assert m.cal_sel.day == 31
+
+    m.rtl = true
+    m.cal_sel = bloodlineui.core.CalendarDate { year: 2026, month: 12, day: 15 }
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Focus { id: root.child("cal").child("days").child("d-15") })
+    scene.input(mut m, .Key { key: .Left })
+    assert m.cal_sel.day == 16
+    scene.input(mut m, .Key { key: .Right })
+    assert m.cal_sel.day == 14
+}
+
+priv struct SingleOtpProbe { value: str = "" }
+priv enum SingleOtpMsg { Edit(str) }
+
+impl ui.App<SingleOtpMsg> for SingleOtpProbe {
+    fn draw(s: SingleOtpProbe, mut v: ui.View<SingleOtpMsg>) {
+        form_otp(mut v, "otp", "Code", s.value, 6, true, "", bloodlineui.core.theme(false), { move x => .Edit(move x) })
+    }
+    fn on(mut s: SingleOtpProbe, msg: SingleOtpMsg, mut _cmds: ui.Cmds<SingleOtpMsg>) {
+        match msg { .Edit(x) => s.value = x.clone() }
+    }
+}
+
+test "single-surface form_otp handles direct digit keys, backspace and paste" {
+    let m = SingleOtpProbe {}
+    let scene = ui.Scene.open<SingleOtpMsg>(128, 400.0, 200.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let inp = ui.key("otp").child("input")
+    assert scene.rect_of(inp).is_some()
+    scene.input(mut m, .Focus { id: inp })
+    scene.input(mut m, .Key { key: .Char { ch: '4' } })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .Char { ch: '2' } })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.value == "42"
+    scene.input(mut m, .Key { key: .Backspace })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.value == "4"
+    scene.input(mut m, .Commit { text: "9-8-7-6-5-1", composed: false })
+    assert m.value == "498765"
+}
+
+priv struct StructuredFormsProbe {
+    notes: str = "Line 1"
+    num_val: f64 = 10.0
+    num_draft: str = ""
+    tags: Vec<u64> = [0u64]
+    tag_query: str = ""
+    tag_open: bool = true
+    dr: bloodlineui.core.DateRange = bloodlineui.core.DateRange { start: bloodlineui.core.CalendarDate { year: 2026, month: 12, day: 10 }, end: bloodlineui.core.CalendarDate { year: 2026, month: 12, day: 14 } }
+    picking_end: bool = true
+    tm: bloodlineui.core.TimeValue = bloodlineui.core.TimeValue { hour: 23, minute: 55 }
+    col: bloodlineui.core.HsvColor = bloodlineui.core.HsvColor { h: 120.0, s: 0.5, v: 0.8 }
+    hex_draft: str = ""
+}
+priv enum StructuredMsg {
+    EditNotes(str)
+    NumDraft(str)
+    NumCommit(f64)
+    TagOpen
+    TagQuery(str)
+    TagToggle(u64)
+    TagClose
+    DatePick(bloodlineui.core.DateRange)
+    TimeSet(bloodlineui.core.TimeValue)
+    ColorSet(bloodlineui.core.HsvColor)
+    HexDraft(str)
+    Noop
+}
+
+impl ui.App<StructuredMsg> for StructuredFormsProbe {
+    fn draw(s: StructuredFormsProbe, mut v: ui.View<StructuredMsg>) {
+        let t = bloodlineui.core.theme(false)
+        let tag_opts = [
+            FormOption { key: "ui", title: "UI" },
+            FormOption { key: "gpu", title: "GPU" },
+            FormOption { key: "a11y", title: "Accessibility" }
+        ]
+        v.col("wrap", ui.Box { gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            form_textarea(mut v, "ta", "Notes", s.notes, t, { move x => .EditNotes(move x) },
+                TextareaSpec { placeholder: "Type notes…", show_line_numbers: true, mono: true, max_len: 64 })
+            form_number_input(mut v, "num", "Timeout", s.num_val, s.num_draft, "ms", "", t,
+                { move d => .NumDraft(move d) }, { x => .NumCommit(x) }, bloodlineui.core.NumberInputSpec { min_v: 0.0, max_v: 50.0, step: 2.5, decimals: 1 })
+            form_multi_combobox(mut v, "mcb", "Labels", "Add label", tag_opts, s.tags.view_of(), s.tag_query, s.tag_open, t,
+                .TagOpen, { move q => .TagQuery(move q) }, { i => .TagToggle(i) }, .TagClose)
+            form_date_range(mut v, "dr", 2026, 12, s.dr, bloodlineui.core.CalendarDate { year: 2026, month: 12, day: 29 }, t,
+                .Noop, .Noop, { r => .DatePick(r) }, s.picking_end)
+            form_time_picker(mut v, "tm", "Reminder", s.tm, t, { tv => .TimeSet(tv) }, 5)
+            form_color_picker(mut v, "cp", "Accent", s.col, s.hex_draft, t, { c => .ColorSet(c) }, { move h => .HexDraft(move h) })
+        }
+    }
+    fn on(mut s: StructuredFormsProbe, msg: StructuredMsg, mut _cmds: ui.Cmds<StructuredMsg>) {
+        match msg {
+            .EditNotes(x) => s.notes = x.clone()
+            .NumDraft(d) => s.num_draft = d.clone()
+            .NumCommit(x) => { s.num_val = x; s.num_draft = "" }
+            .TagOpen => s.tag_open = !s.tag_open
+            .TagQuery(q) => s.tag_query = q.clone()
+            .TagToggle(i) => s.tags = bloodlineui.core.id_set_toggle(s.tags.view_of(), i)
+            .TagClose => s.tag_open = false
+            .DatePick(r) => s.dr = r
+            .TimeSet(tv) => s.tm = tv
+            .ColorSet(c) => { s.col = c; s.hex_draft = "" }
+            .HexDraft(h) => s.hex_draft = h.clone()
+            .Noop => ()
+        }
+    }
+}
+
+test "form_textarea, form_number_input, form_multi_combobox, form_date_range, form_time_picker and form_color_picker" {
+    let m = StructuredFormsProbe {}
+    let scene = ui.Scene.open<StructuredMsg>(1024, 680.0, 1600.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let wrap = ui.key("wrap")
+
+    // Textarea: Enter inserts newline, Commit appends text, Backspace deletes grapheme.
+    let ta_in = wrap.child("ta").child("input")
+    scene.input(mut m, .Focus { id: ta_in })
+    scene.input(mut m, .Key { key: .Enter })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Commit { text: "Line 2", composed: false })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.notes == "Line 1\nLine 2" && bloodlineui.core.textarea_line_count(m.notes) == 2
+    scene.input(mut m, .Key { key: .Backspace })
+    assert m.notes == "Line 1\nLine "
+
+    // Number input: + button steps by 2.5, Up key steps again.
+    scene.input(mut m, .Activate { id: wrap.child("num").child("controls").child("increase") })
+    assert std.f64.abs(m.num_val - 12.5) < 0.001
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Focus { id: wrap.child("num").child("controls").child("input") })
+    scene.input(mut m, .Key { key: .Up })
+    assert std.f64.abs(m.num_val - 15.0) < 0.001
+
+    // Multi-combobox: click option adds chip, pointer click on chip remove drops ONLY that tag without toggling popup,
+    // and pointer click on empty space in trigger-bar toggles popup cleanly.
+    scene.input(mut m, .Activate { id: wrap.child("mcb").child("popup").child("options").child("gpu") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.tags.len() == 2 && bloodlineui.core.id_set_contains(m.tags.view_of(), 1) && m.tag_open
+    let rem_id = wrap.child("mcb").child("trigger-bar").child("chips").child("chip-ui").child("remove")
+    let .Some(rem_r) = scene.rect_of(rem_id) else { assert false; return }
+    scene.input(mut m, .Down { x: rem_r.x + rem_r.w * 0.5, y: rem_r.y + rem_r.h * 0.5 })
+    scene.input(mut m, .Up { x: rem_r.x + rem_r.w * 0.5, y: rem_r.y + rem_r.h * 0.5 })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.tags.len() == 1 && !bloodlineui.core.id_set_contains(m.tags.view_of(), 0) && m.tag_open
+    let .Some(bar_r) = scene.rect_of(wrap.child("mcb").child("trigger-bar")) else { assert false; return }
+    let empty_x = bar_r.x + bar_r.w * 0.5
+    let empty_y = bar_r.y + bar_r.h * 0.5
+    scene.input(mut m, .Down { x: empty_x, y: empty_y })
+    scene.input(mut m, .Up { x: empty_x, y: empty_y })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert !m.tag_open
+    scene.input(mut m, .Down { x: empty_x, y: empty_y })
+    scene.input(mut m, .Up { x: empty_x, y: empty_y })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.tag_open
+
+    // Date range: picking an end date earlier than start normalizes so end >= start.
+    scene.input(mut m, .Activate { id: wrap.child("dr").child("days").child("d-5") })
+    assert m.dr.start.day == 5 && m.dr.end.day == 10 && bloodlineui.core.calendar_compare(m.dr.start, m.dr.end) <= 0
+
+    // Time picker: +1h wraps 23 -> 00, +5m wraps 55 -> 00.
+    scene.input(mut m, .Activate { id: wrap.child("tm").child("columns").child("hour").child("up") })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: wrap.child("tm").child("columns").child("minute").child("up") })
+    assert m.tm.hour == 0 && m.tm.minute == 0 && bloodlineui.core.time_format_24h(m.tm) == "00:00"
+
+    // Color picker: drag SV square to top-right (s=1, v=1) and Hue bar to midpoint (~180°).
+    let .Some(svr) = scene.rect_of(wrap.child("cp").child("sv")) else { assert false; return }
+    let .Some(huer) = scene.rect_of(wrap.child("cp").child("hue")) else { assert false; return }
+    scene.input(mut m, .Down { x: svr.x + svr.w * 0.5, y: svr.y + svr.h * 0.5 })
+    scene.input(mut m, .Move { x: svr.x + svr.w, y: svr.y })
+    scene.input(mut m, .Up { x: svr.x + svr.w, y: svr.y })
+    assert std.f32.abs(m.col.s - 1.0) < 0.05 && std.f32.abs(m.col.v - 1.0) < 0.05
+    scene.input(mut m, .Down { x: huer.x + huer.w * 0.5, y: huer.y + huer.h * 0.5 })
+    scene.input(mut m, .Up { x: huer.x + huer.w * 0.5, y: huer.y + huer.h * 0.5 })
+    assert std.f32.abs(m.col.h - 179.5) < 5.0
+}
+
+test "pure helpers for textarea, number formatting, date_range, time and HSV<->RGB roundtrip" {
+    assert bloodlineui.core.textarea_normalize("a\r\nb\rc", 0) == "a\nb\nc"
+    assert bloodlineui.core.textarea_normalize("abcdef", 3) == "abc"
+    assert bloodlineui.core.textarea_backspace("abc") == "ab"
+    assert bloodlineui.core.textarea_backspace("") == ""
+
+    let nspec = bloodlineui.core.NumberInputSpec { min_v: -10.0, max_v: 20.0, step: 0.5, decimals: 2 }
+    assert bloodlineui.core.number_format(12.5, 2) == "12.50"
+    assert bloodlineui.core.number_format(-3.05, 2) == "-3.05"
+    assert bloodlineui.core.number_format(7.4, 0) == "7"
+    assert bloodlineui.core.number_parse(" -12.75 ") == .Some(-12.75)
+    assert bloodlineui.core.number_parse("abc").is_none()
+    assert bloodlineui.core.number_parse("").is_none()
+    assert bloodlineui.core.number_clamp(50.0, nspec) == 20.0
+    assert bloodlineui.core.number_step(19.75, 1, nspec) == 20.0
+
+    let d1 = bloodlineui.core.CalendarDate { year: 2026, month: 5, day: 10 }
+    let d2 = bloodlineui.core.CalendarDate { year: 2026, month: 5, day: 2 }
+    let norm = bloodlineui.core.date_range_normalize(d1, d2)
+    assert norm.start == d2 && norm.end == d1
+
+    assert bloodlineui.core.time_format_24h(bloodlineui.core.time_step_hour(bloodlineui.core.TimeValue { hour: 0, minute: 5 }, -1)) == "23:05"
+    assert bloodlineui.core.time_format_24h(bloodlineui.core.time_step_minute(bloodlineui.core.TimeValue { hour: 9, minute: 0 }, -5)) == "09:55"
+
+    // HSV <-> RGB <-> Hex roundtrip across primaries and midtones.
+    assert bloodlineui.core.hsv_to_rgb(bloodlineui.core.HsvColor { h: 0.0, s: 1.0, v: 1.0 }) == 0xff0000u32
+    assert bloodlineui.core.hsv_to_rgb(bloodlineui.core.HsvColor { h: 120.0, s: 1.0, v: 1.0 }) == 0x00ff00u32
+    assert bloodlineui.core.hsv_to_rgb(bloodlineui.core.HsvColor { h: 240.0, s: 1.0, v: 1.0 }) == 0x0000ffu32
+    assert bloodlineui.core.rgb_to_hex(0x2c5d9eu32) == "#2C5D9E"
+    assert bloodlineui.core.hex_to_rgb("#2c5d9e") == .Some(0x2c5d9eu32)
+    assert bloodlineui.core.hex_to_rgb("2C5D9E") == .Some(0x2c5d9eu32)
+    assert bloodlineui.core.hex_to_rgb("#xyz123").is_none()
+    assert bloodlineui.core.hex_to_rgb("#123").is_none()
+    let round = bloodlineui.core.hsv_to_rgb(bloodlineui.core.rgb_to_hsv(0x2c5d9eu32))
+    let dr = std.f32.abs(((round >> 16u32) & 0xffu32).to_f32() - 0x2cu32.to_f32())
+    let dg = std.f32.abs(((round >> 8u32) & 0xffu32).to_f32() - 0x5du32.to_f32())
+    let db = std.f32.abs((round & 0xffu32).to_f32() - 0x9eu32.to_f32())
+    assert dr <= 1.0 && dg <= 1.0 && db <= 1.0
+}
+
+@derive(Copy)
+priv struct FormsRtlProbe {}
+@derive(Copy)
+priv enum FormsRtlMsg { Noop }
+
+impl ui.App<FormsRtlMsg> for FormsRtlProbe {
+    fn draw(_s: FormsRtlProbe, mut v: ui.View<FormsRtlMsg>) {
+        let t = bloodlineui.core.theme(false).with_rtl(true)
+        v.col("wrap", ui.Box { gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_MD), style: v.style(ui.Style { direction: .RightToLeft }) }) { mut v =>
+            form_otp(mut v, "otp", "Code", "1234", 4, true, "", t, { move _ => .Noop })
+            form_time_picker(mut v, "clock", "Time", bloodlineui.core.TimeValue { hour: 9, minute: 30 }, t, { _ => .Noop })
+        }
+    }
+    fn on(mut _s: FormsRtlProbe, _msg: FormsRtlMsg, mut _cmds: ui.Cmds<FormsRtlMsg>) {}
+}
+
+test "form_multi_combobox arrow keys do not mutate selection and OTP/time picker stay LTR under RTL" {
+    // 1. Arrow/Home/End keys on form_multi_combobox options must NOT destructively toggle tags.
+    let m = StructuredFormsProbe { tag_open: true }
+    let scene = ui.Scene.open<StructuredMsg>(1024, 680.0, 1600.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let before_len = m.tags.len()
+    let opt0 = ui.key("wrap").child("mcb").child("popup").child("options").child("metal")
+    scene.input(mut m, .Focus { id: opt0 })
+    scene.input(mut m, .Key { key: .Down })
+    scene.input(mut m, .Key { key: .Up })
+    scene.input(mut m, .Key { key: .Home })
+    scene.input(mut m, .Key { key: .End })
+    assert m.tags.len() == before_len
+
+    // 2. OTP cells and HH:MM columns stay left-to-right even under RTL theme.
+    let rscene = ui.Scene.open<FormsRtlMsg>(512, 480.0, 480.0)
+    rscene.prefer(.Instant)
+    let _ = rscene.step_outline(FormsRtlProbe {}, mut shell, ui.OutlineText {})
+    let wrap = ui.key("wrap")
+    let .Some(c0) = rscene.rect_of(wrap.child("otp").child("input").child("cell-0")) else { assert false; return }
+    let .Some(c3) = rscene.rect_of(wrap.child("otp").child("input").child("cell-3")) else { assert false; return }
+    assert c0.x < c3.x
+    let .Some(hr) = rscene.rect_of(wrap.child("clock").child("columns").child("hour")) else { assert false; return }
+    let .Some(mn) = rscene.rect_of(wrap.child("clock").child("columns").child("minute")) else { assert false; return }
+    assert hr.x < mn.x
+
+    // 3. form_textarea accepts plain .Space key fallback and passes modified chords through.
+    let tm = StructuredFormsProbe { notes: "hello" }
+    let tscene = ui.Scene.open<StructuredMsg>(1024, 680.0, 1600.0)
+    tscene.prefer(.Instant)
+    let _ = tscene.step_outline(tm, mut shell, ui.OutlineText {})
+    let ta_in = ui.key("wrap").child("ta").child("input")
+    tscene.input(mut tm, .Focus { id: ta_in })
+    tscene.input(mut tm, .Key { key: .Space })
+    assert tm.notes == "hello "
+    let _ = tscene.step_outline(tm, mut shell, ui.OutlineText {})
+    tscene.input(mut tm, .Key { key: .Space, mods: ui.Mods { ctrl: true } })
+    tscene.input(mut tm, .Key { key: .Enter, mods: ui.Mods { cmd: true } })
+    assert tm.notes == "hello "
+}
+
+@derive(Copy)
+priv struct FormsCraftProbe {
+    glass: bool = false
+    full_num: bool = false
+}
+
+impl ui.App<FormsRtlMsg> for FormsCraftProbe {
+    fn draw(s: FormsCraftProbe, mut v: ui.View<FormsRtlMsg>) {
+        let t = if s.glass { bloodlineui.core.theme_styled(false, .LiquidGlass) } else { bloodlineui.core.theme(false) }
+        let opts = [
+            FormOption { key: "us", title: "US West" },
+            FormOption { key: "eu", title: "EU Central" }
+        ]
+        v.col("wrap", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            form_combobox(mut v, "cb", "Region", "Select", opts, .Some(0u64), "", true, t,
+                .Noop, { move _ => .Noop }, { _ => .Noop }, .Noop, if s.glass { .Overlay } else { .Inline })
+            form_multi_combobox(mut v, "mcb", "Tags", "Pick", opts, [0u64], "", true, t,
+                .Noop, { move _ => .Noop }, { _ => .Noop }, .Noop, if s.glass { .Overlay } else { .Inline })
+            form_textarea(mut v, "ta", "Code", "fn main() {}\nlet x = 1", t, { move _ => .Noop },
+                TextareaSpec { show_line_numbers: true, mono: true })
+            form_number_input(mut v, "num", "Gap", 12.5, "", "pt", "", t,
+                { move _ => .Noop }, { _ => .Noop }, bloodlineui.core.NumberInputSpec { min_v: 0.0, max_v: 100.0, step: 0.5, decimals: 1, full: s.full_num })
+            form_time_picker(mut v, "tm", "Start", bloodlineui.core.TimeValue { hour: 9, minute: 30 }, t, { _ => .Noop })
+            form_color_picker(mut v, "cp", "Accent", bloodlineui.core.HsvColor { h: 210.0, s: 0.72, v: 0.62 }, "", t,
+                { _ => .Noop }, { move _ => .Noop })
+        }
+    }
+    fn on(mut _s: FormsCraftProbe, _msg: FormsRtlMsg, mut _cmds: ui.Cmds<FormsRtlMsg>) {}
+}
+
+test "forms craft: zero-seam gradient SV/hue, .Sm field sizing & muted placeholder, compact number input, hug time picker, gutter & glass shadow" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<FormsRtlMsg>(1024, 680.0, 1400.0)
+    scene.prefer(.Instant)
+
+    let m = FormsCraftProbe { glass: false, full_num: false }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let wrap = ui.key("wrap")
+    let t = bloodlineui.core.theme(false)
+
+    // 1. Zero-seam gradient SV square & Hue bar mount gradient children (0 triangle seams).
+    let sat_id = wrap.child("cp").child("sv").child("sat")
+    let val_id = wrap.child("cp").child("sv").child("val")
+    let hue_s0_id = wrap.child("cp").child("hue").child("spectrum").child("s-0")
+    assert scene.rect_of(sat_id).is_some() && scene.rect_of(val_id).is_some()
+    assert scene.rect_of(wrap.child("cp").child("sv").child("reticle")).is_some()
+    assert scene.rect_of(hue_s0_id).is_some() && scene.rect_of(wrap.child("cp").child("hue").child("thumb")).is_some()
+
+    // 2. .Sm search fields in combobox & multi-combobox use non-clipping pad_y and muted empty placeholder.
+    let cb_q = wrap.child("cb").child("popup").child("filter").child("query")
+    let mcb_q = wrap.child("mcb").child("popup").child("filter").child("query")
+    let sat_grad = false
+    let val_grad = false
+    let hue_grad = false
+    let cb_q_ok = false
+    let mcb_q_ok = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == sat_id { sat_grad = st.gradient.is_some() }
+        if nid == val_id { val_grad = st.gradient.is_some() }
+        if nid == hue_s0_id { hue_grad = st.gradient.is_some() }
+        if nid == cb_q {
+            cb_q_ok = st.pad.top >= 3.0 && st.pad.top <= 5.0
+                && st.font.size_pt == bloodlineui.core.control_metrics_for(.Sm, .Default).font_pt
+                && st.color == .Some(color(t.muted))
+        }
+        if nid == mcb_q {
+            mcb_q_ok = st.pad.top >= 3.0 && st.pad.top <= 5.0
+                && st.font.size_pt == bloodlineui.core.control_metrics_for(.Sm, .Default).font_pt
+                && st.color == .Some(color(t.muted))
+        }
+    }
+    assert sat_grad && val_grad && hue_grad && cb_q_ok && mcb_q_ok
+
+    // 3. Compact form_number_input caps controls width <= 220pt with unit inside; full: true expands.
+    let .Some(num_ctrl) = scene.rect_of(wrap.child("num").child("controls")) else { assert false; return }
+    let .Some(num_unit) = scene.rect_of(wrap.child("num").child("controls").child("unit")) else { assert false; return }
+    assert num_ctrl.w <= 221.0 && num_unit.x >= num_ctrl.x && num_unit.x + num_unit.w <= num_ctrl.x + num_ctrl.w + 1.0
+
+    // 4. form_time_picker root col hugs clock card width so readout badge aligns cleanly above columns.
+    let .Some(tm_r) = scene.rect_of(wrap.child("tm")) else { assert false; return }
+    let .Some(cols_r) = scene.rect_of(wrap.child("tm").child("columns")) else { assert false; return }
+    assert std.f32.abs(tm_r.w - cols_r.w) <= 4.0
+
+    // 5. form_textarea with show_line_numbers renders shaded gutter + vertical hairline divider.
+    assert scene.rect_of(wrap.child("ta").child("input").child("scroll").child("ln-1").child("gutter")).is_some()
+    assert scene.rect_of(wrap.child("ta").child("input").child("scroll").child("ln-1").child("gutter-rule")).is_some()
+
+    // 6. Full-width number input + LiquidGlass overlay dropdown outer drop shadow.
+    m.glass = true
+    m.full_num = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(num_full) = scene.rect_of(wrap.child("num").child("controls")) else { assert false; return }
+    assert num_full.w > 300.0
+    let cb_sh = wrap.child("cb").child("popup-shadow")
+    let mcb_sh = wrap.child("mcb").child("popup-shadow")
+    let cb_has_sh = false
+    let mcb_has_sh = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == cb_sh { cb_has_sh = st.shadow_blur > 0.0 }
+        if nid == mcb_sh { mcb_has_sh = st.shadow_blur > 0.0 }
+    }
+    assert cb_has_sh && mcb_has_sh
+}

@@ -1,4 +1,4 @@
 Workspace {
     toolchain: "0.0.26"
-    members: ["packages/kit", "gallery"]
+    members: ["packages/core", "packages/desktop", "apps/studio_desktop"]
 }

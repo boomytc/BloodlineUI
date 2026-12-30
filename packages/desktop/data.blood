@@ -1,0 +1,2873 @@
+/// Native, application-controlled layouts for viewing and selecting data.
+/// The caller owns ordering, selection, content, and all effects.
+namespace bloodlineui.desktop
+
+/// IDs are unique within a collection and survive filtering, sorting and reflow.
+/// Selection and callback values are these IDs, never visible offsets.
+pub struct Entry {
+    pub id: u64
+    pub name: str
+    pub location: str = ""
+    pub value: str = ""
+    pub section: str = ""
+    pub type_name: str = ""
+    pub enabled: bool = true
+}
+
+/// Identify, compare, or group records.
+@derive(Copy, Eq)
+pub enum RecordLayout { Readable, Columns, Sections }
+
+/// Navigate an asset library, inspect matches, or traverse a sequence.
+@derive(Copy, Eq)
+pub enum AssetLayout { Tiles, Matches, Strip }
+
+/// Read facts, reveal explanations, or keep facts alongside real content.
+@derive(Copy, Eq)
+pub enum DetailLayout { Facts, Expand, Preview }
+
+/// Evaluate alternatives by shared attributes, quantitative scores, or disclosures.
+@derive(Copy, Eq)
+pub enum CompareLayout { Attributes, Scores, Choices }
+
+/// Compare quantities, observe trends, or trace a chronological event stream.
+@derive(Copy, Eq)
+pub enum HistoryLayout { Bars, Trend, Events }
+
+/// An inspectable field with optional expanded context.
+pub struct Fact {
+    pub id: u64
+    pub name: str
+    pub value: str
+    pub explanation: str = ""
+}
+
+/// One choice. Values align with the supplied attribute names.
+pub struct Alternative {
+    pub id: u64
+    pub name: str
+    pub summary: str = ""
+    pub attributes: Vec<str> = []
+    pub fraction: f32 = 0.0
+    pub score_label: str = ""
+    pub enabled: bool = true
+}
+
+/// One point in caller-specified order. The readout contains its exact units.
+pub struct Observation {
+    pub id: u64
+    pub label: str
+    pub value: f32
+    pub readout: str
+    pub context: str = ""
+}
+
+priv fn data_hit<Msg>(mut v: ui.View<Msg>, id: ui.Id, t: bloodlineui.core.Theme, chosen: bool, enabled: bool) -> ui.StyleId {
+    let ctrl_r = bloodlineui.core.preset_control_radius(t, bloodlineui.core.control_metrics_for(.Md, t.density))
+    let use_glass = chosen && t.is_glass()
+    let hov: Option<ui.Color> = if !enabled { .None }
+        else if chosen {
+            if use_glass { .Some(color(t.accent_soft).with_alpha(if t.dark { 0.88 } else { 0.92 })) }
+            else { .Some(color(t.accent_soft).mix_srgb(color(t.accent), 0.06)) }
+        } else {
+            .Some(color(t.raised))
+        }
+    v.style(ui.Style {
+        bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if chosen { color(t.accent_soft) } else { ui.Color.clear() }),
+        border: .Some(if use_glass { color(t.accent).with_alpha(0.30) } else { ui.Color.clear() }),
+        border_w: if use_glass { 1.0 } else { 0.0 },
+        glass: if use_glass { .Surface } else { .Flat },
+        glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
+        hover_bg: hov,
+        pressed_bg: if enabled { .Some(color(t.accent_soft)) } else { .None },
+        animate: !t.is_reduced_motion(), corners: preset_corners(t), radius: ctrl_r,
+        focus_for: if enabled { id } else { ui.Id.none() }
+    })
+}
+
+priv fn data_semantic<Msg>(mut v: ui.View<Msg>, label: str, chosen: bool, enabled: bool) {
+    v.describe((if enabled { ui.SELECTABLE } else { ui.SELECTABLE | ui.DISABLED }) | (if chosen { ui.SELECTED } else { 0u8 }), label)
+}
+
+priv fn data_check<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, chosen: bool, enabled: bool = true) {
+    v.row(key, ui.Box { w: .Fixed { pt: DATA_MARK }, h: .Fixed { pt: DATA_MARK }, align: .Center, justify: .Center }) { mut v =>
+        let glyph: IconGlyph = if !enabled { .Minus } else if chosen { .Check } else if t.is_rtl() { .ChevronLeft } else { .ChevronRight }
+        icon(mut v, "tick", glyph, 14.0, if chosen { t.accent } else { t.muted })
+    }
+}
+
+// Use caller-supplied available width when provided, otherwise fall back to v.vp().w (never v.width()).
+priv fn data_width<Msg>(v: ui.View<Msg>, available: f32) -> f32 {
+    if available.is_finite() && available > 0.0 { available } else { v.vp().w }
+}
+
+priv fn data_surface_style<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme, bordered: bool) -> ui.StyleId {
+    surface_style(mut v, t, .Panel, bordered)
+}
+
+priv fn entry_disabled_flags(entries: [Entry]) -> Vec<bool> {
+    let flags: Vec<bool> = []
+    for i in 0..entries.len() { flags.push(!entries[i].enabled) }
+    move flags
+}
+
+priv fn attach_entry_roving<Msg>(mut v: ui.View<Msg>, entries: [Entry], idx: u64, disabled: [bool], dir: ui.Direction, send: (u64) -> Msg) {
+    if bloodlineui.core.roving_prev(idx, disabled, true) is .Some(prev_i) {
+        v.on_key(.Up, ui.Mods {}, send(entries[prev_i].id))
+    }
+    if bloodlineui.core.roving_next(idx, disabled, true) is .Some(next_i) {
+        v.on_key(.Down, ui.Mods {}, send(entries[next_i].id))
+    }
+    if bloodlineui.core.roving_horizontal(idx, .Left, core_dir(dir), disabled, true) is .Some(left_i) {
+        v.on_key(.Left, ui.Mods {}, send(entries[left_i].id))
+    }
+    if bloodlineui.core.roving_horizontal(idx, .Right, core_dir(dir), disabled, true) is .Some(right_i) {
+        v.on_key(.Right, ui.Mods {}, send(entries[right_i].id))
+    }
+    if bloodlineui.core.roving_first(disabled) is .Some(first_i) {
+        v.on_key(.Home, ui.Mods {}, send(entries[first_i].id))
+    }
+    if bloodlineui.core.roving_last(disabled) is .Some(last_i) {
+        v.on_key(.End, ui.Mods {}, send(entries[last_i].id))
+    }
+}
+
+priv fn attach_grid_roving<Msg>(mut v: ui.View<Msg>, entries: [Entry], idx: u64, cols: u64, disabled: [bool], dir: ui.Direction, send: (u64) -> Msg) {
+    let rtl = dir == .RightToLeft
+    let left_dx = if rtl { 1i32 } else { -1i32 }
+    let right_dx = if rtl { -1i32 } else { 1i32 }
+    if bloodlineui.core.roving_grid_step(idx, cols, entries.len(), left_dx, 0i32, disabled) is .Some(li) {
+        v.on_key(.Left, ui.Mods {}, send(entries[li].id))
+    }
+    if bloodlineui.core.roving_grid_step(idx, cols, entries.len(), right_dx, 0i32, disabled) is .Some(ri) {
+        v.on_key(.Right, ui.Mods {}, send(entries[ri].id))
+    }
+    if bloodlineui.core.roving_grid_step(idx, cols, entries.len(), 0i32, -1i32, disabled) is .Some(ui_idx) {
+        v.on_key(.Up, ui.Mods {}, send(entries[ui_idx].id))
+    }
+    if bloodlineui.core.roving_grid_step(idx, cols, entries.len(), 0i32, 1i32, disabled) is .Some(di) {
+        v.on_key(.Down, ui.Mods {}, send(entries[di].id))
+    }
+    if bloodlineui.core.roving_first(disabled) is .Some(fi) {
+        v.on_key(.Home, ui.Mods {}, send(entries[fi].id))
+    }
+    if bloodlineui.core.roving_last(disabled) is .Some(li) {
+        v.on_key(.End, ui.Mods {}, send(entries[li].id))
+    }
+}
+
+// Descriptive values share the trailing edge without forcing a code font.
+priv fn data_end<Msg>(mut v: ui.View<Msg>, key: str, value: str, ink: u32, width: ui.Sizing = .Fill, size: f32 = bloodlineui.core.BODY_SIZE) {
+    v.text_box(key, value, width, .Hug, v.style(ui.Style {
+        font: ui.Font { size_pt: size }, color: .Some(color(ink)), text_align: .Some(.Right)
+    }))
+}
+
+priv const RECORD_VALUE: f32 = 88.0
+priv const DATA_MARK: f32 = 18.0
+
+priv fn data_line(columns: bool, style: ui.StyleId) -> ui.Box {
+    ui.Box { min_h: if columns { bloodlineui.core.ROW_HEIGHT } else { 56.0 }, gap: bloodlineui.core.SPACE_MD,
+        pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM), align: .Center, style }
+}
+
+/// Shared row geometry preserves alignment and does not alter font weight when selected.
+priv fn data_reading_row<Msg>(mut v: ui.View<Msg>, e: Entry, selected: bool, columns: bool, compact: bool, t: bloodlineui.core.Theme, send: (u64) -> Msg) {
+    let id = v.scope_id().index(e.id)
+    let style = data_hit(mut v, id, t, selected, e.enabled)
+    v.row_ix(e.id, data_line(columns && !compact, style)) { mut v =>
+        if columns && !compact {
+            text(mut v, "name", e.name, t, Text { fill: true, strong: true })
+            text(mut v, "location", e.location, t, Text { fill: true, muted: true })
+            number(mut v, "date", e.value, bloodlineui.core.META_SIZE, t.muted, .Fixed { pt: RECORD_VALUE })
+        } else {
+            v.col("identity", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+                text(mut v, "name", e.name, t, Text { strong: true, fill: true })
+                if !e.location.is_empty() { text(mut v, "context", e.location, t, Text { muted: true, fill: true, size: bloodlineui.core.META_SIZE }) }
+            }
+            number(mut v, "value", e.value, bloodlineui.core.META_SIZE, t.muted, .Fixed { pt: RECORD_VALUE })
+        }
+        data_check(mut v, "indicator", t, selected, e.enabled)
+    }
+    if e.enabled { v.on_click(send(e.id)) }
+    data_semantic(mut v, "${e.name}, ${e.location}, ${e.value}", selected, e.enabled)
+}
+
+/// Render one-line columns, reading rows with secondary context, or sections
+/// according to source order. Missing selected IDs leave all rows unselected.
+pub fn records<Msg>(mut v: ui.View<Msg>, key: str, entries: [Entry], selected: u64, headers: [str], layout: RecordLayout, t: bloodlineui.core.Theme, send: (u64) -> Msg, available: f32 = 0.0) {
+    let compact = data_width(v, available) < 480.0
+    let dir = theme_direction(t)
+    let disabled = entry_disabled_flags(entries)
+    let root = v.open_col(key, ui.Box { style: data_surface_style(mut v, t, false) })
+    defer v.end(move root)
+    if entries.is_empty() { text(mut v, "empty", bloodlineui.core.tr(t, "No records", "暂无记录"), t, Text { muted: true }); return }
+    if layout == .Columns && !compact {
+        v.row("header", data_line(true, ui.StyleId.none())) { mut v =>
+            text(mut v, "label", if headers.len() > 0 { headers[0] } else { bloodlineui.core.tr(t, "Name", "名称") }, t, Text { muted: true, fill: true, size: bloodlineui.core.META_SIZE })
+            text(mut v, "context", if headers.len() > 1 { headers[1] } else { bloodlineui.core.tr(t, "Location", "位置") }, t, Text { muted: true, fill: true, size: bloodlineui.core.META_SIZE })
+            data_end(mut v, "value", if headers.len() > 2 { headers[2] } else { bloodlineui.core.tr(t, "Value", "数值") }, t.muted, .Fixed { pt: RECORD_VALUE }, bloodlineui.core.META_SIZE)
+            v.spacer("indicator", .Fixed { pt: DATA_MARK }, .Hug)
+        }
+        divider(mut v, "rule", t, false)
+    }
+    for i in 0..entries.len() {
+        if i > 0 { divider(mut v, "rule-${entries[i].id}", t, false) }
+        if layout == .Sections {
+            if i == 0 || entries[i].section != entries[i - 1].section {
+                if !entries[i].section.is_empty() {
+                    v.row_at("section", entries[i].id, ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, 0.0), align: .Center }) { mut v =>
+                        heading(mut v, "section", entries[i].section, t, bloodlineui.core.SECTION_SIZE)
+                    }
+                }
+            }
+        }
+        data_reading_row(mut v, entries[i], selected == entries[i].id, layout == .Columns, compact, t, send)
+        if entries[i].enabled {
+            attach_entry_roving(mut v, entries, i, disabled.view_of(), dir, send)
+        }
+    }
+}
+
+priv fn data_tile<Msg>(mut v: ui.View<Msg>, e: Entry, chosen: bool, height: f32, t: bloodlineui.core.Theme, send: (u64) -> Msg) {
+    let index = e.id
+    let id = v.scope_id().index(index)
+    let style = data_hit(mut v, id, t, chosen, e.enabled)
+    v.col_ix(index, ui.Box { w: .Fill, gap: 8.0, pad: ui.Insets.all(8.0), style }) { mut v =>
+        // The type is honest metadata, not a fabricated image thumbnail.
+        v.row("type", ui.Box { h: .Fixed { pt: height }, align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: 5.0 }) }) { mut v =>
+            text(mut v, "format", e.type_name, t, Text { strong: true, size: 16.0, muted: true })
+        }
+        v.row("identity", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+            text(mut v, "name", e.name, t, Text { fill: true, strong: true })
+            data_check(mut v, "indicator", t, chosen, e.enabled)
+        }
+        if !e.location.is_empty() { text(mut v, "location", e.location, t, Text { muted: true, size: bloodlineui.core.META_SIZE, fill: true }) }
+    }
+    if e.enabled { v.on_click(send(index)) }
+    data_semantic(mut v, "${e.name}, ${e.location}", chosen, e.enabled)
+}
+
+priv fn data_neighbor(entries: [Entry], at: u64, forward: bool) -> Option<u64> {
+    if entries.len() == 0 || at >= entries.len() { return .None }
+    if forward {
+        for i in at + 1..entries.len() { if entries[i].enabled { return .Some(i) } }
+    } else {
+        let i = at
+        while i > 0 { i -= 1
+            if entries[i].enabled { return .Some(i) }
+        }
+    }
+    .None
+}
+
+/// A hidden selection is preserved by the owner. Never substitute another item.
+pub fn entry_position(entries: [Entry], chosen: u64) -> Option<u64> {
+    for i in 0..entries.len() { if entries[i].id == chosen { return .Some(i) } }
+    .None
+}
+
+/// Asset tiles emphasize names, search matches emphasize context, and the strip
+/// preserves a selected source's identity. Optional disabled entries never activate.
+pub fn assets<Msg>(mut v: ui.View<Msg>, key: str, entries: [Entry], chosen: u64, layout: AssetLayout, t: bloodlineui.core.Theme, send: (u64) -> Msg, available: f32 = 0.0) {
+    let width = data_width(v, available)
+    let dir = theme_direction(t)
+    let disabled = entry_disabled_flags(entries)
+    v.col(key, ui.Box { gap: 8.0 }) { mut v =>
+        if entries.is_empty() {
+            text(mut v, "empty", if layout == .Matches { bloodlineui.core.tr(t, "No matches", "无匹配项") } else { bloodlineui.core.tr(t, "No assets", "暂无素材") }, t, Text { muted: true })
+            v.describe_live_polite()
+            return
+        }
+        if layout == .Tiles {
+            // A single grid scope keeps the same focus owner across row boundaries.
+            let columns: u64 = if width < 360.0 { 1 } else if width < 620.0 { 2 } else { 3 }
+            let tracks = [ui.GridTrack.Fr { n: 1.0 }; 3]
+            v.grid("tiles", ui.Box { gap: 12.0, style: v.style(ui.Style { direction: dir }) }, tracks[0..columns]) { mut v =>
+                for i in 0..entries.len() {
+                    let e = entries[i]
+                    data_tile(mut v, e, e.id == chosen, 70.0, t, send)
+                    if e.enabled {
+                        attach_grid_roving(mut v, entries, i, columns, disabled.view_of(), dir, send)
+                    }
+                }
+            }
+        } else if layout == .Matches {
+            for i in 0..entries.len() {
+                let e = entries[i]
+                let id = v.scope_id().index(e.id)
+                let style = data_hit(mut v, id, t, chosen == e.id, e.enabled)
+                v.row_ix(e.id, ui.Box { min_h: 66.0, pad: ui.Insets.xy(10.0, 6.0), gap: 12.0, align: .Center, style }) { mut v =>
+                    if width > 370.0 {
+                        v.row("type", ui.Box { w: .Fixed { pt: 64.0 }, h: .Fixed { pt: 54.0 }, justify: .Center, align: .Center, style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: 4.0 }) }) { mut v =>
+                            text(mut v, "label", e.type_name, t, Text { size: bloodlineui.core.META_SIZE, muted: true, strong: true })
+                        }
+                    }
+                    v.col("result", ui.Box { gap: 4.0, w: .Fill }) { mut v =>
+                        text(mut v, "name", e.name, t, Text { strong: true, fill: true })
+                        text(mut v, "location", e.location, t, Text { muted: true, size: bloodlineui.core.META_SIZE, fill: true })
+                        if !e.value.is_empty() { text(mut v, "match", e.value, t, Text { size: bloodlineui.core.META_SIZE, fill: true }) }
+                    }
+                    data_check(mut v, "indicator", t, chosen == e.id, e.enabled)
+                }
+                if e.enabled {
+                    v.on_click(send(e.id))
+                    attach_entry_roving(mut v, entries, i, disabled.view_of(), dir, send)
+                }
+                data_semantic(mut v, "${e.name}, ${e.location}, ${e.value}", chosen == e.id, e.enabled)
+            }
+        } else if entry_position(entries, chosen) is .Some(i) {
+            v.col("current", ui.Box { min_h: 148.0, gap: bloodlineui.core.SPACE_MD, align: .Center, justify: .Center, pad: ui.Insets.all(16.0), style: data_surface_style(mut v, t, false) }) { mut v =>
+                text(mut v, "type", entries[i].type_name, t, Text { size: 26.0, strong: true, muted: true })
+                text(mut v, "name", entries[i].name, t, Text { strong: true, size: 16.0 })
+                v.describe_live_polite()
+                text(mut v, "context", entries[i].location, t, Text { muted: true })
+                text(mut v, "value", entries[i].value, t, Text { muted: true })
+            }
+            if entries.len() == 1 { return }
+            let slots: u64 = if width < 610.0 { 2 } else { 3 }
+            let end = if entries.len() > slots { entries.len() - slots } else { 0u64 }
+            let first = if i > slots / 2 { std.num.min(i - slots / 2, end) } else { 0u64 }
+            let previous = data_neighbor(entries, i, false)
+            let next = data_neighbor(entries, i, true)
+            let first_en = bloodlineui.core.roving_first(disabled.view_of())
+            let last_en = bloodlineui.core.roving_last(disabled.view_of())
+            v.row("navigation", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                action(mut v, "previous", bloodlineui.core.tr(t, "Previous", "上一项"), t, Action { kind: .Ghost, disabled: previous.is_none() }, send(entries[previous ?? i].id))
+                if bloodlineui.core.roving_horizontal(i, .Left, core_dir(dir), disabled.view_of(), false) is .Some(li) { v.on_key(.Left, ui.Mods {}, send(entries[li].id)) }
+                if bloodlineui.core.roving_horizontal(i, .Right, core_dir(dir), disabled.view_of(), false) is .Some(ri) { v.on_key(.Right, ui.Mods {}, send(entries[ri].id)) }
+                if previous is .Some(prev) { v.on_key(.Up, ui.Mods {}, send(entries[prev].id)) }
+                if next is .Some(after) { v.on_key(.Down, ui.Mods {}, send(entries[after].id)) }
+                if first_en is .Some(fi) { v.on_key(.Home, ui.Mods {}, send(entries[fi].id)) }
+                if last_en is .Some(ei) { v.on_key(.End, ui.Mods {}, send(entries[ei].id)) }
+                v.spacer("between", .Fill, .Hug)
+                text(mut v, "position", "${i + 1} / ${entries.len()}", t, Text { muted: true })
+                v.spacer("after", .Fill, .Hug)
+                action(mut v, "next", bloodlineui.core.tr(t, "Next", "下一项"), t, Action { kind: .Ghost, disabled: next.is_none() }, send(entries[next ?? i].id))
+                if bloodlineui.core.roving_horizontal(i, .Left, core_dir(dir), disabled.view_of(), false) is .Some(li) { v.on_key(.Left, ui.Mods {}, send(entries[li].id)) }
+                if bloodlineui.core.roving_horizontal(i, .Right, core_dir(dir), disabled.view_of(), false) is .Some(ri) { v.on_key(.Right, ui.Mods {}, send(entries[ri].id)) }
+                if previous is .Some(prev) { v.on_key(.Up, ui.Mods {}, send(entries[prev].id)) }
+                if next is .Some(after) { v.on_key(.Down, ui.Mods {}, send(entries[after].id)) }
+                if first_en is .Some(fi) { v.on_key(.Home, ui.Mods {}, send(entries[fi].id)) }
+                if last_en is .Some(ei) { v.on_key(.End, ui.Mods {}, send(entries[ei].id)) }
+            }
+            if width < 385.0 { return }
+            v.row("strip", ui.Box { gap: 8.0, align: .Start }) { mut v =>
+                for j in first..std.num.min(entries.len(), first + slots) {
+                    data_tile(mut v, entries[j], chosen == entries[j].id, 42.0, t, send)
+                    if entries[j].enabled {
+                        attach_entry_roving(mut v, entries, j, disabled.view_of(), dir, send)
+                    }
+                }
+            }
+        } else {
+            text(mut v, "missing", bloodlineui.core.tr(t, "Choose an asset", "请选择一项素材"), t, Text { muted: true })
+            for i in 0..entries.len() {
+                data_reading_row(mut v, entries[i], false, false, false, t, send)
+                if entries[i].enabled {
+                    attach_entry_roving(mut v, entries, i, disabled.view_of(), dir, send)
+                }
+            }
+        }
+    }
+}
+
+priv fn data_fact_fields<Msg>(mut v: ui.View<Msg>, key: str, fields: [Fact], vertical: bool, t: bloodlineui.core.Theme) {
+    v.col(key, ui.Box { gap: if vertical { bloodlineui.core.SPACE_LG } else { 0.0 } }) { mut v =>
+        for i in 0..fields.len() {
+            if vertical {
+                v.col_ix(fields[i].id, ui.Box { gap: 4.0 }) { mut v =>
+                    text(mut v, "name", fields[i].name, t, Text { muted: true, size: bloodlineui.core.META_SIZE, fill: true })
+                    text(mut v, "value", fields[i].value, t, Text { fill: true })
+                }
+            } else {
+                v.row_ix(fields[i].id, ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, gap: bloodlineui.core.SPACE_MD, align: .Center }) { mut v =>
+                    text(mut v, "name", fields[i].name, t, Text { muted: true, fill: true })
+                    data_end(mut v, "value", fields[i].value, t.text)
+                }
+                if i + 1 < fields.len() { divider(mut v, "field-$i", t, false) }
+            }
+        }
+    }
+}
+
+/// Facts, disclosure details, or an inspector with application-owned live preview.
+pub fn details<Msg>(mut v: ui.View<Msg>, key: str, title: str, fields: [Fact], expanded: Option<u64>, layout: DetailLayout, t: bloodlineui.core.Theme, select: (Option<u64>) -> Msg, preview: (mut ui.View<Msg>) -> (), available: f32 = 0.0) {
+    let width = data_width(v, available)
+    let narrow = width < 590.0
+    v.col(key, ui.Box { gap: 16.0 }) { mut v =>
+        if !title.is_empty() { heading(mut v, "title", title, t, 20.0) }
+        if fields.is_empty() {
+            if layout == .Preview { preview(mut v) }
+            text(mut v, "empty", bloodlineui.core.tr(t, "No properties", "暂无属性"), t, Text { muted: true })
+        } else if layout == .Preview {
+            if narrow {
+                v.col("content", ui.Box { gap: 16.0 }) { mut v => preview(mut v)
+                    data_fact_fields(mut v, "metadata", fields, width < 320.0, t) }
+            } else {
+                v.row("inspector", ui.Box { gap: 20.0, align: .Start }) { mut v =>
+                    v.col("preview", ui.Box { w: .Fill }) { mut v => preview(mut v) }
+                    v.col("inspected", ui.Box { w: .Fixed { pt: 235.0 } }) { mut v => data_fact_fields(mut v, "metadata", fields, true, t) }
+                }
+            }
+        } else if layout == .Facts { data_fact_fields(mut v, "metadata", fields, width < 320.0, t) }
+        else {
+            let rtl = t.is_rtl()
+            let dir = theme_direction(t)
+            let collapse_key: ui.KeyIn = if rtl { .Right } else { .Left }
+            let expand_key: ui.KeyIn = if rtl { .Left } else { .Right }
+            for i in 0..fields.len() {
+                let field = fields[i]
+                let expandable = !field.explanation.is_empty()
+                let open = expandable && expanded == .Some(field.id)
+                v.col_ix(field.id, ui.Box { gap: 8.0, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                    let id = v.scope_id().child("header")
+                    let style = if expandable { data_hit(mut v, id, t, open, true) } else { ui.StyleId.none() }
+                    v.row("header", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, gap: bloodlineui.core.SPACE_MD, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS), style }) { mut v =>
+                        text(mut v, "name", field.name, t, Text { strong: true, fill: true, ink: if open { .Some(t.accent) } else { .None } })
+                        data_end(mut v, "value", field.value, if open { t.accent } else { t.muted })
+                        if expandable {
+                            icon(mut v, "disclosure", if open { .Minus } else { .Plus }, 14.0, if open { t.accent } else { t.muted })
+                        }
+                    }
+                    if expandable {
+                        v.on_click(select(if open { .None } else { .Some(field.id) }))
+                        if open {
+                            v.on_key(.Escape, ui.Mods {}, select(.None))
+                            v.on_key(collapse_key, ui.Mods {}, select(.None))
+                        } else { v.on_key(expand_key, ui.Mods {}, select(.Some(field.id))) }
+                        v.describe(if open { ui.EXPANDED } else { 0u8 }, "${field.name}, ${field.value}")
+                        v.describe_click_label(if open { bloodlineui.core.tr(t, "Collapse", "收起") } else { bloodlineui.core.tr(t, "Expand", "展开") })
+                    }
+                    if open {
+                        v.col("explanation", ui.Box { style: v.style(ui.Style { fade_enter: !t.is_reduced_motion() }), pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, 0.0) }) { mut v => text(mut v, "text", field.explanation, t, Text { fill: true, muted: true }) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Fractional tracks use the remaining row width, including in a split where
+// the caller does not know its viewport inset. No phantom fill for zero.
+priv fn data_track(part: f32) -> ui.GridTrack {
+    if part > 0.0 { .Fr { n: part } } else { .Fixed { pt: 0.0 } }
+}
+
+priv fn data_bar<Msg>(mut v: ui.View<Msg>, key: str, mark: str, start: f32, end: f32, chosen: bool, t: bloodlineui.core.Theme) {
+    let left = std.f32.min(start, end)
+    let right = std.f32.max(start, end)
+    let tracks = [data_track(left), data_track(right - left), data_track(1.0 - right)]
+    let height: ui.Sizing = .Fixed { pt: 7.0 }
+    v.grid(key, ui.Box { w: .Fill, h: height, style: v.style(ui.Style { bg: .Some(color(t.raised)) }) }, tracks) { mut v =>
+        v.spacer("lead", .Fill, height)
+        if right > left {
+            v.rect(mark, ui.Box { h: height, style: v.style(ui.Style { bg: .Some(color(if chosen { t.accent } else { t.muted })) }) })
+        }
+    }
+}
+
+// Only use independent columns if every cell fits a single line. Longer values
+// keep their criterion beside them in the stacked layout.
+priv fn matrix_fits<Msg>(mut v: ui.View<Msg>, options: [Alternative], criteria: [str], width: f32) -> bool {
+    if options.len() > 4 { return false }
+    let column = (width - bloodlineui.core.SPACE_SM * options.len().to_f32()) / (options.len() + 1).to_f32()
+    let font = ui.Font { size_pt: bloodlineui.core.BODY_SIZE, face: ui.FACE_REGULAR }
+    for name in criteria { if v.measure_text(name, font) > column { return false } }
+    for o in options {
+        if v.measure_text(o.name, ui.Font { size_pt: bloodlineui.core.BODY_SIZE, face: ui.FACE_SEMIBOLD }) + 2.0 * bloodlineui.core.CONTROL_INSET + DATA_MARK + bloodlineui.core.SPACE_XS > column { return false }
+        for value in o.attributes { if v.measure_text(value, font) + 2.0 * bloodlineui.core.CONTROL_INSET > column { return false } }
+    }
+    true
+}
+
+/// Attribute table, score bars, or choices with details revealed only for the active one.
+pub fn compare<Msg>(mut v: ui.View<Msg>, key: str, options: [Alternative], criteria: [str], chosen: u64, layout: CompareLayout, t: bloodlineui.core.Theme, select: (u64) -> Msg, available: f32 = 0.0) {
+    let width = data_width(v, available)
+    v.col(key, ui.Box { gap: 12.0 }) { mut v =>
+        if options.is_empty() { text(mut v, "empty", bloodlineui.core.tr(t, "No alternatives", "暂无可比较项"), t, Text { muted: true }); return }
+        if layout == .Attributes && matrix_fits(mut v, options, criteria, width) {
+            // One hit area per whole column. All columns use the same row metrics.
+            v.row("matrix", ui.Box { gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                v.col("criteria", ui.Box { gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                    v.spacer("corner", .Fill, .Fixed { pt: bloodlineui.core.ROW_HEIGHT })
+                    for j in 0..criteria.len() {
+                        v.row_ix(j, ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, align: .Center }) { mut v =>
+                            text(mut v, "label", criteria[j], t, Text { muted: true, fill: true })
+                        }
+                    }
+                }
+                for o in options {
+                    let selected = chosen == o.id
+                    let style = data_hit(mut v, v.scope_id().index(o.id), t, selected, o.enabled)
+                    v.col_ix(o.id, ui.Box { gap: bloodlineui.core.SPACE_XS, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, 0.0), style }) { mut v =>
+                        v.row("heading", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, gap: bloodlineui.core.SPACE_XS, align: .Center }) { mut v =>
+                            text(mut v, "name", o.name, t, Text { strong: true, fill: true })
+                            data_check(mut v, "indicator", t, selected, o.enabled)
+                        }
+                        for j in 0..criteria.len() {
+                            v.row_ix(j, ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, align: .Center }) { mut v =>
+                                data_end(mut v, "value", if j < o.attributes.len() { o.attributes[j] } else { "—" }, t.text)
+                            }
+                        }
+                    }
+                    if o.enabled { v.on_click(select(o.id)) }
+                    data_semantic(mut v, o.name, selected, o.enabled)
+                }
+            }
+        } else {
+            for i in 0..options.len() {
+                let o = options[i]
+                let id = v.scope_id().index(o.id)
+                let style = data_hit(mut v, id, t, o.id == chosen, o.enabled)
+                v.col_ix(o.id, ui.Box { gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.CONTROL_INSET), style }) { mut v =>
+                    v.row("title", ui.Box { gap: bloodlineui.core.SPACE_MD, align: .Center }) { mut v =>
+                        text(mut v, "name", o.name, t, Text { fill: true, strong: true })
+                        data_check(mut v, "indicator", t, o.id == chosen, o.enabled)
+                    }
+                    if layout == .Scores {
+                        v.row("score", ui.Box { gap: bloodlineui.core.SPACE_MD, align: .Center }) { mut v =>
+                            let f = std.f32.clamp(data_finite(o.fraction), 0.0, 1.0)
+                            data_bar(mut v, "bar", "score", 0.0, f, o.id == chosen, t)
+                            number(mut v, "number", o.score_label, bloodlineui.core.BODY_SIZE, if chosen == o.id { t.accent } else { t.text }, .Fixed { pt: RECORD_VALUE })
+                        }
+                    }
+                    if !o.summary.is_empty() { text(mut v, "summary", o.summary, t, Text { muted: true, fill: true }) }
+                    if layout == .Attributes || (layout == .Choices && chosen == o.id) {
+                        for j in 0..criteria.len() {
+                            v.row_ix(j, ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                                text(mut v, "name", criteria[j], t, Text { muted: true, fill: true })
+                                data_end(mut v, "value", if j < o.attributes.len() { o.attributes[j] } else { "—" }, t.text)
+                            }
+                        }
+                    }
+                }
+                if o.enabled { v.on_click(select(o.id)) }
+                data_semantic(mut v, if layout == .Scores { "${o.name}, ${o.score_label}" } else { o.name }, o.id == chosen, o.enabled)
+            }
+        }
+    }
+}
+
+priv fn data_finite(value: f32) -> f32 { if value.is_finite() { value } else { 0.0 } }
+
+priv fn chart_format_num(value: f32) -> str {
+    let v = data_finite(value)
+    let scaled = (v * 10.0).round().to_i64()
+    if scaled == 0 { return "0" }
+    let neg = scaled < 0
+    let mag = if neg { -scaled } else { scaled }
+    let whole = mag / 10
+    let frac = mag % 10
+    let sign = if neg { "-" } else { "" }
+    if frac == 0 { "${sign}${whole}" } else { "${sign}${whole}.${frac}" }
+}
+
+priv fn chart_sample_index(step: u64, max_steps: u64, count: u64) -> u64 {
+    if count <= 1 || max_steps == 0 { return 0u64 }
+    if step >= max_steps { return count - 1 }
+    (step * (count - 1)) / max_steps
+}
+
+/// Actual signed numeric data. Trend lines are straight and square points always
+/// include the first/last or sole observation. Exact readouts remain visible.
+pub fn history<Msg>(mut v: ui.View<Msg>, key: str, points: [Observation], chosen: u64, layout: HistoryLayout, t: bloodlineui.core.Theme, select: (u64) -> Msg, available: f32 = 0.0) {
+    let low: f32 = 0.0
+    let high: f32 = 0.0
+    for p in points {
+        low = std.f32.min(low, data_finite(p.value))
+        high = std.f32.max(high, data_finite(p.value))
+    }
+    let spread = if high > low { high - low } else { 1.0 }
+    let width = std.f32.max(32.0, data_width(v, available) - 2.0)
+    // Reserve the same label and readout lanes for every bar, even for negative values.
+    let readout: f32 = 0.0
+    let label: f32 = 0.0
+    let font = ui.Font { size_pt: bloodlineui.core.BODY_SIZE, face: ui.FACE_REGULAR }
+    for p in points {
+        readout = std.f32.max(readout, v.measure_text(p.readout, ui.Font { size_pt: bloodlineui.core.BODY_SIZE, face: ui.FACE_MONO }).ceil())
+        if layout == .Bars { label = std.f32.max(label, v.measure_text(p.label, font).ceil()) }
+    }
+    readout = std.f32.min(readout + 2.0, width * 0.3)
+    if layout == .Bars {
+        label = std.f32.min(label + bloodlineui.core.SPACE_LG, std.f32.min(120.0, width * 0.3))
+        readout = std.f32.min(readout, 120.0)
+    }
+    let root = v.open_col(key, ui.Box { style: data_surface_style(mut v, t, false) })
+    defer v.end(move root)
+    if points.is_empty() { text(mut v, "empty", bloodlineui.core.tr(t, "No observations", "暂无观测数据"), t, Text { muted: true }); return }
+        if layout == .Trend {
+            let h: f32 = 170.0
+            let show_axis = width >= 220.0
+            let mid_val = low + spread * 0.5
+            if show_axis {
+                v.row("y-axis", ui.Box { w: .Fill, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS), justify: .SpaceBetween,
+                    style: v.style(ui.Style { direction: .LeftToRight }) }) { mut v =>
+                    text(mut v, "y-lo", chart_format_num(low), t, Text { size: 11.0, mono: true, muted: true })
+                    text(mut v, "y-mid", chart_format_num(mid_val), t, Text { size: 11.0, mono: true, muted: true })
+                    text(mut v, "y-hi", chart_format_num(high), t, Text { size: 11.0, mono: true, muted: true })
+                }
+            }
+            v.canvas("plot", ui.Size { w: width, h }) { mut ctx, _ =>
+                let pad_x: f32 = 10.0
+                let pad_y: f32 = 10.0
+                let inner_w = std.f32.max(1.0, ctx.bounds.w - 2.0 * pad_x)
+                let inner_h = std.f32.max(1.0, ctx.bounds.h - 2.0 * pad_y)
+                let ground = ui.canvas.StrokeStyle { width: 1.0, ink: color(t.border) }
+                for row in 0..3 {
+                    let gy = pad_y + inner_h * row.to_f32() / 2.0
+                    ctx.line(ui.canvas.Pt.new(pad_x, gy), ui.canvas.Pt.new(pad_x + inner_w, gy), ground)
+                }
+                let n = points.len()
+                let base_y = pad_y + inner_h
+                let top_fill = color(t.accent).with_alpha(0.18)
+                let bot_fill = color(t.accent).with_alpha(0.02)
+                // Budget area fill <= 56 segments (112 triangles < CTX_TRIS 128).
+                if n > 1 {
+                    let area_segs = std.num.min(n - 1, 56u64)
+                    let prev_x: f32 = 0.0
+                    let prev_y: f32 = 0.0
+                    for s in 0..(area_segs + 1) {
+                        let idx = chart_sample_index(s, area_segs, n)
+                        let px = pad_x + inner_w * idx.to_f32() / (n - 1).to_f32()
+                        let py = pad_y + inner_h * (1.0 - (data_finite(points[idx].value) - low) / spread)
+                        if s > 0 {
+                            let p0 = ui.canvas.Pt.new(prev_x, prev_y)
+                            let p1 = ui.canvas.Pt.new(px, py)
+                            let b0 = ui.canvas.Pt.new(prev_x, base_y)
+                            let b1 = ui.canvas.Pt.new(px, base_y)
+                            ctx.tri(p0, p1, b1, top_fill, top_fill, bot_fill, 0u32)
+                            ctx.tri(p0, b1, b0, top_fill, bot_fill, bot_fill, 0u32)
+                        }
+                        prev_x = px
+                        prev_y = py
+                    }
+                }
+                // Budget strokes <= 180 line segments + chosen crosshair + markers (< CTX_STROKES 256).
+                let line_segs = if n > 1 { std.num.min(n - 1, 180u64) } else { 0u64 }
+                let draw_dots = n <= 32
+                let x0: f32 = 0.0
+                let y0: f32 = 0.0
+                if n == 1 {
+                    let cx = pad_x + inner_w * 0.5
+                    let cy = pad_y + inner_h * (1.0 - (data_finite(points[0].value) - low) / spread)
+                    let d: f32 = if points[0].id == chosen { 9.0 } else { 5.0 }
+                    ctx.line(ui.canvas.Pt.new(cx - d * 0.5, cy), ui.canvas.Pt.new(cx + d * 0.5, cy),
+                        ui.canvas.StrokeStyle { width: d, ink: color(if points[0].id == chosen { t.accent } else { t.text }) })
+                } else {
+                    let line_pen = ui.canvas.StrokeStyle { width: 1.8, ink: color(t.accent), caps: ui.CAP_ROUND }
+                    for s in 0..(line_segs + 1) {
+                        let idx = chart_sample_index(s, line_segs, n)
+                        let x = pad_x + inner_w * idx.to_f32() / (n - 1).to_f32()
+                        let y = pad_y + inner_h * (1.0 - (data_finite(points[idx].value) - low) / spread)
+                        if s > 0 { ctx.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x, y), line_pen) }
+                        if draw_dots && points[idx].id != chosen {
+                            ctx.line(ui.canvas.Pt.new(x - 2.5, y), ui.canvas.Pt.new(x + 2.5, y),
+                                ui.canvas.StrokeStyle { width: 5.0, ink: color(t.text) })
+                        }
+                        x0 = x
+                        y0 = y
+                    }
+                    for i in 0..n {
+                        if points[i].id == chosen {
+                            let cx = pad_x + inner_w * i.to_f32() / (n - 1).to_f32()
+                            let cy = pad_y + inner_h * (1.0 - (data_finite(points[i].value) - low) / spread)
+                            ctx.line(ui.canvas.Pt.new(cx, pad_y), ui.canvas.Pt.new(cx, base_y),
+                                ui.canvas.StrokeStyle { width: 1.0, ink: color(t.muted), dash_period: 5.0, dash_duty: 0.5 })
+                            ctx.line(ui.canvas.Pt.new(cx - 4.5, cy), ui.canvas.Pt.new(cx + 4.5, cy),
+                                ui.canvas.StrokeStyle { width: 9.0, ink: color(t.accent) })
+                            break
+                        }
+                    }
+                }
+            }
+            v.describe_image(bloodlineui.core.tr(t, "Trend", "趋势图"))
+            v.on_input { move ev =>
+                match ev.kind {
+                    .Down { button: .Left, clicks: _ } => {
+                        let rw = if ev.rect.w > 20.0 { ev.rect.w - 20.0 } else { 1.0 }
+                        let portion = std.f32.clamp((ev.x - 10.0) / rw, 0.0, 1.0)
+                        let idx = if points.len() <= 1 { 0u64 } else { (portion * (points.len() - 1).to_f32()).round().to_u64() }
+                        .Send(select(points[std.num.min(idx, points.len() - 1)].id))
+                    }
+                    _ => .Pass
+                }
+            }
+            if show_axis && points.len() >= 2 {
+                v.row("x-axis", ui.Box { w: .Fill, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS), justify: .SpaceBetween,
+                    style: v.style(ui.Style { direction: .LeftToRight }) }) { mut v =>
+                    text(mut v, "x-first", points[0].label, t, Text { size: 11.0, muted: true })
+                    text(mut v, "x-last", points[points.len() - 1].label, t, Text { size: 11.0, muted: true })
+                }
+            }
+        }
+        for i in 0..points.len() {
+            let p = points[i]
+            if i > 0 || layout == .Trend { divider(mut v, "rule-${p.id}", t, false) }
+            let id = v.scope_id().index(p.id)
+            let style = data_hit(mut v, id, t, p.id == chosen, true)
+            v.row_ix(p.id, data_line(layout != .Events, style)) { mut v =>
+                if layout == .Events {
+                    v.rect("mark", ui.Box { w: .Fixed { pt: 8.0 }, h: .Fixed { pt: 8.0 }, style: v.style(ui.Style { bg: .Some(color(if p.id == chosen { t.accent } else { t.muted })) }) })
+                    v.col("event", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+                        text(mut v, "label", p.label, t, Text { strong: true, fill: true })
+                        text(mut v, "context", p.context, t, Text { muted: true, size: bloodlineui.core.META_SIZE, fill: true })
+                    }
+                } else if layout == .Bars {
+                    v.text_box("label", p.label, .Fixed { pt: label }, .Hug, v.style(ui.Style {
+                        font, color: .Some(color(t.text))
+                    }))
+                    let zero = (0.0 - low) / spread
+                    let at = (data_finite(p.value) - low) / spread
+                    data_bar(mut v, "magnitude", "value", zero, at, p.id == chosen, t)
+                } else {
+                    text(mut v, "label", p.label, t, Text { fill: true })
+                }
+                number(mut v, "readout", p.readout, bloodlineui.core.BODY_SIZE, if chosen == p.id { t.accent } else { t.text }, .Fixed { pt: readout })
+                data_check(mut v, "indicator", t, p.id == chosen)
+            }
+            v.on_click(select(p.id))
+            data_semantic(mut v, "${p.label}, ${p.readout}, ${p.context}", p.id == chosen, true)
+        }
+}
+
+/// Sort direction for sortable data table columns.
+@derive(Copy, Eq)
+pub enum SortOrder { None, Asc, Desc }
+
+/// Column schema for a structured multi-column data table.
+pub struct TableColumn {
+    pub id: str
+    pub title: str
+    pub numeric: bool = false
+    pub sortable: bool = false
+    pub width: f32 = 0.0
+}
+
+/// One row in a data table; callers own ordering, selection and filtering.
+pub struct TableRow {
+    pub id: u64
+    pub cells: Vec<str>
+    pub status: str = ""
+    pub status_tone: BadgeTone = .Neutral
+    pub selected: bool = false
+    pub disabled: bool = false
+}
+
+@derive(Copy, Eq)
+priv enum TableCheck { Unchecked, Checked, Indeterminate }
+
+priv fn data_table_checkbox<Msg>(mut v: ui.View<Msg>, key: str, visible_label: str, accessible_label: str,
+    state: TableCheck, disabled: bool, t: bloodlineui.core.Theme, move msg: Msg, on_selected_row: bool = false) {
+    let active = state != .Unchecked
+    let box_bg = if disabled { color(t.raised) } else if active { color(t.accent) } else { color(t.panel) }
+    let box_edge = if disabled { color(t.border) } else if active { color(t.accent) } else { color(t.muted) }
+    let mark_ink = if disabled { t.muted } else { t.on_accent }
+    let row_st = v.style(ui.Style {
+        radius: bloodlineui.core.INSET_RADIUS,
+        hover_bg: if disabled { .None } else if on_selected_row { .Some(color(t.accent).with_alpha(0.12)) } else { .Some(color(t.raised)) },
+        pressed_bg: if disabled { .None } else if on_selected_row { .Some(color(t.accent).with_alpha(0.20)) } else { .Some(color(t.accent_soft)) },
+        focus_for: if disabled { ui.Id.none() } else { v.scope_id().child(key) }
+    })
+    v.row(key, ui.Box { w: if visible_label.is_empty() { .Fixed { pt: 26.0 } } else { .Hug }, min_h: 28.0, gap: bloodlineui.core.SPACE_SM, align: .Center,
+        justify: if visible_label.is_empty() { .Center } else { .Start },
+        pad: ui.Insets.xy(if visible_label.is_empty() { 0.0 } else { bloodlineui.core.SPACE_XS }, 2.0), style: row_st }) { mut v =>
+        v.row("box", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center,
+            style: v.style(ui.Style { bg: .Some(box_bg), border: .Some(box_edge), border_w: 1.0, radius: bloodlineui.core.INSET_RADIUS }) }) { mut v =>
+            match state {
+                .Checked => icon(mut v, "mark", .Check, 12.0, mark_ink)
+                .Indeterminate => icon(mut v, "mark", .Minus, 12.0, mark_ink)
+                .Unchecked => ()
+            }
+        }
+        v.decorative()
+        if !visible_label.is_empty() {
+            text(mut v, "label", visible_label, t, Text { strong: true, muted: disabled })
+        }
+    }
+    if !disabled { v.on_click(move msg) }
+    let state_desc = match state {
+        .Checked => accessible_label
+        .Indeterminate => bloodlineui.core.tr(t, "$accessible_label (mixed)", "$accessible_label（部分选中）")
+        .Unchecked => accessible_label
+    }
+    let flags = ui.SELECTABLE | (if state == .Checked { ui.CHECKED | ui.SELECTED } else { 0u8 }) | (if disabled { ui.DISABLED } else { 0u8 })
+    v.describe(flags, state_desc)
+}
+
+/// Multi-column sortable data table with select-all indeterminate checkbox, status badges, roving keyboard navigation, and narrow fallback.
+pub fn data_table<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, columns: [TableColumn], rows: [TableRow],
+    sort_col: Option<u64>, sort_order: SortOrder, t: bloodlineui.core.Theme,
+    on_sort: (u64) -> Msg, on_toggle_row: (u64) -> Msg, move on_toggle_all: Msg, available: f32 = 0.0) {
+    let width = data_width(v, available)
+    let compact = width < 520.0
+    let dir = theme_direction(t)
+    let enabled_total = 0u64
+    let selected_total = 0u64
+    let has_status = false
+    let row_disabled: Vec<bool> = []
+    for r in rows {
+        row_disabled.push(r.disabled)
+        if !r.status.is_empty() { has_status = true }
+        if !r.disabled {
+            enabled_total += 1
+            if r.selected { selected_total += 1 }
+        }
+    }
+    let col_disabled: Vec<bool> = []
+    for c in 0..columns.len() { col_disabled.push(!columns[c].sortable) }
+    let first_col = bloodlineui.core.roving_first(col_disabled.view_of())
+    let last_col = bloodlineui.core.roving_last(col_disabled.view_of())
+    let first_row = bloodlineui.core.roving_first(row_disabled.view_of())
+    let last_row = bloodlineui.core.roving_last(row_disabled.view_of())
+    let all_state: TableCheck = if enabled_total > 0 && selected_total == enabled_total { .Checked }
+        else if selected_total > 0 { .Indeterminate } else { .Unchecked }
+    let root = v.open_col(key, ui.Box { style: data_surface_style(mut v, t, true) })
+    defer v.end(move root)
+    if rows.is_empty() {
+        v.row("empty", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM) }) { mut v =>
+            text(mut v, "note", bloodlineui.core.tr(t, "No rows to display", "暂无可显示的数据行"), t, Text { muted: true, fill: true })
+        }
+        return
+    }
+        let top_r = bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_surface_radius(t), 1.0)
+        v.row("header", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, gap: bloodlineui.core.SPACE_MD, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS),
+            style: v.style(ui.Style { bg: .Some(color(t.raised)), corners: preset_corners(t), radii: .Some(ui.CornerRadii.new(top_r, top_r, 0.0, 0.0)), direction: dir }) }) { mut v =>
+            data_table_checkbox(mut v, "select-all",
+                if compact { bloodlineui.core.tr(t, "Select all ($selected_total/$enabled_total)", "全选（$selected_total/$enabled_total）") } else { "" },
+                bloodlineui.core.tr(t, "Select all rows ($selected_total of $enabled_total selected)", "全选所有行（已选 $selected_total / $enabled_total）"),
+                all_state, enabled_total == 0, t, move on_toggle_all)
+            if !compact {
+                for c in 0..columns.len() {
+                    let col = columns[c]
+                    let active = sort_col == .Some(c) && sort_order != .None
+                    let w: ui.Sizing = if col.width > 0.0 { .Fixed { pt: col.width } } else { .Fill }
+                    if col.sortable {
+                        let st = v.style(ui.Style {
+                            radius: bloodlineui.core.INSET_RADIUS, hover_bg: .Some(color(t.panel)), pressed_bg: .Some(color(t.accent_soft)),
+                            focus_for: v.scope_id().child("col-${col.id}")
+                        })
+                        v.row("col-${col.id}", ui.Box { w, min_h: 28.0, gap: bloodlineui.core.SPACE_XS, align: .Center,
+                            justify: if col.numeric { .End } else { .Start }, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0), style: st }) { mut v =>
+                            text(mut v, "title", col.title, t, Text { size: bloodlineui.core.META_SIZE, strong: true, ink: .Some(if active { t.accent } else { t.muted }) })
+                            if active {
+                                icon(mut v, "sort", if sort_order == .Asc { .SortAsc } else { .SortDesc }, 13.0, t.accent)
+                            }
+                        }
+                        v.on_click(on_sort(c))
+                        if bloodlineui.core.roving_horizontal(c, .Left, core_dir(dir), col_disabled.view_of(), true) is .Some(lc) {
+                            v.on_key(.Left, ui.Mods {}, on_sort(lc))
+                        }
+                        if bloodlineui.core.roving_horizontal(c, .Right, core_dir(dir), col_disabled.view_of(), true) is .Some(rc) {
+                            v.on_key(.Right, ui.Mods {}, on_sort(rc))
+                        }
+                        if first_col is .Some(fc) { v.on_key(.Home, ui.Mods {}, on_sort(fc)) }
+                        if last_col is .Some(ec) { v.on_key(.End, ui.Mods {}, on_sort(ec)) }
+                        let dir_desc = if !active { "" } else if sort_order == .Asc { bloodlineui.core.tr(t, ", sorted ascending", "，升序排列") } else { bloodlineui.core.tr(t, ", sorted descending", "，降序排列") }
+                        v.describe(if active { ui.SELECTED } else { 0u8 }, bloodlineui.core.tr(t, "Sort by ${col.title}${dir_desc}", "按 ${col.title} 排序${dir_desc}"))
+                    } else {
+                        v.row("col-${col.id}", ui.Box { w, align: .Center, justify: if col.numeric { .End } else { .Start }, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0) }) { mut v =>
+                            text(mut v, "title", col.title, t, Text { size: bloodlineui.core.META_SIZE, strong: true, muted: true })
+                        }
+                    }
+                }
+                if has_status {
+                    v.row("col-status", ui.Box { w: .Fixed { pt: 92.0 }, justify: .End }) { mut v =>
+                        text(mut v, "title", bloodlineui.core.tr(t, "Status", "状态"), t, Text { size: bloodlineui.core.META_SIZE, strong: true, muted: true })
+                    }
+                }
+            }
+        }
+        divider(mut v, "head-rule", t, false)
+        for i in 0..rows.len() {
+            if i > 0 { divider(mut v, "rule-${rows[i].id}", t, false) }
+            let row = rows[i]
+            let is_last = i + 1 == rows.len()
+            let row_label = if !row.cells.is_empty() { row.cells[0].clone() } else { bloodlineui.core.tr(t, "Row ${row.id}", "第 ${row.id} 行") }
+            let row_bg = if row.selected && !row.disabled { color(t.accent_soft) } else { ui.Color.clear() }
+            let bottom_r = bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_surface_radius(t), 1.0)
+            let st = v.style(ui.Style {
+                bg: .Some(row_bg),
+                corners: preset_corners(t),
+                radii: if is_last { .Some(ui.CornerRadii.new(0.0, 0.0, bottom_r, bottom_r)) } else { .None },
+                hover_bg: if row.disabled || row.selected { .None } else { .Some(color(t.raised)) },
+                direction: dir
+            })
+            if compact {
+                v.col_ix(row.id, ui.Box { gap: bloodlineui.core.SPACE_XS, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM), style: st }) { mut v =>
+                    v.row("top", ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center }) { mut v =>
+                        data_table_checkbox(mut v, "pick", row_label, bloodlineui.core.tr(t, "Select $row_label", "选择 $row_label"),
+                            if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id), row.selected && !row.disabled)
+                        if !row.disabled {
+                            if bloodlineui.core.roving_prev(i, row_disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_toggle_row(rows[pi].id)) }
+                            if bloodlineui.core.roving_next(i, row_disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_toggle_row(rows[ni].id)) }
+                            if first_row is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_toggle_row(rows[fi].id)) }
+                            if last_row is .Some(li) { v.on_key(.End, ui.Mods {}, on_toggle_row(rows[li].id)) }
+                        }
+                        v.spacer("push", .Fill, .Hug)
+                        if !row.status.is_empty() { badge(mut v, "status", row.status, row.status_tone, t) }
+                    }
+                    for c in 1..std.num.min(columns.len(), row.cells.len()) {
+                        v.row("meta-$c", ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center, pad: ui.Insets { left: 26.0 } }) { mut v =>
+                            text(mut v, "k", columns[c].title, t, Text { size: bloodlineui.core.META_SIZE, muted: true, fill: true })
+                            text(mut v, "v", row.cells[c], t, Text { size: bloodlineui.core.META_SIZE, mono: columns[c].numeric, muted: row.disabled })
+                        }
+                    }
+                }
+            } else {
+                v.row_ix(row.id, ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, gap: bloodlineui.core.SPACE_MD, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS), style: st }) { mut v =>
+                    data_table_checkbox(mut v, "pick", "", bloodlineui.core.tr(t, "Select $row_label", "选择 $row_label"),
+                        if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id), row.selected && !row.disabled)
+                    if !row.disabled {
+                        if bloodlineui.core.roving_prev(i, row_disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_toggle_row(rows[pi].id)) }
+                        if bloodlineui.core.roving_next(i, row_disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_toggle_row(rows[ni].id)) }
+                        if first_row is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_toggle_row(rows[fi].id)) }
+                        if last_row is .Some(li) { v.on_key(.End, ui.Mods {}, on_toggle_row(rows[li].id)) }
+                    }
+                    for c in 0..columns.len() {
+                        let col = columns[c]
+                        let val = if c < row.cells.len() { row.cells[c] } else { "—" }
+                        let w: ui.Sizing = if col.width > 0.0 { .Fixed { pt: col.width } } else { .Fill }
+                        if col.numeric {
+                            v.row("c-$c", ui.Box { w, align: .Center, justify: .End, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0) }) { mut v =>
+                                number(mut v, "v", val, bloodlineui.core.BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Hug)
+                            }
+                        } else {
+                            v.row("c-$c", ui.Box { w, align: .Center, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0) }) { mut v =>
+                                text(mut v, "v", val, t, Text { fill: true, strong: c == 0, muted: row.disabled || c > 0 })
+                            }
+                        }
+                    }
+                    if has_status {
+                        v.row("c-status", ui.Box { w: .Fixed { pt: 92.0 }, justify: .End }) { mut v =>
+                            if !row.status.is_empty() { badge(mut v, "status", row.status, row.status_tone, t) }
+                        }
+                    }
+                }
+            }
+        }
+}
+
+/// Page navigation bar with smart ellipses, tabular item range, keyboard Left/Right, and compact mode.
+pub fn pagination<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, current: u64, total_pages: u64,
+    range_label: str, t: bloodlineui.core.Theme, go: (u64) -> Msg, available: f32 = 0.0) {
+    let total = std.num.max(1u64, total_pages)
+    let cur = std.num.clamp(current, 1u64, total)
+    let width = data_width(v, available)
+    let compact = width < 480.0
+    let slots = bloodlineui.core.pagination_slots(cur, total)
+    let prev = if cur > 1 { cur - 1 } else { 1u64 }
+    let next = if cur < total { cur + 1 } else { total }
+    let rtl = t.is_rtl()
+    let dir = theme_direction(t)
+    let prev_key: ui.KeyIn = if rtl { .Right } else { .Left }
+    let next_key: ui.KeyIn = if rtl { .Left } else { .Right }
+    let box = ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }
+    let root = if compact { v.open_col(key, box) } else { v.open_row(key, box) }
+    if !range_label.is_empty() {
+        text(mut v, "range", range_label, t, Text { size: bloodlineui.core.META_SIZE, muted: true, mono: true })
+        if !compact { v.spacer("push", .Fill, .Hug) }
+    }
+    v.row("pages", ui.Box { w: .Hug, gap: bloodlineui.core.SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        icon_button(mut v, "prev", if rtl { .ChevronRight } else { .ChevronLeft }, bloodlineui.core.tr(t, "Previous page", "上一页"), t, Action { kind: .Outline, size: .Sm, disabled: cur <= 1 }, go(prev))
+        if cur > 1 { v.on_key(prev_key, ui.Mods {}, go(prev)) }
+        if cur < total { v.on_key(next_key, ui.Mods {}, go(next)) }
+        if compact {
+            text(mut v, "compact", bloodlineui.core.tr(t, "Page $cur of $total", "第 $cur / $total 页"), t, Text { size: bloodlineui.core.META_SIZE, mono: true, strong: true })
+        } else {
+            for i in 0..slots.len() {
+                match slots[i] {
+                    .Ellipsis => {
+                        v.row("gap-$i", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v =>
+                            text(mut v, "dots", "…", t, Text { muted: true })
+                            v.decorative()
+                        }
+                    }
+                    .Page { number } => {
+                        let active = number == cur
+                        action(mut v, "p-$number", "$number", t,
+                            Action { kind: if active { .Primary } else { .Ghost }, size: .Sm, selected: active }, go(number))
+                        v.describe_click_label(bloodlineui.core.tr(t, "Page $number", "第 $number 页"))
+                        if cur > 1 { v.on_key(prev_key, ui.Mods {}, go(prev)) }
+                        if cur < total { v.on_key(next_key, ui.Mods {}, go(next)) }
+                    }
+                }
+            }
+        }
+        icon_button(mut v, "next", if rtl { .ChevronLeft } else { .ChevronRight }, bloodlineui.core.tr(t, "Next page", "下一页"), t, Action { kind: .Outline, size: .Sm, disabled: cur >= total }, go(next))
+        if cur > 1 { v.on_key(prev_key, ui.Mods {}, go(prev)) }
+        if cur < total { v.on_key(next_key, ui.Mods {}, go(next)) }
+    }
+    v.end(move root)
+}
+
+/// One collapsible disclosure section.
+pub struct AccordionEntry {
+    pub id: str
+    pub title: str
+    pub meta: str = ""
+    pub body: str
+    pub disabled: bool = false
+}
+
+/// Stacked collapsible sections supporting single-open or multi-open caller policies via open_mask
+/// (safe for indices < 64 without bit-62 aliasing; use accordion_list for >64 items).
+pub fn accordion<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [AccordionEntry], open_mask: u64, t: bloodlineui.core.Theme, toggle: (u64) -> Msg) {
+    let inner_r = bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_surface_radius(t), bloodlineui.core.SPACE_XS)
+    let disabled: Vec<bool> = []
+    for i in 0..items.len() { disabled.push(items[i].disabled) }
+    let first_idx = bloodlineui.core.roving_first(disabled.view_of())
+    let last_idx = bloodlineui.core.roving_last(disabled.view_of())
+    let reduced = t.is_reduced_motion()
+    let rtl = t.is_rtl()
+    let dir = theme_direction(t)
+    let collapse_key: ui.KeyIn = if rtl { .Right } else { .Left }
+    let expand_key: ui.KeyIn = if rtl { .Left } else { .Right }
+    let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
+    let body_pad = ui.Insets { left: bloodlineui.core.CONTROL_INSET + 22.0, right: bloodlineui.core.CONTROL_INSET, bottom: bloodlineui.core.SPACE_MD, top: bloodlineui.core.SPACE_XS }
+    surface(mut v, key, t, ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }, true) { mut v =>
+        if items.is_empty() {
+            v.row("empty", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM) }) { mut v =>
+                text(mut v, "note", bloodlineui.core.tr(t, "No sections", "暂无分组"), t, Text { muted: true })
+            }
+            return
+        }
+        for i in 0..items.len() {
+            if i > 0 { divider(mut v, "rule-$i", t, false) }
+            let item = items[i]
+            let open = !item.disabled && i < 64u64 && ((open_mask & (1u64 << i)) != 0u64)
+            v.col(item.id, ui.Box { gap: 0.0, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                let st = v.style(ui.Style {
+                    corners: preset_corners(t), radius: inner_r, focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child("trigger") },
+                    hover_bg: if item.disabled { .None } else { .Some(color(t.raised)) },
+                    pressed_bg: if item.disabled { .None } else { .Some(color(t.accent_soft)) },
+                    direction: dir
+                })
+                v.row("trigger", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT + 4.0, gap: bloodlineui.core.SPACE_SM, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM), style: st }) { mut v =>
+                    icon(mut v, "chevron", if open { .ChevronDown } else { collapsed_glyph }, 14.0, if open { t.accent } else { t.muted })
+                    text(mut v, "title", item.title, t, Text { fill: true, strong: true, muted: item.disabled, ink: if open { .Some(t.accent) } else { .None } })
+                    if !item.meta.is_empty() { text(mut v, "meta", item.meta, t, Text { size: bloodlineui.core.META_SIZE, muted: true }) }
+                }
+                if !item.disabled {
+                    v.on_click(toggle(i))
+                    v.on_key(if open { collapse_key } else { expand_key }, ui.Mods {}, toggle(i))
+                    if bloodlineui.core.roving_prev(i, disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, toggle(pi)) }
+                    if bloodlineui.core.roving_next(i, disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, toggle(ni)) }
+                    if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, toggle(fi)) }
+                    if last_idx is .Some(li) { v.on_key(.End, ui.Mods {}, toggle(li)) }
+                }
+                v.describe((if open { ui.EXPANDED } else { 0u8 }) | (if item.disabled { ui.DISABLED } else { 0u8 }), item.title)
+                if open {
+                    v.col("body", ui.Box { pad: body_pad,
+                        style: v.style(ui.Style { fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 3.0 }, direction: dir }) }) { mut v =>
+                        text(mut v, "copy", item.body, t, Text { fill: true, muted: true })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One collapsible disclosure section with a stable u64 identity for unbounded accordion_list.
+pub struct AccordionItem {
+    pub id: u64
+    pub title: str
+    pub meta: str = ""
+    pub body: str
+    pub disabled: bool = false
+}
+
+/// Unbounded collapsible sections driven by open_ids (supports arbitrary >64 items with zero bitmask aliasing),
+/// supporting single/multi expand modes and Up/Down/Home/End/Left/Right keyboard navigation.
+pub fn accordion_list<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, items: [AccordionItem], open_ids: [u64],
+    t: bloodlineui.core.Theme, toggle: (u64) -> Msg, mode: bloodlineui.core.AccordionMode = .Multiple) {
+    let inner_r = bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_surface_radius(t), bloodlineui.core.SPACE_XS)
+    let disabled: Vec<bool> = []
+    let single_open_id: Option<u64> = .None
+    for i in 0..items.len() {
+        disabled.push(items[i].disabled)
+        if mode == .Single && single_open_id.is_none() && !items[i].disabled && bloodlineui.core.id_set_contains(open_ids, items[i].id) {
+            single_open_id = .Some(items[i].id)
+        }
+    }
+    let first_idx = bloodlineui.core.roving_first(disabled.view_of())
+    let last_idx = bloodlineui.core.roving_last(disabled.view_of())
+    let reduced = t.is_reduced_motion()
+    let rtl = t.is_rtl()
+    let dir = theme_direction(t)
+    let collapse_key: ui.KeyIn = if rtl { .Right } else { .Left }
+    let expand_key: ui.KeyIn = if rtl { .Left } else { .Right }
+    let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
+    let body_pad = ui.Insets { left: bloodlineui.core.CONTROL_INSET + 22.0, right: bloodlineui.core.CONTROL_INSET, bottom: bloodlineui.core.SPACE_MD, top: bloodlineui.core.SPACE_XS }
+    surface(mut v, key, t, ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }, true) { mut v =>
+        if items.is_empty() {
+            v.row("empty", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM) }) { mut v =>
+                text(mut v, "note", bloodlineui.core.tr(t, "No sections", "暂无分组"), t, Text { muted: true })
+            }
+            return
+        }
+        for i in 0..items.len() {
+            if i > 0 { divider(mut v, "rule-${items[i].id}", t, false) }
+            let item = items[i]
+            let open = if item.disabled {
+                false
+            } else {
+                match mode {
+                    .Multiple => bloodlineui.core.id_set_contains(open_ids, item.id)
+                    .Single => single_open_id == .Some(item.id)
+                }
+            }
+            v.col_ix(item.id, ui.Box { gap: 0.0, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                let st = v.style(ui.Style {
+                    corners: preset_corners(t), radius: inner_r, focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child("trigger") },
+                    hover_bg: if item.disabled { .None } else { .Some(color(t.raised)) },
+                    pressed_bg: if item.disabled { .None } else { .Some(color(t.accent_soft)) },
+                    direction: dir
+                })
+                v.row("trigger", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT + 4.0, gap: bloodlineui.core.SPACE_SM, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM), style: st }) { mut v =>
+                    icon(mut v, "chevron", if open { .ChevronDown } else { collapsed_glyph }, 14.0, if open { t.accent } else { t.muted })
+                    text(mut v, "title", item.title, t, Text { fill: true, strong: true, muted: item.disabled, ink: if open { .Some(t.accent) } else { .None } })
+                    if !item.meta.is_empty() { text(mut v, "meta", item.meta, t, Text { size: bloodlineui.core.META_SIZE, muted: true }) }
+                }
+                if !item.disabled {
+                    v.on_click(toggle(item.id))
+                    v.on_key(if open { collapse_key } else { expand_key }, ui.Mods {}, toggle(item.id))
+                    if bloodlineui.core.roving_prev(i, disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, toggle(items[pi].id)) }
+                    if bloodlineui.core.roving_next(i, disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, toggle(items[ni].id)) }
+                    if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, toggle(items[fi].id)) }
+                    if last_idx is .Some(li) { v.on_key(.End, ui.Mods {}, toggle(items[li].id)) }
+                }
+                v.describe((if open { ui.EXPANDED } else { 0u8 }) | (if item.disabled { ui.DISABLED } else { 0u8 }), item.title)
+                if open {
+                    v.col("body", ui.Box { pad: body_pad,
+                        style: v.style(ui.Style { fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 3.0 }, direction: dir }) }) { mut v =>
+                        text(mut v, "copy", item.body, t, Text { fill: true, muted: true })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One person entry for member and presence lists.
+pub struct Member {
+    pub id: u64
+    pub name: str
+    pub role: str
+    pub status: str = ""
+    pub status_tone: BadgeTone = .Neutral
+}
+
+/// Member list pairing a compact avatar group summary with selectable member rows and semantic badges.
+pub fn member_list<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, members: [Member], selected: u64, t: bloodlineui.core.Theme, select: (u64) -> Msg) {
+    let names: Vec<str> = []
+    for m in members { names.push(m.name.clone()) }
+    v.col(key, ui.Box { gap: bloodlineui.core.SPACE_MD }) { mut v =>
+        v.row("summary", ui.Box { gap: bloodlineui.core.SPACE_MD, align: .Center }) { mut v =>
+            avatar_group(mut v, "avatars", names, 4, 30.0, t)
+            text(mut v, "count", bloodlineui.core.tr(t, "${members.len()} members", "共 ${members.len()} 名成员"), t, Text { size: bloodlineui.core.META_SIZE, muted: true })
+        }
+        surface(mut v, "rows", t, ui.Box { pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }, true) { mut v =>
+            let inner_r = bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_surface_radius(t), bloodlineui.core.SPACE_XS)
+            let disabled = Vec.filled(members.len(), false)
+            let first_idx = bloodlineui.core.roving_first(disabled.view_of())
+            let last_idx = bloodlineui.core.roving_last(disabled.view_of())
+            for i in 0..members.len() {
+                if i > 0 { divider(mut v, "rule-${members[i].id}", t, false) }
+                let m = members[i]
+                let chosen = m.id == selected
+                let id = v.scope_id().index(m.id)
+                let st = v.style(ui.Style {
+                    radius: inner_r, focus_for: id,
+                    bg: .Some(if chosen { color(t.accent_soft) } else { ui.Color.clear() }),
+                    hover_bg: .Some(color(if chosen { t.accent_soft } else { t.raised })),
+                    pressed_bg: .Some(color(t.accent_soft))
+                })
+                v.row_ix(m.id, ui.Box { min_h: 54.0, gap: bloodlineui.core.SPACE_MD, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM), style: st }) { mut v =>
+                    avatar(mut v, "avatar", bloodlineui.core.avatar_initials(m.name), 32.0, t, chosen)
+                    v.col("identity", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                        text(mut v, "name", m.name, t, Text { strong: true, fill: true })
+                        text(mut v, "role", m.role, t, Text { size: bloodlineui.core.META_SIZE, muted: true, fill: true })
+                    }
+                    if !m.status.is_empty() { badge(mut v, "status", m.status, m.status_tone, t) }
+                    data_check(mut v, "indicator", t, chosen, true)
+                }
+                v.on_click(select(m.id))
+                if bloodlineui.core.roving_prev(i, disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, select(members[pi].id)) }
+                if bloodlineui.core.roving_next(i, disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, select(members[ni].id)) }
+                if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, select(members[fi].id)) }
+                if last_idx is .Some(li) { v.on_key(.End, ui.Mods {}, select(members[li].id)) }
+                data_semantic(mut v, "${m.name}, ${m.role}, ${m.status}", chosen, true)
+            }
+        }
+    }
+}
+
+
+// ============================================================================
+// P1 — Table 7-Layer Depth (data_table_pro & TableConfig)
+// ============================================================================
+
+/// Filter chip definition for data_table_pro.
+pub struct TableFilterChip {
+    pub id: str
+    pub label: str
+    pub active: bool = false
+}
+
+/// Bulk action button rendered in the selection action bar of data_table_pro.
+pub struct TableBulkAction {
+    pub id: str
+    pub label: str
+    pub kind: ActionStyle = .Secondary
+    pub disabled: bool = false
+}
+
+/// Structural configuration for data_table_pro (<= 64B Copy).
+@derive(Copy, Eq)
+pub struct TableConfig {
+    pub min_col_width: f32 = 72.0
+    pub max_col_width: f32 = 480.0
+    pub primary_col: u64 = 0u64
+    pub show_search: bool = true
+    pub show_column_toggles: bool = true
+    pub resizable: bool = true
+    pub expandable: bool = true
+    pub row_actions: bool = false
+}
+
+/// Caller-owned view state for data_table_pro.
+pub struct TableProState {
+    pub sort_col: Option<u64> = .None
+    pub sort_order: SortOrder = .None
+    pub search_query: str = ""
+    pub col_widths: Vec<f32> = []
+    pub hidden_cols: Vec<u64> = []
+    pub expanded_ids: Vec<u64> = []
+    pub selected_ids: Vec<u64> = []
+    pub filters: Vec<TableFilterChip> = []
+    pub bulk_actions: Vec<TableBulkAction> = []
+}
+
+/// Interaction events emitted by data_table_pro; callers own all state updates.
+pub enum TableEvent {
+    Sort { col: u64 }
+    ResizeColumn { col: u64, width: f32 }
+    ToggleColumn { col: u64 }
+    Search { query: str }
+    ToggleFilter { id: str }
+    ClearFilters
+    ToggleRow { id: u64 }
+    ToggleAll
+    ClearSelection
+    ToggleExpand { id: u64 }
+    RowAction { id: u64 }
+    BulkAction { id: str }
+}
+
+/// Clear all active filter chips while leaving caller search_query untouched.
+pub fn table_clear_filters(filters: [TableFilterChip]) -> Vec<TableFilterChip> {
+    let out: Vec<TableFilterChip> = []
+    for i in 0..filters.len() {
+        out.push(TableFilterChip { id: filters[i].id.clone(), label: filters[i].label.clone(), active: false })
+    }
+    move out
+}
+
+priv fn table_col_is_visible(hidden_cols: [u64], col: u64, primary_col: u64) -> bool {
+    col == primary_col || !bloodlineui.core.id_set_contains(hidden_cols, col)
+}
+
+priv fn table_resolved_width(col: TableColumn, widths: [f32], col_idx: u64, min_w: f32, max_w: f32) -> f32 {
+    if col_idx < widths.len() && widths[col_idx].is_finite() && widths[col_idx] > 0.0 {
+        return bloodlineui.core.table_clamp_width(widths[col_idx], min_w, max_w)
+    }
+    if col.width.is_finite() && col.width > 0.0 {
+        return bloodlineui.core.table_clamp_width(col.width, min_w, max_w)
+    }
+    0.0
+}
+
+priv fn data_table_col_pill<Msg>(mut v: ui.View<Msg>, key: str, title: str, visible: bool, is_primary: bool,
+    t: bloodlineui.core.Theme, move on_toggle: Option<Msg>) {
+    let sm = bloodlineui.core.control_metrics_for(.Sm, t.density)
+    let use_glass = t.is_glass()
+    let corners: ui.CornerShape = if use_glass { .Capsule } else { preset_corners(t) }
+    let radius = if use_glass { 0.0 } else { bloodlineui.core.preset_control_radius(t, sm) }
+    let active = visible || is_primary
+    let bg = if active {
+        if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.78 } else { 0.86 }) }
+        else { color(t.accent_soft) }
+    } else if use_glass {
+        glass_fill_color(t, .None, if t.dark { 0.62 } else { 0.76 })
+    } else {
+        ui.Color.clear()
+    }
+    let edge = if is_primary {
+        color(t.accent).with_alpha(if t.dark { 0.55 } else { 0.45 })
+    } else if visible {
+        color(t.accent)
+    } else if use_glass {
+        glass_rim_ink(t)
+    } else {
+        color(t.border)
+    }
+    let ink = if active { t.accent } else { t.muted }
+    let hov = if is_primary { bg }
+        else if active {
+            if use_glass { color(t.accent_soft).with_alpha(0.92) } else { color(t.accent_soft) }
+        } else {
+            color(t.raised)
+        }
+    let prs = if is_primary { bg } else { color(t.accent_soft) }
+    let st = v.style(ui.Style {
+        bg: .Some(bg),
+        border: .Some(edge), border_w: 1.0,
+        corners, radius,
+        glass: if use_glass { .Pill } else { .Flat },
+        glass_rim: if use_glass { .Some(glass_rim_for(t, true)) } else { .None },
+        hover_bg: .Some(hov),
+        pressed_bg: .Some(prs),
+        focus_for: if is_primary { ui.Id.none() } else { v.scope_id().child(key) },
+        direction: theme_direction(t)
+    })
+    v.row(key, ui.Box {
+        w: .Hug, min_h: 26.0, gap: bloodlineui.core.SPACE_XS, align: .Center,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 2.0), style: st
+    }) { mut v =>
+        if is_primary {
+            icon(mut v, "lock", .Lock, 11.0, t.accent)
+        }
+        text(mut v, "label", title, t, Text { size: 12.0, strong: active, ink: .Some(ink) })
+    }
+    if !is_primary {
+        if move on_toggle is .Some(msg) { v.on_click(move msg) }
+    }
+    let desc = if is_primary {
+        bloodlineui.core.tr(t, "$title (locked primary column)", "$title（锁定主列）")
+    } else {
+        title
+    }
+    let flags = ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }) | (if is_primary { ui.DISABLED } else { 0u8 })
+    v.describe(flags, desc)
+}
+
+/// Full-depth data table with resizable columns via v.on_drag, primary-protected column visibility toggles,
+/// column filter chips (clearing chips preserves search text), bulk selection bar replacing search/filter
+/// when selected_ids.len() > 0, expandable in-flow row detail, and row action overflow hooks.
+pub fn data_table_pro<Msg: std.Storable + std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    columns: [TableColumn],
+    rows: [TableRow],
+    state: TableProState,
+    t: bloodlineui.core.Theme,
+    on_event: (move TableEvent) -> Msg,
+    row_detail: (mut ui.View<Msg>, u64) -> (),
+    config: TableConfig = TableConfig {},
+    available: f32 = 0.0,
+) {
+    let width = data_width(v, available)
+    let dir = theme_direction(t)
+    let rtl = t.is_rtl()
+    let min_w = if config.min_col_width.is_finite() && config.min_col_width >= 48.0 { config.min_col_width } else { 72.0 }
+    let max_w = if config.max_col_width.is_finite() && config.max_col_width >= min_w { config.max_col_width } else { std.f32.max(min_w, 480.0) }
+    let primary_col = if columns.is_empty() { 0u64 } else { std.num.min(config.primary_col, columns.len() - 1) }
+
+    let enabled_total = 0u64
+    let selected_total = 0u64
+    let has_status = false
+    let row_disabled: Vec<bool> = []
+    for i in 0..rows.len() {
+        let r = rows[i]
+        row_disabled.push(r.disabled)
+        if !r.status.is_empty() { has_status = true }
+        if !r.disabled {
+            enabled_total += 1
+            if bloodlineui.core.id_set_contains(state.selected_ids.view_of(), r.id) { selected_total += 1 }
+        }
+    }
+    let all_state: TableCheck = if enabled_total > 0 && selected_total == enabled_total { .Checked }
+        else if selected_total > 0 { .Indeterminate } else { .Unchecked }
+
+    let sm = bloodlineui.core.control_metrics_for(.Sm, t.density)
+    let required_w: f32 = 2.0 * bloodlineui.core.CONTROL_INSET + 24.0
+        + (if config.expandable { sm.height + bloodlineui.core.SPACE_SM } else { 0.0 })
+        + (if has_status { 92.0 + bloodlineui.core.SPACE_SM } else { 0.0 })
+        + (if config.row_actions { sm.height + bloodlineui.core.SPACE_SM } else { 0.0 })
+    for c in 0..columns.len() {
+        if !table_col_is_visible(state.hidden_cols.view_of(), c, primary_col) { continue }
+        let cw = table_resolved_width(columns[c], state.col_widths.view_of(), c, min_w, max_w)
+        required_w += (if cw > 0.0 { cw } else { min_w }) + bloodlineui.core.SPACE_SM
+    }
+    let compact = width < std.f32.max(560.0, required_w)
+
+    let col_disabled: Vec<bool> = []
+    for c in 0..columns.len() {
+        let vis = table_col_is_visible(state.hidden_cols.view_of(), c, primary_col)
+        col_disabled.push(!vis || !columns[c].sortable)
+    }
+    let first_col = bloodlineui.core.roving_first(col_disabled.view_of())
+    let last_col = bloodlineui.core.roving_last(col_disabled.view_of())
+    let first_row = bloodlineui.core.roving_first(row_disabled.view_of())
+    let last_row = bloodlineui.core.roving_last(row_disabled.view_of())
+    let has_active_filter = false
+    for i in 0..state.filters.len() {
+        if state.filters[i].active { has_active_filter = true }
+    }
+    let has_bulk = !state.selected_ids.is_empty()
+    let reduced = t.is_reduced_motion()
+
+    v.col(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        // Layer 1: Contextual toolbar — bulk action bar replaces search & filter bar whenever selected_ids.len() > 0.
+        if has_bulk {
+            let bulk_r = bloodlineui.core.preset_control_radius(t, bloodlineui.core.control_metrics_for(.Md, t.density))
+            let bulk_glass = t.is_glass()
+            v.row("bulk-bar", ui.Box {
+                w: .Fill, min_h: bloodlineui.core.CONTROL_HEIGHT + 8.0, gap: bloodlineui.core.SPACE_SM, align: .Center,
+                pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS),
+                style: v.style(ui.Style {
+                    bg: .Some(if bulk_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.88 }) } else { color(t.accent_soft) }),
+                    border: .Some(color(t.accent)), border_w: 1.0,
+                    corners: preset_corners(t), radius: bulk_r,
+                    glass: if bulk_glass { .Surface } else { .Flat },
+                    glass_rim: if bulk_glass { .Some(glass_rim_for(t, false)) } else { .None },
+                    direction: dir
+                })
+            }) { mut v =>
+                text(mut v, "selected-count", bloodlineui.core.tr(t, "${state.selected_ids.len()} selected", "已选 ${state.selected_ids.len()} 项"),
+                    t, Text { strong: true, ink: .Some(t.accent) })
+                for i in 0..state.bulk_actions.len() {
+                    let act = state.bulk_actions[i]
+                    action(mut v, "bulk-${act.id}", act.label, t,
+                        Action { kind: act.kind, size: .Sm, disabled: act.disabled },
+                        on_event(.BulkAction { id: act.id.clone() }))
+                }
+                v.spacer("push", .Fill, .Hug)
+                action(mut v, "clear-selection", bloodlineui.core.tr(t, "Clear", "取消选择"), t,
+                    Action { kind: .Ghost, size: .Sm }, on_event(.ClearSelection))
+            }
+        } else if config.show_search || !state.filters.is_empty() {
+            let toolbar_inline = !compact && width >= 620.0
+            let tb_box = ui.Box {
+                w: .Fill, gap: if toolbar_inline { bloodlineui.core.SPACE_MD } else { bloodlineui.core.SPACE_SM },
+                align: if toolbar_inline { .Center } else { .Start },
+                style: v.style(ui.Style { direction: dir })
+            }
+            let tb_g = if toolbar_inline { v.open_row("toolbar", tb_box) } else { v.open_col("toolbar", tb_box) }
+            if config.show_search {
+                let search_box = if toolbar_inline && !state.filters.is_empty() {
+                    ui.Box { w: .Fill, max_w: 280.0, gap: bloodlineui.core.SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }
+                } else {
+                    ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }
+                }
+                v.row("search-row", search_box) { mut v =>
+                    icon(mut v, "search-icon", .Search, 15.0, t.muted)
+                    v.field("search", bloodlineui.core.tr(t, "Filter rows", "搜索数据行"), state.search_query,
+                        ui.FieldSpec {
+                            w: .Fill,
+                            h: .Fixed { pt: field_height(t, .Sm) },
+                            style: field_style_sized(mut v, t, FieldStyleSpec { empty: state.search_query.is_empty(), size: .Sm })
+                        },
+                        { move q => on_event(.Search { query: move q }) })
+                }
+            }
+            if !state.filters.is_empty() {
+                let narrow_chips = width < 340.0
+                let fg = if narrow_chips {
+                    v.open_col("filters", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS, align: .Start, style: v.style(ui.Style { direction: dir }) })
+                } else {
+                    v.open_row("filters", ui.Box { w: if toolbar_inline { .Hug } else { .Fill }, gap: bloodlineui.core.SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) })
+                }
+                if !narrow_chips { icon(mut v, "filter-icon", .Filter, 14.0, t.muted) }
+                for i in 0..state.filters.len() {
+                    let f = state.filters[i]
+                    tag(mut v, "chip-${f.id}", f.label, if f.active { .Accent } else { .Neutral }, t,
+                        f.active, .Some(on_event(.ToggleFilter { id: f.id.clone() })), .None)
+                }
+                if has_active_filter {
+                    action(mut v, "clear-filters", bloodlineui.core.tr(t, "Clear filters", "清除筛选"), t,
+                        Action { kind: .Ghost, size: .Sm }, on_event(.ClearFilters))
+                }
+                v.end(move fg)
+            }
+            v.end(move tb_g)
+        }
+
+        // Layer 2: Column visibility toggle bar (primary column stays protected with active lock pill tint).
+        if config.show_column_toggles && !columns.is_empty() {
+            v.row("column-toggles", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                icon(mut v, "cols-icon", .Columns, 14.0, t.muted)
+                if !compact {
+                    text(mut v, "cols-label", bloodlineui.core.tr(t, "Columns", "显示列"), t, Text { size: bloodlineui.core.META_SIZE, muted: true })
+                }
+                for c in 0..columns.len() {
+                    let col = columns[c]
+                    let is_primary = c == primary_col
+                    let visible = table_col_is_visible(state.hidden_cols.view_of(), c, primary_col)
+                    let msg: Option<Msg> = if is_primary { .None } else { .Some(on_event(.ToggleColumn { col: c })) }
+                    data_table_col_pill(mut v, "col-toggle-${col.id}", col.title, visible, is_primary, t, move msg)
+                }
+            }
+        }
+
+        // Layer 3–7: Bordered table surface with resizable headers, selection, expansion & row actions.
+        let collapse_key: ui.KeyIn = if rtl { .Right } else { .Left }
+        let expand_key: ui.KeyIn = if rtl { .Left } else { .Right }
+        let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
+        surface(mut v, "table", t, ui.Box { w: .Fill }, true) { mut v =>
+            if rows.is_empty() {
+                v.row("empty", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM) }) { mut v =>
+                    text(mut v, "note", bloodlineui.core.tr(t, "No rows to display", "暂无可显示的数据行"), t, Text { muted: true, fill: true })
+                }
+                return
+            }
+
+            let edge_r = bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_surface_radius(t), 1.0)
+            v.row("header", ui.Box {
+                min_h: bloodlineui.core.ROW_HEIGHT, gap: bloodlineui.core.SPACE_SM, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS),
+                style: v.style(ui.Style {
+                    bg: .Some(color(t.raised)),
+                    corners: preset_corners(t),
+                    radii: .Some(ui.CornerRadii.new(edge_r, edge_r, 0.0, 0.0)),
+                    direction: dir
+                })
+            }) { mut v =>
+                if config.expandable && !compact {
+                    v.spacer("expand-head", .Fixed { pt: sm.height }, .Hug)
+                }
+                data_table_checkbox(mut v, "select-all",
+                    if compact { bloodlineui.core.tr(t, "Select all ($selected_total/$enabled_total)", "全选（$selected_total/$enabled_total）") } else { "" },
+                    bloodlineui.core.tr(t, "Select all rows ($selected_total of $enabled_total selected)", "全选所有行（已选 $selected_total / $enabled_total）"),
+                    all_state, enabled_total == 0, t, on_event(.ToggleAll))
+                if !compact {
+                    for c in 0..columns.len() {
+                        if !table_col_is_visible(state.hidden_cols.view_of(), c, primary_col) { continue }
+                        let col = columns[c]
+                        let col_w = table_resolved_width(col, state.col_widths.view_of(), c, min_w, max_w)
+                        let sizing: ui.Sizing = if col_w > 0.0 { .Fixed { pt: col_w } } else { .Fill }
+                        let active = state.sort_col == .Some(c) && state.sort_order != .None
+                        v.row("col-${col.id}", ui.Box { w: sizing, min_h: 28.0, align: .Center, gap: 0.0 }) { mut v =>
+                            if col.sortable {
+                                let sort_st = v.style(ui.Style {
+                                    radius: bloodlineui.core.INSET_RADIUS, hover_bg: .Some(color(t.panel)), pressed_bg: .Some(color(t.accent_soft)),
+                                    focus_for: v.scope_id().child("sort")
+                                })
+                                v.row("sort", ui.Box {
+                                    w: .Fill, min_h: 28.0, gap: bloodlineui.core.SPACE_XS, align: .Center,
+                                    justify: if col.numeric { .End } else { .Start },
+                                    pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0), style: sort_st
+                                }) { mut v =>
+                                    text(mut v, "title", col.title, t, Text { size: bloodlineui.core.META_SIZE, strong: true, ink: .Some(if active { t.accent } else { t.muted }) })
+                                    if active {
+                                        icon(mut v, "sort-icon", if state.sort_order == .Asc { .SortAsc } else { .SortDesc }, 13.0, t.accent)
+                                    }
+                                }
+                                v.on_click(on_event(.Sort { col: c }))
+                                if bloodlineui.core.roving_horizontal(c, .Left, core_dir(dir), col_disabled.view_of(), true) is .Some(lc) {
+                                    v.on_key(.Left, ui.Mods {}, on_event(.Sort { col: lc }))
+                                }
+                                if bloodlineui.core.roving_horizontal(c, .Right, core_dir(dir), col_disabled.view_of(), true) is .Some(rc) {
+                                    v.on_key(.Right, ui.Mods {}, on_event(.Sort { col: rc }))
+                                }
+                                if first_col is .Some(fc) { v.on_key(.Home, ui.Mods {}, on_event(.Sort { col: fc })) }
+                                if last_col is .Some(ec) { v.on_key(.End, ui.Mods {}, on_event(.Sort { col: ec })) }
+                                v.describe(if active { ui.SELECTED } else { 0u8 }, bloodlineui.core.tr(t, "Sort by ${col.title}", "按 ${col.title} 排序"))
+                            } else {
+                                v.row("label", ui.Box { w: .Fill, min_h: 28.0, align: .Center, justify: if col.numeric { .End } else { .Start }, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0) }) { mut v =>
+                                    text(mut v, "title", col.title, t, Text { size: bloodlineui.core.META_SIZE, strong: true, muted: true })
+                                }
+                            }
+                            if config.resizable {
+                                let base_w = if col_w > 0.0 { col_w } else { std.f32.max(min_w, 140.0) }
+                                let grip_st = v.style(ui.Style {
+                                    radius: 2.0,
+                                    hover_bg: .Some(color(t.accent_soft)),
+                                    pressed_bg: .Some(color(t.accent_soft)),
+                                    focus_for: v.scope_id().child("resize-${col.id}")
+                                })
+                                v.row("resize-${col.id}", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: grip_st }) { mut v =>
+                                    v.rect("bar", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fixed { pt: 14.0 }, style: v.style(ui.Style { bg: .Some(color(t.border)), radius: 1.0 }) })
+                                    v.decorative()
+                                }
+                                v.on_drag { ev =>
+                                    if ev.kind == .End && std.f32.abs(ev.dx) > 0.0 {
+                                        let delta = if rtl { -ev.dx } else { ev.dx }
+                                        .Some(on_event(.ResizeColumn { col: c, width: bloodlineui.core.table_clamp_width(base_w + delta, min_w, max_w) }))
+                                    } else { .None }
+                                }
+                                v.on_key(.Left, ui.Mods {}, on_event(.ResizeColumn { col: c, width: bloodlineui.core.table_clamp_width(base_w + (if rtl { 16.0 } else { -16.0 }), min_w, max_w) }))
+                                v.on_key(.Right, ui.Mods {}, on_event(.ResizeColumn { col: c, width: bloodlineui.core.table_clamp_width(base_w + (if rtl { -16.0 } else { 16.0 }), min_w, max_w) }))
+                                v.on_key(.Home, ui.Mods {}, on_event(.ResizeColumn { col: c, width: min_w }))
+                                v.on_key(.End, ui.Mods {}, on_event(.ResizeColumn { col: c, width: max_w }))
+                                v.describe(0u8, bloodlineui.core.tr(t, "Resize ${col.title} column", "调整 ${col.title} 列宽"))
+                                v.describe_range(base_w, min_w, max_w, true, true)
+                            }
+                        }
+                    }
+                    if has_status {
+                        v.row("col-status", ui.Box { w: .Fixed { pt: 92.0 }, justify: .End }) { mut v =>
+                            text(mut v, "title", bloodlineui.core.tr(t, "Status", "状态"), t, Text { size: bloodlineui.core.META_SIZE, strong: true, muted: true })
+                        }
+                    }
+                    if config.row_actions {
+                        v.spacer("actions-head", .Fixed { pt: sm.height }, .Hug)
+                    }
+                }
+            }
+            divider(mut v, "head-rule", t, false)
+
+            for i in 0..rows.len() {
+                if i > 0 { divider(mut v, "rule-${rows[i].id}", t, false) }
+                let row = rows[i]
+                let is_last = i + 1 == rows.len()
+                let is_selected = !row.disabled && bloodlineui.core.id_set_contains(state.selected_ids.view_of(), row.id)
+                let is_expanded = config.expandable && bloodlineui.core.id_set_contains(state.expanded_ids.view_of(), row.id)
+                let row_label = if !row.cells.is_empty() { row.cells[0].clone() } else { bloodlineui.core.tr(t, "Row ${row.id}", "第 ${row.id} 行") }
+                let row_bg = if is_selected { color(t.accent_soft) } else { ui.Color.clear() }
+                let row_ctrl_ink = if is_selected { t.accent } else { t.muted }
+                let bottom_r = bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_surface_radius(t), 1.0)
+                let st = v.style(ui.Style {
+                    bg: .Some(row_bg),
+                    corners: preset_corners(t),
+                    radii: if is_last && !is_expanded { .Some(ui.CornerRadii.new(0.0, 0.0, bottom_r, bottom_r)) } else { .None },
+                    hover_bg: if row.disabled || is_selected { .None } else { .Some(color(t.raised)) },
+                    direction: dir
+                })
+                v.col_ix(row.id, ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
+                    if compact {
+                        v.col("main", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM), style: st }) { mut v =>
+                            v.row("top", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                                if config.expandable {
+                                    let exp_label = if is_expanded { bloodlineui.core.tr(t, "Collapse $row_label", "收起 $row_label") } else { bloodlineui.core.tr(t, "Expand $row_label", "展开 $row_label") }
+                                    inset_icon_target(mut v, "expand", if is_expanded { .ChevronDown } else { collapsed_glyph },
+                                        exp_label.clone(), sm.height, sm.icon_pt, bloodlineui.core.INSET_RADIUS, row_ctrl_ink, is_selected, false, t, on_event(.ToggleExpand { id: row.id }))
+                                    v.describe(if is_expanded { ui.EXPANDED } else { 0u8 }, exp_label)
+                                }
+                                data_table_checkbox(mut v, "pick", row_label, bloodlineui.core.tr(t, "Select $row_label", "选择 $row_label"),
+                                    if is_selected { .Checked } else { .Unchecked }, row.disabled, t, on_event(.ToggleRow { id: row.id }), is_selected)
+                                if !row.disabled {
+                                    if bloodlineui.core.roving_prev(i, row_disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_event(.ToggleRow { id: rows[pi].id })) }
+                                    if bloodlineui.core.roving_next(i, row_disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_event(.ToggleRow { id: rows[ni].id })) }
+                                    if first_row is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_event(.ToggleRow { id: rows[fi].id })) }
+                                    if last_row is .Some(li) { v.on_key(.End, ui.Mods {}, on_event(.ToggleRow { id: rows[li].id })) }
+                                }
+                                v.spacer("push", .Fill, .Hug)
+                                if !row.status.is_empty() { badge(mut v, "status", row.status, row.status_tone, t) }
+                                if config.row_actions {
+                                    inset_icon_target(mut v, "more", .More, bloodlineui.core.tr(t, "Row actions", "行操作"),
+                                        sm.height, sm.icon_pt, bloodlineui.core.INSET_RADIUS, row_ctrl_ink, is_selected, row.disabled, t, on_event(.RowAction { id: row.id }))
+                                }
+                            }
+                            for c in 0..std.num.min(columns.len(), row.cells.len()) {
+                                if c == primary_col || !table_col_is_visible(state.hidden_cols.view_of(), c, primary_col) { continue }
+                                v.row("meta-$c", ui.Box { gap: bloodlineui.core.SPACE_SM, align: .Center, pad: ui.Insets { left: 26.0 } }) { mut v =>
+                                    text(mut v, "k", columns[c].title, t, Text { size: bloodlineui.core.META_SIZE, muted: true, fill: true })
+                                    text(mut v, "v", row.cells[c], t, Text { size: bloodlineui.core.META_SIZE, mono: columns[c].numeric, muted: row.disabled })
+                                }
+                            }
+                        }
+                    } else {
+                        v.row("main", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, gap: bloodlineui.core.SPACE_SM, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS), style: st }) { mut v =>
+                            if config.expandable {
+                                let exp_label = if is_expanded { bloodlineui.core.tr(t, "Collapse $row_label", "收起 $row_label") } else { bloodlineui.core.tr(t, "Expand $row_label", "展开 $row_label") }
+                                inset_icon_target(mut v, "expand", if is_expanded { .ChevronDown } else { collapsed_glyph },
+                                    exp_label.clone(), sm.height, sm.icon_pt, bloodlineui.core.INSET_RADIUS, row_ctrl_ink, is_selected, false, t, on_event(.ToggleExpand { id: row.id }))
+                                v.describe(if is_expanded { ui.EXPANDED } else { 0u8 }, exp_label)
+                            }
+                            data_table_checkbox(mut v, "pick", "", bloodlineui.core.tr(t, "Select $row_label", "选择 $row_label"),
+                                if is_selected { .Checked } else { .Unchecked }, row.disabled, t, on_event(.ToggleRow { id: row.id }), is_selected)
+                            if !row.disabled {
+                                if bloodlineui.core.roving_prev(i, row_disabled.view_of(), true) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_event(.ToggleRow { id: rows[pi].id })) }
+                                if bloodlineui.core.roving_next(i, row_disabled.view_of(), true) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_event(.ToggleRow { id: rows[ni].id })) }
+                                if first_row is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_event(.ToggleRow { id: rows[fi].id })) }
+                                if last_row is .Some(li) { v.on_key(.End, ui.Mods {}, on_event(.ToggleRow { id: rows[li].id })) }
+                                if config.expandable {
+                                    v.on_key(if is_expanded { collapse_key } else { expand_key }, ui.Mods {}, on_event(.ToggleExpand { id: row.id }))
+                                }
+                            }
+                            for c in 0..columns.len() {
+                                if !table_col_is_visible(state.hidden_cols.view_of(), c, primary_col) { continue }
+                                let col = columns[c]
+                                let val = if c < row.cells.len() { row.cells[c] } else { "—" }
+                                let col_w = table_resolved_width(col, state.col_widths.view_of(), c, min_w, max_w)
+                                let sizing: ui.Sizing = if col_w > 0.0 { .Fixed { pt: col_w } } else { .Fill }
+                                if col.numeric {
+                                    let num_pad = ui.Insets { left: bloodlineui.core.SPACE_XS, right: bloodlineui.core.SPACE_XS + (if config.resizable { 16.0 } else { 0.0 }) }
+                                    v.row("c-$c", ui.Box { w: sizing, align: .Center, justify: .End, pad: num_pad }) { mut v =>
+                                        number(mut v, "v", val, bloodlineui.core.BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Hug)
+                                    }
+                                } else {
+                                    v.row("c-$c", ui.Box { w: sizing, align: .Center, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0) }) { mut v =>
+                                        text(mut v, "v", val, t, Text { fill: true, strong: c == primary_col, muted: row.disabled || c != primary_col })
+                                    }
+                                }
+                            }
+                            if has_status {
+                                v.row("c-status", ui.Box { w: .Fixed { pt: 92.0 }, justify: .End }) { mut v =>
+                                    if !row.status.is_empty() { badge(mut v, "status", row.status, row.status_tone, t) }
+                                }
+                            }
+                            if config.row_actions {
+                                v.row("c-actions", ui.Box { w: .Fixed { pt: sm.height }, justify: .End }) { mut v =>
+                                    inset_icon_target(mut v, "more", .More, bloodlineui.core.tr(t, "Row actions", "行操作"),
+                                        sm.height, sm.icon_pt, bloodlineui.core.INSET_RADIUS, row_ctrl_ink, is_selected, row.disabled, t, on_event(.RowAction { id: row.id }))
+                                }
+                            }
+                        }
+                    }
+                    if is_expanded {
+                        v.col("detail", ui.Box {
+                            w: .Fill, gap: bloodlineui.core.SPACE_XS,
+                            pad: ui.Insets { left: bloodlineui.core.CONTROL_INSET + 36.0, right: bloodlineui.core.CONTROL_INSET, top: bloodlineui.core.SPACE_SM, bottom: bloodlineui.core.SPACE_MD },
+                            style: v.style(ui.Style {
+                                bg: .Some(color(t.raised).with_alpha(0.55)),
+                                corners: preset_corners(t),
+                                radii: if is_last { .Some(ui.CornerRadii.new(0.0, 0.0, bottom_r, bottom_r)) } else { .None },
+                                fade_enter: !reduced
+                            })
+                        }) { mut v =>
+                            row_detail(mut v, row.id)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// P1 — Native Virtualization (v.list + ui.VList + v.col_rev)
+// ============================================================================
+
+/// One row item in a virtualized list, optionally marked as a sticky section header.
+pub struct VirtualRow {
+    pub id: u64
+    pub title: str
+    pub subtitle: str = ""
+    pub value: str = ""
+    pub is_header: bool = false
+    pub disabled: bool = false
+}
+
+/// One flattened visible tree row for virtual_tree; callers own hierarchy and expansion state.
+pub struct VirtualTreeRow {
+    pub id: u64
+    pub label: str
+    pub meta: str = ""
+    pub depth: u64 = 0u64
+    pub has_children: bool = false
+    pub expanded: bool = false
+    pub disabled: bool = false
+}
+
+/// Viewport and memoization options for virtualized list/table/tree containers (<= 64B Copy).
+@derive(Copy, Eq)
+pub struct VirtualSpec {
+    pub height: f32 = 320.0
+    pub row_height: f32 = bloodlineui.core.ROW_HEIGHT
+    pub rev: u64 = 0u64
+}
+
+/// Build a uniform-height ui.VList for count rows (e.g. virtual_table or virtual_tree).
+pub fn vlist_from_count(count: u64, row_height: f32, viewport_h: f32, overscan: f32 = 80.0) -> ui.VList {
+    let rh = if row_height.is_finite() && row_height > 0.0 { row_height } else { bloodlineui.core.ROW_HEIGHT }
+    let vh = if viewport_h.is_finite() && viewport_h > 0.0 { viewport_h } else { 320.0 }
+    let ov = if overscan.is_finite() && overscan >= 0.0 { overscan } else { 80.0 }
+    let unit_h = ui.engine.height_units(rh)
+    let heights = Vec.filled(count, unit_h)
+    let heads = Vec.filled(count, false)
+    ui.VList.from(std.num.max(count, 1u64), 0u64, heights, heads, vh, ov)
+}
+
+/// Build a ui.VList from VirtualRow entries, marking sticky section headers automatically.
+pub fn vlist_from_rows(items: [VirtualRow], row_height: f32, viewport_h: f32, overscan: f32 = 80.0) -> ui.VList {
+    let rh = if row_height.is_finite() && row_height > 0.0 { row_height } else { bloodlineui.core.ROW_HEIGHT }
+    let vh = if viewport_h.is_finite() && viewport_h > 0.0 { viewport_h } else { 320.0 }
+    let ov = if overscan.is_finite() && overscan >= 0.0 { overscan } else { 80.0 }
+    let unit_h = ui.engine.height_units(rh)
+    let heights = Vec.filled(items.len(), unit_h)
+    let heads: Vec<bool> = []
+    for i in 0..items.len() { heads.push(items[i].is_header) }
+    ui.VList.from(std.num.max(items.len(), 1u64), 0u64, heights, heads, vh, ov)
+}
+
+/// Revision-memoized column wrapper backed by Blood 0.0.26's View.col_rev.
+/// Keep around pure-text/layout subtrees (never enclosing v.canvas or live text fields).
+pub fn memo_col<Msg: std.Clone + std.Storable>(
+    mut v: ui.View<Msg>,
+    key: str,
+    rev: u64,
+    layout: ui.Box,
+    body: (mut ui.View<Msg>) -> (),
+) {
+    v.col_rev(key, rev, layout) { mut v => body(mut v) }
+}
+
+priv fn theme_rev_mix(rev: u64, item_id: u64, t: bloodlineui.core.Theme, extra: u64 = 0u64) -> u64 {
+    let mask: u64 = if t.dark { 0x9e37_79b9_7f4a_7c15u64 } else { 0x517c_c1b7_2722_0a95u64 }
+    let dens: u64 = match t.density { .Compact => 1u64, .Default => 2u64, .Comfortable => 3u64 }
+    let loc: u64 = match t.locale { .En => 1u64, .Zh => 2u64 }
+    let state_bits = t.flags.to_u64() | (dens << 8) | (loc << 12) | (extra << 16)
+    rev ^ mask ^ t.text.to_u64() ^ (t.muted.to_u64() << 24) ^ (t.accent.to_u64() << 40)
+        ^ state_bits.wrapping_mul(0x94d0_49bb_1331_11ebu64)
+        ^ item_id.wrapping_mul(0xbf58_476d_1ce4_e5b9u64)
+}
+
+priv fn vrow_selectable(item: VirtualRow) -> bool { !item.is_header && !item.disabled }
+
+priv fn vrow_first(items: [VirtualRow]) -> Option<u64> {
+    for i in 0..items.len() { if vrow_selectable(items[i]) { return .Some(i) } }
+    .None
+}
+
+priv fn vrow_last(items: [VirtualRow]) -> Option<u64> {
+    let n = items.len()
+    for k in 0..n {
+        let i = n - 1 - k
+        if vrow_selectable(items[i]) { return .Some(i) }
+    }
+    .None
+}
+
+priv fn vrow_next(items: [VirtualRow], cur: u64) -> Option<u64> {
+    for i in (cur + 1)..items.len() { if vrow_selectable(items[i]) { return .Some(i) } }
+    vrow_first(items)
+}
+
+priv fn vrow_prev(items: [VirtualRow], cur: u64) -> Option<u64> {
+    for k in 0..cur {
+        let i = cur - 1 - k
+        if vrow_selectable(items[i]) { return .Some(i) }
+    }
+    vrow_last(items)
+}
+
+priv fn virtual_has_overflow(list: ui.VList, vh: f32) -> bool {
+    let total_h = ui.engine.points(list.rows.total())
+    total_h.is_finite() && total_h > vh + 0.5
+}
+
+priv fn virtual_scrollbar<Msg>(mut v: ui.View<Msg>, key: str, list: ui.VList, vh: f32, t: bloodlineui.core.Theme) {
+    let total_h = ui.engine.points(list.rows.total())
+    if !total_h.is_finite() || total_h <= vh + 0.5 { return }
+    let max_scroll = std.f32.max(1.0, total_h - vh)
+    let scroll_pt = std.f32.clamp(ui.engine.points(list.offset()), 0.0, max_scroll)
+    let pad_y: f32 = 4.0
+    let track_h = std.f32.max(16.0, vh - 2.0 * pad_y)
+    let thumb_h = std.f32.clamp(track_h * (vh / total_h), std.f32.min(24.0, track_h), track_h)
+    let travel = std.f32.max(0.0, track_h - thumb_h)
+    let top_h = std.f32.clamp(travel * (scroll_pt / max_scroll), 0.0, travel)
+    let track_st = v.style(ui.Style {
+        bg: .Some(color(t.border).with_alpha(if t.dark { 0.30 } else { 0.36 })),
+        corners: .Capsule
+    })
+    let thumb_st = v.style(ui.Style {
+        bg: .Some(color(t.muted).with_alpha(if t.dark { 0.62 } else { 0.52 })),
+        corners: .Capsule
+    })
+    v.col(key, ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: vh }, align: .Center, pad: ui.Insets.xy(2.5, pad_y) }) { mut v =>
+        v.col("track", ui.Box { w: .Fixed { pt: 5.0 }, h: .Fixed { pt: track_h }, style: track_st }) { mut v =>
+            if top_h >= 0.5 {
+                v.spacer("before", .Fill, .Fixed { pt: top_h })
+            }
+            v.rect("thumb", ui.Box { w: .Fill, h: .Fixed { pt: thumb_h }, style: thumb_st })
+        }
+    }
+    v.decorative()
+}
+
+/// Virtualized selectable/focusable row list over arbitrary item counts backed by Blood 0.0.26's
+/// v.list + ui.VList, supporting sticky section headers, wheel scrolling, v.col_rev memoization, and roving keys.
+pub fn virtual_list<Msg: std.Clone + std.Storable>(
+    mut v: ui.View<Msg>,
+    key: str,
+    items: [VirtualRow],
+    list: ui.VList,
+    selected: u64,
+    t: bloodlineui.core.Theme,
+    on_select: (u64) -> Msg,
+    on_scroll: (f32) -> Msg,
+    spec: VirtualSpec = VirtualSpec {},
+) {
+    let vh = if spec.height.is_finite() && spec.height > 0.0 { spec.height } else { 320.0 }
+    let rh = if spec.row_height.is_finite() && spec.row_height >= 24.0 { spec.row_height } else { bloodlineui.core.ROW_HEIGHT }
+    let dir = theme_direction(t)
+    let surf_base = data_surface_style(mut v, t, true)
+    let root_st = v.style(ui.Style { direction: dir, ..v.lookup_style(surf_base) })
+    let root = v.open_row(key, ui.Box { w: .Fill, style: root_st })
+    defer v.end(move root)
+        if items.is_empty() {
+            v.row("empty", ui.Box { w: .Fill, min_h: bloodlineui.core.ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM) }) { mut v =>
+                text(mut v, "note", bloodlineui.core.tr(t, "No items", "暂无项目"), t, Text { muted: true, fill: true })
+            }
+            return
+        }
+        let at = list.shown()
+        let first = std.num.min(at.first, items.len())
+        let end = std.num.min(at.end, items.len())
+        let first_sel = vrow_first(items)
+        let last_sel = vrow_last(items)
+        let list_st = v.style(ui.Style { clip_children: true, corners: preset_corners(t), radius: bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_surface_radius(t), 1.0) })
+        v.list("rows", ui.Box { w: .Fill, h: .Fixed { pt: vh }, style: list_st }, at) { mut v =>
+            for r in first..end {
+                let item = items[r]
+                if item.is_header {
+                    v.col_ix(r, ui.Box {
+                        w: .Fill, h: .Fixed { pt: rh },
+                        style: v.style(ui.Style { bg: .Some(color(t.raised)) })
+                    }) { mut v =>
+                        v.row("head", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, 0.0) }) { mut v =>
+                            text(mut v, "title", item.title, t, Text { size: bloodlineui.core.META_SIZE, strong: true, muted: true, fill: true })
+                            v.describe_heading()
+                        }
+                        divider(mut v, "rule", t, false)
+                    }
+                } else {
+                    let chosen = item.id == selected && !item.disabled
+                    let row_id = v.scope_id().index(r)
+                    let row_st = v.style(ui.Style {
+                        bg: .Some(if chosen { color(t.accent_soft) } else { ui.Color.clear() }),
+                        hover_bg: if item.disabled || chosen { .None } else { .Some(color(t.raised)) },
+                        pressed_bg: if item.disabled { .None } else { .Some(color(t.accent_soft)) },
+                        focus_for: if item.disabled { ui.Id.none() } else { row_id }
+                    })
+                    v.col_ix(r, ui.Box { w: .Fill, h: .Fixed { pt: rh }, style: row_st }) { mut v =>
+                        v.row("row", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_MD, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, 0.0) }) { mut v =>
+                            if spec.rev != 0u64 {
+                                let row_bits = if item.disabled { 1u64 } else { 0u64 }
+                                memo_col(mut v, "copy", theme_rev_mix(spec.rev, item.id, t, row_bits), ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                                    text(mut v, "title", item.title, t, Text { strong: true, fill: true, muted: item.disabled })
+                                    if !item.subtitle.is_empty() {
+                                        text(mut v, "sub", item.subtitle, t, Text { size: bloodlineui.core.META_SIZE, muted: true, fill: true })
+                                    }
+                                }
+                            } else {
+                                v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                                    text(mut v, "title", item.title, t, Text { strong: true, fill: true, muted: item.disabled })
+                                    if !item.subtitle.is_empty() {
+                                        text(mut v, "sub", item.subtitle, t, Text { size: bloodlineui.core.META_SIZE, muted: true, fill: true })
+                                    }
+                                }
+                            }
+                            if !item.value.is_empty() {
+                                number(mut v, "val", item.value, bloodlineui.core.META_SIZE, if chosen { t.accent } else { t.muted }, .Hug)
+                            }
+                            data_check(mut v, "indicator", t, chosen, !item.disabled)
+                        }
+                        divider(mut v, "rule", t, false)
+                    }
+                    if !item.disabled {
+                        v.on_click(on_select(item.id))
+                        if vrow_prev(items, r) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_select(items[pi].id)) }
+                        if vrow_next(items, r) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_select(items[ni].id)) }
+                        if first_sel is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_select(items[fi].id)) }
+                        if last_sel is .Some(li) { v.on_key(.End, ui.Mods {}, on_select(items[li].id)) }
+                    }
+                    data_semantic(mut v, "${item.title}, ${item.subtitle}, ${item.value}", chosen, !item.disabled)
+                }
+            }
+            if at.sticky is .Some(st) {
+                if st.row < items.len() {
+                    let hdr = items[st.row]
+                    v.col("sticky", ui.Box {
+                        w: .Fill, h: .Fixed { pt: rh },
+                        style: v.style(ui.Style { bg: .Some(color(t.raised)) })
+                    }) { mut v =>
+                        v.row("head", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, 0.0) }) { mut v =>
+                            text(mut v, "title", hdr.title, t, Text { size: bloodlineui.core.META_SIZE, strong: true, ink: .Some(t.accent), fill: true })
+                            v.describe_heading()
+                        }
+                        divider(mut v, "rule", t, false)
+                    }
+                }
+            }
+        }
+        v.on_input { move ev =>
+            match ev.kind {
+                .Wheel { dx: _, dy, precise: _ } => .Send(on_scroll(dy))
+                _ => .Pass
+            }
+        }
+        virtual_scrollbar(mut v, "scrollbar", list, vh, t)
+}
+
+priv fn trow_first(rows: [TableRow]) -> Option<u64> {
+    for i in 0..rows.len() { if !rows[i].disabled { return .Some(i) } }
+    .None
+}
+
+priv fn trow_last(rows: [TableRow]) -> Option<u64> {
+    let n = rows.len()
+    for k in 0..n {
+        let i = n - 1 - k
+        if !rows[i].disabled { return .Some(i) }
+    }
+    .None
+}
+
+priv fn trow_next(rows: [TableRow], cur: u64) -> Option<u64> {
+    for i in (cur + 1)..rows.len() { if !rows[i].disabled { return .Some(i) } }
+    trow_first(rows)
+}
+
+priv fn trow_prev(rows: [TableRow], cur: u64) -> Option<u64> {
+    for k in 0..cur {
+        let i = cur - 1 - k
+        if !rows[i].disabled { return .Some(i) }
+    }
+    trow_last(rows)
+}
+
+/// Virtualized data table backed by Blood 0.0.26's v.list + ui.VList with fixed header,
+/// column sorting, multi-row selection, wheel scrolling, and keyboard roving.
+pub fn virtual_table<Msg: std.Clone + std.Storable>(
+    mut v: ui.View<Msg>,
+    key: str,
+    columns: [TableColumn],
+    rows: [TableRow],
+    list: ui.VList,
+    sort_col: Option<u64>,
+    sort_order: SortOrder,
+    t: bloodlineui.core.Theme,
+    on_sort: (u64) -> Msg,
+    on_toggle_row: (u64) -> Msg,
+    move on_toggle_all: Msg,
+    on_scroll: (f32) -> Msg,
+    spec: VirtualSpec = VirtualSpec {},
+    available: f32 = 0.0,
+) {
+    let show_status_width = data_width(v, available) >= 440.0
+    let dir = theme_direction(t)
+    let vh = if spec.height.is_finite() && spec.height > 0.0 { spec.height } else { 320.0 }
+    let rh = if spec.row_height.is_finite() && spec.row_height >= 28.0 { spec.row_height } else { bloodlineui.core.ROW_HEIGHT }
+    let enabled_total = 0u64
+    let selected_total = 0u64
+    let has_status = false
+    for i in 0..rows.len() {
+        if !rows[i].status.is_empty() { has_status = true }
+        if !rows[i].disabled {
+            enabled_total += 1
+            if rows[i].selected { selected_total += 1 }
+        }
+    }
+    let show_status = has_status && show_status_width
+    let all_state: TableCheck = if enabled_total > 0 && selected_total == enabled_total { .Checked }
+        else if selected_total > 0 { .Indeterminate } else { .Unchecked }
+    let col_disabled: Vec<bool> = []
+    for c in 0..columns.len() { col_disabled.push(!columns[c].sortable) }
+    let first_col = bloodlineui.core.roving_first(col_disabled.view_of())
+    let last_col = bloodlineui.core.roving_last(col_disabled.view_of())
+    let first_row = trow_first(rows)
+    let last_row = trow_last(rows)
+
+    let root = v.open_col(key, ui.Box { w: .Fill, style: data_surface_style(mut v, t, true) })
+    defer v.end(move root)
+    if rows.is_empty() {
+        v.row("empty", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM) }) { mut v =>
+            text(mut v, "note", bloodlineui.core.tr(t, "No rows to display", "暂无可显示的数据行"), t, Text { muted: true, fill: true })
+        }
+        return
+    }
+        let has_overflow = virtual_has_overflow(list, vh)
+        let vtop_r = bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_surface_radius(t), 1.0)
+        v.row("header", ui.Box {
+            min_h: bloodlineui.core.ROW_HEIGHT, gap: bloodlineui.core.SPACE_MD, align: .Center,
+            pad: ui.Insets { left: bloodlineui.core.CONTROL_INSET, right: bloodlineui.core.CONTROL_INSET + (if has_overflow { 10.0 } else { 0.0 }), top: bloodlineui.core.SPACE_XS, bottom: bloodlineui.core.SPACE_XS },
+            style: v.style(ui.Style {
+                bg: .Some(color(t.raised)),
+                corners: preset_corners(t),
+                radii: .Some(ui.CornerRadii.new(vtop_r, vtop_r, 0.0, 0.0)),
+                direction: dir
+            })
+        }) { mut v =>
+            data_table_checkbox(mut v, "select-all", "",
+                bloodlineui.core.tr(t, "Select all rows ($selected_total of $enabled_total selected)", "全选所有行（已选 $selected_total / $enabled_total）"),
+                all_state, enabled_total == 0, t, move on_toggle_all)
+            for c in 0..columns.len() {
+                let col = columns[c]
+                let active = sort_col == .Some(c) && sort_order != .None
+                let w: ui.Sizing = if col.width > 0.0 { .Fixed { pt: col.width } } else { .Fill }
+                if col.sortable {
+                    let st = v.style(ui.Style {
+                        radius: bloodlineui.core.INSET_RADIUS, hover_bg: .Some(color(t.panel)), pressed_bg: .Some(color(t.accent_soft)),
+                        focus_for: v.scope_id().child("col-${col.id}")
+                    })
+                    v.row("col-${col.id}", ui.Box {
+                        w, min_h: 28.0, gap: bloodlineui.core.SPACE_XS, align: .Center,
+                        justify: if col.numeric { .End } else { .Start }, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0), style: st
+                    }) { mut v =>
+                        text(mut v, "title", col.title, t, Text { size: bloodlineui.core.META_SIZE, strong: true, ink: .Some(if active { t.accent } else { t.muted }) })
+                        if active {
+                            icon(mut v, "sort", if sort_order == .Asc { .SortAsc } else { .SortDesc }, 13.0, t.accent)
+                        }
+                    }
+                    v.on_click(on_sort(c))
+                    if bloodlineui.core.roving_horizontal(c, .Left, core_dir(dir), col_disabled.view_of(), true) is .Some(lc) { v.on_key(.Left, ui.Mods {}, on_sort(lc)) }
+                    if bloodlineui.core.roving_horizontal(c, .Right, core_dir(dir), col_disabled.view_of(), true) is .Some(rc) { v.on_key(.Right, ui.Mods {}, on_sort(rc)) }
+                    if first_col is .Some(fc) { v.on_key(.Home, ui.Mods {}, on_sort(fc)) }
+                    if last_col is .Some(ec) { v.on_key(.End, ui.Mods {}, on_sort(ec)) }
+                    v.describe(if active { ui.SELECTED } else { 0u8 }, bloodlineui.core.tr(t, "Sort by ${col.title}", "按 ${col.title} 排序"))
+                } else {
+                    v.row("col-${col.id}", ui.Box { w, align: .Center, justify: if col.numeric { .End } else { .Start }, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0) }) { mut v =>
+                        text(mut v, "title", col.title, t, Text { size: bloodlineui.core.META_SIZE, strong: true, muted: true })
+                    }
+                }
+            }
+            if show_status {
+                v.row("col-status", ui.Box { w: .Fixed { pt: 92.0 }, justify: .End }) { mut v =>
+                    text(mut v, "title", bloodlineui.core.tr(t, "Status", "状态"), t, Text { size: bloodlineui.core.META_SIZE, strong: true, muted: true })
+                }
+            }
+        }
+        divider(mut v, "head-rule", t, false)
+
+        let at = list.shown()
+        let first = std.num.min(at.first, rows.len())
+        let end = std.num.min(at.end, rows.len())
+        let list_st = v.style(ui.Style {
+            clip_children: true,
+            corners: preset_corners(t),
+            radii: .Some(ui.CornerRadii.new(0.0, 0.0, vtop_r, vtop_r))
+        })
+        v.row("viewport", ui.Box { w: .Fill, h: .Fixed { pt: vh }, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            v.list("rows", ui.Box { w: .Fill, h: .Fixed { pt: vh }, style: list_st }, at) { mut v =>
+                for r in first..end {
+                    let row = rows[r]
+                    let row_label = if !row.cells.is_empty() { row.cells[0].clone() } else { bloodlineui.core.tr(t, "Row ${row.id}", "第 ${row.id} 行") }
+                    let row_bg = if row.selected && !row.disabled { color(t.accent_soft) } else { ui.Color.clear() }
+                    let st = v.style(ui.Style {
+                        bg: .Some(row_bg),
+                        hover_bg: if row.disabled || row.selected { .None } else { .Some(color(t.raised)) },
+                        direction: dir
+                    })
+                    v.col_ix(r, ui.Box { w: .Fill, h: .Fixed { pt: rh }, style: st }) { mut v =>
+                        v.row("row", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_MD, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, 0.0),
+                            style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                            data_table_checkbox(mut v, "pick", "", bloodlineui.core.tr(t, "Select $row_label", "选择 $row_label"),
+                                if row.selected { .Checked } else { .Unchecked }, row.disabled, t, on_toggle_row(row.id), row.selected && !row.disabled)
+                            if !row.disabled {
+                                if trow_prev(rows, r) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_toggle_row(rows[pi].id)) }
+                                if trow_next(rows, r) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_toggle_row(rows[ni].id)) }
+                                if first_row is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_toggle_row(rows[fi].id)) }
+                                if last_row is .Some(li) { v.on_key(.End, ui.Mods {}, on_toggle_row(rows[li].id)) }
+                            }
+                            for c in 0..columns.len() {
+                                let col = columns[c]
+                                let val = if c < row.cells.len() { row.cells[c] } else { "—" }
+                                let w: ui.Sizing = if col.width > 0.0 { .Fixed { pt: col.width } } else { .Fill }
+                                if col.numeric {
+                                    v.row("c-$c", ui.Box { w, align: .Center, justify: .End, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0) }) { mut v =>
+                                        number(mut v, "v", val, bloodlineui.core.BODY_SIZE, if row.disabled { t.muted } else { t.text }, .Hug)
+                                    }
+                                } else if spec.rev != 0u64 {
+                                    let cell_bits = (if row.disabled { 1u64 } else { 0u64 }) | (if c == 0 { 2u64 } else { 0u64 })
+                                    memo_col(mut v, "c-$c", theme_rev_mix(spec.rev, row.id ^ (c << 32), t, cell_bits), ui.Box { w, justify: .Center, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0) }) { mut v =>
+                                        text(mut v, "v", val, t, Text { fill: true, strong: c == 0, muted: row.disabled || c > 0 })
+                                    }
+                                } else {
+                                    v.row("c-$c", ui.Box { w, align: .Center, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0) }) { mut v =>
+                                        text(mut v, "v", val, t, Text { fill: true, strong: c == 0, muted: row.disabled || c > 0 })
+                                    }
+                                }
+                            }
+                            if show_status {
+                                v.row("c-status", ui.Box { w: .Fixed { pt: 92.0 }, justify: .End }) { mut v =>
+                                    if !row.status.is_empty() { badge(mut v, "status", row.status, row.status_tone, t) }
+                                }
+                            }
+                        }
+                        divider(mut v, "rule", t, false)
+                    }
+                }
+            }
+            v.on_input { move ev =>
+                match ev.kind {
+                    .Wheel { dx: _, dy, precise: _ } => .Send(on_scroll(dy))
+                    _ => .Pass
+                }
+            }
+            virtual_scrollbar(mut v, "scrollbar", list, vh, t)
+        }
+}
+
+priv fn vtree_first(rows: [VirtualTreeRow]) -> Option<u64> {
+    for i in 0..rows.len() { if !rows[i].disabled { return .Some(i) } }
+    .None
+}
+
+priv fn vtree_last(rows: [VirtualTreeRow]) -> Option<u64> {
+    let n = rows.len()
+    for k in 0..n {
+        let i = n - 1 - k
+        if !rows[i].disabled { return .Some(i) }
+    }
+    .None
+}
+
+priv fn vtree_next(rows: [VirtualTreeRow], cur: u64) -> Option<u64> {
+    for i in (cur + 1)..rows.len() { if !rows[i].disabled { return .Some(i) } }
+    vtree_first(rows)
+}
+
+priv fn vtree_prev(rows: [VirtualTreeRow], cur: u64) -> Option<u64> {
+    for k in 0..cur {
+        let i = cur - 1 - k
+        if !rows[i].disabled { return .Some(i) }
+    }
+    vtree_last(rows)
+}
+
+priv fn vtree_parent(rows: [VirtualTreeRow], cur: u64) -> Option<u64> {
+    if cur == 0 || cur >= rows.len() { return .None }
+    let d = rows[cur].depth
+    if d == 0 { return .None }
+    for k in 0..cur {
+        let i = cur - 1 - k
+        if rows[i].depth < d && !rows[i].disabled { return .Some(i) }
+    }
+    .None
+}
+
+/// Virtualized expandable tree backed by Blood 0.0.26's v.list + ui.VList with depth indentation,
+/// disclosure chevrons, wheel scrolling, and WAI-ARIA Up/Down/Left/Right/Home/End keyboard navigation.
+pub fn virtual_tree<Msg: std.Clone + std.Storable>(
+    mut v: ui.View<Msg>,
+    key: str,
+    rows: [VirtualTreeRow],
+    list: ui.VList,
+    selected: u64,
+    t: bloodlineui.core.Theme,
+    on_select: (u64) -> Msg,
+    on_toggle: (u64) -> Msg,
+    on_scroll: (f32) -> Msg,
+    spec: VirtualSpec = VirtualSpec {},
+) {
+    let vh = if spec.height.is_finite() && spec.height > 0.0 { spec.height } else { 320.0 }
+    let rh = if spec.row_height.is_finite() && spec.row_height >= 28.0 { spec.row_height } else { bloodlineui.core.ROW_HEIGHT }
+    let rtl = t.is_rtl()
+    let dir = theme_direction(t)
+    let surf_base = data_surface_style(mut v, t, true)
+    let root_st = v.style(ui.Style { direction: dir, ..v.lookup_style(surf_base) })
+    let root = v.open_row(key, ui.Box { w: .Fill, style: root_st })
+    defer v.end(move root)
+        if rows.is_empty() {
+            v.row("empty", ui.Box { w: .Fill, min_h: bloodlineui.core.ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM) }) { mut v =>
+                text(mut v, "note", bloodlineui.core.tr(t, "No nodes", "暂无节点"), t, Text { muted: true, fill: true })
+            }
+            return
+        }
+        let at = list.shown()
+        let first = std.num.min(at.first, rows.len())
+        let end = std.num.min(at.end, rows.len())
+        let first_en = vtree_first(rows)
+        let last_en = vtree_last(rows)
+        let list_st = v.style(ui.Style { clip_children: true, corners: preset_corners(t), radius: bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_surface_radius(t), 1.0) })
+        v.list("rows", ui.Box { w: .Fill, h: .Fixed { pt: vh }, style: list_st }, at) { mut v =>
+            for r in first..end {
+                let row = rows[r]
+                let chosen = row.id == selected && !row.disabled
+                let indent = std.f32.min(row.depth.to_f32(), 8.0) * 18.0
+                let row_id = v.scope_id().index(r)
+                let st = v.style(ui.Style {
+                    bg: .Some(if chosen { color(t.accent_soft) } else { ui.Color.clear() }),
+                    hover_bg: if row.disabled || chosen { .None } else { .Some(color(t.raised)) },
+                    pressed_bg: if row.disabled { .None } else { .Some(color(t.accent_soft)) },
+                    focus_for: if row.disabled { ui.Id.none() } else { row_id },
+                    direction: dir
+                })
+                let sm = bloodlineui.core.control_metrics_for(.Sm, t.density)
+                v.col_ix(r, ui.Box { w: .Fill, h: .Fixed { pt: rh }, style: st }) { mut v =>
+                    v.row("row", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_XS, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, 0.0) }) { mut v =>
+                        if indent > 0.0 {
+                            v.spacer("indent", .Fixed { pt: indent }, .Fixed { pt: 1.0 })
+                        }
+                        if row.has_children {
+                            let glyph: IconGlyph = if row.expanded { .ChevronDown } else if rtl { .ChevronLeft } else { .ChevronRight }
+                            inset_icon_target(mut v, "toggle", glyph,
+                                if row.expanded { bloodlineui.core.tr(t, "Collapse ${row.label}", "收起 ${row.label}") } else { bloodlineui.core.tr(t, "Expand ${row.label}", "展开 ${row.label}") },
+                                sm.height, sm.icon_pt, bloodlineui.core.INSET_RADIUS, if chosen { t.accent } else { t.muted }, chosen, row.disabled, t, on_toggle(row.id))
+                        } else {
+                            v.spacer("leaf", .Fixed { pt: sm.height }, .Fixed { pt: 1.0 })
+                        }
+                        icon(mut v, "kind", if row.has_children { .Folder } else { .File }, 15.0, if chosen { t.accent } else { t.muted })
+                        let label_ink: Option<u32> = if chosen { .Some(t.accent) } else { .None }
+                        if spec.rev != 0u64 {
+                            let node_bits = (if chosen { 1u64 } else { 0u64 }) | (if row.disabled { 2u64 } else { 0u64 }) | (if row.has_children { 4u64 } else { 0u64 })
+                            memo_col(mut v, "copy", theme_rev_mix(spec.rev, row.id, t, node_bits), ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
+                                text(mut v, "label", row.label, t, Text { strong: row.has_children || chosen, fill: true, muted: row.disabled, ink: label_ink })
+                            }
+                        } else {
+                            text(mut v, "label", row.label, t, Text { strong: row.has_children || chosen, fill: true, muted: row.disabled, ink: label_ink })
+                        }
+                        if !row.meta.is_empty() {
+                            text(mut v, "meta", row.meta, t, Text { size: bloodlineui.core.META_SIZE, muted: true })
+                        }
+                    }
+                    divider(mut v, "rule", t, false)
+                }
+                if !row.disabled {
+                    v.on_click(on_select(row.id))
+                    if vtree_prev(rows, r) is .Some(pi) { v.on_key(.Up, ui.Mods {}, on_select(rows[pi].id)) }
+                    if vtree_next(rows, r) is .Some(ni) { v.on_key(.Down, ui.Mods {}, on_select(rows[ni].id)) }
+                    if first_en is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_select(rows[fi].id)) }
+                    if last_en is .Some(li) { v.on_key(.End, ui.Mods {}, on_select(rows[li].id)) }
+                    let expand_key: ui.KeyIn = if rtl { .Left } else { .Right }
+                    let collapse_key: ui.KeyIn = if rtl { .Right } else { .Left }
+                    if row.has_children && !row.expanded {
+                        v.on_key(expand_key, ui.Mods {}, on_toggle(row.id))
+                    } else if row.has_children && row.expanded && r + 1 < rows.len() && rows[r + 1].depth > row.depth && !rows[r + 1].disabled {
+                        v.on_key(expand_key, ui.Mods {}, on_select(rows[r + 1].id))
+                    }
+                    if row.has_children && row.expanded {
+                        v.on_key(collapse_key, ui.Mods {}, on_toggle(row.id))
+                    } else if vtree_parent(rows, r) is .Some(par) {
+                        v.on_key(collapse_key, ui.Mods {}, on_select(rows[par].id))
+                    }
+                }
+                let flags = ui.SELECTABLE | (if chosen { ui.SELECTED } else { 0u8 })
+                    | (if row.has_children && row.expanded { ui.EXPANDED } else { 0u8 })
+                    | (if row.disabled { ui.DISABLED } else { 0u8 })
+                v.describe(flags, row.label)
+            }
+        }
+        v.on_input { move ev =>
+            match ev.kind {
+                .Wheel { dx: _, dy, precise: _ } => .Send(on_scroll(dy))
+                _ => .Pass
+            }
+        }
+        virtual_scrollbar(mut v, "scrollbar", list, vh, t)
+}
+
+// ============================================================================
+// P1 — Interactive Chart View (Budgeted Multi-Series Line/Area + Crosshair)
+// ============================================================================
+
+/// One named numeric data series for chart_view.
+pub struct ChartSeries {
+    pub id: str
+    pub name: str
+    pub values: Vec<f32>
+    pub unit: str = ""
+    pub color: Option<u32> = .None
+    pub area: bool = false
+}
+
+/// Hover and click-selection events emitted by chart_view.
+@derive(Copy, Eq)
+pub enum ChartEvent {
+    Hover { index: Option<u64> }
+    Select { index: u64 }
+}
+
+/// Display options for chart_view (<= 64B Copy).
+@derive(Copy, Eq)
+pub struct ChartSpec {
+    pub height: f32 = 200.0
+    pub y_ticks: u64 = 4u64
+    pub show_grid: bool = true
+    pub show_legend: bool = true
+    pub show_area: bool = false
+}
+
+priv fn chart_series_rgb(s: ChartSeries, idx: u64, t: bloodlineui.core.Theme) -> u32 {
+    if s.color is .Some(rgb) { return rgb }
+    match idx % 4u64 {
+        0u64 => t.accent
+        1u64 => t.success
+        2u64 => t.warning
+        _ => t.danger
+    }
+}
+
+priv fn chart_range(series: [ChartSeries]) -> (f32, f32, u64) {
+    let has_any = false
+    let lo: f32 = 0.0
+    let hi: f32 = 0.0
+    let max_n = 0u64
+    for i in 0..series.len() {
+        let vals = series[i].values.view_of()
+        if vals.len() > max_n { max_n = vals.len() }
+        for j in 0..vals.len() {
+            let v = data_finite(vals[j])
+            if !has_any {
+                lo = v
+                hi = v
+                has_any = true
+            } else {
+                lo = std.f32.min(lo, v)
+                hi = std.f32.max(hi, v)
+            }
+        }
+    }
+    if !has_any { return (0.0, 1.0, 0u64) }
+    if lo > 0.0 { lo = 0.0 }
+    if hi <= lo { hi = lo + 1.0 }
+    (lo, hi, max_n)
+}
+
+priv fn chart_index_at(local_x: f32, plot_w: f32, count: u64) -> u64 {
+    if count <= 1 { return 0u64 }
+    let pad_x: f32 = 10.0
+    let inner_w = std.f32.max(1.0, plot_w - 2.0 * pad_x)
+    let frac = std.f32.clamp((local_x - pad_x) / inner_w, 0.0, 1.0)
+    let raw = (frac * (count - 1).to_f32()).round().to_u64()
+    std.num.min(raw, count - 1)
+}
+
+priv fn chart_x_tick_count(count: u64) -> u64 {
+    if count <= 7u64 { count } else { 5u64 }
+}
+
+/// Paint multi-series lines, budgeted Gouraud area fills, axes, gridlines and active crosshair directly
+/// onto a canvas context while staying strictly within Blood's 256-stroke and 128-triangle budgets.
+pub fn chart_paint_canvas(
+    mut ctx: ui.canvas.Ctx,
+    series: [ChartSeries],
+    hovered: Option<u64>,
+    selected: Option<u64>,
+    t: bloodlineui.core.Theme,
+    spec: ChartSpec = ChartSpec {},
+) {
+    let (lo, hi, max_n) = chart_range(series)
+    let spread = if hi > lo { hi - lo } else { 1.0 }
+    let pad_x: f32 = 10.0
+    let pad_y: f32 = 10.0
+    let inner_w = std.f32.max(1.0, ctx.bounds.w - 2.0 * pad_x)
+    let inner_h = std.f32.max(1.0, ctx.bounds.h - 2.0 * pad_y)
+    let base_y = pad_y + inner_h
+
+    // 1. Axes and horizontal gridlines (<= 6 gridlines + 2 axes + 7 x-ticks = 15 strokes max).
+    let grid_pen = ui.canvas.StrokeStyle { width: 1.0, ink: color(t.border).with_alpha(0.65) }
+    let axis_pen = ui.canvas.StrokeStyle { width: 1.0, ink: color(t.border) }
+    let ticks = std.num.clamp(spec.y_ticks, 2u64, 6u64)
+    if spec.show_grid {
+        for r in 0..ticks {
+            let gy = pad_y + inner_h * r.to_f32() / (ticks - 1).to_f32()
+            ctx.line(ui.canvas.Pt.new(pad_x, gy), ui.canvas.Pt.new(pad_x + inner_w, gy), grid_pen)
+        }
+    }
+    ctx.line(ui.canvas.Pt.new(pad_x, pad_y), ui.canvas.Pt.new(pad_x, base_y), axis_pen)
+    ctx.line(ui.canvas.Pt.new(pad_x, base_y), ui.canvas.Pt.new(pad_x + inner_w, base_y), axis_pen)
+    if max_n >= 2 {
+        let x_marks = chart_x_tick_count(max_n)
+        for k in 0..x_marks {
+            let idx = chart_sample_index(k, x_marks - 1, max_n)
+            let tx = pad_x + inner_w * idx.to_f32() / (max_n - 1).to_f32()
+            ctx.line(ui.canvas.Pt.new(tx, base_y), ui.canvas.Pt.new(tx, base_y + 4.0), axis_pen)
+        }
+    }
+    if max_n == 0 || series.is_empty() { return }
+
+    // 2. Budgeted area fill triangles (<= 120 triangles total < CTX_TRIS 128).
+    let area_series = 0u64
+    for si in 0..series.len() {
+        if (series[si].area || spec.show_area) && series[si].values.len() > 1 {
+            area_series += 1
+        }
+    }
+    if area_series > 0 {
+        let capped_area = std.num.min(area_series, 4u64)
+        let segs_per_area = std.num.max(1u64, 60u64 / capped_area)
+        let drawn_area = 0u64
+        for si in 0..series.len() {
+            if drawn_area >= capped_area { break }
+            let s = series[si]
+            if !(s.area || spec.show_area) || s.values.len() <= 1 { continue }
+            drawn_area += 1
+            let rgb = chart_series_rgb(s, si, t)
+            let top_c = color(rgb).with_alpha(0.22)
+            let bot_c = color(rgb).with_alpha(0.02)
+            let n = s.values.len()
+            let segs = std.num.min(n - 1, segs_per_area)
+            let px0: f32 = 0.0
+            let py0: f32 = 0.0
+            for step in 0..(segs + 1) {
+                let idx = chart_sample_index(step, segs, n)
+                let px = if max_n == 1 { pad_x + inner_w * 0.5 } else { pad_x + inner_w * idx.to_f32() / (max_n - 1).to_f32() }
+                let py = pad_y + inner_h * (1.0 - (data_finite(s.values[idx]) - lo) / spread)
+                if step > 0 {
+                    let a = ui.canvas.Pt.new(px0, py0)
+                    let b = ui.canvas.Pt.new(px, py)
+                    let b0 = ui.canvas.Pt.new(px0, base_y)
+                    let b1 = ui.canvas.Pt.new(px, base_y)
+                    ctx.tri(a, b, b1, top_c, top_c, bot_c, 0u32)
+                    ctx.tri(a, b1, b0, top_c, bot_c, bot_c, 0u32)
+                }
+                px0 = px
+                py0 = py
+            }
+        }
+    }
+
+    // 3. Budgeted multi-series polylines + circular dots (<= 216 strokes total, leaving >= 40 for axes + halo markers).
+    let drawn_series = std.num.min(series.len(), 12u64)
+    let budget_per_series = 216u64 / std.num.max(drawn_series, 1u64)
+    for si in 0..drawn_series {
+        let s = series[si]
+        let n = s.values.len()
+        if n == 0 { continue }
+        let rgb = chart_series_rgb(s, si, t)
+        let pen = ui.canvas.StrokeStyle { width: 2.0, ink: color(rgb), caps: ui.CAP_ROUND }
+        if n == 1 {
+            let cx = pad_x + inner_w * 0.5
+            let cy = pad_y + inner_h * (1.0 - (data_finite(s.values[0]) - lo) / spread)
+            ctx.line(ui.canvas.Pt.new(cx - 0.1, cy), ui.canvas.Pt.new(cx + 0.1, cy),
+                ui.canvas.StrokeStyle { width: 6.0, ink: color(rgb), caps: ui.CAP_ROUND })
+            continue
+        }
+        let show_dots = (n - 1) + n <= budget_per_series && n <= 20
+        let segs = if show_dots { n - 1 } else { std.num.min(n - 1, std.num.max(1u64, budget_per_series)) }
+        let x0: f32 = 0.0
+        let y0: f32 = 0.0
+        for step in 0..(segs + 1) {
+            let idx = chart_sample_index(step, segs, n)
+            let x = if max_n == 1 { pad_x + inner_w * 0.5 } else { pad_x + inner_w * idx.to_f32() / (max_n - 1).to_f32() }
+            let y = pad_y + inner_h * (1.0 - (data_finite(s.values[idx]) - lo) / spread)
+            if step > 0 { ctx.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x, y), pen) }
+            if show_dots {
+                ctx.line(ui.canvas.Pt.new(x - 0.1, y), ui.canvas.Pt.new(x + 0.1, y),
+                    ui.canvas.StrokeStyle { width: 5.0, ink: color(rgb), caps: ui.CAP_ROUND })
+            }
+            x0 = x
+            y0 = y
+        }
+    }
+
+    // 4. Crosshair line & circular halo markers for hovered (priority) or selected point (<= 17 strokes).
+    let active_idx = if hovered.is_some() { hovered } else { selected }
+    if active_idx is .Some(ai) {
+        let clamped_i = std.num.min(ai, max_n - 1)
+        let cx = if max_n == 1 { pad_x + inner_w * 0.5 } else { pad_x + inner_w * clamped_i.to_f32() / (max_n - 1).to_f32() }
+        ctx.line(ui.canvas.Pt.new(cx, pad_y), ui.canvas.Pt.new(cx, base_y),
+            ui.canvas.StrokeStyle { width: 1.0, ink: color(t.muted), dash_period: 5.0, dash_duty: 0.5 })
+        let marker_cap = std.num.min(drawn_series, 8u64)
+        for si in 0..marker_cap {
+            let s = series[si]
+            if clamped_i < s.values.len() {
+                let rgb = chart_series_rgb(s, si, t)
+                let cy = pad_y + inner_h * (1.0 - (data_finite(s.values[clamped_i]) - lo) / spread)
+                ctx.line(ui.canvas.Pt.new(cx - 0.1, cy), ui.canvas.Pt.new(cx + 0.1, cy),
+                    ui.canvas.StrokeStyle { width: 11.0, ink: color(t.panel), caps: ui.CAP_ROUND })
+                ctx.line(ui.canvas.Pt.new(cx - 0.1, cy), ui.canvas.Pt.new(cx + 0.1, cy),
+                    ui.canvas.StrokeStyle { width: 7.5, ink: color(rgb), caps: ui.CAP_ROUND })
+            }
+        }
+    }
+}
+
+/// Interactive multi-series line/area chart with Y/X axes, gridlines, strict 256-stroke / 128-triangle
+/// canvas budgeting, pointer hover crosshair + non-blocking floating tooltip, and keyboard stepping.
+pub fn chart_view<Msg: std.Storable + std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    title: str,
+    series: [ChartSeries],
+    x_labels: [str],
+    hovered: Option<u64>,
+    selected: Option<u64>,
+    t: bloodlineui.core.Theme,
+    on_event: (ChartEvent) -> Msg,
+    spec: ChartSpec = ChartSpec {},
+    available: f32 = 0.0,
+) {
+    let total_w = data_width(v, available)
+    let plot_h = if spec.height.is_finite() && spec.height >= 100.0 { spec.height } else { 200.0 }
+    let axis_w: f32 = 48.0
+    let plot_w = std.f32.max(100.0, total_w - 2.0 * bloodlineui.core.SPACE_MD - axis_w - bloodlineui.core.SPACE_SM - 6.0)
+    let (lo, hi, max_n) = chart_range(series)
+    let ticks = std.num.clamp(spec.y_ticks, 2u64, 6u64)
+
+    surface(mut v, key, t, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }, true) { mut v =>
+        if !title.is_empty() || (spec.show_legend && !series.is_empty()) {
+            v.row("header", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD, align: .Center }) { mut v =>
+                if !title.is_empty() {
+                    heading(mut v, "title", title, t, bloodlineui.core.SECTION_SIZE)
+                }
+                if spec.show_legend && !series.is_empty() {
+                    v.row("legend", ui.Box { w: .Hug, gap: bloodlineui.core.SPACE_MD, align: .Center }) { mut v =>
+                        for si in 0..series.len() {
+                            let s = series[si]
+                            let rgb = chart_series_rgb(s, si, t)
+                            v.row("s-${s.id}", ui.Box { w: .Hug, gap: bloodlineui.core.SPACE_XS, align: .Center }) { mut v =>
+                                v.rect("dot", ui.Box { w: .Fixed { pt: 8.0 }, h: .Fixed { pt: 8.0 },
+                                    style: v.style(ui.Style { bg: .Some(color(rgb)), radius: 4.0 }) })
+                                v.decorative()
+                                text(mut v, "name", s.name, t, Text { size: bloodlineui.core.META_SIZE, muted: true })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if series.is_empty() || max_n == 0 {
+            text(mut v, "empty", bloodlineui.core.tr(t, "No chart data", "暂无图表数据"), t, Text { muted: true, fill: true })
+            return
+        }
+
+        v.row("body", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, align: .Start, style: v.style(ui.Style { direction: .LeftToRight }) }) { mut v =>
+            v.col("y-axis", ui.Box { w: .Fixed { pt: axis_w }, h: .Fixed { pt: plot_h }, justify: .SpaceBetween, align: .End }) { mut v =>
+                for r in 0..ticks {
+                    let frac = 1.0 - r.to_f32() / (ticks - 1).to_f32()
+                    let tick_val = lo + (hi - lo) * frac
+                    text(mut v, "t-$r", chart_format_num(tick_val), t, Text { size: 11.0, mono: true, muted: true })
+                }
+            }
+
+            let cur_idx = hovered ?? (selected ?? 0u64)
+            let clamped_cur = std.num.min(cur_idx, max_n - 1)
+            v.stack("plot-wrap", ui.Box { w: .Fill, h: .Fixed { pt: plot_h } }) { mut v =>
+                let plot_focus_st = v.style(ui.Style { radius: bloodlineui.core.INSET_RADIUS, focus_for: v.scope_id().child("plot") })
+                v.canvas_styled("plot", ui.Size { w: plot_w, h: plot_h }, plot_focus_st) { mut ctx, _ =>
+                    chart_paint_canvas(mut ctx, series, hovered, selected, t, spec)
+                }
+                v.describe_image(if title.is_empty() { bloodlineui.core.tr(t, "Chart", "图表") } else { title })
+                v.on_input { move ev =>
+                    let rw = if ev.rect.w > 0.0 { ev.rect.w } else { plot_w }
+                    match ev.kind {
+                        .Move => .Send(on_event(.Hover { index: .Some(chart_index_at(ev.x, rw, max_n)) }))
+                        .Leave => .Send(on_event(.Hover { index: .None }))
+                        .Down { button: .Left, clicks: _ } => .Send(on_event(.Select { index: chart_index_at(ev.x, rw, max_n) }))
+                        _ => .Pass
+                    }
+                }
+                if clamped_cur > 0 { v.on_key(.Left, ui.Mods {}, on_event(.Select { index: clamped_cur - 1 })) }
+                if clamped_cur + 1 < max_n { v.on_key(.Right, ui.Mods {}, on_event(.Select { index: clamped_cur + 1 })) }
+                v.on_key(.Home, ui.Mods {}, on_event(.Select { index: 0u64 }))
+                v.on_key(.End, ui.Mods {}, on_event(.Select { index: max_n - 1 }))
+
+                let active_tip = if hovered.is_some() { hovered } else { selected }
+                if active_tip is .Some(hi_raw) {
+                    let hi_idx = std.num.min(hi_raw, max_n - 1)
+                    let dock_left = max_n > 1 && hi_idx * 2 >= max_n
+                    let tip_base = overlay_surface_style(mut v, t, false)
+                    let tip_st = v.style(ui.Style { direction: theme_direction(t), ..v.lookup_style(tip_base) })
+                    v.row("tooltip-anchor", ui.Box {
+                        w: .Fill, h: .Fill, align: .Start,
+                        justify: if dock_left { .Start } else { .End },
+                        pad: ui.Insets.all(bloodlineui.core.SPACE_SM),
+                        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: .LeftToRight })
+                    }) { mut v =>
+                        v.col("tooltip", ui.Box {
+                            w: .Hug, h: .Hug,
+                            style: overlay_glass_shadow_style(mut v, t, 0.0, false)
+                        }) { mut v =>
+                            v.col("surface", ui.Box {
+                                w: .Hug, min_w: 120.0, max_w: 220.0, gap: 4.0,
+                                pad: ui.Insets.all(bloodlineui.core.SPACE_SM),
+                                style: tip_st
+                            }) { mut v =>
+                                let x_caption = if hi_idx < x_labels.len() && !x_labels[hi_idx].is_empty() {
+                                    x_labels[hi_idx].clone()
+                                } else {
+                                    "#${hi_idx + 1}"
+                                }
+                                text(mut v, "x", x_caption, t, Text { size: 12.0, strong: true })
+                                for si in 0..series.len() {
+                                    let s = series[si]
+                                    if hi_idx < s.values.len() {
+                                        let rgb = chart_series_rgb(s, si, t)
+                                        let num = chart_format_num(s.values[hi_idx])
+                                        let val_str = if s.unit.is_empty() { num } else { "$num ${s.unit}" }
+                                        v.row("v-${s.id}", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, align: .Center }) { mut v =>
+                                            v.rect("dot", ui.Box { w: .Fixed { pt: 7.0 }, h: .Fixed { pt: 7.0 },
+                                                style: v.style(ui.Style { bg: .Some(color(rgb)), radius: 3.5 }) })
+                                            v.decorative()
+                                            text(mut v, "name", s.name, t, Text { size: 12.0, muted: true, fill: true })
+                                            text(mut v, "val", val_str, t, Text { size: 12.0, mono: true, strong: true })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if !x_labels.is_empty() {
+            let x_count = std.num.min(x_labels.len(), max_n)
+            let show_n = chart_x_tick_count(x_count)
+            v.row("x-axis", ui.Box { w: .Fixed { pt: axis_w + bloodlineui.core.SPACE_SM + plot_w }, pad: ui.Insets { left: axis_w + bloodlineui.core.SPACE_SM + 10.0, right: 10.0 }, justify: .SpaceBetween,
+                style: v.style(ui.Style { direction: .LeftToRight }) }) { mut v =>
+                if show_n == 1 {
+                    text(mut v, "x-0", x_labels[0], t, Text { size: 11.0, muted: true })
+                } else {
+                    for k in 0..show_n {
+                        let idx = chart_sample_index(k, show_n - 1, x_count)
+                        text(mut v, "x-$k", x_labels[idx], t, Text { size: 11.0, muted: true })
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// P2 — Drag-to-Reorder Sortable List (v.on_drag + reorder_move_index)
+// ============================================================================
+
+/// One draggable item in a sortable_list.
+pub struct SortableItem {
+    pub id: u64
+    pub title: str
+    pub subtitle: str = ""
+    pub badge: str = ""
+    pub badge_tone: BadgeTone = .Neutral
+    pub disabled: bool = false
+}
+
+/// Caller-owned active drag state for sortable_list (<= 64B Copy).
+@derive(Copy, Eq)
+pub struct SortableDrag {
+    pub dragging: Option<u64> = .None
+    pub target: Option<u64> = .None
+}
+
+/// Reorder lifecycle events emitted by sortable_list.
+@derive(Copy, Eq)
+pub enum SortableEvent {
+    DragStart { from: u64 }
+    DragOver { from: u64, to: u64 }
+    Commit { from: u64, to: u64 }
+    Cancel
+}
+
+priv fn sortable_drop_slot<Msg>(mut v: ui.View<Msg>, slot: u64, active: bool, show_rule: bool, t: bloodlineui.core.Theme) {
+    v.row("drop-$slot", ui.Box { w: .Fill, h: .Fixed { pt: 3.0 }, align: .Center }) { mut v =>
+        if active {
+            v.rect("indicator", ui.Box {
+                w: .Fill, h: .Fixed { pt: 3.0 },
+                style: v.style(ui.Style { bg: .Some(color(t.accent)), radius: 1.5 })
+            })
+        } else if show_rule {
+            divider(mut v, "rule", t, false)
+        }
+    }
+    v.decorative()
+}
+
+/// Drag-to-reorder list using v.on_drag + reorder_move_index, GripVertical handles,
+/// explicit zero-shift drop insertion indicators during drag, and Up/Down keyboard fallback.
+pub fn sortable_list<Msg: std.Clone + std.Storable>(
+    mut v: ui.View<Msg>,
+    key: str,
+    items: [SortableItem],
+    drag: SortableDrag,
+    t: bloodlineui.core.Theme,
+    on_event: (SortableEvent) -> Msg,
+    row_height: f32 = 48.0,
+) {
+    let rh = if row_height.is_finite() && row_height >= 36.0 { row_height } else { 48.0 }
+    let pitch = rh + 3.0
+    let active_slot: Option<u64> = match drag.dragging {
+        .Some(from) => match drag.target {
+            .Some(to) => if to == from { .None } else if to < from { .Some(to) } else { .Some(to + 1) }
+            .None => .None
+        }
+        .None => .None
+    }
+    surface(mut v, key, t, ui.Box { w: .Fill, pad: ui.Insets.all(bloodlineui.core.SPACE_XS), gap: 0.0 }, true) { mut v =>
+        if items.is_empty() {
+            v.row("empty", ui.Box { min_h: bloodlineui.core.ROW_HEIGHT, align: .Center, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_SM) }) { mut v =>
+                text(mut v, "note", bloodlineui.core.tr(t, "No items to reorder", "暂无可排序项"), t, Text { muted: true, fill: true })
+            }
+            return
+        }
+        let n = items.len()
+        let inner_r = bloodlineui.core.preset_inset_radius(t, bloodlineui.core.preset_surface_radius(t), bloodlineui.core.SPACE_XS)
+        let sm = bloodlineui.core.control_metrics_for(.Sm, t.density)
+        let dir = theme_direction(t)
+        let corners = preset_corners(t)
+        let lift_drag = t.effective_style() != .Editorial
+        for i in 0..n {
+            let touches_drag = drag.dragging == .Some(i) || (i > 0 && drag.dragging == .Some(i - 1))
+            sortable_drop_slot(mut v, i, active_slot == .Some(i), i > 0 && !touches_drag, t)
+            let item = items[i]
+            let is_dragged = drag.dragging == .Some(i)
+            let ctrl_ink = if is_dragged { t.accent } else { t.muted }
+            let row_st = v.style(ui.Style {
+                bg: .Some(if is_dragged { color(t.accent_soft) } else { ui.Color.clear() }),
+                border: .Some(if is_dragged { color(t.accent) } else { ui.Color.clear() }),
+                border_w: 1.0,
+                corners,
+                radius: inner_r,
+                shadow_blur: if is_dragged && lift_drag { 10.0 } else { 0.0 },
+                shadow_dy: if is_dragged && lift_drag { 3.0 } else { 0.0 },
+                shadow_alpha: if is_dragged && lift_drag { if t.dark { 0.36 } else { 0.14 } } else { 0.0 },
+                hover_bg: if item.disabled || is_dragged { .None } else { .Some(color(t.raised)) },
+                direction: dir
+            })
+            v.row_ix(item.id, ui.Box {
+                w: .Fill, h: .Fixed { pt: rh }, gap: bloodlineui.core.SPACE_SM, align: .Center,
+                pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 0.0), style: row_st
+            }) { mut v =>
+                let grip_st = v.style(ui.Style {
+                    radius: bloodlineui.core.INSET_RADIUS,
+                    hover_bg: if item.disabled { .None } else if is_dragged { .Some(color(t.accent).with_alpha(0.12)) } else { .Some(color(t.border).with_alpha(0.45)) },
+                    pressed_bg: if item.disabled { .None } else if is_dragged { .Some(color(t.accent).with_alpha(0.20)) } else { .Some(color(t.accent_soft)) },
+                    focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child("grip") }
+                })
+                v.row("grip", ui.Box { w: .Fixed { pt: sm.height }, h: .Fixed { pt: sm.height }, align: .Center, justify: .Center, style: grip_st }) { mut v =>
+                    icon(mut v, "handle", .GripVertical, 16.0, ctrl_ink)
+                }
+                if !item.disabled {
+                    v.on_drag { ev =>
+                        let steps = (ev.dy / pitch).round().to_i64()
+                        let raw_to = i.to_i64() + steps
+                        let clamped_to = if raw_to < 0 { 0u64 } else { raw_to.to_u64() }
+                        let (src, dst) = bloodlineui.core.reorder_move_index(n, i, clamped_to)
+                        match ev.kind {
+                            .Start => .Some(on_event(.DragStart { from: src }))
+                            .Move => .Some(on_event(.DragOver { from: src, to: dst }))
+                            .End => .Some(on_event(.Commit { from: src, to: dst }))
+                            .Cancel => .Some(on_event(.Cancel))
+                        }
+                    }
+                    if i > 0 {
+                        let (src, dst) = bloodlineui.core.reorder_move_index(n, i, i - 1)
+                        v.on_key(.Up, ui.Mods {}, on_event(.Commit { from: src, to: dst }))
+                        v.on_key(.Up, ui.Mods { opt: true }, on_event(.Commit { from: src, to: dst }))
+                    }
+                    if i + 1 < n {
+                        let (src, dst) = bloodlineui.core.reorder_move_index(n, i, i + 1)
+                        v.on_key(.Down, ui.Mods {}, on_event(.Commit { from: src, to: dst }))
+                        v.on_key(.Down, ui.Mods { opt: true }, on_event(.Commit { from: src, to: dst }))
+                    }
+                    if i > 0 {
+                        let (src, dst) = bloodlineui.core.reorder_move_index(n, i, 0u64)
+                        v.on_key(.Home, ui.Mods {}, on_event(.Commit { from: src, to: dst }))
+                    }
+                    if i + 1 < n {
+                        let (src, dst) = bloodlineui.core.reorder_move_index(n, i, n - 1)
+                        v.on_key(.End, ui.Mods {}, on_event(.Commit { from: src, to: dst }))
+                    }
+                    v.on_key(.Escape, ui.Mods {}, on_event(.Cancel))
+                }
+                v.describe(if item.disabled { ui.DISABLED } else { 0u8 },
+                    bloodlineui.core.tr(t, "Reorder ${item.title}", "拖动排序 ${item.title}"))
+
+                v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                    text(mut v, "title", item.title, t, Text { strong: true, fill: true, muted: item.disabled })
+                    if !item.subtitle.is_empty() {
+                        text(mut v, "sub", item.subtitle, t, Text { size: bloodlineui.core.META_SIZE, muted: true, fill: true })
+                    }
+                }
+                if !item.badge.is_empty() {
+                    badge(mut v, "badge", item.badge, item.badge_tone, t)
+                }
+                let (up_src, up_dst) = bloodlineui.core.reorder_move_index(n, i, if i > 0 { i - 1 } else { 0u64 })
+                let (dn_src, dn_dst) = bloodlineui.core.reorder_move_index(n, i, i + 1)
+                inset_icon_target(mut v, "move-up", .ChevronUp, bloodlineui.core.tr(t, "Move ${item.title} up", "上移 ${item.title}"),
+                    sm.height, sm.icon_pt, bloodlineui.core.INSET_RADIUS, ctrl_ink, is_dragged, item.disabled || i == 0, t,
+                    on_event(.Commit { from: up_src, to: up_dst }))
+                inset_icon_target(mut v, "move-down", .ChevronDown, bloodlineui.core.tr(t, "Move ${item.title} down", "下移 ${item.title}"),
+                    sm.height, sm.icon_pt, bloodlineui.core.INSET_RADIUS, ctrl_ink, is_dragged, item.disabled || i + 1 >= n, t,
+                    on_event(.Commit { from: dn_src, to: dn_dst }))
+            }
+        }
+        sortable_drop_slot(mut v, n, active_slot == .Some(n), false, t)
+    }
+}
