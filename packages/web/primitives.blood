@@ -513,7 +513,8 @@ pub fn checkbox<M: std.Storable>(
     v.label(web_runtime.Attrs { class: "bl-check-label" }) { v =>
         v.el("input", web_runtime.Attrs { key, disabled: spec.disabled }) { v =>
             v.attr("type", "checkbox")
-            if spec.checked { v.attr("checked", "") }
+            v.checked(spec.checked)
+            v.prop_bool("indeterminate", spec.mixed)
             if spec.mixed { v.attr("aria-checked", "mixed") }
             if on_toggle is .Some(cb) {
                 v.on(web_runtime.CHANGE) { ev => .Some(cb(ev.checked)) }
@@ -535,7 +536,8 @@ pub fn checkbox_msg<M: std.Storable>(
     v.label(web_runtime.Attrs { class: "bl-check-label" }) { v =>
         v.el("input", web_runtime.Attrs { key, disabled: spec.disabled }) { v =>
             v.attr("type", "checkbox")
-            if spec.checked { v.attr("checked", "") }
+            v.checked(spec.checked)
+            v.prop_bool("indeterminate", spec.mixed)
             if spec.mixed { v.attr("aria-checked", "mixed") }
             v.on(web_runtime.CHANGE) { ev => .Some(emit(ev.checked)) }
         }
@@ -578,7 +580,7 @@ priv fn radio_item<M: std.Storable>(
             v.attr("type", "radio")
             v.attr("name", group_name)
             v.attr("value", rval)
-            if active { v.attr("checked", "") }
+            v.checked(active)
             if on_select is .Some(cb) {
                 v.on(web_runtime.CHANGE) { _ev => .Some(cb(idx)) }
             }
@@ -754,9 +756,60 @@ pub fn range_slider<M: std.Storable>(
     }
 }
 
-/// Pill segmented control (`role="radiogroup"`).
+priv fn segmented_bind_keys<M: std.Storable>(
+    mut v: web_runtime.View<M>,
+    selected: u64,
+    dir: bloodlineui.core.LayoutDirection,
+    count: u64,
+    on_select: Option<fn(u64) -> M>,
+) {
+    let dis = Vec.filled<bool>(count, false)
+    if on_select is .Some(cb_key) {
+        v.on(web_runtime.KEY_DOWN) { ev =>
+            if ev.key == "ArrowRight" {
+                match bloodlineui.core.roving_horizontal(selected, .Right, dir, dis.view_of(), true) {
+                    .Some(nx) => .Some(cb_key(nx)),
+                    .None => .None,
+                }
+            } else if ev.key == "ArrowLeft" {
+                match bloodlineui.core.roving_horizontal(selected, .Left, dir, dis.view_of(), true) {
+                    .Some(pv) => .Some(cb_key(pv)),
+                    .None => .None,
+                }
+            } else if ev.key == "Home" {
+                match bloodlineui.core.roving_first(dis.view_of()) {
+                    .Some(fi) => .Some(cb_key(fi)),
+                    .None => .None,
+                }
+            } else if ev.key == "End" {
+                match bloodlineui.core.roving_last(dis.view_of()) {
+                    .Some(li) => .Some(cb_key(li)),
+                    .None => .None,
+                }
+            } else { .None }
+        }
+    }
+}
+
+priv fn segmented_item<M: std.Storable>(
+    mut v: web_runtime.View<M>,
+    skey: str,
+    opt_txt: str,
+    idx: u64,
+    active: bool,
+    on_select: Option<fn(u64) -> M>,
+) {
+    v.el("button", web_runtime.Attrs { key: skey, class: "bl-seg-btn", role: "radio" }) { v =>
+        v.attr("type", "button")
+        v.aria(.Checked(active))
+        if on_select is .Some(cb) { v.on_click(cb(idx)) }
+        v.text(opt_txt)
+    }
+}
+
+/// Pill segmented control (`role="radiogroup"`) with RTL-aware arrow/Home/End keyboard roving.
 pub fn segmented_control<M: std.Storable>(
-    _t: bloodlineui.core.Theme,
+    t: bloodlineui.core.Theme,
     mut v: web_runtime.View<M>,
     key: str,
     aria_label: str,
@@ -764,23 +817,71 @@ pub fn segmented_control<M: std.Storable>(
     options: [str],
     on_select: Option<fn(u64) -> M> = .None,
 ) {
+    let dir = bloodlineui.core.layout_direction(t)
     v.div(web_runtime.Attrs { key, class: "bl-segmented", role: "radiogroup", label: aria_label }) { v =>
+        segmented_bind_keys(mut v, selected, dir, options.len(), on_select)
         for i in 0..options.len() {
-            let active = i == selected
             let skey = "${key}-${i}"
-            let opt_txt = options[i]
-            v.el("button", web_runtime.Attrs { key: skey, class: "bl-seg-btn", role: "radio" }) { v =>
-                v.attr("type", "button")
-                v.aria(.Checked(active))
-                if on_select is .Some(cb) { v.on_click(cb(i)) }
-                v.text(opt_txt)
-            }
+            segmented_item(mut v, skey, options[i], i, i == selected, on_select)
         }
     }
 }
 
+/// Apply a single OTP cell edit (distinguishing occupied-cell single-digit replacement from multi-digit paste).
+pub fn otp_apply_input(clean: str, cell_index: u64, raw_value: str, length: u64) -> str {
+    let n = std.num.clamp(length, 4u64, 8u64)
+    let cur = bloodlineui.core.otp_normalize(clean, n, true)
+    let existing = if cell_index < cur.len() { cur[cell_index..(cell_index + 1u64)].clone() } else { "" }
+    let pasted = bloodlineui.core.otp_normalize(raw_value, n, true)
+    if pasted.len() == 2u64 && !existing.is_empty() {
+        let c0 = pasted[0u64..1u64]
+        let c1 = pasted[1u64..2u64]
+        let chosen = if c0 == existing { c1 } else { c0 }
+        let b = std.text.Builder.with_capacity(n)
+        for k in 0..n {
+            if k == cell_index {
+                b.push_str(chosen)
+            } else if k < cur.len() {
+                b.push_str(cur[k..(k + 1u64)])
+            }
+        }
+        b.finish()
+    } else if pasted.len() > 1u64 {
+        move pasted
+    } else {
+        let b = std.text.Builder.with_capacity(n)
+        for k in 0..n {
+            if k == cell_index {
+                if !pasted.is_empty() { b.push_str(pasted) }
+            } else if k < cur.len() {
+                b.push_str(cur[k..(k + 1u64)])
+            }
+        }
+        b.finish()
+    }
+}
+
+/// Apply Backspace on an OTP cell (clears occupied cell or retreats to clear previous digit).
+pub fn otp_apply_backspace(clean: str, cell_index: u64, length: u64) -> str {
+    let n = std.num.clamp(length, 4u64, 8u64)
+    let cur = bloodlineui.core.otp_normalize(clean, n, true)
+    if cur.is_empty() { return "" }
+    let target = if cell_index < cur.len() {
+        cell_index
+    } else if cell_index > 0u64 {
+        std.num.min(cell_index - 1u64, cur.len() - 1u64)
+    } else {
+        0u64
+    }
+    let b = std.text.Builder.with_capacity(n)
+    for k in 0..cur.len() {
+        if k != target { b.push_str(cur[k..(k + 1u64)]) }
+    }
+    b.finish()
+}
+
 /// Segmented 1-char numeric OTP input (`inputmode="numeric"`, `autocomplete="one-time-code"`),
-/// distributing pasted codes via `bloodlineui.core.otp_normalize`.
+/// distributing pasted codes via `bloodlineui.core.otp_normalize`, supporting occupied-cell replacement & Backspace.
 pub fn otp_input<M: std.Storable>(
     t: bloodlineui.core.Theme,
     mut v: web_runtime.View<M>,
@@ -802,25 +903,19 @@ pub fn otp_input<M: std.Storable>(
             v.el("input", web_runtime.Attrs { key: cid, id: cid, class: "bl-otp-cell", label: digit_label }) { v =>
                 v.attr("type", "text")
                 v.attr("inputmode", "numeric")
-                v.attr("maxlength", if i == 0u64 { max_n_s } else { "1" })
+                v.attr("maxlength", max_n_s)
                 if i == 0u64 { v.attr("autocomplete", "one-time-code") }
                 v.value(ch_str)
                 if on_change is .Some(cb) {
                     v.on(web_runtime.INPUT) { ev =>
-                        let pasted = bloodlineui.core.otp_normalize(ev.value, n, true)
-                        if pasted.len() > 1u64 {
-                            .Some(cb(move pasted))
-                        } else {
-                            let b = std.text.Builder.with_capacity(n)
-                            for k in 0..n {
-                                if k == i {
-                                    if !pasted.is_empty() { b.push_str(pasted) }
-                                } else if k < clean.len() {
-                                    b.push_str(clean[k..(k + 1u64)])
-                                }
-                            }
-                            .Some(cb(b.finish()))
-                        }
+                        let next = otp_apply_input(clean, i, ev.value, n)
+                        .Some(cb(move next))
+                    }
+                    v.on(web_runtime.KEY_DOWN) { ev =>
+                        if ev.key == "Backspace" && ch_str.is_empty() && i > 0u64 {
+                            let next = otp_apply_backspace(clean, i, n)
+                            .Some(cb(move next))
+                        } else { .None }
                     }
                 }
             }
@@ -951,7 +1046,29 @@ pub fn toast_region<M: std.Storable>(
     }
 }
 
-/// Single-layer modal dialog (`role="dialog" aria-modal="true"`). Never nested.
+priv fn overlay_bind_backdrop_dismiss<M: std.Storable>(
+    mut v: web_runtime.View<M>,
+    on_close: Option<fn() -> M>,
+) {
+    if on_close is .Some(cb_bg) {
+        v.on_click(cb_bg())
+        v.on(web_runtime.KEY_DOWN) { ev => if ev.key == "Escape" { .Some(cb_bg()) } else { .None } }
+    }
+}
+
+priv fn overlay_close_btn<M: std.Storable>(
+    t: bloodlineui.core.Theme,
+    mut v: web_runtime.View<M>,
+    close_key: str,
+    close_lbl: str,
+    on_close: Option<fn() -> M>,
+) {
+    if on_close is .Some(cb) {
+        icon_button(t, mut v, close_key, close_lbl, .Close, .Ghost, .Sm, false, .None, .Some(cb))
+    }
+}
+
+/// Single-layer modal dialog (`role="dialog" aria-modal="true"`) with backdrop-click isolation & Escape dismissal. Never nested.
 pub fn modal_dialog<M: std.Storable>(
     t: bloodlineui.core.Theme,
     mut v: web_runtime.View<M>,
@@ -967,21 +1084,22 @@ pub fn modal_dialog<M: std.Storable>(
     let close_lbl = bloodlineui.core.tr(t, "Close dialog", "关闭对话框")
     let dlg_cls = surface_class(t, .Modal, "bl-dialog")
     v.div(web_runtime.Attrs { id, class: "bl-dialog-backdrop" }) { v =>
+        overlay_bind_backdrop_dismiss(mut v, on_close)
         v.div(web_runtime.Attrs { class: dlg_cls, role: "dialog" }) { v =>
             v.attr("aria-modal", "true")
             v.attr("aria-labelledby", title_id)
+            v.attr("tabindex", "-1")
+            v.on(web_runtime.CLICK, web_runtime.Listen { stop: true }) { _ev => .None }
             v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
                 v.h3(web_runtime.Attrs { id: title_id, class: "bl-section-title" }) { v => v.text(title) }
-                if on_close is .Some(cb) {
-                    icon_button(t, mut v, close_key, close_lbl, .Close, .Ghost, .Sm, false, .None, .Some(cb))
-                }
+                overlay_close_btn(t, mut v, close_key, close_lbl, on_close)
             }
             body(mut v)
         }
     }
 }
 
-/// Responsive edge drawer (inline-end on desktop, bottom sheet on `< 640px`).
+/// Responsive edge drawer (inline-end on desktop, bottom sheet on `< 640px`) with backdrop-click isolation & Escape dismissal.
 pub fn sheet_drawer<M: std.Storable>(
     t: bloodlineui.core.Theme,
     mut v: web_runtime.View<M>,
@@ -997,14 +1115,15 @@ pub fn sheet_drawer<M: std.Storable>(
     let close_lbl = bloodlineui.core.tr(t, "Close drawer", "关闭抽屉")
     let sheet_cls = surface_class(t, .Modal, "bl-sheet")
     v.div(web_runtime.Attrs { id, class: "bl-sheet-backdrop" }) { v =>
+        overlay_bind_backdrop_dismiss(mut v, on_close)
         v.div(web_runtime.Attrs { class: sheet_cls, role: "dialog" }) { v =>
             v.attr("aria-modal", "true")
             v.attr("aria-labelledby", title_id)
+            v.attr("tabindex", "-1")
+            v.on(web_runtime.CLICK, web_runtime.Listen { stop: true }) { _ev => .None }
             v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
                 v.h3(web_runtime.Attrs { id: title_id, class: "bl-section-title" }) { v => v.text(title) }
-                if on_close is .Some(cb) {
-                    icon_button(t, mut v, close_key, close_lbl, .Close, .Ghost, .Sm, false, .None, .Some(cb))
-                }
+                overlay_close_btn(t, mut v, close_key, close_lbl, on_close)
             }
             body(mut v)
         }
@@ -1024,7 +1143,54 @@ pub fn popover<M: std.Storable>(
     v.div(web_runtime.Attrs { id, class: pop_cls, role: "region", label, hidden: !open }, body)
 }
 
-/// Semantic `role="menu"` dropdown list with `role="menuitem"` rows.
+priv fn menu_bind_escape<M: std.Storable>(mut v: web_runtime.View<M>, on_close: Option<fn() -> M>) {
+    if on_close is .Some(cb_esc) {
+        v.on(web_runtime.KEY_DOWN) { ev => if ev.key == "Escape" { .Some(cb_esc()) } else { .None } }
+    }
+}
+
+priv fn menu_item_btn<M: std.Storable>(
+    mut v: web_runtime.View<M>,
+    mkey: str,
+    item_txt: str,
+    idx: u64,
+    count: u64,
+    on_select: Option<fn(u64) -> M>,
+) {
+    let dis = Vec.filled<bool>(count, false)
+    v.el("button", web_runtime.Attrs { key: mkey, class: "bl-menu-item", role: "menuitem" }) { v =>
+        v.attr("type", "button")
+        if on_select is .Some(cb) {
+            v.on_click(cb(idx))
+            v.on(web_runtime.KEY_DOWN) { ev =>
+                if ev.key == "ArrowDown" {
+                    match bloodlineui.core.roving_next(idx, dis.view_of(), true) {
+                        .Some(nx) => .Some(cb(nx)),
+                        .None => .None,
+                    }
+                } else if ev.key == "ArrowUp" {
+                    match bloodlineui.core.roving_prev(idx, dis.view_of(), true) {
+                        .Some(pv) => .Some(cb(pv)),
+                        .None => .None,
+                    }
+                } else if ev.key == "Home" {
+                    match bloodlineui.core.roving_first(dis.view_of()) {
+                        .Some(fi) => .Some(cb(fi)),
+                        .None => .None,
+                    }
+                } else if ev.key == "End" {
+                    match bloodlineui.core.roving_last(dis.view_of()) {
+                        .Some(li) => .Some(cb(li)),
+                        .None => .None,
+                    }
+                } else { .None }
+            }
+        }
+        v.text(item_txt)
+    }
+}
+
+/// Semantic `role="menu"` dropdown list with `role="menuitem"` rows, arrow roving, and Escape close.
 pub fn dropdown_menu<M: std.Storable>(
     t: bloodlineui.core.Theme,
     mut v: web_runtime.View<M>,
@@ -1032,17 +1198,14 @@ pub fn dropdown_menu<M: std.Storable>(
     open: bool,
     items: [str],
     on_select: Option<fn(u64) -> M> = .None,
+    on_close: Option<fn() -> M> = .None,
 ) {
     let pop_cls = surface_class(t, .Floating, "bl-popover")
     v.div(web_runtime.Attrs { id, class: pop_cls, role: "menu", hidden: !open }) { v =>
+        menu_bind_escape(mut v, on_close)
         for i in 0..items.len() {
             let mkey = "${id}-mi-${i}"
-            let item_txt = items[i]
-            v.el("button", web_runtime.Attrs { key: mkey, class: "bl-menu-item", role: "menuitem" }) { v =>
-                v.attr("type", "button")
-                if on_select is .Some(cb) { v.on_click(cb(i)) }
-                v.text(item_txt)
-            }
+            menu_item_btn(mut v, mkey, items[i], i, items.len(), on_select)
         }
     }
 }

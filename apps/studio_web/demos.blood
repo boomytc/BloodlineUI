@@ -16,8 +16,8 @@ priv fn mount_opts(wasm_url: str) -> web_runtime.MountOptions {
 pub fn draw_design_demo(route_slug: str, t: bloodlineui.core.Theme, wasm_url: str, mut v: web_runtime.View<()>) -> bool {
     let mo = mount_opts(wasm_url)
     // ── Category A: App / SaaS (26) ──
-    if route_slug == "app-shell-sidebar" { bloodlineui.web.app_shell_sidebar(t, bloodlineui.web.AppShellSidebarProps {}, mut v); return true }
-    if route_slug == "app-shell-topnav" { bloodlineui.web.app_shell_topnav(t, bloodlineui.web.AppShellTopnavProps {}, mut v); return true }
+    if route_slug == "app-shell-sidebar" { bloodlineui.web.app_shell_sidebar(t, bloodlineui.web.AppShellSidebarProps { embedded: true }, mut v); return true }
+    if route_slug == "app-shell-topnav" { bloodlineui.web.app_shell_topnav(t, bloodlineui.web.AppShellTopnavProps { embedded: true }, mut v); return true }
     if route_slug == "app-shell-workspace" { v.mount(island_app_shell_workspace(), mo); return true }
     if route_slug == "app-shell-command" { v.mount(island_app_shell_command(), mo); return true }
     if route_slug == "app-auth-signin" { v.mount(island_app_auth_signin(), mo); return true }

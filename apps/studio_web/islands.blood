@@ -11,7 +11,7 @@ priv fn island_theme() -> bloodlineui.core.Theme {
 // ── Category A: Authenticated Web Apps / SaaS (20 Tier 2 islands) ──
 
 priv fn d_app_shell_workspace(s: bloodlineui.web.AppShellWorkspaceState, mut v: web_runtime.View<bloodlineui.web.AppShellWorkspaceMsg>) {
-    bloodlineui.web.app_shell_workspace(island_theme(), s, mut v)
+    bloodlineui.web.app_shell_workspace(island_theme(), s, mut v, true)
 }
 priv fn u_app_shell_workspace(mut s: bloodlineui.web.AppShellWorkspaceState, move m: bloodlineui.web.AppShellWorkspaceMsg, mut _c: web_runtime.Cmds<bloodlineui.web.AppShellWorkspaceMsg>) {
     bloodlineui.web.app_shell_workspace_update(mut s, move m)
@@ -26,8 +26,15 @@ priv fn d_app_shell_command(s: bloodlineui.web.AppShellCommandState, mut v: web_
 priv fn u_app_shell_command(mut s: bloodlineui.web.AppShellCommandState, move m: bloodlineui.web.AppShellCommandMsg, mut _c: web_runtime.Cmds<bloodlineui.web.AppShellCommandMsg>) {
     bloodlineui.web.app_shell_command_update(mut s, move m)
 }
+priv fn l_app_shell_command(s: bloodlineui.web.AppShellCommandState, mut sub: web_runtime.Subs<bloodlineui.web.AppShellCommandMsg>) {
+    sub.shortcut("k", .OpenPalette, web_runtime.ShortcutOptions { meta: true, ignore_inputs: false })
+    sub.shortcut("k", .OpenPalette, web_runtime.ShortcutOptions { ctrl: true, ignore_inputs: false })
+    if s.palette_open {
+        sub.shortcut("Escape", .ClosePalette, web_runtime.ShortcutOptions { ignore_inputs: false })
+    }
+}
 pub fn island_app_shell_command() -> web_runtime.App<bloodlineui.web.AppShellCommandState, bloodlineui.web.AppShellCommandMsg, ()> {
-    web_runtime.App.new("app-shell-command", d_app_shell_command, u_app_shell_command)
+    web_runtime.App.new("app-shell-command", d_app_shell_command, u_app_shell_command).listen(l_app_shell_command)
 }
 
 priv fn d_app_auth_signin(s: bloodlineui.web.AuthSignInState, mut v: web_runtime.View<bloodlineui.web.AuthSignInMsg>) {

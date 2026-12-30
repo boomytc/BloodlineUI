@@ -21,6 +21,7 @@ priv fn str_contains_ci(hay: str, needle: str) -> bool {
 pub struct AppShellSidebarProps {
     pub workspace_name: str = "Northstar Cloud"
     pub active_index: u64 = 0u64
+    pub embedded: bool = false
 }
 
 pub fn app_shell_sidebar<M: std.Storable>(t: bloodlineui.core.Theme, props: AppShellSidebarProps, mut v: web_runtime.View<M>) {
@@ -31,6 +32,9 @@ pub fn app_shell_sidebar<M: std.Storable>(t: bloodlineui.core.Theme, props: AppS
         bloodlineui.core.tr(t, "Settings", "系统设置"),
     ]
     let nav_lbl = bloodlineui.core.tr(t, "Primary navigation", "主导航")
+    let main_lbl = bloodlineui.core.tr(t, "Workspace overview", "工作区概览")
+    let main_tag = if props.embedded { "div" } else { "main" }
+    let main_role = if props.embedded { "region" } else { "" }
     v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
         v.header(web_runtime.Attrs { class: "bl-topbar bl-surface-bar bl-glass" }) { v =>
             v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
@@ -56,8 +60,8 @@ pub fn app_shell_sidebar<M: std.Storable>(t: bloodlineui.core.Theme, props: AppS
                     }
                 }
             }
-            v.main(web_runtime.Attrs { class: "bl-card" }) { v =>
-                v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Workspace overview", "工作区概览")) }
+            v.el(main_tag, web_runtime.Attrs { class: "bl-card", role: main_role, label: if props.embedded { main_lbl.clone() } else { "" } }) { v =>
+                v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(main_lbl) }
                 v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Toggle the sidebar cleanly on desktop or collapse into an accessible drawer below 768px.", "支持桌面端折叠侧栏，并在 768px 以下自动收起为抽屉导航。")) }
                 v.div(web_runtime.Attrs { class: "bl-grid-3" }) { v =>
                     card(t, mut v, bloodlineui.core.tr(t, "Uptime", "可用性"), .Raised) { v => v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("99.98%") } }
@@ -73,6 +77,7 @@ pub fn app_shell_sidebar<M: std.Storable>(t: bloodlineui.core.Theme, props: AppS
 pub struct AppShellTopnavProps {
     pub workspace_name: str = "Acme Core"
     pub active_index: u64 = 0u64
+    pub embedded: bool = false
 }
 
 pub fn app_shell_topnav<M: std.Storable>(t: bloodlineui.core.Theme, props: AppShellTopnavProps, mut v: web_runtime.View<M>) {
@@ -84,6 +89,9 @@ pub fn app_shell_topnav<M: std.Storable>(t: bloodlineui.core.Theme, props: AppSh
     ]
     let ws_lbl = bloodlineui.core.tr(t, "Workspace sections", "工作区栏目")
     let mob_lbl = bloodlineui.core.tr(t, "Mobile navigation", "移动端导航")
+    let main_lbl = bloodlineui.core.tr(t, "Horizontal workspace", "顶部导航工作区")
+    let main_tag = if props.embedded { "div" } else { "main" }
+    let main_role = if props.embedded { "region" } else { "" }
     v.div(web_runtime.Attrs { class: "bl-surface-panel" }) { v =>
         v.header(web_runtime.Attrs { class: "bl-topbar bl-surface-bar bl-glass" }) { v =>
             v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
@@ -107,8 +115,8 @@ pub fn app_shell_topnav<M: std.Storable>(t: bloodlineui.core.Theme, props: AppSh
                 v.link("#m-${i}", web_runtime.Attrs { class: "bl-nav-item" }) { v => v.text(item_txt) }
             }
         }
-        v.main(web_runtime.Attrs { class: "bl-card" }) { v =>
-            v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Horizontal workspace", "顶部导航工作区")) }
+        v.el(main_tag, web_runtime.Attrs { class: "bl-card", role: main_role, label: if props.embedded { main_lbl.clone() } else { "" } }) { v =>
+            v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(main_lbl) }
             v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Full-width canvas for dashboards and analytics without permanent horizontal sidebar cost.", "为仪表盘与数据分析提供全宽画布，无常驻侧栏宽度占用。")) }
         }
     }
@@ -134,7 +142,7 @@ pub fn app_shell_workspace_update(mut s: AppShellWorkspaceState, move msg: AppSh
     }
 }
 
-pub fn app_shell_workspace(t: bloodlineui.core.Theme, state: AppShellWorkspaceState, mut v: web_runtime.View<AppShellWorkspaceMsg>) {
+pub fn app_shell_workspace(t: bloodlineui.core.Theme, state: AppShellWorkspaceState, mut v: web_runtime.View<AppShellWorkspaceMsg>, embedded: bool = false) {
     let rail_icons: [WebIcon; 3] = [.Layers, .Database, .Settings]
     let rail_names: [str; 3] = [
         bloodlineui.core.tr(t, "Services", "服务"),
@@ -151,6 +159,8 @@ pub fn app_shell_workspace(t: bloodlineui.core.Theme, state: AppShellWorkspaceSt
     let rail_lbl = bloodlineui.core.tr(t, "Module rail", "模块图标轨")
     let cur_rail_name = rail_names[cur_rail]
     let cur_item_name = sub_items[cur_item]
+    let main_tag = if embedded { "div" } else { "main" }
+    let main_role = if embedded { "region" } else { "" }
     v.div(web_runtime.Attrs { class: "bl-app-shell bl-app-shell-dual" }) { v =>
         v.nav(web_runtime.Attrs { class: "bl-rail", label: rail_lbl }) { v =>
             for i in 0..rail_icons.len() {
@@ -170,7 +180,7 @@ pub fn app_shell_workspace(t: bloodlineui.core.Theme, state: AppShellWorkspaceSt
                 }
             }
         }
-        v.main(web_runtime.Attrs { class: "bl-card" }) { v =>
+        v.el(main_tag, web_runtime.Attrs { class: "bl-card", role: main_role, label: if embedded { cur_item_name.clone() } else { "" } }) { v =>
             v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
                 v.h2(web_runtime.Attrs { class: "bl-section-title" }) { v => v.text(cur_item_name) }
                 badge(t, mut v, cur_rail_name, .Accent)
@@ -526,6 +536,35 @@ pub fn table_paginated_update(mut s: TablePaginatedState, move msg: TablePaginat
     }
 }
 
+priv fn str_cmp_lex(a: str, b: str) -> i32 {
+    let n = std.num.min(a.len(), b.len())
+    for i in 0..n {
+        let ba = a.byte(i)
+        let bb = b.byte(i)
+        if ba < bb { return -1 }
+        if ba > bb { return 1 }
+    }
+    if a.len() < b.len() { -1 } else if a.len() > b.len() { 1 } else { 0 }
+}
+
+priv fn table_row_comes_before(a: (str, str, u64), b: (str, str, u64), sort_col: str, sort_desc: bool) -> bool {
+    let (na, ra, la) = a
+    let (nb, rb, lb) = b
+    let primary = if sort_col == "region" {
+        str_cmp_lex(ra, rb)
+    } else if sort_col == "latency" {
+        if la < lb { -1 } else if la > lb { 1 } else { 0 }
+    } else {
+        str_cmp_lex(na, nb)
+    }
+    let cmp = if primary != 0 { primary } else { str_cmp_lex(na, nb) }
+    if sort_desc { cmp > 0 } else { cmp < 0 }
+}
+
+priv fn aria_sort_value(active_col: str, col: str, desc: bool) -> str {
+    if active_col != col { "none" } else if desc { "descending" } else { "ascending" }
+}
+
 pub fn table_paginated(t: bloodlineui.core.Theme, state: TablePaginatedState, mut v: web_runtime.View<TablePaginatedMsg>) {
     let rows: [(str, str, u64); 6] = [
         ("edge-router", "us-east", 42u64),
@@ -542,6 +581,18 @@ pub fn table_paginated(t: bloodlineui.core.Theme, state: TablePaginatedState, mu
             filtered.push((name.clone(), zone.clone(), lat))
         }
     }
+    // Sort all matching rows BEFORE paginating so every page observes global sort order.
+    for i in 0..filtered.len() {
+        let best = i
+        for j in (i + 1u64)..filtered.len() {
+            if table_row_comes_before(filtered[j], filtered[best], state.sort_col, state.sort_desc) {
+                best = j
+            }
+        }
+        if best != i {
+            filtered.swap(i, best)
+        }
+    }
     let ps = std.num.max(1u64, state.page_size)
     let total_pages = if filtered.is_empty() { 1u64 } else { (filtered.len() + ps - 1u64) / ps }
     let cur_page = std.num.clamp(state.page, 1u64, total_pages)
@@ -549,6 +600,9 @@ pub fn table_paginated(t: bloodlineui.core.Theme, state: TablePaginatedState, mu
     let end = std.num.min(start + ps, filtered.len())
     let dir_s = if state.sort_desc { "desc" } else { "asc" }
     let url_preview = "?q=${state.query}&sort=${state.sort_col}&dir=${dir_s}&page=${cur_page}&size=${ps}"
+    let sort_name_aria = aria_sort_value(state.sort_col, "name", state.sort_desc)
+    let sort_reg_aria = aria_sort_value(state.sort_col, "region", state.sort_desc)
+    let sort_lat_aria = aria_sort_value(state.sort_col, "latency", state.sort_desc)
 
     v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
         v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
@@ -563,20 +617,22 @@ pub fn table_paginated(t: bloodlineui.core.Theme, state: TablePaginatedState, mu
                 v.el("thead") { v =>
                     v.el("tr") { v =>
                         v.el("th") { v =>
+                            v.attr("aria-sort", sort_name_aria)
                             button(t, mut v, "sort-name", bloodlineui.core.tr(t, "Service", "服务名"), ButtonSpec { tone: .Ghost, size: .Sm, icon_glyph: .Some(.Sort) }, .Some({ => .ToggleSort("name") }))
                         }
                         v.el("th") { v =>
+                            v.attr("aria-sort", sort_reg_aria)
                             button(t, mut v, "sort-region", bloodlineui.core.tr(t, "Region", "区域"), ButtonSpec { tone: .Ghost, size: .Sm, icon_glyph: .Some(.Sort) }, .Some({ => .ToggleSort("region") }))
                         }
                         v.el("th") { v =>
+                            v.attr("aria-sort", sort_lat_aria)
                             button(t, mut v, "sort-lat", bloodlineui.core.tr(t, "p95 (ms)", "P95 延迟"), ButtonSpec { tone: .Ghost, size: .Sm, icon_glyph: .Some(.Sort) }, .Some({ => .ToggleSort("latency") }))
                         }
                     }
                 }
                 v.el("tbody") { v =>
                     for i in start..end {
-                        let idx = if state.sort_desc { end - 1u64 - (i - start) } else { i }
-                        let (name, zone, lat) = filtered[idx]
+                        let (name, zone, lat) = filtered[i]
                         let lat_s = "${lat}ms"
                         v.el("tr") { v =>
                             v.el("td") { v => v.text(name) }
@@ -609,21 +665,58 @@ pub enum TableFilteredMsg {
     BulkArchive
 }
 
+priv fn table_filtered_visible_ids(s: TableFilteredState) -> Vec<u64> {
+    let meta: [(u64, bool); 3] = [(1u64, true), (2u64, false), (3u64, true)]
+    let out: Vec<u64> = []
+    let filter_flagged = s.only_flagged || s.active_view == 1u64
+    for i in 0..meta.len() {
+        let (id, flagged) = meta[i]
+        if bloodlineui.core.id_set_contains(s.archived_ids.view_of(), id) { continue }
+        if filter_flagged && !flagged { continue }
+        out.push(id)
+    }
+    move out
+}
+
 pub fn table_filtered_update(mut s: TableFilteredState, move msg: TableFilteredMsg) {
     match msg {
         .SetView(v) => s.active_view = v,
         .ToggleFlagged => s.only_flagged = !s.only_flagged,
         .ToggleRow(id) => s.selected_ids = bloodlineui.core.id_set_toggle(s.selected_ids.view_of(), id),
         .ToggleAll => {
-            if s.selected_ids.len() == 3u64 { s.selected_ids = [] } else { s.selected_ids = [1u64, 2u64, 3u64] }
+            let vis = table_filtered_visible_ids(s)
+            let vis_sel = 0u64
+            for i in 0..vis.len() {
+                if bloodlineui.core.id_set_contains(s.selected_ids.view_of(), vis[i]) { vis_sel += 1u64 }
+            }
+            if !vis.is_empty() && vis_sel == vis.len() {
+                let kept: Vec<u64> = []
+                for i in 0..s.selected_ids.len() {
+                    if !bloodlineui.core.id_set_contains(vis.view_of(), s.selected_ids[i]) {
+                        kept.push(s.selected_ids[i])
+                    }
+                }
+                s.selected_ids = move kept
+            } else {
+                let next: Vec<u64> = []
+                for i in 0..vis.len() { next.push(vis[i]) }
+                s.selected_ids = move next
+            }
         },
         .BulkArchive => {
+            let vis = table_filtered_visible_ids(s)
+            let kept_sel: Vec<u64> = []
             for i in 0..s.selected_ids.len() {
-                if !bloodlineui.core.id_set_contains(s.archived_ids.view_of(), s.selected_ids[i]) {
-                    s.archived_ids.push(s.selected_ids[i])
+                let id = s.selected_ids[i]
+                if bloodlineui.core.id_set_contains(vis.view_of(), id) {
+                    if !bloodlineui.core.id_set_contains(s.archived_ids.view_of(), id) {
+                        s.archived_ids.push(id)
+                    }
+                } else {
+                    kept_sel.push(id)
                 }
             }
-            s.selected_ids = []
+            s.selected_ids = move kept_sel
         },
     }
 }
@@ -634,10 +727,15 @@ pub fn table_filtered(t: bloodlineui.core.Theme, state: TableFilteredState, mut 
         (2u64, "INV-2042", bloodlineui.core.tr(t, "Paid", "已支付"), false),
         (3u64, "INV-2043", bloodlineui.core.tr(t, "Overdue", "已逾期"), true),
     ]
-    let all_sel = state.selected_ids.len() == 3u64
-    let mixed = !state.selected_ids.is_empty() && !all_sel
+    let vis = table_filtered_visible_ids(state)
+    let vis_sel = 0u64
+    for i in 0..vis.len() {
+        if bloodlineui.core.id_set_contains(state.selected_ids.view_of(), vis[i]) { vis_sel += 1u64 }
+    }
+    let all_sel = !vis.is_empty() && vis_sel == vis.len()
+    let mixed = vis_sel > 0u64 && vis_sel < vis.len()
     let bulk_lbl = bloodlineui.core.tr(t, "Bulk actions", "批量操作")
-    let sel_summary = "${state.selected_ids.len()} ${bloodlineui.core.tr(t, "selected", "项已选")}"
+    let sel_summary = "${vis_sel} ${bloodlineui.core.tr(t, "selected", "项已选")}"
     v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
         v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
             segmented_control(t, mut v, "tbl-views", bloodlineui.core.tr(t, "Saved views", "已保存视图"), state.active_view, [bloodlineui.core.tr(t, "All", "全部"), bloodlineui.core.tr(t, "Needs review", "待审核")], .Some({ idx => .SetView(idx) }))
@@ -649,7 +747,7 @@ pub fn table_filtered(t: bloodlineui.core.Theme, state: TableFilteredState, mut 
                 }
             }
         }
-        if !state.selected_ids.is_empty() {
+        if vis_sel > 0u64 {
             v.div(web_runtime.Attrs { class: "bl-alert bl-tone-accent", role: "region", label: bulk_lbl }) { v =>
                 v.span() { v => v.text(sel_summary) }
                 button(t, mut v, "bulk-arch", bloodlineui.core.tr(t, "Archive selected", "批量归档"), ButtonSpec { tone: .Primary, size: .Sm }, .Some({ => .BulkArchive }))

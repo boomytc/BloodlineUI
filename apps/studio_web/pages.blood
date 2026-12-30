@@ -11,9 +11,10 @@ pub fn studio_chrome_css() -> str {
     let out = std.text.Builder.with_capacity(4096)
     out.push_str("\n/* BloodlineUI Web Studio Chrome */\n")
     out.push_str("body { background: var(--bl-page-bg); color: var(--bl-text); font-family: var(--bl-font-sans); margin: 0; min-height: 100vh; overflow-x: clip; }\n")
-    out.push_str(".bl-studio-bar { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--bl-space-sm) var(--bl-space-md); padding-block: var(--bl-space-sm); padding-inline: var(--bl-space-lg); background: var(--bl-glass-bar-bg); border-block-end: var(--bl-border-w) solid var(--bl-glass-rim); box-shadow: inset 0 1px 0 var(--bl-glass-sheen), var(--bl-shadow-panel); backdrop-filter: blur(var(--bl-glass-blur)) saturate(var(--bl-glass-sat)); -webkit-backdrop-filter: blur(var(--bl-glass-blur)) saturate(var(--bl-glass-sat)); }\n")
-    out.push_str(":root[data-bl-contrast=\"high\"] .bl-studio-bar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--bl-panel); }\n")
-    out.push_str("@media (prefers-contrast: more), (forced-colors: active), (prefers-reduced-transparency: reduce) { .bl-studio-bar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--bl-panel); } }\n")
+    out.push_str(".bl-studio-bar { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--bl-space-sm) var(--bl-space-md); padding-block: var(--bl-space-sm); padding-inline: var(--bl-space-lg); background: var(--bl-panel); border-block-end: var(--bl-border-w) solid var(--bl-border); box-shadow: var(--bl-shadow-panel); }\n")
+    out.push_str(":root[data-bl-contrast=\"high\"] .bl-studio-bar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--bl-panel) !important; box-shadow: var(--bl-shadow-panel) !important; }\n")
+    out.push_str("@media (prefers-contrast: more), (forced-colors: active) { :root:not([data-bl-contrast=\"normal\"]) .bl-studio-bar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--bl-panel) !important; box-shadow: var(--bl-shadow-panel) !important; } }\n")
+    out.push_str("@media (prefers-reduced-transparency: reduce) { .bl-studio-bar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--bl-panel) !important; box-shadow: var(--bl-shadow-panel) !important; } }\n")
     out.push_str(".bl-studio-brand { display: inline-flex; align-items: center; gap: var(--bl-space-sm); color: var(--bl-text); text-decoration: none; font-weight: 600; font-size: var(--bl-fs-section); letter-spacing: -0.01em; }\n")
     out.push_str(".bl-studio-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bl-space-xs); }\n")
     out.push_str(".bl-studio-ctrl { display: inline-flex; align-items: center; gap: 4px; background: var(--bl-raised); border: var(--bl-border-w) solid var(--bl-border); border-radius: var(--bl-radius-control); padding: 2px; }\n")
@@ -89,6 +90,11 @@ pub fn studio_controls_js() -> str {
     out.push_str("    root.setAttribute('data-bl-lang', state.lang);\n")
     out.push_str("    root.setAttribute('dir', state.rtl ? 'rtl' : 'ltr');\n")
     out.push_str("    root.setAttribute('lang', state.lang === 'zh' ? 'zh-CN' : 'en');\n")
+    out.push_str("    const searchEl = document.getElementById('studio-search-input');\n")
+    out.push_str("    if (searchEl) {\n")
+    out.push_str("      const ph = state.lang === 'zh' ? searchEl.getAttribute('data-ph-zh') : searchEl.getAttribute('data-ph-en');\n")
+    out.push_str("      if (ph) searchEl.setAttribute('placeholder', ph);\n")
+    out.push_str("    }\n")
     out.push_str("    for (const btn of document.querySelectorAll('[data-studio-set]')) {\n")
     out.push_str("      const k = btn.getAttribute('data-studio-set');\n")
     out.push_str("      const v = btn.getAttribute('data-studio-val');\n")
@@ -186,6 +192,20 @@ priv fn tier_tone(tier: bloodlineui.web.WebTier) -> bloodlineui.web.Tone {
     }
 }
 
+priv fn tier_badge_bilingual(mut v: web_runtime.View<()>, tier: bloodlineui.web.WebTier) {
+    let t_en = bloodlineui.core.theme(false, .En)
+    let t_zh = bloodlineui.core.theme(false, .Zh)
+    let tone_cls = match tier {
+        .Tier0Static => "bl-badge bl-tone-success",
+        .Tier1Tap => "bl-badge bl-tone-accent",
+        .Tier2Island => "bl-badge bl-tone-warning",
+    }
+    v.span(web_runtime.Attrs { class: tone_cls }) { v =>
+        v.span { v => v.attr("data-bl-lang-en", "1"); v.text(tier.badge_label(t_en)) }
+        v.span { v => v.attr("data-bl-lang-zh", "1"); v.text(tier.badge_label(t_zh)) }
+    }
+}
+
 priv fn ctrl_btn(mut v: web_runtime.View<()>, group: str, val: str, label: str, active: bool) {
     v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v =>
         v.attr("type", "button")
@@ -230,7 +250,8 @@ pub fn draw_studio_bar(mut v: web_runtime.View<()>, back_href: str) {
             }
             // Contrast
             v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
-                ctrl_btn(mut v, "contrast", "normal", "AA", true)
+                ctrl_btn(mut v, "contrast", "auto", "Auto", true)
+                ctrl_btn(mut v, "contrast", "normal", "AA", false)
                 ctrl_btn(mut v, "contrast", "high", "AAA", false)
             }
             // Density
@@ -238,6 +259,12 @@ pub fn draw_studio_bar(mut v: web_runtime.View<()>, back_href: str) {
                 ctrl_btn(mut v, "density", "compact", "Compact", false)
                 ctrl_btn(mut v, "density", "default", "Default", true)
                 ctrl_btn(mut v, "density", "comfortable", "Comfy", false)
+            }
+            // Motion
+            v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
+                ctrl_btn(mut v, "motion", "auto", "Motion: Auto", true)
+                ctrl_btn(mut v, "motion", "full", "Full", false)
+                ctrl_btn(mut v, "motion", "reduced", "Reduced", false)
             }
             // RTL & Lang
             v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
@@ -272,20 +299,22 @@ pub fn draw_index_body(t: bloodlineui.core.Theme, mut v: web_runtime.View<()>) {
         v.section(web_runtime.Attrs { class: "bl-studio-filters" }) { v =>
             v.attr("aria-label", "Filter web catalog")
             v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
-                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-cat", "all"); v.attr("aria-pressed", "true"); v.text("All (76)") }
-                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-cat", "app"); v.attr("aria-pressed", "false"); v.text("App (26)") }
-                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-cat", "content"); v.attr("aria-pressed", "false"); v.text("Content (28)") }
-                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-cat", "commerce"); v.attr("aria-pressed", "false"); v.text("Commerce (22)") }
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-cat", "all"); v.attr("aria-pressed", "true"); v.span { v => v.attr("data-bl-lang-en", "1"); v.text("All (76)") }; v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("全部 (76)") } }
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-cat", "app"); v.attr("aria-pressed", "false"); v.span { v => v.attr("data-bl-lang-en", "1"); v.text("App (26)") }; v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("应用 (26)") } }
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-cat", "content"); v.attr("aria-pressed", "false"); v.span { v => v.attr("data-bl-lang-en", "1"); v.text("Content (28)") }; v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("内容 (28)") } }
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-cat", "commerce"); v.attr("aria-pressed", "false"); v.span { v => v.attr("data-bl-lang-en", "1"); v.text("Commerce (22)") }; v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("电商 (22)") } }
             }
             v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
-                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-tier", "all"); v.attr("aria-pressed", "true"); v.text("All Tiers") }
-                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-tier", "0"); v.attr("aria-pressed", "false"); v.text("Tier 0 · 0B JS") }
-                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-tier", "1"); v.attr("aria-pressed", "false"); v.text("Tier 1 · Tap") }
-                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-tier", "2"); v.attr("aria-pressed", "false"); v.text("Tier 2 · WASM") }
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-tier", "all"); v.attr("aria-pressed", "true"); v.span { v => v.attr("data-bl-lang-en", "1"); v.text("All Tiers") }; v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("全部层级") } }
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-tier", "0"); v.attr("aria-pressed", "false"); v.span { v => v.attr("data-bl-lang-en", "1"); v.text("Tier 0 · 0B JS") }; v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("Tier 0 · 零 JS") } }
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-tier", "1"); v.attr("aria-pressed", "false"); v.span { v => v.attr("data-bl-lang-en", "1"); v.text("Tier 1 · Tap") }; v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("Tier 1 · 轻量 Tap") } }
+                v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-filter-tier", "2"); v.attr("aria-pressed", "false"); v.span { v => v.attr("data-bl-lang-en", "1"); v.text("Tier 2 · WASM") }; v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("Tier 2 · WASM 孤岛") } }
             }
             v.el("input", web_runtime.Attrs { id: "studio-search-input", class: "bl-studio-search" }) { v =>
                 v.attr("type", "search")
                 v.attr("placeholder", "Search 76 designs, APIs, or families…")
+                v.attr("data-ph-en", "Search 76 designs, APIs, or families…")
+                v.attr("data-ph-zh", "搜索 76 项设计、API 或场景…")
                 v.attr("aria-label", "Search designs")
             }
             v.span(web_runtime.Attrs { class: "bl-studio-card-meta" }) { v =>
@@ -321,7 +350,7 @@ pub fn draw_index_body(t: bloodlineui.core.Theme, mut v: web_runtime.View<()>) {
                                 v.span { v => v.attr("data-bl-lang-zh", "1"); v.text(d.title_zh) }
                             }
                         }
-                        bloodlineui.web.badge(t, mut v, d.tier.badge_label(t), tier_tone(d.tier))
+                        tier_badge_bilingual(mut v, d.tier)
                     }
                     v.p(web_runtime.Attrs { class: "bl-studio-card-meta" }) { v =>
                         v.span { v => v.attr("data-bl-lang-en", "1"); v.text(d.summary_en) }
@@ -354,12 +383,13 @@ pub fn draw_detail_body(d: bloodlineui.web.WebDesignMeta, t: bloodlineui.core.Th
     v.main(web_runtime.Attrs { class: "bl-studio-main" }) { v =>
         v.div(web_runtime.Attrs { class: "bl-studio-hero" }) { v =>
             v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
-                bloodlineui.web.badge(t, mut v, d.tier.badge_label(t), tier_tone(d.tier))
+                tier_badge_bilingual(mut v, d.tier)
                 v.code(web_runtime.Attrs { class: "bl-studio-card-api" }) { v =>
                     v.text("bloodlineui.web.${d.api_name}")
                 }
                 v.link("/preview/${rslug}/", web_runtime.Attrs { class: "bl-link" }) { v =>
-                    v.text("Isolated /preview/${rslug}/")
+                    v.span { v => v.attr("data-bl-lang-en", "1"); v.text("Isolated /preview/${rslug}/") }
+                    v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("纯净预览 /preview/${rslug}/") }
                 }
             }
             v.h1 { v =>
@@ -376,10 +406,10 @@ pub fn draw_detail_body(d: bloodlineui.web.WebDesignMeta, t: bloodlineui.core.Th
         v.div(web_runtime.Attrs { class: "bl-studio-ctrl" }) { v =>
             v.attr("role", "group")
             v.attr("aria-label", "Preview viewport width")
-            v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-vp-set", "mobile"); v.attr("aria-pressed", "false"); v.text("Mobile 390px") }
-            v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-vp-set", "tablet"); v.attr("aria-pressed", "false"); v.text("Tablet 768px") }
-            v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-vp-set", "desktop"); v.attr("aria-pressed", "false"); v.text("Desktop 1280px") }
-            v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-vp-set", "full"); v.attr("aria-pressed", "true"); v.text("Full") }
+            v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-vp-set", "mobile"); v.attr("aria-pressed", "false"); v.span { v => v.attr("data-bl-lang-en", "1"); v.text("Mobile 390px") }; v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("移动端 390px") } }
+            v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-vp-set", "tablet"); v.attr("aria-pressed", "false"); v.span { v => v.attr("data-bl-lang-en", "1"); v.text("Tablet 768px") }; v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("平板 768px") } }
+            v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-vp-set", "desktop"); v.attr("aria-pressed", "false"); v.span { v => v.attr("data-bl-lang-en", "1"); v.text("Desktop 1280px") }; v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("桌面 1280px") } }
+            v.el("button", web_runtime.Attrs { class: "bl-studio-btn" }) { v => v.attr("type", "button"); v.attr("data-vp-set", "full"); v.attr("aria-pressed", "true"); v.span { v => v.attr("data-bl-lang-en", "1"); v.text("Full") }; v.span { v => v.attr("data-bl-lang-zh", "1"); v.text("全宽") } }
         }
 
         // Live demo stage

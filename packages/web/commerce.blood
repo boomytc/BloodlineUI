@@ -10,20 +10,26 @@ namespace bloodlineui.web
 // 1. web:commerce-catalog-grid (Tier 2)
 @derive(Eq, Show, Default, web_runtime.Wire)
 pub struct CatalogGridState {
-    pub swatch_index: u64 = 0u64
+    pub swatch_0: u64 = 0u64
+    pub swatch_1: u64 = 0u64
+    pub swatch_2: u64 = 0u64
     pub cart_count: u64 = 0u64
     pub last_added: str = ""
 }
 
 @derive(Eq, Show)
 pub enum CatalogGridMsg {
-    PickSwatch(u64)
+    PickSwatch(u64, u64)
     QuickAdd(str)
 }
 
 pub fn catalog_grid_update(mut s: CatalogGridState, move msg: CatalogGridMsg) {
     match move msg {
-        .PickSwatch(i) => s.swatch_index = i,
+        .PickSwatch(card_idx, sw) => {
+            if card_idx == 0u64 { s.swatch_0 = sw }
+            else if card_idx == 1u64 { s.swatch_1 = sw }
+            else if card_idx == 2u64 { s.swatch_2 = sw }
+        },
         .QuickAdd(name) => { s.cart_count += 1u64; s.last_added = move name },
     }
 }
@@ -46,6 +52,7 @@ pub fn catalog_grid(t: bloodlineui.core.Theme, state: CatalogGridState, mut v: w
         v.div(web_runtime.Attrs { class: "bl-grid-3" }) { v =>
             for i in 0..products.len() {
                 let (name, price, rating, in_stock) = products[i]
+                let active_sw = if i == 0u64 { state.swatch_0 } else if i == 1u64 { state.swatch_1 } else { state.swatch_2 }
                 let akey = "qa-${i}"
                 card(t, mut v, name, .Panel) { v =>
                     v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
@@ -57,8 +64,8 @@ pub fn catalog_grid(t: bloodlineui.core.Theme, state: CatalogGridState, mut v: w
                     }
                     v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
                         badge(t, mut v, if in_stock { bloodlineui.core.tr(t, "In stock", "现货") } else { bloodlineui.core.tr(t, "Backorder", "预订") }, if in_stock { .Success } else { .Warning })
-                        button_msg(t, mut v, "sw-${i}-0", bloodlineui.core.tr(t, "Slate", "深岩灰"), ButtonSpec { tone: .Ghost, size: .Sm, pressed: .Some(state.swatch_index == 0u64) }) { => .PickSwatch(0u64) }
-                        button_msg(t, mut v, "sw-${i}-1", bloodlineui.core.tr(t, "Silver", "阳极银"), ButtonSpec { tone: .Ghost, size: .Sm, pressed: .Some(state.swatch_index == 1u64) }) { => .PickSwatch(1u64) }
+                        button_msg(t, mut v, "sw-${i}-0", bloodlineui.core.tr(t, "Slate", "深岩灰"), ButtonSpec { tone: .Ghost, size: .Sm, pressed: .Some(active_sw == 0u64) }) { => .PickSwatch(i, 0u64) }
+                        button_msg(t, mut v, "sw-${i}-1", bloodlineui.core.tr(t, "Silver", "阳极银"), ButtonSpec { tone: .Ghost, size: .Sm, pressed: .Some(active_sw == 1u64) }) { => .PickSwatch(i, 1u64) }
                     }
                     button_msg(t, mut v, akey, bloodlineui.core.tr(t, "Quick add", "快捷加购"), ButtonSpec { tone: .Primary, disabled: !in_stock, icon_glyph: .Some(.Cart) }) { => .QuickAdd(name.clone()) }
                 }
@@ -405,7 +412,9 @@ pub fn cart_drawer(t: bloodlineui.core.Theme, state: CartDrawerState, mut v: web
     let sub_txt = usd_u64(subtotal)
     let kb_txt = "${state.qty_keyboard}"
     v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
-        button(t, mut v, "cd-open", "${bloodlineui.core.tr(t, "Open cart", "打开购物车")} (${sub_txt})", ButtonSpec { tone: .Secondary, icon_glyph: .Some(.Cart) }, .Some({ => .Open }))
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            button(t, mut v, "cd-open", "${bloodlineui.core.tr(t, "Open cart", "打开购物车")} (${sub_txt})", ButtonSpec { tone: .Secondary, icon_glyph: .Some(.Cart) }, .Some({ => .Open }))
+        }
         sheet_drawer(t, mut v, "bl-cart-sheet", bloodlineui.core.tr(t, "Shopping bag", "购物袋"), state.open, .Some({ => .Close })) { v =>
             v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
                 v.span() { v => v.text(bloodlineui.core.tr(t, "Studio Keyboard ($189)", "工作室键盘 ($189)")) }
@@ -484,7 +493,12 @@ pub fn cart_page(t: bloodlineui.core.Theme, state: CartPageState, mut v: web_run
                 v.span() { v => v.text(bloodlineui.core.tr(t, "Desk Mat + Wrist Rest", "桌垫 + 手托套装")) }
                 v.span(web_runtime.Attrs { class: "bl-tabular" }) { v => v.text("$160") }
             }
-            if !state.saved_moved {
+            if state.saved_moved {
+                v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                    v.span() { v => v.text(bloodlineui.core.tr(t, "Keycap Puller", "拔键器套装")) }
+                    v.span(web_runtime.Attrs { class: "bl-tabular" }) { v => v.text("$45") }
+                }
+            } else {
                 divider(t, mut v)
                 v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
                     v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Saved for later: Keycap Puller ($45)", "稍后购买：拔键器套装 ($45)")) }
@@ -522,7 +536,9 @@ pub fn cart_mini_popover_update(mut s: CartMiniPopoverState, move msg: CartMiniP
 pub fn cart_mini_popover(t: bloodlineui.core.Theme, state: CartMiniPopoverState, mut v: web_runtime.View<CartMiniPopoverMsg>) {
     let btn_lbl = "${bloodlineui.core.tr(t, "Cart", "购物车")} (${state.item_count})"
     v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
-        button(t, mut v, "mini-cart-btn", btn_lbl, ButtonSpec { tone: .Secondary, icon_glyph: .Some(.Cart) }, .Some({ => .ToggleOpen }))
+        v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+            button(t, mut v, "mini-cart-btn", btn_lbl, ButtonSpec { tone: .Secondary, icon_glyph: .Some(.Cart) }, .Some({ => .ToggleOpen }))
+        }
         popover(t, mut v, "mini-cart-pop", state.open, bloodlineui.core.tr(t, "Recent cart items", "近期加购商品")) { v =>
             v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
                 v.span() { v => v.text("Studio 75") }
@@ -732,26 +748,53 @@ pub enum BookingDateRangeMsg {
     PickDay(u64)
 }
 
+priv fn booking_spans_blocked(start_d: u64, end_d: u64) -> bool {
+    let lo = std.num.min(start_d, end_d)
+    let hi = std.num.max(start_d, end_d)
+    (lo <= 15u64 && hi >= 15u64) || (lo <= 16u64 && hi >= 16u64)
+}
+
+priv fn booking_clamp_days(mut s: BookingDateRangeState) {
+    let max_d = bloodlineui.core.calendar_days_in_month(s.year, s.month)
+    s.start_day = std.num.clamp(s.start_day, 1u64, max_d)
+    s.end_day = std.num.clamp(s.end_day, s.start_day, max_d)
+    if booking_spans_blocked(s.start_day, s.end_day) {
+        s.start_day = 10u64
+        s.end_day = 13u64
+        s.picking_end = false
+    }
+}
+
 pub fn booking_date_range_update(mut s: BookingDateRangeState, move msg: BookingDateRangeMsg) {
     match msg {
         .PrevMonth => {
             let (ny, nm) = bloodlineui.core.calendar_step_month(s.year, s.month, -1i64)
             s.year = ny; s.month = nm
+            booking_clamp_days(mut s)
         },
         .NextMonth => {
             let (ny, nm) = bloodlineui.core.calendar_step_month(s.year, s.month, 1i64)
             s.year = ny; s.month = nm
+            booking_clamp_days(mut s)
         },
         .PickDay(day) => {
-            if day == 15u64 || day == 16u64 { return }
+            let max_d = bloodlineui.core.calendar_days_in_month(s.year, s.month)
+            if day == 0u64 || day > max_d || day == 15u64 || day == 16u64 { return }
             let cur = bloodlineui.core.DateRange {
                 start: bloodlineui.core.CalendarDate { year: s.year, month: s.month, day: s.start_day },
                 end: bloodlineui.core.CalendarDate { year: s.year, month: s.month, day: s.end_day },
             }
             let next = bloodlineui.core.date_range_apply(cur, bloodlineui.core.CalendarDate { year: s.year, month: s.month, day }, s.picking_end)
-            s.start_day = next.start.day
-            s.end_day = next.end.day
-            s.picking_end = !s.picking_end
+            if booking_spans_blocked(next.start.day, next.end.day) {
+                // Reject ranges crossing unavailable days (15–16) and start a fresh anchor on the picked day.
+                s.start_day = day
+                s.end_day = day
+                s.picking_end = true
+            } else {
+                s.start_day = next.start.day
+                s.end_day = next.end.day
+                s.picking_end = !s.picking_end
+            }
         },
     }
 }
@@ -764,15 +807,28 @@ pub fn booking_date_range(t: bloodlineui.core.Theme, state: BookingDateRangeStat
     let nights = if state.end_day > state.start_day { state.end_day - state.start_day } else { 1u64 }
     let stay_total = nights * 145u64
     let summary = "${nights} ${bloodlineui.core.tr(t, "nights", "晚")} · ${usd_u64(stay_total)}"
+    let weekdays: [str; 7] = [
+        bloodlineui.core.tr(t, "Su", "日"),
+        bloodlineui.core.tr(t, "Mo", "一"),
+        bloodlineui.core.tr(t, "Tu", "二"),
+        bloodlineui.core.tr(t, "We", "三"),
+        bloodlineui.core.tr(t, "Th", "四"),
+        bloodlineui.core.tr(t, "Fr", "五"),
+        bloodlineui.core.tr(t, "Sa", "六"),
+    ]
     card(t, mut v, bloodlineui.core.tr(t, "Select stay dates", "选择入住与离店日期"), .Panel) { v =>
         v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
             icon_button(t, mut v, "cal-prev", bloodlineui.core.tr(t, "Previous month", "上个月"), .ChevronLeft, .Outline, .Sm, false, .None, .Some({ => .PrevMonth }))
             v.el("strong") { v => v.text(hdr) }
             icon_button(t, mut v, "cal-next", bloodlineui.core.tr(t, "Next month", "下个月"), .ChevronRight, .Outline, .Sm, false, .None, .Some({ => .NextMonth }))
         }
-        v.div(web_runtime.Attrs { class: "bl-calendar-grid", role: "grid", label: hdr }) { v =>
+        v.div(web_runtime.Attrs { class: "bl-calendar-grid", role: "group", label: hdr }) { v =>
+            for wd_i in 0..weekdays.len() {
+                let wd_txt = weekdays[wd_i]
+                v.span(web_runtime.Attrs { class: "bl-muted", decorative: true }) { v => v.text(wd_txt) }
+            }
             for _pad in 0..first_wd {
-                v.span() { _v => () }
+                v.span(web_runtime.Attrs { decorative: true }) { _v => () }
             }
             for d in 1u64..(days + 1u64) {
                 let blocked = d == 15u64 || d == 16u64
@@ -783,7 +839,7 @@ pub fn booking_date_range(t: bloodlineui.core.Theme, state: BookingDateRangeStat
                 let dtxt = "${d}"
                 v.el("button", web_runtime.Attrs { key: dkey, class: cls, disabled: blocked }) { v =>
                     v.attr("type", "button")
-                    v.aria(.Selected(sel))
+                    v.aria(.Pressed(sel))
                     if !blocked { v.on_click(.PickDay(d)) }
                     v.text(dtxt)
                 }
@@ -867,6 +923,19 @@ pub fn reviews_summary_update(mut s: ReviewsSummaryState, move msg: ReviewsSumma
 
 pub fn reviews_summary(t: bloodlineui.core.Theme, state: ReviewsSummaryState, mut v: web_runtime.View<ReviewsSummaryMsg>) {
     let counts: [(u64, u64); 5] = [(5u64, 142u64), (4u64, 38u64), (3u64, 9u64), (2u64, 3u64), (1u64, 2u64)]
+    let total_all = 194u64
+    let raw_shown = if state.star_filter == 5u64 { 142u64 }
+        else if state.star_filter == 4u64 { 38u64 }
+        else if state.star_filter == 3u64 { 9u64 }
+        else if state.star_filter == 2u64 { 3u64 }
+        else if state.star_filter == 1u64 { 2u64 }
+        else { total_all }
+    let shown = if state.verified_only { (raw_shown * 4u64 + 4u64) / 5u64 } else { raw_shown }
+    let readout = if state.star_filter == 0u64 && !state.verified_only {
+        "${bloodlineui.core.tr(t, "Showing all", "显示全部")} ${shown} ${bloodlineui.core.tr(t, "reviews", "条评价")}"
+    } else {
+        "${bloodlineui.core.tr(t, "Showing", "已筛选")} ${shown} / ${total_all} ${bloodlineui.core.tr(t, "reviews", "条评价")}"
+    }
     let sort_opts: [SelectOption; 2] = [
         SelectOption { value: "helpful", label: bloodlineui.core.tr(t, "Most helpful", "按有用排序") },
         SelectOption { value: "recent", label: bloodlineui.core.tr(t, "Most recent", "按最新排序") },
@@ -875,16 +944,26 @@ pub fn reviews_summary(t: bloodlineui.core.Theme, state: ReviewsSummaryState, mu
         v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
             v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
                 v.span(web_runtime.Attrs { class: "bl-metric" }) { v => v.text("4.8") }
-                v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text("194 ${bloodlineui.core.tr(t, "reviews", "条评价")}") }
+                v.span(web_runtime.Attrs { class: "bl-muted bl-tabular" }) { v => v.text(readout) }
             }
             field_select(t, mut v, "rev-sort", bloodlineui.core.tr(t, "Sort", "排序"), state.sort_by, sort_opts, .Some({ move s => .SetSort(move s) }))
         }
-        for i in 0..counts.len() {
-            let (stars, cnt) = counts[i]
-            let active = state.star_filter == stars
-            let bkey = "rev-st-${stars}"
-            let blbl = "${stars}★ (${cnt})"
-            button_msg(t, mut v, bkey, blbl, ButtonSpec { tone: if active { .Primary } else { .Outline }, size: .Sm, pressed: .Some(active) }) { => .SetStarFilter(stars) }
+        v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+            for i in 0..counts.len() {
+                let (stars, cnt) = counts[i]
+                let active = state.star_filter == stars
+                let bkey = "rev-st-${stars}"
+                let blbl = "${stars}★ (${cnt})"
+                let pct = (cnt * 100u64) / total_all
+                let bar_style = "width:${pct}%"
+                v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                    button_msg(t, mut v, bkey, blbl, ButtonSpec { tone: if active { .Primary } else { .Outline }, size: .Sm, pressed: .Some(active) }) { => .SetStarFilter(stars) }
+                    v.div(web_runtime.Attrs { class: "bl-progress-track", decorative: true }) { v =>
+                        v.attr("style", "flex:1 1 120px;")
+                        v.div(web_runtime.Attrs { class: "bl-progress-fill" }) { v => v.attr("style", bar_style) }
+                    }
+                }
+            }
         }
         switch_control(t, mut v, "rev-ver", bloodlineui.core.tr(t, "Verified purchases only", "仅看已验证购买"), state.verified_only, .Some({ => .ToggleVerified }))
     }
@@ -989,29 +1068,33 @@ pub fn social_feed(t: bloodlineui.core.Theme, state: SocialFeedState, mut v: web
 pub struct SocialThreadState {
     pub collapsed: bool = false
     pub reply_open: bool = false
+    pub permalink_copied: bool = false
 }
 
 @derive(Copy, Eq, Show)
 pub enum SocialThreadMsg {
     ToggleCollapse
     ToggleReply
+    CopyPermalink
 }
 
 pub fn social_thread_update(mut s: SocialThreadState, move msg: SocialThreadMsg) {
     match msg {
         .ToggleCollapse => s.collapsed = !s.collapsed,
         .ToggleReply => s.reply_open = !s.reply_open,
+        .CopyPermalink => s.permalink_copied = true,
     }
 }
 
 pub fn social_thread(t: bloodlineui.core.Theme, state: SocialThreadState, mut v: web_runtime.View<SocialThreadMsg>) {
-    v.section(web_runtime.Attrs { class: "bl-surface-panel bl-card" }) { v =>
+    v.section(web_runtime.Attrs { id: "thread-42", class: "bl-surface-panel bl-card" }) { v =>
         v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
             v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
                 avatar(t, mut v, "Lin Mei")
                 v.el("strong") { v => v.text("Lin Mei") }
             }
             v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
+                button(t, mut v, "thr-copy", if state.permalink_copied { bloodlineui.core.tr(t, "Link copied", "已复制链接") } else { bloodlineui.core.tr(t, "Copy link", "复制链接") }, ButtonSpec { tone: .Ghost, size: .Sm, icon_glyph: .Some(.Copy) }, .Some({ => .CopyPermalink }))
                 button(t, mut v, "thr-col", if state.collapsed { bloodlineui.core.tr(t, "Expand replies (2)", "展开回复 (2)") } else { bloodlineui.core.tr(t, "Collapse", "收起分支") }, ButtonSpec { tone: .Ghost, size: .Sm }, .Some({ => .ToggleCollapse }))
                 button(t, mut v, "thr-rep", bloodlineui.core.tr(t, "Reply", "回复"), ButtonSpec { tone: .Outline, size: .Sm }, .Some({ => .ToggleReply }))
             }
@@ -1066,7 +1149,7 @@ pub fn social_composer_update(mut s: SocialComposerState, move msg: SocialCompos
 }
 
 pub fn social_composer(t: bloodlineui.core.Theme, state: SocialComposerState, mut v: web_runtime.View<SocialComposerMsg>) {
-    let used = state.draft.len()
+    let used = bloodlineui.core.textarea_grapheme_count(state.draft)
     let budget = "${used}/280"
     let can_post = !state.draft.trim().is_empty()
     let posted_txt = "${bloodlineui.core.tr(t, "Published posts", "已发布条数")}: ${state.posted_count}"

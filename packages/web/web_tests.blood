@@ -502,9 +502,9 @@ test "all remaining Tier 2 interactive reducers handle edge cases cleanly" {
 
     // Commerce catalog, PDP, mini-cart, checkout, booking slots, reviews, social
     let cg = CatalogGridState {}
-    catalog_grid_update(mut cg, .PickSwatch(1u64))
+    catalog_grid_update(mut cg, .PickSwatch(0u64, 1u64))
     catalog_grid_update(mut cg, .QuickAdd("Studio Mechanical Keyboard"))
-    assert cg.swatch_index == 1u64 && cg.cart_count == 1u64
+    assert cg.swatch_0 == 1u64 && cg.swatch_1 == 0u64 && cg.swatch_2 == 0u64 && cg.cart_count == 1u64
 
     let cf = CatalogFacetsState {}
     catalog_facets_update(mut cf, .SetPrice(80.0, 220.0))
@@ -574,5 +574,82 @@ test "all remaining Tier 2 interactive reducers handle edge cases cleanly" {
     let st = SocialThreadState {}
     social_thread_update(mut st, .ToggleCollapse)
     social_thread_update(mut st, .ToggleReply)
-    assert st.collapsed && st.reply_open
+    social_thread_update(mut st, .CopyPermalink)
+    assert st.collapsed && st.reply_open && st.permalink_copied
+}
+
+test "table_paginated sorts globally before paginating and emits aria-sort" {
+    let t = bloodlineui.core.theme(false, .En)
+    let by_lat_asc = TablePaginatedState { sort_col: "latency", sort_desc: false, page: 1u64, page_size: 3u64 }
+    let html_asc = web_runtime.render_view<TablePaginatedMsg> { v => table_paginated(t, by_lat_asc, mut v) }
+    assert html_asc.contains("aria-sort=\"ascending\"")
+    assert html_asc.contains("billing-api") && html_asc.contains("auth-gateway") && html_asc.contains("webhook-sink")
+    assert !html_asc.contains("search-index")
+
+    let by_lat_desc = TablePaginatedState { sort_col: "latency", sort_desc: true, page: 1u64, page_size: 3u64 }
+    let html_desc = web_runtime.render_view<TablePaginatedMsg> { v => table_paginated(t, by_lat_desc, mut v) }
+    assert html_desc.contains("aria-sort=\"descending\"")
+    assert html_desc.contains("search-index") && html_desc.contains("media-worker") && html_desc.contains("edge-router")
+    assert !html_desc.contains("billing-api")
+
+    let by_reg = TablePaginatedState { sort_col: "region", sort_desc: false, page: 1u64, page_size: 2u64 }
+    let html_reg = web_runtime.render_view<TablePaginatedMsg> { v => table_paginated(t, by_reg, mut v) }
+    assert html_reg.contains("search-index") && html_reg.contains("media-worker")
+}
+
+test "table_filtered ToggleAll and BulkArchive operate strictly on visible rows" {
+    let s = TableFilteredState { active_view: 1u64 }
+    // Needs review shows only flagged rows (1, 3); row 2 is hidden.
+    table_filtered_update(mut s, .ToggleAll)
+    assert s.selected_ids.len() == 2u64
+    assert bloodlineui.core.id_set_contains(s.selected_ids.view_of(), 1u64)
+    assert !bloodlineui.core.id_set_contains(s.selected_ids.view_of(), 2u64)
+    assert bloodlineui.core.id_set_contains(s.selected_ids.view_of(), 3u64)
+    table_filtered_update(mut s, .BulkArchive)
+    assert s.archived_ids.len() == 2u64
+    assert !bloodlineui.core.id_set_contains(s.archived_ids.view_of(), 2u64)
+}
+
+test "otp_apply_input distinguishes occupied-cell overwrite from paste and handles Backspace" {
+    assert otp_apply_input("", 0u64, "482910", 6u64) == "482910"
+    assert otp_apply_input("482910", 0u64, "49", 6u64) == "982910"
+    assert otp_apply_input("482910", 0u64, "94", 6u64) == "982910"
+    assert otp_apply_input("482910", 2u64, "27", 6u64) == "487910"
+    assert otp_apply_backspace("482910", 5u64, 6u64) == "48291"
+    assert otp_apply_backspace("48291", 5u64, 6u64) == "4829"
+}
+
+test "booking_date_range rejects blocked spans, clamps February, and omits invalid role=grid" {
+    let s = BookingDateRangeState { year: 2026u64, month: 12u64, start_day: 12u64, end_day: 14u64, picking_end: true }
+    // Attempting to extend end across blocked days 15-16 resets to fresh anchor on day 18.
+    booking_date_range_update(mut s, .PickDay(18u64))
+    assert s.start_day == 18u64 && s.end_day == 18u64 && s.picking_end
+
+    // Stepping from Jan 31 into February clamps cleanly to <= 28.
+    let jan = BookingDateRangeState { year: 2026u64, month: 1u64, start_day: 29u64, end_day: 31u64 }
+    booking_date_range_update(mut jan, .NextMonth)
+    assert jan.month == 2u64 && jan.start_day <= 28u64 && jan.end_day <= 28u64
+
+    let html = web_runtime.render_view<BookingDateRangeMsg> { v => booking_date_range(bloodlineui.core.theme(false), s, mut v) }
+    assert !html.contains("role=\"grid\"")
+    assert html.contains("Su") && html.contains("Sa")
+}
+
+test "social_composer counts CJK graphemes, cart_page renders moved item, and embedded app shells omit nested main" {
+    let t = bloodlineui.core.theme(false, .En)
+    let sc = SocialComposerState { draft: "你好世界测试" }
+    let sc_html = web_runtime.render_view<SocialComposerMsg> { v => social_composer(t, sc, mut v) }
+    assert sc_html.contains("6/280") && !sc_html.contains("18/280")
+
+    let cp = CartPageState {}
+    cart_page_update(mut cp, .MoveSavedToCart)
+    let cp_html = web_runtime.render_view<CartPageMsg> { v => cart_page(t, cp, mut v) }
+    assert cp_html.contains("Keycap Puller") && cp_html.contains("$45") && cp_html.contains("$205")
+
+    let sh_html = web_runtime.render_html { v => app_shell_sidebar(t, AppShellSidebarProps { embedded: true }, mut v) }
+    assert !sh_html.contains("<main")
+    let tn_html = web_runtime.render_html { v => app_shell_topnav(t, AppShellTopnavProps { embedded: true }, mut v) }
+    assert !tn_html.contains("<main")
+    let ws_html = web_runtime.render_view<AppShellWorkspaceMsg> { v => app_shell_workspace(t, AppShellWorkspaceState {}, mut v, true) }
+    assert !ws_html.contains("<main")
 }

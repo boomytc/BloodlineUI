@@ -564,11 +564,17 @@ pub fn docs_layout<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtim
                 v.p() { v => v.text(bloodlineui.core.tr(t, "BloodlineUI Web keeps prose readable at a 68ch measure on opaque panel surfaces, avoiding visual glare even in LiquidGlass mode.", "BloodlineUI Web 将正文行宽控制在舒适的 68ch，并始终采用不透明面板底色，确保在 LiquidGlass 预设下同样清晰易读。")) }
                 v.h2(web_runtime.Attrs { id: "tokens", class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Token Precedence", "令牌优先级")) }
                 v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Explicit root attributes override OS media queries deterministically.", "显式根属性按确定规则覆盖系统媒体查询。")) }
+                v.h2(web_runtime.Attrs { id: "tiers", class: "bl-section-title" }) { v => v.text(bloodlineui.core.tr(t, "Hydration Tiers", "水合层级")) }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Tier 0 emits 0B JS, Tier 1 uses declarative blood-tap, and Tier 2 mounts zero-marker WASM islands.", "Tier 0 输出零字节 JS，Tier 1 由声明式 blood-tap 驱动，Tier 2 挂载零标记 WASM 孤岛。")) }
             }
             v.aside(web_runtime.Attrs { class: "bl-surface-panel bl-card", label: toc_lbl }) { v =>
                 v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(toc_lbl) }
-                link(t, mut v, "#intro", bloodlineui.core.tr(t, "Overview", "概览"), LinkSpec { active: true })
-                link(t, mut v, "#tokens", bloodlineui.core.tr(t, "Token Precedence", "令牌优先级"))
+                v.nav(web_runtime.Attrs { class: "bl-stack-sm", label: toc_lbl }) { v =>
+                    v.attr("data-bw-scrollspy", "1")
+                    v.link("#intro", web_runtime.Attrs { class: "bl-link" }) { v => v.aria(.Current("location")); v.text(bloodlineui.core.tr(t, "Overview", "概览")) }
+                    v.link("#tokens", web_runtime.Attrs { class: "bl-link" }) { v => v.text(bloodlineui.core.tr(t, "Token Precedence", "令牌优先级")) }
+                    v.link("#tiers", web_runtime.Attrs { class: "bl-link" }) { v => v.text(bloodlineui.core.tr(t, "Hydration Tiers", "水合层级")) }
+                }
             }
         }
     }
@@ -605,22 +611,33 @@ pub fn docs_code_block<M: std.Storable>(t: bloodlineui.core.Theme, props: DocsCo
     let g = props.group_id
     let blood_code = "let html = web_runtime.render_html { v =>\n    bloodlineui.web.hero_centered(t, HeroCenteredProps {}, mut v)\n}"
     let cli_code = "blood test packages/web --engine native"
+    let copy_lbl = bloodlineui.core.tr(t, "Copy", "复制")
+    let copied_lbl = bloodlineui.core.tr(t, "Copied", "已复制")
     v.section(web_runtime.Attrs { class: "bl-code-block" }) { v =>
         v.div(web_runtime.Attrs { class: "bl-row-between bl-card" }) { v =>
             v.div(web_runtime.Attrs { class: "bl-row", role: "tablist" }) { v =>
                 button_tap(t, mut v, "code-tab-blood", "Blood", .Tab { group: g.clone(), panel: "blood", selected: true }, ButtonSpec { tone: .Ghost, size: .Sm })
                 button_tap(t, mut v, "code-tab-cli", "CLI", .Tab { group: g.clone(), panel: "cli", selected: false }, ButtonSpec { tone: .Ghost, size: .Sm })
             }
-            button_tap(t, mut v, "code-copy-btn", bloodlineui.core.tr(t, "Copy", "复制"), .Copy { text: blood_code.clone(), done: bloodlineui.core.tr(t, "Copied", "已复制") }, ButtonSpec { tone: .Outline, size: .Sm, icon_glyph: .Some(.Copy) })
         }
         v.div() { v =>
             v.attr("data-bw-panel-group", g)
             v.attr("data-bw-panel-id", "blood")
+            v.div(web_runtime.Attrs { class: "bl-row-between", }) { v =>
+                v.attr("style", "padding: 8px 16px; border-block-start: 1px solid var(--bl-border);")
+                v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text("hero.blood") }
+                button_tap(t, mut v, "code-copy-blood", copy_lbl, .Copy { text: blood_code.clone(), done: copied_lbl.clone() }, ButtonSpec { tone: .Outline, size: .Sm, icon_glyph: .Some(.Copy) })
+            }
             v.pre(web_runtime.Attrs { class: "bl-code-pre" }) { v => v.code() { v => v.text(blood_code) } }
         }
         v.div(web_runtime.Attrs { hidden: true }) { v =>
             v.attr("data-bw-panel-group", g)
             v.attr("data-bw-panel-id", "cli")
+            v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                v.attr("style", "padding: 8px 16px; border-block-start: 1px solid var(--bl-border);")
+                v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text("shell") }
+                button_tap(t, mut v, "code-copy-cli", copy_lbl, .Copy { text: cli_code.clone(), done: copied_lbl.clone() }, ButtonSpec { tone: .Outline, size: .Sm, icon_glyph: .Some(.Copy) })
+            }
             v.pre(web_runtime.Attrs { class: "bl-code-pre" }) { v => v.code() { v => v.text(cli_code) } }
         }
     }
@@ -692,11 +709,16 @@ pub fn article_prose<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runt
 // 23. web:content-article-progress (Tier 1)
 pub struct ArticleReadingBarProps {
     pub share_url: str = "https://bloodlineui.dev/articles/three-tier-islands"
-    pub progress_pct: u64 = 45u64
+    pub progress_pct: u64 = 0u64
 }
 
 pub fn article_reading_bar<M: std.Storable>(t: bloodlineui.core.Theme, props: ArticleReadingBarProps, mut v: web_runtime.View<M>) {
     let url = props.share_url
+    let init_pct = std.num.min(props.progress_pct, 100u64)
+    let pct_s = "${init_pct}%"
+    let val_s = "${init_pct}"
+    let fill_style = "width:${init_pct}%"
+    let prog_lbl = bloodlineui.core.tr(t, "Reading progress", "阅读进度")
     v.div(web_runtime.Attrs { class: "bl-reading-bar bl-surface-bar bl-glass bl-stack-sm" }) { v =>
         v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
             v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
@@ -705,7 +727,22 @@ pub fn article_reading_bar<M: std.Storable>(t: bloodlineui.core.Theme, props: Ar
             }
             button_tap(t, mut v, "share-copy-btn", bloodlineui.core.tr(t, "Copy link", "复制链接"), .Copy { text: url.clone(), done: bloodlineui.core.tr(t, "Link copied", "已复制链接") }, ButtonSpec { tone: .Outline, size: .Sm, icon_glyph: .Some(.Share) })
         }
-        progress(t, mut v, bloodlineui.core.tr(t, "Reading progress", "阅读进度"), props.progress_pct, 100u64)
+        v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
+            v.div(web_runtime.Attrs { class: "bl-row-between" }) { v =>
+                v.span(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(prog_lbl) }
+                v.span(web_runtime.Attrs { id: "bl-reading-pct", class: "bl-muted bl-tabular" }) { v => v.text(pct_s) }
+            }
+            v.div(web_runtime.Attrs { class: "bl-progress-track", role: "progressbar", label: prog_lbl }) { v =>
+                v.attr("aria-valuemin", "0")
+                v.attr("aria-valuemax", "100")
+                v.attr("aria-valuenow", val_s)
+                v.attr("data-bw-progress", "1")
+                v.attr("data-bw-progress-label", "bl-reading-pct")
+                v.div(web_runtime.Attrs { class: "bl-progress-fill" }) { v =>
+                    v.attr("style", fill_style)
+                }
+            }
+        }
     }
 }
 
