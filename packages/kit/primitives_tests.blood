@@ -698,3 +698,405 @@ test "DiffViewer, RichNotes and WorkspaceBar switch state and fit 380pt without 
         }
     }
 }
+
+@derive(Copy)
+priv struct MediaSkeletonProbe { reduced_motion: bool = false }
+@derive(Copy)
+priv enum MediaMsg { Noop }
+
+impl ui.App<MediaMsg> for MediaSkeletonProbe {
+    fn draw(s: MediaSkeletonProbe, mut v: ui.View<MediaMsg>) {
+        let t = theme(false).with_reduced_motion(s.reduced_motion).with_accent(0x1f5a99, 0xffffff, 0xdceafb)
+        v.col("media", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            v.row("glyphs", ui.Box { gap: SPACE_XS }) { mut v =>
+                let all: [IconGlyph; 21] = [
+                    .Copy, .Trash, .Edit, .Eye, .EyeOff, .Filter, .Download, .Upload,
+                    .Folder, .File, .Link, .ExternalLink, .Settings, .Star, .Bell,
+                    .Home, .Terminal, .Code, .Layers, .Columns, .GripVertical
+                ]
+                for i in 0..all.len() {
+                    icon(mut v, "g-$i", all[i], 16.0, t.accent)
+                }
+            }
+            v.row("imgs", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
+                media_image(mut v, "img-live", 7u32, "Preview", ui.Size { w: 48.0, h: 36.0 }, 6.0, t)
+                media_image(mut v, "img-fallback", 0u32, "Missing", ui.Size { w: 48.0, h: 36.0 }, 6.0, t)
+                avatar_image(mut v, "av-live", 9u32, "Mina Park", 32.0, t)
+                avatar_image(mut v, "av-fallback", 0u32, "Mina Park", 32.0, t, true)
+                system_icon(mut v, "sys-sym", "doc.text", .Symbol, 16.0, t.text)
+                system_icon(mut v, "sys-emoji", "★", .Emoji, 16.0, t.text)
+            }
+            skeleton(mut v, "sk-fixed", .Fixed { pt: 160.0 }, .Fixed { pt: 14.0 }, INSET_RADIUS, t)
+            skeleton_rows(mut v, "sk-rows", 2, t)
+        }
+    }
+    fn on(mut _s: MediaSkeletonProbe, _msg: MediaMsg, mut _cmds: ui.Cmds<MediaMsg>) {}
+}
+
+test "new vector icons, media/avatar fallbacks and animated vs reduced-motion skeleton" {
+    let scene = ui.Scene.open<MediaMsg>(256, 600.0, 500.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(MediaSkeletonProbe { reduced_motion: false }, mut shell, ui.OutlineText {})
+    let root = ui.key("media")
+    assert scene.rect_of(root.child("glyphs").child("g-0")).is_some()
+    assert scene.rect_of(root.child("glyphs").child("g-20")).is_some()
+    assert scene.rect_of(root.child("imgs").child("img-live")).is_some()
+    assert scene.rect_of(root.child("imgs").child("img-fallback").child("placeholder")).is_some()
+    assert scene.rect_of(root.child("imgs").child("av-live")).is_some()
+    assert scene.rect_of(root.child("imgs").child("av-fallback").child("initials")).is_some()
+    assert scene.rect_of(root.child("imgs").child("sys-sym")).is_some()
+    // Animated skeleton mounts canvas shimmer child.
+    assert scene.rect_of(root.child("sk-fixed").child("shimmer")).is_some()
+    assert scene.rect_of(root.child("sk-rows").index(0).child("lead").child("shimmer")).is_some()
+    // Reduced motion swaps to static rect with no shimmer canvas.
+    scene.invalidate()
+    let _ = scene.step_outline(MediaSkeletonProbe { reduced_motion: true }, mut shell, ui.OutlineText {})
+    assert scene.rect_of(root.child("sk-fixed")).is_some()
+    assert scene.rect_of(root.child("sk-fixed").child("shimmer")).is_none()
+}
+
+@derive(Copy)
+priv struct SelectionProbe {
+    check: CheckState = .Unchecked
+    sw: bool = false
+    radio: u64 = 0
+    tog: u64 = 0
+    seg: u64 = 0
+    rtl: bool = false
+    density: Density = .Default
+}
+@derive(Copy)
+priv enum SelectionMsg { ToggleCheck, ToggleSwitch, PickRadio(u64), PickTog(u64), PickSeg(u64), Noop }
+
+impl ui.App<SelectionMsg> for SelectionProbe {
+    fn draw(s: SelectionProbe, mut v: ui.View<SelectionMsg>) {
+        let t = theme(false)
+            .with_rtl(s.rtl)
+            .with_density(s.density)
+            .with_accent(0x1b5e91, 0xffffff, 0xdcebf7)
+        let r_opts = [
+            RadioOption { key: "r0", label: "First" },
+            RadioOption { key: "r1", label: "Locked", disabled: true },
+            RadioOption { key: "r2", label: "Third", detail: "Recommended" }
+        ]
+        let t_items = [
+            ToggleItem { id: "t0", label: "Bold" },
+            ToggleItem { id: "t1", label: "Italic", disabled: true },
+            ToggleItem { id: "t2", label: "Mono" }
+        ]
+        let t_active: [bool; 3] = [s.tog == 0, s.tog == 1, s.tog == 2]
+        let s_items = [
+            SegmentItem { key: "s0", label: "Day" },
+            SegmentItem { key: "s1", label: "Week", disabled: true },
+            SegmentItem { key: "s2", label: "Month" }
+        ]
+        v.col("sel", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+            checkbox(mut v, "cb", "Accept", s.check, t, .ToggleCheck)
+            checkbox(mut v, "cb-dis", "Frozen", .Indeterminate, t, .ToggleCheck, true)
+            switch(mut v, "sw", "Auto-save", s.sw, t, .ToggleSwitch)
+            switch(mut v, "sw-dis", "Locked switch", true, t, .ToggleSwitch, SwitchSpec { disabled: true })
+            radio_group(mut v, "rg", r_opts, s.radio, t, { i => .PickRadio(i) }, false)
+            toggle_group(mut v, "tg", t_items, t_active, t, { i => .PickTog(i) })
+            segmented_control(mut v, "sc", s_items, s.seg, t, { i => .PickSeg(i) })
+        }
+    }
+    fn on(mut s: SelectionProbe, msg: SelectionMsg, mut _cmds: ui.Cmds<SelectionMsg>) {
+        match msg {
+            .ToggleCheck => {
+                s.check = match s.check {
+                    .Unchecked => .Checked
+                    .Checked => .Indeterminate
+                    .Indeterminate => .Unchecked
+                }
+            }
+            .ToggleSwitch => s.sw = !s.sw
+            .PickRadio(i) => s.radio = i
+            .PickTog(i) => s.tog = i
+            .PickSeg(i) => s.seg = i
+            .Noop => ()
+        }
+    }
+}
+
+test "checkbox, switch, radio_group, toggle_group and segmented_control handle states, roving keys and RTL" {
+    let m = SelectionProbe {}
+    let scene = ui.Scene.open<SelectionMsg>(256, 600.0, 600.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let root = ui.key("sel")
+
+    // Checkbox transitions Unchecked -> Checked -> Indeterminate -> Unchecked; disabled refuses click.
+    scene.input(mut m, .Activate { id: root.child("cb") })
+    assert m.check == .Checked
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(root.child("cb").child("box").child("mark")).is_some()
+    scene.input(mut m, .Focus { id: root.child("cb") })
+    scene.input(mut m, .Key { key: .Space })
+    assert m.check == .Indeterminate
+    scene.input(mut m, .Activate { id: root.child("cb-dis") })
+    assert m.check == .Indeterminate
+
+    // Switch toggles on click & Enter; disabled refuses.
+    scene.input(mut m, .Activate { id: root.child("sw") })
+    assert m.sw
+    scene.input(mut m, .Focus { id: root.child("sw") })
+    scene.input(mut m, .Key { key: .Enter })
+    assert !m.sw
+    scene.input(mut m, .Activate { id: root.child("sw-dis") })
+    assert !m.sw
+
+    // Radio group: Down from r0 skips disabled r1 -> r2; Home -> r0; End -> r2.
+    scene.input(mut m, .Focus { id: root.child("rg").child("r0") })
+    scene.input(mut m, .Key { key: .Down })
+    assert m.radio == 2
+    scene.input(mut m, .Key { key: .Home })
+    assert m.radio == 0
+    scene.input(mut m, .Key { key: .End })
+    assert m.radio == 2
+
+    // ToggleGroup LTR roving: Right from t0 skips disabled t1 -> t2; End -> t2; Home -> t0.
+    scene.input(mut m, .Focus { id: root.child("tg").child("t0") })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.tog == 2
+    scene.input(mut m, .Key { key: .Home })
+    assert m.tog == 0
+
+    // SegmentedControl LTR roving: Right from s0 skips disabled s1 -> s2.
+    scene.input(mut m, .Focus { id: root.child("sc").child("s0") })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.seg == 2
+
+    // Flip to RTL + Compact density: Left from s0 wraps/steps forward to s2; Right from s2 steps backward to s0.
+    m.rtl = true
+    m.density = .Compact
+    m.seg = 0
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(tg_btn) = scene.rect_of(root.child("tg").child("t0")) else { assert false; return }
+    assert tg_btn.h == control_metrics_for(.Md, .Compact).height
+    scene.input(mut m, .Focus { id: root.child("sc").child("s0") })
+    scene.input(mut m, .Key { key: .Left })
+    assert m.seg == 2
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Focus { id: root.child("sc").child("s2") })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.seg == 0
+}
+
+@derive(Copy)
+priv struct SliderProbe {
+    val: f32 = 25.0
+    lo: f32 = 20.0
+    hi: f32 = 70.0
+}
+@derive(Copy)
+priv enum SliderMsg { Set(f32), SetRange(f32, f32) }
+
+impl ui.App<SliderMsg> for SliderProbe {
+    fn draw(s: SliderProbe, mut v: ui.View<SliderMsg>) {
+        let t = theme(false)
+        v.col("wrap", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.col("panel", ui.Box { w: .Fixed { pt: 200.0 }, gap: SPACE_MD, pad: ui.Insets.all(0.0) }) { mut v =>
+                slider(mut v, "s1", s.val, 0.0, 100.0, t, { x => .Set(x) }, 5.0, false, "Volume")
+                range_slider(mut v, "r1", s.lo, s.hi, 0.0, 100.0, t, { a, b => .SetRange(a, b) }, 5.0, false, "Price")
+            }
+        }
+    }
+    fn on(mut s: SliderProbe, msg: SliderMsg, mut _cmds: ui.Cmds<SliderMsg>) {
+        match msg {
+            .Set(x) => s.val = x
+            .SetRange(a, b) => { s.lo = a; s.hi = b }
+        }
+    }
+}
+
+test "slider and range_slider respond to drag, enforce non-crossing clamp and support keyboard stepping" {
+    let m = SliderProbe {}
+    let scene = ui.Scene.open<SliderMsg>(256, 500.0, 300.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let panel = ui.key("wrap").child("panel")
+    let s1 = panel.child("s1")
+    let r1 = panel.child("r1")
+    let .Some(sr) = scene.rect_of(s1) else { assert false; return }
+    let .Some(rr) = scene.rect_of(r1) else { assert false; return }
+    assert sr.w == 200.0 && rr.w == 200.0
+
+    // Single slider keyboard step + Home/End.
+    scene.input(mut m, .Focus { id: s1 })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.val == 30.0
+    scene.input(mut m, .Key { key: .End })
+    assert m.val == 100.0
+    scene.input(mut m, .Key { key: .Home })
+    assert m.val == 0.0
+
+    // Single slider drag to 50%.
+    let sy = sr.y + sr.h * 0.5
+    scene.input(mut m, .Down { x: sr.x + sr.w * 0.1, y: sy })
+    scene.input(mut m, .Move { x: sr.x + sr.w * 0.5, y: sy })
+    scene.input(mut m, .Up { x: sr.x + sr.w * 0.5, y: sy })
+    assert std.f32.abs(m.val - 50.0) <= 5.0
+
+    // Range slider: dragging low handle past high (90%) clamps strictly to low <= high (70.0).
+    let ry = rr.y + rr.h * 0.5
+    scene.input(mut m, .Down { x: rr.x + rr.w * 0.2, y: ry })
+    scene.input(mut m, .Move { x: rr.x + rr.w * 0.9, y: ry })
+    scene.input(mut m, .Up { x: rr.x + rr.w * 0.9, y: ry })
+    assert m.lo <= m.hi && m.lo == 70.0 && m.hi == 70.0
+
+    // Regression test: multi-step drag of low and high handles must have zero scale/origin drift
+    // and never flip handles mid-drag; unpressed hover must not move either handle.
+    m.lo = 40.0
+    m.hi = 60.0
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Move { x: rr.x + 150.0, y: ry })
+    assert m.lo == 40.0 && m.hi == 60.0
+    // Drag low from 40 -> 10 -> 50 (without releasing) -> 0.
+    scene.input(mut m, .Down { x: rr.x + rr.w * 0.4, y: ry })
+    scene.input(mut m, .Move { x: rr.x + 20.0, y: ry })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.lo == 10.0 && m.hi == 60.0
+    scene.input(mut m, .Move { x: rr.x + 100.0, y: ry })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.lo == 50.0 && m.hi == 60.0
+    scene.input(mut m, .Move { x: rr.x, y: ry })
+    scene.input(mut m, .Up { x: rr.x, y: ry })
+    assert m.lo == 0.0 && m.hi == 60.0
+    // Mirror for drag-high: from 40..60, drag high to 90 -> 50 (without releasing) -> 20 (clamps to 40).
+    m.lo = 40.0
+    m.hi = 60.0
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Down { x: rr.x + rr.w * 0.6, y: ry })
+    scene.input(mut m, .Move { x: rr.x + 180.0, y: ry })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.lo == 40.0 && m.hi == 90.0
+    scene.input(mut m, .Move { x: rr.x + 100.0, y: ry })
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert m.lo == 40.0 && m.hi == 50.0
+    scene.input(mut m, .Move { x: rr.x + 40.0, y: ry })
+    scene.input(mut m, .Up { x: rr.x + 40.0, y: ry })
+    assert m.lo == 40.0 && m.hi == 40.0
+
+    // Reset and verify keyboard non-crossing clamp on low/high thumbs.
+    m.lo = 45.0
+    m.hi = 50.0
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let low_thumb = r1.child("thumbs-wrap").child("thumbs").child("low")
+    let high_thumb = r1.child("thumbs-wrap").child("thumbs").child("high")
+    scene.input(mut m, .Focus { id: low_thumb })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.lo == 50.0 && m.hi == 50.0
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Focus { id: low_thumb })
+    scene.input(mut m, .Key { key: .Right })
+    assert m.lo == 50.0 && m.hi == 50.0
+    scene.input(mut m, .Focus { id: high_thumb })
+    scene.input(mut m, .Key { key: .Left })
+    assert m.lo == 50.0 && m.hi == 50.0
+    scene.input(mut m, .Key { key: .End })
+    assert m.hi == 100.0
+}
+
+@derive(Copy)
+priv struct RichPrimitivesProbe {
+    banner_acted: u64 = 0
+    banner_dismissed: u64 = 0
+    tag_selected: bool = false
+    tag_removed: u64 = 0
+    link_opened: u64 = 0
+    cta_clicked: u64 = 0
+    bg_clicked: u64 = 0
+}
+@derive(Copy)
+priv enum RichPrimitivesMsg { BannerAct, BannerDismiss, TagSel, TagRem, OpenLink, Cta, Bg }
+
+impl ui.App<RichPrimitivesMsg> for RichPrimitivesProbe {
+    fn draw(s: RichPrimitivesProbe, mut v: ui.View<RichPrimitivesMsg>) {
+        let t = theme(false)
+        v.stack("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.col("content", ui.Box { w: .Fill, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG) }) { mut v =>
+                action(mut v, "bg-btn", "Background action", t, Action {}, .Bg)
+                alert_banner(mut v, "banner", .Warning, "Quota low", "Upgrade soon", t, "Upgrade", .Some(.BannerAct), .Some(.BannerDismiss))
+                v.row("chips", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
+                    tag(mut v, "tg", "Design", .Accent, t, s.tag_selected, .Some(.TagSel), .Some(.TagRem))
+                    link(mut v, "lnk", "Docs", t, .OpenLink, LinkSpec { external: true })
+                    link(mut v, "lnk-dis", "Disabled", t, .OpenLink, LinkSpec { disabled: true })
+                }
+                card_with_footer(mut v, "crd", "Summary", "Latest run", t, true,
+                    { mut v => text(mut v, "body", "All checks green", t, Text { fill: true }) },
+                    { mut v => text(mut v, "foot", "Updated now", t, Text { size: META_SIZE, muted: true }) })
+                empty_state(mut v, "empty", .Folder, "No items", "Create your first entry", t, "Create", .Some(.Cta))
+            }
+            tooltip_box(mut v, "tip", "Quick hint", t, "Cmd+?")
+            hover_card(mut v, "hc", "Details", t) { mut v =>
+                text(mut v, "info", "Non-blocking floating info", t, Text { size: META_SIZE, muted: true, fill: true })
+            }
+        }
+    }
+    fn on(mut s: RichPrimitivesProbe, msg: RichPrimitivesMsg, mut _cmds: ui.Cmds<RichPrimitivesMsg>) {
+        match msg {
+            .BannerAct => s.banner_acted += 1
+            .BannerDismiss => s.banner_dismissed += 1
+            .TagSel => s.tag_selected = !s.tag_selected
+            .TagRem => s.tag_removed += 1
+            .OpenLink => s.link_opened += 1
+            .Cta => s.cta_clicked += 1
+            .Bg => s.bg_clicked += 1
+        }
+    }
+}
+
+test "alert_banner, tag, link, card, empty_state, floating overlays and ui.lint_layout pass cleanly" {
+    let m = RichPrimitivesProbe {}
+    let scene = ui.Scene.open<RichPrimitivesMsg>(512, 720.0, 820.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let stage = ui.key("stage")
+    let content = stage.child("content")
+
+    scene.input(mut m, .Activate { id: content.child("banner").child("action") })
+    scene.input(mut m, .Activate { id: content.child("banner").child("dismiss") })
+    assert m.banner_acted == 1 && m.banner_dismissed == 1
+
+    scene.input(mut m, .Activate { id: content.child("chips").child("tg").child("select") })
+    scene.input(mut m, .Activate { id: content.child("chips").child("tg").child("remove") })
+    assert m.tag_selected && m.tag_removed == 1
+
+    scene.input(mut m, .Activate { id: content.child("chips").child("lnk") })
+    scene.input(mut m, .Activate { id: content.child("chips").child("lnk-dis") })
+    assert m.link_opened == 1
+
+    scene.input(mut m, .Activate { id: content.child("empty").child("cta") })
+    assert m.cta_clicked == 1
+
+    // Tooltip and hover_card live in non-blocking overlay_floating, so background controls remain clickable.
+    assert scene.rect_of(stage.child("tip").child("surface")).is_some()
+    assert scene.rect_of(stage.child("hc").child("surface")).is_some()
+    let .Some(bg_r) = scene.rect_of(content.child("bg-btn")) else { assert false; return }
+    let bx = bg_r.x + bg_r.w - 4.0
+    let by = bg_r.y + bg_r.h * 0.5
+    scene.input(mut m, .Down { x: bx, y: by })
+    scene.input(mut m, .Up { x: bx, y: by })
+    assert m.bg_clicked == 1
+
+    // Verify ui.lint_layout reports zero findings (including check_viewport_read & check_text_below_6pt).
+    let cfg = ui.LayoutLintConfig {
+        viewport: ui.Rect.new(0.0, 0.0, 720.0, 820.0),
+        theme: .Light,
+        check_viewport_read: true,
+        check_text_below_6pt: true
+    }
+    let findings = ui.lint_layout(scene, cfg)
+    assert findings.is_empty()
+}

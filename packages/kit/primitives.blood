@@ -8,7 +8,10 @@ pub enum IconGlyph {
     Check, Minus, Plus, Close,
     Search, SortAsc, SortDesc,
     Info, Warning, Error, Success,
-    Command, Calendar, Keyboard, Split, More, Refresh, Lock, Menu
+    Command, Calendar, Keyboard, Split, More, Refresh, Lock, Menu,
+    Copy, Trash, Edit, Eye, EyeOff, Filter, Download, Upload,
+    Folder, File, Link, ExternalLink, Settings, Star, Bell,
+    Home, Terminal, Code, Layers, Columns, GripVertical
 }
 
 priv fn icon_pt(x: f32, y: f32, s: f32) -> ui.canvas.Pt {
@@ -148,14 +151,209 @@ pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, size: f32, ink
                 ctx.line(icon_pt(3.0, 8.0, s), icon_pt(13.0, 8.0, s), pen)
                 ctx.line(icon_pt(3.0, 11.5, s), icon_pt(13.0, 11.5, s), pen)
             }
+            .Copy => {
+                ctx.line(icon_pt(6.0, 5.5, s), icon_pt(13.0, 5.5, s), pen)
+                ctx.line(icon_pt(13.0, 5.5, s), icon_pt(13.0, 13.5, s), pen)
+                ctx.line(icon_pt(13.0, 13.5, s), icon_pt(6.0, 13.5, s), pen)
+                ctx.line(icon_pt(6.0, 13.5, s), icon_pt(6.0, 5.5, s), pen)
+                ctx.line(icon_pt(3.0, 10.5, s), icon_pt(3.0, 2.5, s), pen)
+                ctx.line(icon_pt(3.0, 2.5, s), icon_pt(10.0, 2.5, s), pen)
+            }
+            .Trash => {
+                ctx.line(icon_pt(3.0, 4.5, s), icon_pt(13.0, 4.5, s), pen)
+                ctx.line(icon_pt(6.2, 2.5, s), icon_pt(9.8, 2.5, s), pen)
+                ctx.line(icon_pt(4.2, 4.5, s), icon_pt(5.0, 13.5, s), pen)
+                ctx.line(icon_pt(5.0, 13.5, s), icon_pt(11.0, 13.5, s), pen)
+                ctx.line(icon_pt(11.0, 13.5, s), icon_pt(11.8, 4.5, s), pen)
+                ctx.line(icon_pt(6.8, 7.0, s), icon_pt(6.8, 11.2, s), pen)
+                ctx.line(icon_pt(9.2, 7.0, s), icon_pt(9.2, 11.2, s), pen)
+            }
+            .Edit => {
+                ctx.line(icon_pt(10.6, 2.6, s), icon_pt(13.4, 5.4, s), pen)
+                ctx.line(icon_pt(13.4, 5.4, s), icon_pt(6.2, 12.6, s), pen)
+                ctx.line(icon_pt(6.2, 12.6, s), icon_pt(3.0, 13.2, s), pen)
+                ctx.line(icon_pt(3.0, 13.2, s), icon_pt(3.6, 10.0, s), pen)
+                ctx.line(icon_pt(3.6, 10.0, s), icon_pt(10.6, 2.6, s), pen)
+            }
+            .Eye => {
+                ctx.quad_bezier(icon_pt(2.0, 8.0, s), icon_pt(8.0, 2.5, s), icon_pt(14.0, 8.0, s), pen)
+                ctx.quad_bezier(icon_pt(2.0, 8.0, s), icon_pt(8.0, 13.5, s), icon_pt(14.0, 8.0, s), pen)
+                ctx.arc(icon_pt(8.0, 8.0, s), 2.1 * s / 16.0, 0.0, 6.2832, pen)
+            }
+            .EyeOff => {
+                ctx.quad_bezier(icon_pt(2.0, 8.0, s), icon_pt(8.0, 2.8, s), icon_pt(14.0, 8.0, s), pen)
+                ctx.quad_bezier(icon_pt(2.0, 8.0, s), icon_pt(8.0, 13.2, s), icon_pt(14.0, 8.0, s), pen)
+                ctx.line(icon_pt(2.8, 13.2, s), icon_pt(13.2, 2.8, s), pen)
+            }
+            .Filter => {
+                ctx.line(icon_pt(2.5, 3.2, s), icon_pt(13.5, 3.2, s), pen)
+                ctx.line(icon_pt(13.5, 3.2, s), icon_pt(9.3, 8.2, s), pen)
+                ctx.line(icon_pt(9.3, 8.2, s), icon_pt(9.3, 13.0, s), pen)
+                ctx.line(icon_pt(9.3, 13.0, s), icon_pt(6.7, 11.8, s), pen)
+                ctx.line(icon_pt(6.7, 11.8, s), icon_pt(6.7, 8.2, s), pen)
+                ctx.line(icon_pt(6.7, 8.2, s), icon_pt(2.5, 3.2, s), pen)
+            }
+            .Download => {
+                ctx.line(icon_pt(8.0, 2.5, s), icon_pt(8.0, 10.2, s), pen)
+                ctx.line(icon_pt(5.0, 7.5, s), icon_pt(8.0, 10.5, s), pen)
+                ctx.line(icon_pt(11.0, 7.5, s), icon_pt(8.0, 10.5, s), pen)
+                ctx.line(icon_pt(3.0, 11.2, s), icon_pt(3.0, 13.2, s), pen)
+                ctx.line(icon_pt(3.0, 13.2, s), icon_pt(13.0, 13.2, s), pen)
+                ctx.line(icon_pt(13.0, 13.2, s), icon_pt(13.0, 11.2, s), pen)
+            }
+            .Upload => {
+                ctx.line(icon_pt(8.0, 10.5, s), icon_pt(8.0, 2.8, s), pen)
+                ctx.line(icon_pt(5.0, 5.8, s), icon_pt(8.0, 2.8, s), pen)
+                ctx.line(icon_pt(11.0, 5.8, s), icon_pt(8.0, 2.8, s), pen)
+                ctx.line(icon_pt(3.0, 11.2, s), icon_pt(3.0, 13.2, s), pen)
+                ctx.line(icon_pt(3.0, 13.2, s), icon_pt(13.0, 13.2, s), pen)
+                ctx.line(icon_pt(13.0, 13.2, s), icon_pt(13.0, 11.2, s), pen)
+            }
+            .Folder => {
+                ctx.line(icon_pt(2.2, 3.8, s), icon_pt(6.4, 3.8, s), pen)
+                ctx.line(icon_pt(6.4, 3.8, s), icon_pt(7.8, 5.4, s), pen)
+                ctx.line(icon_pt(7.8, 5.4, s), icon_pt(13.8, 5.4, s), pen)
+                ctx.line(icon_pt(13.8, 5.4, s), icon_pt(13.8, 12.8, s), pen)
+                ctx.line(icon_pt(13.8, 12.8, s), icon_pt(2.2, 12.8, s), pen)
+                ctx.line(icon_pt(2.2, 12.8, s), icon_pt(2.2, 3.8, s), pen)
+            }
+            .File => {
+                ctx.line(icon_pt(3.8, 2.4, s), icon_pt(9.4, 2.4, s), pen)
+                ctx.line(icon_pt(9.4, 2.4, s), icon_pt(12.2, 5.2, s), pen)
+                ctx.line(icon_pt(12.2, 5.2, s), icon_pt(12.2, 13.6, s), pen)
+                ctx.line(icon_pt(12.2, 13.6, s), icon_pt(3.8, 13.6, s), pen)
+                ctx.line(icon_pt(3.8, 13.6, s), icon_pt(3.8, 2.4, s), pen)
+                ctx.line(icon_pt(9.4, 2.4, s), icon_pt(9.4, 5.2, s), pen)
+                ctx.line(icon_pt(9.4, 5.2, s), icon_pt(12.2, 5.2, s), pen)
+            }
+            .Link => {
+                ctx.arc(icon_pt(5.5, 10.5, s), 2.5 * s / 16.0, 0.78, 3.93, pen)
+                ctx.arc(icon_pt(10.5, 5.5, s), 2.5 * s / 16.0, 3.93, 7.07, pen)
+                ctx.line(icon_pt(6.2, 9.8, s), icon_pt(9.8, 6.2, s), pen)
+                ctx.line(icon_pt(3.8, 8.8, s), icon_pt(6.8, 5.8, s), pen)
+                ctx.line(icon_pt(9.2, 10.2, s), icon_pt(12.2, 7.2, s), pen)
+            }
+            .ExternalLink => {
+                ctx.line(icon_pt(7.2, 3.2, s), icon_pt(3.0, 3.2, s), pen)
+                ctx.line(icon_pt(3.0, 3.2, s), icon_pt(3.0, 13.0, s), pen)
+                ctx.line(icon_pt(3.0, 13.0, s), icon_pt(12.8, 13.0, s), pen)
+                ctx.line(icon_pt(12.8, 13.0, s), icon_pt(12.8, 8.8, s), pen)
+                ctx.line(icon_pt(9.2, 3.0, s), icon_pt(13.0, 3.0, s), pen)
+                ctx.line(icon_pt(13.0, 3.0, s), icon_pt(13.0, 6.8, s), pen)
+                ctx.line(icon_pt(7.5, 8.5, s), icon_pt(13.0, 3.0, s), pen)
+            }
+            .Settings => {
+                ctx.arc(icon_pt(8.0, 8.0, s), 2.4 * s / 16.0, 0.0, 6.2832, pen)
+                ctx.arc(icon_pt(8.0, 8.0, s), 4.8 * s / 16.0, 0.0, 6.2832, pen)
+                ctx.line(icon_pt(8.0, 1.8, s), icon_pt(8.0, 3.2, s), pen)
+                ctx.line(icon_pt(8.0, 12.8, s), icon_pt(8.0, 14.2, s), pen)
+                ctx.line(icon_pt(1.8, 8.0, s), icon_pt(3.2, 8.0, s), pen)
+                ctx.line(icon_pt(12.8, 8.0, s), icon_pt(14.2, 8.0, s), pen)
+            }
+            .Star => {
+                ctx.line(icon_pt(8.0, 2.2, s), icon_pt(9.8, 6.0, s), pen)
+                ctx.line(icon_pt(9.8, 6.0, s), icon_pt(13.8, 6.5, s), pen)
+                ctx.line(icon_pt(13.8, 6.5, s), icon_pt(10.8, 9.3, s), pen)
+                ctx.line(icon_pt(10.8, 9.3, s), icon_pt(11.6, 13.4, s), pen)
+                ctx.line(icon_pt(11.6, 13.4, s), icon_pt(8.0, 11.4, s), pen)
+                ctx.line(icon_pt(8.0, 11.4, s), icon_pt(4.4, 13.4, s), pen)
+                ctx.line(icon_pt(4.4, 13.4, s), icon_pt(5.2, 9.3, s), pen)
+                ctx.line(icon_pt(5.2, 9.3, s), icon_pt(2.2, 6.5, s), pen)
+                ctx.line(icon_pt(2.2, 6.5, s), icon_pt(6.2, 6.0, s), pen)
+                ctx.line(icon_pt(6.2, 6.0, s), icon_pt(8.0, 2.2, s), pen)
+            }
+            .Bell => {
+                ctx.arc(icon_pt(8.0, 6.5, s), 3.6 * s / 16.0, 3.1416, 6.2832, pen)
+                ctx.line(icon_pt(4.4, 6.5, s), icon_pt(3.6, 11.4, s), pen)
+                ctx.line(icon_pt(11.6, 6.5, s), icon_pt(12.4, 11.4, s), pen)
+                ctx.line(icon_pt(2.8, 11.4, s), icon_pt(13.2, 11.4, s), pen)
+                ctx.arc(icon_pt(8.0, 12.2, s), 1.4 * s / 16.0, 0.0, 3.1416, pen)
+            }
+            .Home => {
+                ctx.line(icon_pt(2.4, 7.6, s), icon_pt(8.0, 2.6, s), pen)
+                ctx.line(icon_pt(8.0, 2.6, s), icon_pt(13.6, 7.6, s), pen)
+                ctx.line(icon_pt(4.0, 6.4, s), icon_pt(4.0, 13.2, s), pen)
+                ctx.line(icon_pt(4.0, 13.2, s), icon_pt(12.0, 13.2, s), pen)
+                ctx.line(icon_pt(12.0, 13.2, s), icon_pt(12.0, 6.4, s), pen)
+                ctx.line(icon_pt(6.8, 13.2, s), icon_pt(6.8, 9.6, s), pen)
+                ctx.line(icon_pt(6.8, 9.6, s), icon_pt(9.2, 9.6, s), pen)
+                ctx.line(icon_pt(9.2, 9.6, s), icon_pt(9.2, 13.2, s), pen)
+            }
+            .Terminal => {
+                ctx.line(icon_pt(3.0, 4.5, s), icon_pt(6.8, 8.0, s), pen)
+                ctx.line(icon_pt(6.8, 8.0, s), icon_pt(3.0, 11.5, s), pen)
+                ctx.line(icon_pt(8.2, 11.5, s), icon_pt(13.0, 11.5, s), pen)
+            }
+            .Code => {
+                ctx.line(icon_pt(5.5, 4.5, s), icon_pt(2.5, 8.0, s), pen)
+                ctx.line(icon_pt(2.5, 8.0, s), icon_pt(5.5, 11.5, s), pen)
+                ctx.line(icon_pt(10.5, 4.5, s), icon_pt(13.5, 8.0, s), pen)
+                ctx.line(icon_pt(13.5, 8.0, s), icon_pt(10.5, 11.5, s), pen)
+                ctx.line(icon_pt(9.0, 3.5, s), icon_pt(7.0, 12.5, s), pen)
+            }
+            .Layers => {
+                ctx.line(icon_pt(8.0, 2.5, s), icon_pt(13.5, 5.5, s), pen)
+                ctx.line(icon_pt(13.5, 5.5, s), icon_pt(8.0, 8.5, s), pen)
+                ctx.line(icon_pt(8.0, 8.5, s), icon_pt(2.5, 5.5, s), pen)
+                ctx.line(icon_pt(2.5, 5.5, s), icon_pt(8.0, 2.5, s), pen)
+                ctx.line(icon_pt(2.5, 8.5, s), icon_pt(8.0, 11.2, s), pen)
+                ctx.line(icon_pt(8.0, 11.2, s), icon_pt(13.5, 8.5, s), pen)
+                ctx.line(icon_pt(2.5, 11.2, s), icon_pt(8.0, 13.8, s), pen)
+                ctx.line(icon_pt(8.0, 13.8, s), icon_pt(13.5, 11.2, s), pen)
+            }
+            .Columns => {
+                ctx.line(icon_pt(2.4, 3.0, s), icon_pt(13.6, 3.0, s), pen)
+                ctx.line(icon_pt(13.6, 3.0, s), icon_pt(13.6, 13.0, s), pen)
+                ctx.line(icon_pt(13.6, 13.0, s), icon_pt(2.4, 13.0, s), pen)
+                ctx.line(icon_pt(2.4, 13.0, s), icon_pt(2.4, 3.0, s), pen)
+                ctx.line(icon_pt(6.2, 3.0, s), icon_pt(6.2, 13.0, s), pen)
+                ctx.line(icon_pt(9.8, 3.0, s), icon_pt(9.8, 13.0, s), pen)
+            }
+            .GripVertical => {
+                let dot = ui.canvas.StrokeStyle { width: w * 1.4, ink: color(ink), caps: ui.CAP_ROUND }
+                ctx.line(icon_pt(6.0, 4.0, s), icon_pt(6.1, 4.0, s), dot)
+                ctx.line(icon_pt(10.0, 4.0, s), icon_pt(10.1, 4.0, s), dot)
+                ctx.line(icon_pt(6.0, 8.0, s), icon_pt(6.1, 8.0, s), dot)
+                ctx.line(icon_pt(10.0, 8.0, s), icon_pt(10.1, 8.0, s), dot)
+                ctx.line(icon_pt(6.0, 12.0, s), icon_pt(6.1, 12.0, s), dot)
+                ctx.line(icon_pt(10.0, 12.0, s), icon_pt(10.1, 12.0, s), dot)
+            }
         }
     }
     v.decorative()
 }
 
-/// Square icon button sized by the shared ControlSize scale, with mandatory accessible name.
+/// Platform symbol, file icon or emoji rendered via Blood's native v.icon primitive.
+pub fn system_icon<Msg>(mut v: ui.View<Msg>, key: str, name: str, kind: ui.IconKind, size: f32, ink: u32) {
+    let s = if size.is_finite() && size > 0.0 { size } else { 16.0 }
+    let tint: ui.IconTint = match kind {
+        .Emoji | .File => .Native {}
+        _ => .Color { color: color(ink) }
+    }
+    v.icon(key, name, ui.Size { w: s, h: s }, ui.IconSpec { kind, pt_size: s, tint })
+    v.decorative()
+}
+
+/// Native image surface wrapping v.image with a calm theme placeholder when image_id == 0.
+pub fn media_image<Msg>(mut v: ui.View<Msg>, key: str, image_id: u32, alt: str, size: ui.Size, radius: f32, t: Theme) {
+    let w = if size.w.is_finite() && size.w > 0.0 { size.w } else { 48.0 }
+    let h = if size.h.is_finite() && size.h > 0.0 { size.h } else { 48.0 }
+    let r = if radius.is_finite() && radius >= 0.0 { radius } else { 0.0 }
+    if image_id != 0u32 {
+        v.image_styled(key, ui.Size { w, h }, ui.ImageId { raw: image_id },
+            v.style(ui.Style { radius: r, clip_children: true }))
+    } else {
+        v.row(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, align: .Center, justify: .Center,
+            style: v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, radius: r }) }) { mut v =>
+            icon(mut v, "placeholder", .File, std.f32.min(20.0, std.f32.min(w, h) * 0.45), t.muted)
+        }
+    }
+    v.describe_image(alt)
+}
+
+/// Square icon button sized by the shared ControlSize + Density scale, with mandatory accessible name.
 pub fn icon_button<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, label: str, t: Theme, spec: Action, move msg: Msg) {
-    let m = control_metrics(spec.size)
+    let m = control_metrics_for(spec.size, t.density)
     let box_pt = if spec.height != CONTROL_HEIGHT { spec.height } else { m.height }
     let filled = spec.kind == .Primary || spec.kind == .Danger
     let ink = if spec.disabled { t.muted }
@@ -196,21 +394,18 @@ pub fn icon_button<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, label: 
 @derive(Copy, Eq)
 pub enum BadgeTone { Neutral, Accent, Success, Warning, Danger }
 
+priv fn badge_colors(tone: BadgeTone, t: Theme) -> (u32, u32) {
+    match tone {
+        .Neutral => (t.raised, t.muted)
+        .Accent => (t.accent_soft, t.accent)
+        .Success => (t.success_soft, t.success)
+        .Warning => (t.warning_soft, t.warning)
+        .Danger => (t.danger_soft, t.danger)
+    }
+}
+
 pub fn badge<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t: Theme) {
-    let bg = match tone {
-        .Neutral => t.raised
-        .Accent => t.accent_soft
-        .Success => t.success_soft
-        .Warning => t.warning_soft
-        .Danger => t.danger_soft
-    }
-    let ink = match tone {
-        .Neutral => t.muted
-        .Accent => t.accent
-        .Success => t.success
-        .Warning => t.warning
-        .Danger => t.danger
-    }
+    let (bg, ink) = badge_colors(tone, t)
     v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 22.0 }, align: .Center, pad: ui.Insets.xy(SPACE_SM, 0.0),
         style: v.style(ui.Style { bg: .Some(color(bg)), radius: INSET_RADIUS }) }) { mut v =>
         text(mut v, "label", label, t, Text { size: 12.0, strong: true, ink: .Some(ink) })
@@ -235,6 +430,18 @@ pub fn avatar<Msg>(mut v: ui.View<Msg>, key: str, initials: str, size: f32, t: T
     v.row(key, ui.Box { w: .Fixed { pt: s }, h: .Fixed { pt: s }, align: .Center, justify: .Center,
         style: v.style(ui.Style { bg: .Some(color(bg)), border: .Some(color(t.border)), border_w: 1.0, radius: s * 0.5 }) }) { mut v =>
         text(mut v, "initials", initials, t, Text { size: pt, strong: true, ink: .Some(ink) })
+    }
+}
+
+/// Avatar backed by a native image handle, falling back cleanly to avatar_initials when image_id == 0.
+pub fn avatar_image<Msg>(mut v: ui.View<Msg>, key: str, image_id: u32, name: str, size: f32, t: Theme, accent: bool = false) {
+    let s = if size.is_finite() && size >= 20.0 { size } else { 32.0 }
+    if image_id != 0u32 {
+        v.image_styled(key, ui.Size { w: s, h: s }, ui.ImageId { raw: image_id },
+            v.style(ui.Style { radius: s * 0.5, border: .Some(color(t.border)), border_w: 1.0, clip_children: true }))
+        v.describe_image(name)
+    } else {
+        avatar(mut v, key, avatar_initials(name), s, t, accent)
     }
 }
 
@@ -289,9 +496,48 @@ pub fn spinner<Msg>(mut v: ui.View<Msg>, key: str, size: f32, ink: u32) {
     v.decorative()
 }
 
-/// Known-shape loading placeholder block. Use only while real content is loading.
+/// Known-shape loading placeholder block with GPU Drift.Slide (fixed width) or Drift.Breathe (.Fill width),
+/// falling back to a static block under reduced motion.
 pub fn skeleton<Msg>(mut v: ui.View<Msg>, key: str, w: ui.Sizing, h: ui.Sizing, radius: f32, t: Theme) {
-    v.rect(key, ui.Box { w, h, style: v.style(ui.Style { bg: .Some(color(t.raised)), radius }) })
+    let r = if radius.is_finite() && radius >= 0.0 { radius } else { 0.0 }
+    if t.is_reduced_motion() {
+        v.rect(key, ui.Box { w, h, style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: r }) })
+        v.decorative()
+        return
+    }
+    let ch = match h {
+        .Fixed { pt } => std.f32.max(1.0, pt)
+        _ => 12.0
+    }
+    let shimmer_ink = color(t.panel).mix_srgb(color(t.text), if t.dark { 0.16 } else { 0.07 }).with_alpha(0.65)
+    match w {
+        .Fixed { pt } => {
+            let cw = std.f32.max(1.0, pt)
+            v.stack(key, ui.Box { w, h, style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: r, clip_children: true }) }) { mut v =>
+                v.canvas("shimmer", ui.Size { w: cw, h: ch }) { mut ctx, _ =>
+                    let y = ch * 0.5
+                    let st = ui.canvas.StrokeStyle {
+                        width: ch, ink: shimmer_ink, s0: 0.0, s1: 0.35, caps: ui.CAP_ROUND,
+                        drift: .Slide { period_ns: 1_500_000_000u64 }
+                    }
+                    ctx.line(ui.canvas.Pt.new(0.0, y), ui.canvas.Pt.new(cw, y), st)
+                }
+            }
+        }
+        _ => {
+            let cw = std.f32.max(48.0, v.vp().w)
+            v.stack(key, ui.Box { w, h, style: v.style(ui.Style { bg: .Some(color(t.raised)), radius: r, clip_children: true }) }) { mut v =>
+                v.canvas("shimmer", ui.Size { w: cw, h: ch }) { mut ctx, _ =>
+                    let y = ch * 0.5
+                    let st = ui.canvas.StrokeStyle {
+                        width: ch, ink: shimmer_ink, s0: 0.0, s1: 1.0, caps: ui.CAP_ROUND,
+                        drift: .Breathe { period_ns: 1_600_000_000u64, low: 0.35 }
+                    }
+                    ctx.line(ui.canvas.Pt.new(0.0, y), ui.canvas.Pt.new(cw, y), st)
+                }
+            }
+        }
+    }
     v.decorative()
 }
 
@@ -319,13 +565,20 @@ pub struct ToggleItem {
     pub disabled: bool = false
 }
 
-/// Single-silhouette toggle group: outer corners follow ControlSize radius, inner junctions share hairlines.
+/// Single-silhouette toggle group with RTL-aware roving keys (Left/Right/Home/End emit `toggle(target_index)`
+/// skipping disabled items), density scaling and shared hairlines.
 pub fn toggle_group<Msg>(mut v: ui.View<Msg>, key: str, items: [ToggleItem], active: [bool], t: Theme, toggle: (u64) -> Msg, size: ControlSize = .Md) {
     if items.is_empty() { return }
-    let m = control_metrics(size)
+    let m = control_metrics_for(size, t.density)
     let inner_r = std.f32.max(0.0, m.radius - 1.0)
+    let dir = theme_direction(t)
+    let disabled: Vec<bool> = []
+    for i in 0..items.len() { disabled.push(items[i].disabled) }
+    let first_idx = roving_first(disabled.view_of())
+    let last_idx = roving_last(disabled.view_of())
     v.row(key, ui.Box { w: .Hug, align: .Center,
-        style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: m.radius, clip_children: true }) }) { mut v =>
+        style: v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0,
+            radius: m.radius, clip_children: true, direction: dir }) }) { mut v =>
         for i in 0..items.len() {
             let item = items[i]
             let on = i < active.len() && active[i]
@@ -348,14 +601,672 @@ pub fn toggle_group<Msg>(mut v: ui.View<Msg>, key: str, items: [ToggleItem], act
                 focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.id) }
             })
             v.button_box(item.id, item.label, .Hug, .Fixed { pt: m.height }, st, toggle(i))
+            if !item.disabled {
+                if roving_horizontal(i, .Left, dir, disabled.view_of(), true) is .Some(left_i) {
+                    v.on_key(.Left, ui.Mods {}, toggle(left_i))
+                }
+                if roving_horizontal(i, .Right, dir, disabled.view_of(), true) is .Some(right_i) {
+                    v.on_key(.Right, ui.Mods {}, toggle(right_i))
+                }
+                if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, toggle(fi)) }
+                if last_idx is .Some(li) { v.on_key(.End, ui.Mods {}, toggle(li)) }
+            }
             v.describe((if item.disabled { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if on { ui.SELECTED } else { 0u8 }), item.label)
         }
     }
 }
 
+/// Tri-state checkbox value.
+@derive(Copy, Eq)
+pub enum CheckState { Unchecked, Checked, Indeterminate }
+
+/// Custom themed tri-state checkbox respecting Theme, density, RTL and native keyboard activation.
+pub fn checkbox<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, state: CheckState, t: Theme,
+    move on_toggle: Msg, disabled: bool = false, size: ControlSize = .Md) {
+    let m = control_metrics_for(size, t.density)
+    let box_pt = std.f32.max(16.0, m.icon_pt + 2.0)
+    let active = state != .Unchecked
+    let box_bg = if disabled { color(t.raised) } else if active { color(t.accent) } else { color(t.panel) }
+    let box_border = if disabled { color(t.border) } else if active { color(t.accent) } else { color(t.muted) }
+    let mark_ink = if disabled { t.muted } else { t.on_accent }
+    let row_st = v.style(ui.Style {
+        radius: m.radius, pad: ui.Insets.xy(SPACE_XS, 0.0),
+        hover_bg: .Some(if disabled { ui.Color.clear() } else { color(t.raised).with_alpha(0.6) }),
+        focus_for: if disabled { ui.Id.none() } else { v.scope_id().child(key) },
+        direction: theme_direction(t)
+    })
+    v.row(key, ui.Box { w: .Hug, min_h: m.height, align: .Center, gap: SPACE_SM, style: row_st }) { mut v =>
+        v.row("box", ui.Box { w: .Fixed { pt: box_pt }, h: .Fixed { pt: box_pt }, align: .Center, justify: .Center,
+            style: v.style(ui.Style { bg: .Some(box_bg), border: .Some(box_border), border_w: 1.5, radius: INSET_RADIUS }) }) { mut v =>
+            match state {
+                .Checked => icon(mut v, "mark", .Check, box_pt - 5.0, mark_ink)
+                .Indeterminate => icon(mut v, "mark", .Minus, box_pt - 5.0, mark_ink)
+                .Unchecked => ()
+            }
+        }
+        if !label.is_empty() {
+            text(mut v, "label", label, t, Text { size: m.font_pt, muted: disabled })
+        }
+    }
+    if !disabled {
+        v.on_click(on_toggle.clone())
+        v.on_key(.Space, ui.Mods {}, on_toggle.clone())
+        v.on_key(.Enter, ui.Mods {}, move on_toggle)
+    }
+    let flags = (if disabled { ui.DISABLED } else { 0u8 }) | (if state == .Checked { ui.CHECKED } else { 0u8 })
+    let val = match state {
+        .Unchecked => "unchecked"
+        .Checked => "checked"
+        .Indeterminate => "mixed"
+    }
+    v.describe(flags, val)
+    if !label.is_empty() { v.describe_click_label(label) }
+}
+
+/// Display and interaction options for a themed switch.
+@derive(Copy)
+pub struct SwitchSpec {
+    pub disabled: bool = false
+    pub size: ControlSize = .Md
+}
+
+/// Custom themed toggle switch with pill track, smooth knob and accessible switch semantics.
+pub fn switch<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, checked: bool, t: Theme,
+    move on_toggle: Msg, spec: SwitchSpec = SwitchSpec {}) {
+    let m = control_metrics_for(spec.size, t.density)
+    let track_h = std.f32.max(20.0, m.icon_pt + 6.0)
+    let track_w = (track_h * 1.75).round()
+    let knob_pt = track_h - 4.0
+    let track_bg = if spec.disabled { color(t.raised) } else if checked { color(t.accent) } else { color(t.border) }
+    let knob_bg = if spec.disabled { color(t.muted) } else if checked { color(t.on_accent) } else { color(t.panel) }
+    let dir = theme_direction(t)
+    let anim = !t.is_reduced_motion()
+    let row_st = v.style(ui.Style {
+        radius: m.radius, pad: ui.Insets.xy(SPACE_XS, 0.0),
+        hover_bg: .Some(if spec.disabled { ui.Color.clear() } else { color(t.raised).with_alpha(0.6) }),
+        focus_for: if spec.disabled { ui.Id.none() } else { v.scope_id().child(key) },
+        direction: dir
+    })
+    v.row(key, ui.Box { w: .Hug, min_h: m.height, align: .Center, gap: SPACE_SM, style: row_st }) { mut v =>
+        v.row("track", ui.Box { w: .Fixed { pt: track_w }, h: .Fixed { pt: track_h }, align: .Center,
+            justify: if checked { .End } else { .Start }, pad: ui.Insets.all(2.0),
+            style: v.style(ui.Style { bg: .Some(track_bg), radius: track_h * 0.5, animate: anim, direction: dir }) }) { mut v =>
+            v.rect("knob", ui.Box { w: .Fixed { pt: knob_pt }, h: .Fixed { pt: knob_pt },
+                style: v.style(ui.Style { bg: .Some(knob_bg), radius: knob_pt * 0.5, animate: anim }) })
+        }
+        if !label.is_empty() {
+            text(mut v, "label", label, t, Text { size: m.font_pt, muted: spec.disabled })
+        }
+    }
+    if !spec.disabled {
+        v.on_click(on_toggle.clone())
+        v.on_key(.Space, ui.Mods {}, on_toggle.clone())
+        v.on_key(.Enter, ui.Mods {}, move on_toggle)
+    }
+    v.describe_switch(checked)
+    v.describe((if spec.disabled { ui.DISABLED } else { 0u8 }) | (if checked { ui.CHECKED } else { 0u8 }), label)
+    if !label.is_empty() { v.describe_click_label(label) }
+}
+
+/// One selectable option in a radio group.
+pub struct RadioOption {
+    pub key: str
+    pub label: str
+    pub detail: str = ""
+    pub disabled: bool = false
+}
+
+/// Themed radio group with horizontal/vertical layout and roving keyboard navigation skipping disabled items.
+pub fn radio_group<Msg>(mut v: ui.View<Msg>, key: str, options: [RadioOption], selected: u64, t: Theme,
+    on_select: (u64) -> Msg, horizontal: bool = false, size: ControlSize = .Md) {
+    if options.is_empty() { return }
+    let m = control_metrics_for(size, t.density)
+    let dir = theme_direction(t)
+    let disabled: Vec<bool> = []
+    for i in 0..options.len() { disabled.push(options[i].disabled) }
+    let first_idx = roving_first(disabled.view_of())
+    let last_idx = roving_last(disabled.view_of())
+    let box = ui.Box {
+        w: if horizontal { .Hug } else { .Fill },
+        gap: if horizontal { SPACE_MD } else { SPACE_XS },
+        align: .Start,
+        style: v.style(ui.Style { direction: dir })
+    }
+    let root = if horizontal { v.open_row(key, box) } else { v.open_col(key, box) }
+    defer v.end(move root)
+    for i in 0..options.len() {
+        let opt = options[i]
+        let is_sel = i == selected && !opt.disabled
+        let ring_edge = if opt.disabled { color(t.border) } else if is_sel { color(t.accent) } else { color(t.muted) }
+        let ring_bg = if opt.disabled { color(t.raised) } else { color(t.panel) }
+        let item_st = v.style(ui.Style {
+            radius: m.radius, pad: ui.Insets.xy(SPACE_XS, 4.0),
+            hover_bg: .Some(if opt.disabled { ui.Color.clear() } else { color(t.raised).with_alpha(0.6) }),
+            focus_for: if opt.disabled { ui.Id.none() } else { v.scope_id().child(opt.key) },
+            direction: dir
+        })
+        v.row(opt.key, ui.Box { w: if horizontal { .Hug } else { .Fill }, min_h: m.height, align: .Center, gap: SPACE_SM, style: item_st }) { mut v =>
+            v.row("ring", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center,
+                style: v.style(ui.Style { bg: .Some(ring_bg), border: .Some(ring_edge), border_w: 1.5, radius: 9.0 }) }) { mut v =>
+                if is_sel {
+                    v.rect("dot", ui.Box { w: .Fixed { pt: 8.0 }, h: .Fixed { pt: 8.0 },
+                        style: v.style(ui.Style { bg: .Some(color(t.accent)), radius: 4.0 }) })
+                }
+            }
+            v.col("copy", ui.Box { w: if horizontal { .Hug } else { .Fill }, gap: 2.0 }) { mut v =>
+                text(mut v, "label", opt.label, t, Text { size: m.font_pt, muted: opt.disabled, strong: is_sel })
+                if !opt.detail.is_empty() {
+                    text(mut v, "detail", opt.detail, t, Text { size: META_SIZE, muted: true, fill: !horizontal })
+                }
+            }
+        }
+        if !opt.disabled {
+            v.on_click(on_select(i))
+            v.on_key(.Space, ui.Mods {}, on_select(i))
+            v.on_key(.Enter, ui.Mods {}, on_select(i))
+            if roving_horizontal(i, .Left, dir, disabled.view_of(), true) is .Some(left_i) {
+                v.on_key(.Left, ui.Mods {}, on_select(left_i))
+            }
+            if roving_horizontal(i, .Right, dir, disabled.view_of(), true) is .Some(right_i) {
+                v.on_key(.Right, ui.Mods {}, on_select(right_i))
+            }
+            if roving_prev(i, disabled.view_of(), true) is .Some(prev_i) {
+                v.on_key(.Up, ui.Mods {}, on_select(prev_i))
+            }
+            if roving_next(i, disabled.view_of(), true) is .Some(next_i) {
+                v.on_key(.Down, ui.Mods {}, on_select(next_i))
+            }
+            if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_select(fi)) }
+            if last_idx is .Some(li) { v.on_key(.End, ui.Mods {}, on_select(li)) }
+        }
+        v.describe_radio(is_sel)
+        v.describe((if opt.disabled { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if is_sel { ui.SELECTED | ui.CHECKED } else { 0u8 }), opt.label)
+        v.describe_click_label(opt.label)
+    }
+}
+
+priv fn slider_fraction(val: f32, lo: f32, hi: f32) -> f32 {
+    if !val.is_finite() || !lo.is_finite() || !hi.is_finite() || hi <= lo { return 0.0 }
+    std.f32.clamp((val - lo) / (hi - lo), 0.0, 1.0)
+}
+
+priv fn slider_snap(raw: f32, lo: f32, hi: f32, step: f32) -> f32 {
+    if !lo.is_finite() || !hi.is_finite() || hi <= lo { return lo }
+    let clamped = if raw.is_finite() { std.f32.clamp(raw, lo, hi) } else { lo }
+    if step.is_finite() && step > 0.0 {
+        let k = ((clamped - lo) / step).round()
+        std.f32.clamp(lo + k * step, lo, hi)
+    } else { clamped }
+}
+
+/// Custom themed single-value slider with responsive .Fill track, drag support and keyboard stepping.
+pub fn slider<Msg>(mut v: ui.View<Msg>, key: str, value: f32, min_v: f32, max_v: f32, t: Theme,
+    on_change: (f32) -> Msg, step: f32 = 0.0, disabled: bool = false, label: str = "") {
+    let lo = if min_v.is_finite() { min_v } else { 0.0 }
+    let hi = if max_v.is_finite() && max_v > lo { max_v } else { lo + 1.0 }
+    let cur = slider_snap(value, lo, hi, step)
+    let f = slider_fraction(cur, lo, hi)
+    let key_step = if step.is_finite() && step > 0.0 { step } else { (hi - lo) * 0.05 }
+    let dir = theme_direction(t)
+    let track_st = v.style(ui.Style { bg: .Some(color(t.border)), radius: 3.0, clip_children: true, direction: dir })
+    let fill_st = v.style(ui.Style { bg: .Some(color(if disabled { t.muted } else { t.accent })), radius: 3.0 })
+    let thumb_st = v.style(ui.Style {
+        bg: .Some(color(if disabled { t.raised } else { t.panel })),
+        border: .Some(color(if disabled { t.muted } else { t.accent })),
+        border_w: 2.0, radius: 9.0,
+        shadow_blur: 4.0, shadow_dy: 1.0, shadow_alpha: if t.dark { 0.35 } else { 0.16 }
+    })
+    v.stack(key, ui.Box { w: .Fill, h: .Fixed { pt: 28.0 },
+        style: v.style(ui.Style { focus_for: if disabled { ui.Id.none() } else { v.scope_id().child(key) }, direction: dir }) }) { mut v =>
+        v.col("track-wrap", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
+            if f <= 0.0 {
+                v.row("track", ui.Box { w: .Fill, h: .Fixed { pt: 6.0 }, style: track_st }) { mut v =>
+                    v.rect("fill", ui.Box { w: .Fixed { pt: 0.0 }, h: .Fill, style: fill_st })
+                }
+            } else if f >= 1.0 {
+                v.row("track", ui.Box { w: .Fill, h: .Fixed { pt: 6.0 }, style: track_st }) { mut v =>
+                    v.rect("fill", ui.Box { w: .Fill, h: .Fill, style: fill_st })
+                }
+            } else {
+                let cols: [ui.GridTrack; 2] = [.Fr { n: f }, .Fr { n: 1.0 - f }]
+                v.grid("track", ui.Box { w: .Fill, h: .Fixed { pt: 6.0 }, style: track_st }, cols) { mut v =>
+                    v.rect("fill", ui.Box { w: .Fill, h: .Fill, style: fill_st })
+                }
+            }
+        }
+        v.col("thumb-wrap", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
+            let cols: [ui.GridTrack; 3] = [.Fr { n: std.f32.max(0.0001, f) }, .Fixed { pt: 18.0 }, .Fr { n: std.f32.max(0.0001, 1.0 - f) }]
+            v.grid("pos", ui.Box { w: .Fill, h: .Fixed { pt: 18.0 }, style: v.style(ui.Style { direction: dir }) }, cols) { mut v =>
+                v.spacer("lead", .Fill, .Fill)
+                v.rect("thumb", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, style: thumb_st })
+                v.spacer("tail", .Fill, .Fill)
+            }
+        }
+    }
+    if !disabled {
+        let rtl = t.is_rtl()
+        v.on_drag { ev =>
+            if ev.kind == .Cancel || ev.rect.w <= 0.0 { return .None }
+            let raw_f = std.f32.clamp((ev.x - ev.rect.x) / ev.rect.w, 0.0, 1.0)
+            let frac = if rtl { 1.0 - raw_f } else { raw_f }
+            .Some(on_change(slider_snap(lo + frac * (hi - lo), lo, hi, step)))
+        }
+        let inc = slider_snap(cur + key_step, lo, hi, step)
+        let dec = slider_snap(cur - key_step, lo, hi, step)
+        v.on_key(.Right, ui.Mods {}, on_change(if rtl { dec } else { inc }))
+        v.on_key(.Left, ui.Mods {}, on_change(if rtl { inc } else { dec }))
+        v.on_key(.Up, ui.Mods {}, on_change(inc))
+        v.on_key(.Down, ui.Mods {}, on_change(dec))
+        v.on_key(.Home, ui.Mods {}, on_change(lo))
+        v.on_key(.End, ui.Mods {}, on_change(hi))
+    }
+    v.describe(if disabled { ui.DISABLED } else { 0u8 }, if label.is_empty() { "${cur.round().to_i64()}" } else { label })
+    v.describe_range(cur, lo, hi, !disabled, true)
+}
+
+/// Custom themed dual-handle range slider enforcing low <= high across drag and keyboard interactions.
+pub fn range_slider<Msg>(mut v: ui.View<Msg>, key: str, low: f32, high: f32, min_v: f32, max_v: f32, t: Theme,
+    on_change: (f32, f32) -> Msg, step: f32 = 0.0, disabled: bool = false, label: str = "") {
+    let lo = if min_v.is_finite() { min_v } else { 0.0 }
+    let hi = if max_v.is_finite() && max_v > lo { max_v } else { lo + 1.0 }
+    let a = slider_snap(low, lo, hi, step)
+    let b = slider_snap(high, lo, hi, step)
+    let cur_lo = std.f32.min(a, b)
+    let cur_hi = std.f32.max(a, b)
+    let f0 = slider_fraction(cur_lo, lo, hi)
+    let f1 = slider_fraction(cur_hi, lo, hi)
+    let key_step = if step.is_finite() && step > 0.0 { step } else { (hi - lo) * 0.05 }
+    let dir = theme_direction(t)
+    let rtl = t.is_rtl()
+    let f0_edge = std.f32.min(0.95, f0 + 0.02)
+    let track_st = v.style(ui.Style { bg: .Some(color(t.border)), radius: 3.0, clip_children: true, direction: dir })
+    let fill_st = v.style(ui.Style { bg: .Some(color(if disabled { t.muted } else { t.accent })), radius: 3.0 })
+    v.stack(key, ui.Box { w: .Fill, h: .Fixed { pt: 28.0 }, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        v.col("track-wrap", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
+            let cols: [ui.GridTrack; 3] = [
+                .Fr { n: std.f32.max(0.0001, f0) },
+                .Fr { n: std.f32.max(0.0001, f1 - f0) },
+                .Fr { n: std.f32.max(0.0001, 1.0 - f1) }
+            ]
+            v.grid("track", ui.Box { w: .Fill, h: .Fixed { pt: 6.0 }, style: track_st }, cols) { mut v =>
+                v.spacer("before", .Fill, .Fill)
+                v.rect("active", ui.Box { w: .Fill, h: .Fill, style: fill_st })
+                v.spacer("after", .Fill, .Fill)
+            }
+        }
+        v.col("thumbs-wrap", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
+            let cols: [ui.GridTrack; 5] = [
+                .Fr { n: std.f32.max(0.0001, f0) },
+                .Fixed { pt: 18.0 },
+                .Fr { n: std.f32.max(0.0001, f1 - f0) },
+                .Fixed { pt: 18.0 },
+                .Fr { n: std.f32.max(0.0001, 1.0 - f1) }
+            ]
+            v.grid("thumbs", ui.Box { w: .Fill, h: .Fixed { pt: 18.0 }, style: v.style(ui.Style { direction: dir }) }, cols) { mut v =>
+                v.spacer("lead", .Fill, .Fill)
+                let low_st = v.style(ui.Style {
+                    bg: .Some(color(if disabled { t.raised } else { t.panel })),
+                    border: .Some(color(if disabled { t.muted } else { t.accent })),
+                    border_w: 2.0, radius: 9.0,
+                    focus_for: if disabled { ui.Id.none() } else { v.scope_id().child("low") }
+                })
+                v.rect("low", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, style: low_st })
+                if !disabled {
+                    v.on_click(on_change(cur_lo, cur_hi))
+                    let lo_inc = std.f32.min(slider_snap(cur_lo + key_step, lo, hi, step), cur_hi)
+                    let lo_dec = slider_snap(cur_lo - key_step, lo, hi, step)
+                    v.on_key(.Right, ui.Mods {}, on_change(if rtl { lo_dec } else { lo_inc }, cur_hi))
+                    v.on_key(.Left, ui.Mods {}, on_change(if rtl { lo_inc } else { lo_dec }, cur_hi))
+                    v.on_key(.Up, ui.Mods {}, on_change(lo_inc, cur_hi))
+                    v.on_key(.Down, ui.Mods {}, on_change(lo_dec, cur_hi))
+                    v.on_key(.Home, ui.Mods {}, on_change(lo, cur_hi))
+                    v.on_key(.End, ui.Mods {}, on_change(cur_hi, cur_hi))
+                }
+                v.describe(if disabled { ui.DISABLED } else { 0u8 }, if label.is_empty() { tr(t, "Minimum", "最小值") } else { "$label min" })
+                v.describe_range(cur_lo, lo, cur_hi, !disabled, true)
+
+                v.spacer("mid", .Fill, .Fill)
+
+                let high_st = v.style(ui.Style {
+                    bg: .Some(color(if disabled { t.raised } else { t.panel })),
+                    border: .Some(color(if disabled { t.muted } else { t.accent })),
+                    border_w: 2.0, radius: 9.0,
+                    focus_for: if disabled { ui.Id.none() } else { v.scope_id().child("high") }
+                })
+                v.rect("high", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, style: high_st })
+                if !disabled {
+                    v.on_click(on_change(cur_lo, cur_hi))
+                    let hi_inc = slider_snap(cur_hi + key_step, lo, hi, step)
+                    let hi_dec = std.f32.max(slider_snap(cur_hi - key_step, lo, hi, step), cur_lo)
+                    v.on_key(.Right, ui.Mods {}, on_change(cur_lo, if rtl { hi_dec } else { hi_inc }))
+                    v.on_key(.Left, ui.Mods {}, on_change(cur_lo, if rtl { hi_inc } else { hi_dec }))
+                    v.on_key(.Up, ui.Mods {}, on_change(cur_lo, hi_inc))
+                    v.on_key(.Down, ui.Mods {}, on_change(cur_lo, hi_dec))
+                    v.on_key(.Home, ui.Mods {}, on_change(cur_lo, cur_lo))
+                    v.on_key(.End, ui.Mods {}, on_change(cur_lo, hi))
+                }
+                v.describe(if disabled { ui.DISABLED } else { 0u8 }, if label.is_empty() { tr(t, "Maximum", "最大值") } else { "$label max" })
+                v.describe_range(cur_hi, cur_lo, hi, !disabled, true)
+
+                v.spacer("tail", .Fill, .Fill)
+            }
+        }
+        if !disabled {
+            // Layer 1: full-width low drag surface (constant 1.0 * track_w, zero scale drift).
+            v.rect("drag-low", ui.Box { w: .Fill, h: .Fill })
+            v.on_drag { ev =>
+                if ev.kind == .Cancel || ev.rect.w <= 0.0 { return .None }
+                let raw_f = std.f32.clamp((ev.x - ev.rect.x) / ev.rect.w, 0.0, 1.0)
+                let frac = if rtl { 1.0 - raw_f } else { raw_f }
+                let target = slider_snap(lo + frac * (hi - lo), lo, hi, step)
+                .Some(on_change(std.f32.min(target, cur_hi), cur_hi))
+            }
+            // Layer 2: high drag surface starting at f0_edge (depends only on f0, which stays
+            // invariant throughout any high-handle drag, so track_w recovery never drifts).
+            let hi_span = 1.0 - f0_edge
+            let zones: [ui.GridTrack; 2] = [.Fr { n: f0_edge }, .Fr { n: hi_span }]
+            v.grid("drag-high-wrap", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { direction: dir }) }, zones) { mut v =>
+                v.spacer("pass-low", .Fill, .Fill)
+                v.rect("drag-high", ui.Box { w: .Fill, h: .Fill })
+                v.on_drag { ev =>
+                    if ev.kind == .Cancel || ev.rect.w <= 0.0 { return .None }
+                    let track_w = ev.rect.w / hi_span
+                    let frac = if rtl {
+                        std.f32.clamp(1.0 - (ev.x - ev.rect.x) / track_w, 0.0, 1.0)
+                    } else {
+                        let track_x = ev.rect.x - f0_edge * track_w
+                        std.f32.clamp((ev.x - track_x) / track_w, 0.0, 1.0)
+                    }
+                    let target = slider_snap(lo + frac * (hi - lo), lo, hi, step)
+                    .Some(on_change(cur_lo, std.f32.max(target, cur_lo)))
+                }
+            }
+        }
+    }
+}
+
+/// One segment entry inside a themed segmented control.
+pub struct SegmentItem {
+    pub key: str
+    pub label: str
+    pub disabled: bool = false
+}
+
+/// Fully themed single-silhouette segmented control with roving focus, density scaling and responsive sizing.
+pub fn segmented_control<Msg>(mut v: ui.View<Msg>, key: str, items: [SegmentItem], selected: u64, t: Theme,
+    on_select: (u64) -> Msg, size: ControlSize = .Md, full: bool = false, available: f32 = 0.0) {
+    if items.is_empty() { return }
+    let m = control_metrics_for(size, t.density)
+    let dir = theme_direction(t)
+    let avail = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
+    let font = ui.Font { size_pt: m.font_pt, face: ui.FACE_MEDIUM }
+    let total_w: f32 = 4.0 + (items.len() - 1).to_f32() * 2.0
+    let disabled: Vec<bool> = []
+    for i in 0..items.len() {
+        disabled.push(items[i].disabled)
+        total_w += v.measure_text(items[i].label, font).ceil() + 2.0 * m.inset_x
+    }
+    let use_grid = full || (avail > 0.0 && total_w > avail)
+    let first_idx = roving_first(disabled.view_of())
+    let last_idx = roving_last(disabled.view_of())
+    let outer_st = v.style(ui.Style {
+        bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0,
+        radius: m.radius, pad: ui.Insets.all(2.0), direction: dir
+    })
+    let inner_r = std.f32.max(2.0, m.radius - 2.0)
+    let seg_h = std.f32.max(20.0, m.height - 4.0)
+    if use_grid {
+        let tracks: Vec<ui.GridTrack> = []
+        for _ in 0..items.len() { tracks.push(.Fr { n: 1.0 }) }
+        v.grid(key, ui.Box { w: .Fill, gap: 2.0, style: outer_st }, tracks.view_of()) { mut v =>
+            for i in 0..items.len() {
+                let item = items[i]
+                let is_sel = i == selected && !item.disabled
+                let base = if item.disabled { ui.Color.clear() } else if is_sel { color(t.accent_soft) } else { ui.Color.clear() }
+                let edge = if is_sel { color(t.accent) } else { ui.Color.clear() }
+                let ink = if item.disabled { t.muted } else if is_sel { t.accent } else { t.text }
+                let st = v.style(ui.Style {
+                    bg: .Some(base), color: .Some(color(ink)), font,
+                    radius: inner_r, border: .Some(edge), border_w: 1.0,
+                    pad: ui.Insets.xy(SPACE_SM, 0.0), text_trim: .Cap, text_align: .Some(.Center),
+                    hover_bg: .Some(if item.disabled { base } else if is_sel { color(t.accent_soft) } else { color(t.panel).with_alpha(0.6) }),
+                    pressed_bg: .Some(if item.disabled { base } else { color(t.accent_soft) }),
+                    focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.key) }
+                })
+                v.button_box(item.key, item.label, .Fill, .Fixed { pt: seg_h }, st, on_select(i))
+                if !item.disabled {
+                    if roving_horizontal(i, .Left, dir, disabled.view_of(), true) is .Some(li) { v.on_key(.Left, ui.Mods {}, on_select(li)) }
+                    if roving_horizontal(i, .Right, dir, disabled.view_of(), true) is .Some(ri) { v.on_key(.Right, ui.Mods {}, on_select(ri)) }
+                    if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_select(fi)) }
+                    if last_idx is .Some(ei) { v.on_key(.End, ui.Mods {}, on_select(ei)) }
+                }
+                v.describe((if item.disabled { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if is_sel { ui.SELECTED } else { 0u8 }), item.label)
+            }
+        }
+    } else {
+        v.row(key, ui.Box { w: .Hug, align: .Center, gap: 2.0, style: outer_st }) { mut v =>
+            for i in 0..items.len() {
+                let item = items[i]
+                let is_sel = i == selected && !item.disabled
+                let base = if item.disabled { ui.Color.clear() } else if is_sel { color(t.accent_soft) } else { ui.Color.clear() }
+                let edge = if is_sel { color(t.accent) } else { ui.Color.clear() }
+                let ink = if item.disabled { t.muted } else if is_sel { t.accent } else { t.text }
+                let st = v.style(ui.Style {
+                    bg: .Some(base), color: .Some(color(ink)), font,
+                    radius: inner_r, border: .Some(edge), border_w: 1.0,
+                    pad: ui.Insets.xy(m.inset_x, 0.0), text_trim: .Cap, text_align: .Some(.Center),
+                    hover_bg: .Some(if item.disabled { base } else if is_sel { color(t.accent_soft) } else { color(t.panel).with_alpha(0.6) }),
+                    pressed_bg: .Some(if item.disabled { base } else { color(t.accent_soft) }),
+                    focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.key) }
+                })
+                v.button_box(item.key, item.label, .Hug, .Fixed { pt: seg_h }, st, on_select(i))
+                if !item.disabled {
+                    if roving_horizontal(i, .Left, dir, disabled.view_of(), true) is .Some(li) { v.on_key(.Left, ui.Mods {}, on_select(li)) }
+                    if roving_horizontal(i, .Right, dir, disabled.view_of(), true) is .Some(ri) { v.on_key(.Right, ui.Mods {}, on_select(ri)) }
+                    if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_select(fi)) }
+                    if last_idx is .Some(ei) { v.on_key(.End, ui.Mods {}, on_select(ei)) }
+                }
+                v.describe((if item.disabled { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if is_sel { ui.SELECTED } else { 0u8 }), item.label)
+            }
+        }
+    }
+}
+
+/// Semantic tone for inline alert banners.
+@derive(Copy, Eq)
+pub enum AlertTone { Info, Success, Warning, Danger }
+
+/// Inline contextual alert banner with semantic icon, title, body and optional action/dismiss controls.
+pub fn alert_banner<Msg>(mut v: ui.View<Msg>, key: str, tone: AlertTone, title: str, body: str, t: Theme,
+    action_label: str = "", move on_action: Option<Msg> = .None, move on_dismiss: Option<Msg> = .None) {
+    let (bg, ink, glyph): (u32, u32, IconGlyph) = match tone {
+        .Info => (t.accent_soft, t.accent, .Info)
+        .Success => (t.success_soft, t.success, .Success)
+        .Warning => (t.warning_soft, t.warning, .Warning)
+        .Danger => (t.danger_soft, t.danger, .Error)
+    }
+    v.row(key, ui.Box { w: .Fill, align: .Center, gap: SPACE_MD, pad: ui.Insets.all(SPACE_MD),
+        style: v.style(ui.Style { bg: .Some(color(bg)), border: .Some(color(ink)), border_w: 1.0,
+            radius: CONTROL_RADIUS, direction: theme_direction(t) }) }) { mut v =>
+        icon(mut v, "icon", glyph, 18.0, ink)
+        v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+            if !title.is_empty() { text(mut v, "title", title, t, Text { strong: true, fill: true }) }
+            if !body.is_empty() { text(mut v, "body", body, t, Text { size: META_SIZE, fill: true }) }
+        }
+        if move on_action is .Some(act_msg) {
+            if !action_label.is_empty() {
+                action(mut v, "action", action_label, t, Action { kind: .Outline, size: .Sm }, move act_msg)
+            }
+        }
+        if move on_dismiss is .Some(dis_msg) {
+            icon_button(mut v, "dismiss", .Close, tr(t, "Dismiss", "关闭"), t, Action { kind: .Ghost, size: .Sm }, move dis_msg)
+        }
+    }
+    v.describe_live_polite()
+}
+
+/// Removable and/or selectable inline chip reusing BadgeTone semantics.
+pub fn tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t: Theme,
+    selected: bool = false, move on_select: Option<Msg> = .None, move on_remove: Option<Msg> = .None) {
+    let (bg, ink) = badge_colors(tone, t)
+    let edge = if selected { color(t.accent) } else { color(t.border) }
+    let has_rem = on_remove.is_some()
+    v.row(key, ui.Box { w: .Hug, min_h: 24.0, align: .Center, gap: SPACE_XS,
+        pad: ui.Insets { left: SPACE_SM, top: 2.0, right: if has_rem { 4.0 } else { SPACE_SM }, bottom: 2.0, specified: true },
+        style: v.style(ui.Style { bg: .Some(color(bg)), border: .Some(edge), border_w: 1.0,
+            radius: INSET_RADIUS, direction: theme_direction(t) }) }) { mut v =>
+        if move on_select is .Some(sel_msg) {
+            v.row("select", ui.Box { w: .Hug, min_h: 20.0, align: .Center,
+                style: v.style(ui.Style { radius: INSET_RADIUS, focus_for: v.scope_id().child("select") }) }) { mut v =>
+                text(mut v, "label", label, t, Text { size: 12.0, strong: true, ink: .Some(ink) })
+            }
+            v.on_click(move sel_msg)
+            v.describe(ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }), label)
+            v.describe_click_label(label)
+        } else {
+            text(mut v, "label", label, t, Text { size: 12.0, strong: true, ink: .Some(ink) })
+        }
+        if move on_remove is .Some(rem_msg) {
+            let rem_st = v.style(ui.Style {
+                radius: INSET_RADIUS, hover_bg: .Some(color(t.border).with_alpha(0.45)),
+                focus_for: v.scope_id().child("remove")
+            })
+            v.row("remove", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center, style: rem_st }) { mut v =>
+                icon(mut v, "close", .Close, 10.0, ink)
+            }
+            v.on_click(move rem_msg)
+            v.describe_click_label(tr(t, "Remove $label", "移除 $label"))
+        }
+    }
+}
+
+/// Display and interaction options for an inline themed link.
+@derive(Copy)
+pub struct LinkSpec {
+    pub external: bool = false
+    pub disabled: bool = false
+    pub size: f32 = BODY_SIZE
+}
+
+/// Themed inline actionable link with optional external indicator and disabled state.
+pub fn link<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, t: Theme, move on_open: Msg,
+    spec: LinkSpec = LinkSpec {}) {
+    let ink = if spec.disabled { t.muted } else { t.accent }
+    let pt = if spec.size.is_finite() && spec.size > 0.0 { spec.size } else { BODY_SIZE }
+    let st = v.style(ui.Style {
+        radius: INSET_RADIUS, pad: ui.Insets.xy(SPACE_XS, 2.0),
+        hover_bg: .Some(if spec.disabled { ui.Color.clear() } else { color(t.accent_soft) }),
+        focus_for: if spec.disabled { ui.Id.none() } else { v.scope_id().child(key) },
+        direction: theme_direction(t)
+    })
+    v.row(key, ui.Box { w: .Hug, min_h: 24.0, align: .Center, gap: SPACE_XS, style: st }) { mut v =>
+        text(mut v, "label", label, t, Text { size: pt, strong: true, ink: .Some(ink) })
+        if spec.external { icon(mut v, "ext", .ExternalLink, std.f32.max(12.0, pt - 1.0), ink) }
+    }
+    if !spec.disabled {
+        v.on_click(on_open.clone())
+        v.on_key(.Enter, ui.Mods {}, on_open.clone())
+        v.on_key(.Space, ui.Mods {}, move on_open)
+    }
+    v.describe(if spec.disabled { ui.DISABLED } else { 0u8 }, label)
+    v.describe_click_label(label)
+}
+
+priv fn card_header<Msg>(mut v: ui.View<Msg>, title: str, subtitle: str, t: Theme) {
+    if title.is_empty() && subtitle.is_empty() { return }
+    v.col("header", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+        if !title.is_empty() { text(mut v, "title", title, t, Text { size: SECTION_SIZE, strong: true, fill: true }) }
+        if !subtitle.is_empty() { text(mut v, "subtitle", subtitle, t, Text { size: META_SIZE, muted: true, fill: true }) }
+    }
+    divider(mut v, "header-rule", t, false)
+}
+
+/// Purposeful bordered or flat card container with optional header and body closure.
+pub fn card<Msg>(mut v: ui.View<Msg>, key: str, title: str, subtitle: str, t: Theme,
+    bordered: bool = true, body: (mut ui.View<Msg>) -> ()) {
+    let st = if bordered {
+        v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS })
+    } else {
+        v.style(ui.Style { bg: .Some(color(t.panel)), radius: SURFACE_RADIUS })
+    }
+    let root = v.open_col(key, ui.Box { w: .Fill, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG), style: st })
+    defer v.end(move root)
+    card_header(mut v, title, subtitle, t)
+    let inner = v.open_col("body", ui.Box { w: .Fill, gap: SPACE_SM })
+    defer v.end(move inner)
+    body(mut v)
+}
+
+/// Card container with header, body and a separated footer slot.
+pub fn card_with_footer<Msg>(mut v: ui.View<Msg>, key: str, title: str, subtitle: str, t: Theme,
+    bordered: bool, body: (mut ui.View<Msg>) -> (), footer: (mut ui.View<Msg>) -> ()) {
+    let st = if bordered {
+        v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, radius: SURFACE_RADIUS })
+    } else {
+        v.style(ui.Style { bg: .Some(color(t.panel)), radius: SURFACE_RADIUS })
+    }
+    let root = v.open_col(key, ui.Box { w: .Fill, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG), style: st })
+    defer v.end(move root)
+    card_header(mut v, title, subtitle, t)
+    let inner = v.open_col("body", ui.Box { w: .Fill, gap: SPACE_SM })
+    body(mut v)
+    v.end(move inner)
+    divider(mut v, "footer-rule", t, false)
+    let foot = v.open_row("footer", ui.Box { w: .Fill, gap: SPACE_SM, align: .Center, justify: .End,
+        style: v.style(ui.Style { direction: theme_direction(t) }) })
+    defer v.end(move foot)
+    footer(mut v)
+}
+
+/// Reusable cause-driven empty state with icon, title, explanatory copy and optional CTA.
+pub fn empty_state<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, title: str, body: str, t: Theme,
+    cta_label: str = "", move on_cta: Option<Msg> = .None) {
+    v.col(key, ui.Box { w: .Fill, align: .Center, gap: SPACE_SM, pad: ui.Insets.all(SPACE_XL) }) { mut v =>
+        v.row("badge", ui.Box { w: .Fixed { pt: 44.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center,
+            style: v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, radius: 22.0 }) }) { mut v =>
+            icon(mut v, "glyph", glyph, 22.0, t.muted)
+        }
+        if !title.is_empty() { text(mut v, "title", title, t, Text { size: SECTION_SIZE, strong: true }) }
+        if !body.is_empty() { text(mut v, "body", body, t, Text { muted: true }) }
+        if move on_cta is .Some(msg) {
+            if !cta_label.is_empty() {
+                action(mut v, "cta", cta_label, t, Action { kind: .Primary }, move msg)
+            }
+        }
+    }
+}
+
+/// Stateless non-blocking floating tooltip surface rendered in the native overlay layer.
+pub fn tooltip_box<Msg>(mut v: ui.View<Msg>, key: str, text_value: str, t: Theme, shortcut: str = "") {
+    let outer = v.open_col(key, ui.Box { w: .Hug, h: .Hug,
+        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: theme_direction(t) }) })
+    defer v.end(move outer)
+    let surf = v.open_row("surface", ui.Box { w: .Hug, max_w: 280.0, align: .Center, gap: SPACE_SM,
+        pad: ui.Insets.xy(SPACE_SM, 6.0), style: overlay_surface_style(mut v, t, false) })
+    defer v.end(move surf)
+    text(mut v, "label", text_value, t, Text { size: META_SIZE })
+    if !shortcut.is_empty() { kbd(mut v, "kbd", shortcut, t) }
+}
+
+/// Stateless non-blocking floating hover card surface rendered in the native overlay layer.
+pub fn hover_card<Msg>(mut v: ui.View<Msg>, key: str, title: str, t: Theme, max_w: f32 = 300.0, body: (mut ui.View<Msg>) -> ()) {
+    let mw = if max_w.is_finite() && max_w > 0.0 { max_w } else { 300.0 }
+    let outer = v.open_col(key, ui.Box { w: .Hug, h: .Hug,
+        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: theme_direction(t) }) })
+    defer v.end(move outer)
+    let surf = v.open_col("surface", ui.Box { w: .Hug, min_w: 200.0, max_w: mw, gap: SPACE_SM,
+        pad: ui.Insets.all(SPACE_MD), style: overlay_surface_style(mut v, t, false) })
+    defer v.end(move surf)
+    if !title.is_empty() {
+        text(mut v, "title", title, t, Text { strong: true, fill: true })
+        divider(mut v, "rule", t, false)
+    }
+    body(mut v)
+}
+
 /// Compact desktop workspace status bar separating leading context and trailing indicators.
 pub fn status_line<Msg>(mut v: ui.View<Msg>, key: str, leading: [str], trailing: [str], t: Theme, available: f32 = 0.0) {
-    let width = if available.is_finite() && available > 0.0 { available } else { v.width() }
+    let width = if available.is_finite() && available > 0.0 { available } else { v.vp().w }
     let compact = width < 520.0
     let box = ui.Box {
         min_h: 32.0, gap: if compact { SPACE_XS } else { SPACE_MD },

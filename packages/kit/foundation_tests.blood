@@ -101,3 +101,401 @@ test "theme locale defaults to English and switches without altering appearance 
     assert dark_zh.locale == .Zh && dark_zh.dark
     assert dark_zh.with_locale(.En).dark && dark_zh.with_locale(.En).locale == .En
 }
+
+test "theme high contrast, density, RTL, motion preference, accent and tr_lookup" {
+    let base = theme(false)
+    assert base.density == .Default && !base.is_rtl() && !base.is_reduced_motion() && !base.is_high_contrast()
+    assert theme_direction(base) == .LeftToRight
+    assert motion_pref(base) == .Full
+
+    let custom = base
+        .with_density(.Compact)
+        .with_rtl(true)
+        .with_reduced_motion(true)
+        .with_accent(0x114488, 0xffffff, 0xdde8f8)
+    assert custom.density == .Compact && custom.is_rtl() && custom.is_reduced_motion() && !custom.is_high_contrast()
+    assert custom.accent == 0x114488 && custom.on_accent == 0xffffff && custom.accent_soft == 0xdde8f8
+    assert theme_direction(custom) == .RightToLeft
+    assert motion_pref(custom) == .Reduced
+
+    let hc_light = theme_high_contrast(false)
+    let hc_dark = theme_high_contrast(true, .Zh)
+    assert hc_light.is_high_contrast() && !hc_light.dark && hc_light.locale == .En
+    assert hc_dark.is_high_contrast() && hc_dark.dark && hc_dark.locale == .Zh
+    assert ui.tokens.meets_aaa(hc_light.text, hc_light.panel)
+    assert ui.tokens.meets_aaa(hc_light.muted, hc_light.raised)
+    assert ui.tokens.meets_aaa(hc_light.accent, hc_light.accent_soft)
+    assert ui.tokens.meets_aaa(hc_light.on_accent, hc_light.accent)
+    assert ui.tokens.meets_aaa(hc_dark.text, hc_dark.panel)
+    assert ui.tokens.meets_aaa(hc_dark.muted, hc_dark.raised)
+    assert ui.tokens.meets_aaa(hc_dark.accent, hc_dark.accent_soft)
+    assert ui.tokens.meets_aaa(hc_dark.on_accent, hc_dark.accent)
+
+    // Density metrics scale monotonically and control_metrics delegates to .Default.
+    let c_sm = control_metrics_for(.Sm, .Compact)
+    let d_sm = control_metrics_for(.Sm, .Default)
+    let g_sm = control_metrics_for(.Sm, .Comfortable)
+    let c_md = control_metrics_for(.Md, .Compact)
+    let d_md = control_metrics_for(.Md, .Default)
+    let g_md = control_metrics_for(.Md, .Comfortable)
+    let c_lg = control_metrics_for(.Lg, .Compact)
+    let d_lg = control_metrics_for(.Lg, .Default)
+    let g_lg = control_metrics_for(.Lg, .Comfortable)
+    assert d_sm.height == control_metrics(.Sm).height
+    assert d_md.height == control_metrics(.Md).height
+    assert d_lg.height == control_metrics(.Lg).height
+    assert c_sm.height < d_sm.height && d_sm.height < g_sm.height
+    assert c_md.height < d_md.height && d_md.height < g_md.height
+    assert c_lg.height < d_lg.height && d_lg.height < g_lg.height
+    assert c_sm.height < c_md.height && c_md.height < c_lg.height
+
+    // Extensible translation lookup with fallback.
+    let table: [CopyEntry; 2] = [
+        CopyEntry { key: "save", en: "Save draft", zh: "保存草稿" },
+        CopyEntry { key: "close", en: "Dismiss", zh: "关闭" }
+    ]
+    assert tr_lookup(hc_light, table, "save", "Save", "保存") == "Save draft"
+    assert tr_lookup(hc_dark, table, "save", "Save", "保存") == "保存草稿"
+    assert tr_lookup(hc_light, table, "missing", "Fallback", "回退") == "Fallback"
+    assert tr_lookup(hc_dark, table, "missing", "Fallback", "回退") == "回退"
+    let empty: [CopyEntry; 0] = []
+    assert tr_lookup(hc_light, empty, "save", "Default", "默认") == "Default"
+}
+
+@derive(Copy)
+priv struct SurfaceProgressProbe {
+    density: Density = .Default
+    reduced_motion: bool = false
+    fraction: f32 = 0.5
+}
+
+impl ui.App<ProbeMsg> for SurfaceProgressProbe {
+    fn draw(s: SurfaceProgressProbe, mut v: ui.View<ProbeMsg>) {
+        let t = theme(false).with_density(s.density).with_reduced_motion(s.reduced_motion)
+        v.col("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.col("root", ui.Box { w: .Fixed { pt: 240.0 }, gap: SPACE_SM }) { mut v =>
+                surface(mut v, "plain", t, ui.Box { pad: ui.Insets.all(SPACE_SM) }) { mut v =>
+                    action(mut v, "btn", "Apply", t, Action {}, .Press)
+                }
+                surface(mut v, "bordered", t, ui.Box { pad: ui.Insets.all(SPACE_SM) }, true) { mut v =>
+                    text(mut v, "lbl", "Bordered", t, Text {})
+                }
+                progress(mut v, "p_fill", s.fraction, t)
+                progress(mut v, "p_fixed", s.fraction, t, 120.0, .Success)
+                progress(mut v, "p_zero", 0.0, t, 0.0, .Warning)
+                progress(mut v, "p_full", 1.5, t, 0.0, .Danger)
+                progress(mut v, "p_nan", 0.0 / 0.0, t)
+                progress_indeterminate(mut v, "p_ind_fill", t, .Accent)
+                progress_indeterminate(mut v, "p_ind_fixed", t, .Danger, 160.0)
+            }
+        }
+    }
+    fn on(mut _s: SurfaceProgressProbe, _msg: ProbeMsg, mut _cmds: ui.Cmds<ProbeMsg>) {}
+}
+
+test "surface bordered, density action height, responsive progress and indeterminate modes" {
+    let scene = ui.Scene.open<ProbeMsg>(128, 400.0, 400.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let model = SurfaceProgressProbe { density: .Compact, reduced_motion: false, fraction: 0.5 }
+    let _ = scene.step_outline(model, mut shell, ui.OutlineText {})
+    let root = ui.key("stage").child("root")
+    let .Some(plain_r) = scene.rect_of(root.child("plain")) else { assert false; return }
+    let .Some(bordered_r) = scene.rect_of(root.child("bordered")) else { assert false; return }
+    let .Some(btn_compact) = scene.rect_of(root.child("plain").child("btn")) else { assert false; return }
+    assert plain_r.w == 240.0 && bordered_r.w == 240.0
+    assert btn_compact.h == control_metrics_for(.Md, .Compact).height
+
+    // Responsive .Fill progress fills its 240pt container and splits at 50%.
+    let .Some(fill_track) = scene.rect_of(root.child("p_fill")) else { assert false; return }
+    let .Some(fill_done) = scene.rect_of(root.child("p_fill").child("completed")) else { assert false; return }
+    let .Some(fixed_track) = scene.rect_of(root.child("p_fixed")) else { assert false; return }
+    let .Some(fixed_done) = scene.rect_of(root.child("p_fixed").child("completed")) else { assert false; return }
+    let .Some(zero_done) = scene.rect_of(root.child("p_zero").child("completed")) else { assert false; return }
+    let .Some(full_done) = scene.rect_of(root.child("p_full").child("completed")) else { assert false; return }
+    let .Some(nan_done) = scene.rect_of(root.child("p_nan").child("completed")) else { assert false; return }
+    let .Some(ind_fill) = scene.rect_of(root.child("p_ind_fill")) else { assert false; return }
+    let .Some(ind_fixed) = scene.rect_of(root.child("p_ind_fixed")) else { assert false; return }
+    assert fill_track.w == 240.0 && std.f32.abs(fill_done.w - 120.0) <= 1.0
+    assert fixed_track.w == 120.0 && std.f32.abs(fixed_done.w - 60.0) <= 1.0
+    assert zero_done.w == 0.0 && full_done.w == 240.0 && nan_done.w == 0.0
+    assert ind_fill.w == 240.0 && ind_fixed.w == 160.0
+
+    // Verify ui.lint_layout with check_viewport_read: true reports zero findings for progress_indeterminate.
+    let cfg = ui.LayoutLintConfig {
+        viewport: ui.Rect.new(0.0, 0.0, 400.0, 400.0),
+        theme: .Light,
+        check_viewport_read: true,
+        check_text_below_6pt: true
+    }
+    assert ui.lint_layout(scene, cfg).is_empty()
+
+    // Switch to Comfortable density + reduced_motion static indeterminate bar.
+    model.density = .Comfortable
+    model.reduced_motion = true
+    scene.invalidate()
+    let _ = scene.step_outline(model, mut shell, ui.OutlineText {})
+    let .Some(btn_comf) = scene.rect_of(root.child("plain").child("btn")) else { assert false; return }
+    let .Some(ind_static_bar) = scene.rect_of(root.child("p_ind_fill").child("bar")) else { assert false; return }
+    assert btn_comf.h == control_metrics_for(.Md, .Comfortable).height
+    assert ind_static_bar.w > 0.0 && ind_static_bar.w < 240.0
+}
+
+@derive(Copy)
+priv struct OverlayProbe {
+    modal_open: bool = true
+    float_open: bool = false
+    bg_clicks: u64 = 0
+    inner_clicks: u64 = 0
+    dismisses: u64 = 0
+}
+@derive(Copy)
+priv enum OverlayMsg { BgClick, InnerClick, Dismiss }
+
+impl ui.App<OverlayMsg> for OverlayProbe {
+    fn draw(s: OverlayProbe, mut v: ui.View<OverlayMsg>) {
+        let t = theme(false)
+        v.stack("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.col("base", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(SPACE_LG) }) { mut v =>
+                action(mut v, "bg-btn", "Background", t, Action {}, .BgClick)
+            }
+            if s.modal_open {
+                overlay_backdrop(mut v, "ov", t, .Dismiss) { mut v =>
+                    v.col("card", ui.Box { w: .Fixed { pt: 220.0 }, gap: SPACE_SM, pad: ui.Insets.all(SPACE_LG),
+                        style: overlay_surface_style(mut v, t) }) { mut v =>
+                        text(mut v, "body-text", "Dialog body", t, Text { fill: true })
+                        action(mut v, "inner-btn", "Confirm", t, Action { kind: .Primary }, .InnerClick)
+                    }
+                }
+            }
+            if s.float_open {
+                overlay_floating(mut v, "toast-layer", t) { mut v =>
+                    v.col("toast", ui.Box { pad: ui.Insets.all(SPACE_SM), style: overlay_surface_style(mut v, t, false) }) { mut v =>
+                        text(mut v, "msg", "Saved", t, Text {})
+                    }
+                }
+            }
+        }
+    }
+    fn on(mut s: OverlayProbe, msg: OverlayMsg, mut _cmds: ui.Cmds<OverlayMsg>) {
+        match msg {
+            .BgClick => s.bg_clicks += 1
+            .InnerClick => s.inner_clicks += 1
+            .Dismiss => { s.dismisses += 1; s.modal_open = false }
+        }
+    }
+}
+
+test "overlay_backdrop blocks background, absorbs inner clicks, dismisses on scrim click and Escape" {
+    let m = OverlayProbe { modal_open: true, float_open: false }
+    let scene = ui.Scene.open<OverlayMsg>(128, 500.0, 400.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let stage = ui.key("stage")
+    let .Some(bg_btn) = scene.rect_of(stage.child("base").child("bg-btn")) else { assert false; return }
+    let .Some(card) = scene.rect_of(stage.child("ov").child("center").child("content").child("card")) else { assert false; return }
+    let .Some(inner_btn) = scene.rect_of(stage.child("ov").child("center").child("content").child("card").child("inner-btn")) else { assert false; return }
+    let .Some(body_txt) = scene.rect_of(stage.child("ov").child("center").child("content").child("card").child("body-text")) else { assert false; return }
+
+    // 1. Clicking inside the foreground card's passive text must NOT dismiss the overlay.
+    let tx = body_txt.x + body_txt.w * 0.5
+    let ty = body_txt.y + body_txt.h * 0.5
+    scene.input(mut m, .Down { x: tx, y: ty })
+    scene.input(mut m, .Up { x: tx, y: ty })
+    assert m.modal_open && m.dismisses == 0 && m.bg_clicks == 0
+
+    // 2. Clicking the inner button fires InnerClick, not Dismiss.
+    let ix = inner_btn.x + inner_btn.w * 0.5
+    let iy = inner_btn.y + inner_btn.h * 0.5
+    scene.input(mut m, .Down { x: ix, y: iy })
+    scene.input(mut m, .Up { x: ix, y: iy })
+    assert m.inner_clicks == 1 && m.modal_open && m.dismisses == 0
+
+    // 3. Clicking over the background button while overlay is open hits the scrim (dismisses), NOT bg-btn.
+    let bx = bg_btn.x + bg_btn.w * 0.5
+    let by = bg_btn.y + bg_btn.h * 0.5
+    assert bx < card.x || by < card.y
+    scene.input(mut m, .Down { x: bx, y: by })
+    scene.input(mut m, .Up { x: bx, y: by })
+    assert !m.modal_open && m.dismisses == 1 && m.bg_clicks == 0
+
+    // 4. Reopen and verify Escape key dismisses without needing focus inside the overlay.
+    m.modal_open = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .Escape })
+    assert !m.modal_open && m.dismisses == 2
+
+    // 5. Non-blocking overlay_floating allows clicking underlying background controls.
+    m.float_open = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(bg_after) = scene.rect_of(stage.child("base").child("bg-btn")) else { assert false; return }
+    let ax = bg_after.x + bg_after.w * 0.5
+    let ay = bg_after.y + bg_after.h * 0.5
+    scene.input(mut m, .Down { x: ax, y: ay })
+    scene.input(mut m, .Up { x: ax, y: ay })
+    assert m.bg_clicks == 1
+}
+
+@derive(Copy)
+priv struct TextFitProbe { checked: bool = false }
+
+impl ui.App<ProbeMsg> for TextFitProbe {
+    fn draw(_s: TextFitProbe, mut v: ui.View<ProbeMsg>) {
+        let font = ui.Font { size_pt: BODY_SIZE }
+        let short = text_fit(mut v, "Hello", 200.0, font)
+        let long_ascii = "A very long desktop filename that cannot fit inside a narrow column"
+        let fit_ascii = text_fit(mut v, long_ascii, 80.0, font)
+        let cjk = "这是一个非常长的中文标题用于测试安全截断行为"
+        let fit_cjk = text_fit(mut v, cjk, 70.0, font)
+        let ok = short == "Hello"
+            && text_fit(mut v, "", 100.0, font) == ""
+            && text_fit(mut v, "Hello", 0.0, font) == ""
+            && text_fit(mut v, "Hello", -5.0, font) == ""
+            && text_fit(mut v, "Hello", 0.0 / 0.0, font) == ""
+            && !fit_ascii.is_empty() && fit_ascii.ends_with("…") && v.measure_text(fit_ascii, font) <= 80.0
+            && !fit_cjk.is_empty() && fit_cjk.ends_with("…") && v.measure_text(fit_cjk, font) <= 70.0
+        if ok {
+            v.spacer("passed", .Fixed { pt: 10.0 }, .Fixed { pt: 10.0 })
+        } else {
+            v.spacer("failed", .Fixed { pt: 10.0 }, .Fixed { pt: 10.0 })
+        }
+    }
+    fn on(mut _s: TextFitProbe, _msg: ProbeMsg, mut _cmds: ui.Cmds<ProbeMsg>) {}
+}
+
+test "text_fit truncates ASCII and CJK cleanly at grapheme boundaries" {
+    let scene = ui.Scene.open<ProbeMsg>(32, 300.0, 120.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(TextFitProbe {}, mut shell, ui.OutlineText {})
+    assert scene.rect_of(ui.key("passed")).is_some()
+}
+
+test "roving focus handles wrapping, disabled skipping, all-disabled, RTL mirroring and 2D grids" {
+    let empty: [bool; 0] = []
+    assert roving_first(empty).is_none()
+    assert roving_last(empty).is_none()
+    assert roving_next(0, empty).is_none()
+    assert roving_prev(0, empty).is_none()
+
+    let all_off: [bool; 3] = [true, true, true]
+    assert roving_first(all_off).is_none()
+    assert roving_last(all_off).is_none()
+    assert roving_next(0, all_off, true).is_none()
+    assert roving_prev(0, all_off, true).is_none()
+
+    let mixed: [bool; 5] = [true, false, true, false, true]
+    assert roving_first(mixed) == .Some(1u64)
+    assert roving_last(mixed) == .Some(3u64)
+    assert roving_next(1, mixed, true) == .Some(3u64)
+    assert roving_next(3, mixed, true) == .Some(1u64)
+    assert roving_next(3, mixed, false).is_none()
+    assert roving_prev(3, mixed, true) == .Some(1u64)
+    assert roving_prev(1, mixed, true) == .Some(3u64)
+    assert roving_prev(1, mixed, false).is_none()
+
+    // Single enabled item wraps back to itself when wrap=true, None when wrap=false.
+    let single: [bool; 3] = [true, false, true]
+    assert roving_next(1, single, true) == .Some(1u64)
+    assert roving_prev(1, single, true) == .Some(1u64)
+    assert roving_next(1, single, false).is_none()
+    assert roving_prev(1, single, false).is_none()
+
+    // Horizontal RTL mirroring.
+    let all_on: [bool; 4] = [false, false, false, false]
+    assert roving_horizontal(1, .Right, .LeftToRight, all_on, true) == .Some(2u64)
+    assert roving_horizontal(1, .Left, .LeftToRight, all_on, true) == .Some(0u64)
+    assert roving_horizontal(1, .Right, .RightToLeft, all_on, true) == .Some(0u64)
+    assert roving_horizontal(1, .Left, .RightToLeft, all_on, true) == .Some(2u64)
+    assert roving_horizontal(0, .Left, .LeftToRight, all_on, false).is_none()
+    assert roving_horizontal(0, .Right, .RightToLeft, all_on, false).is_none()
+
+    // 2D grid stepping: 3 columns, 8 items (ragged last row: 0,1,2 / 3,4,5 / 6,7), cell 4 disabled.
+    let grid_dis: [bool; 8] = [false, false, false, false, true, false, false, false]
+    assert roving_grid_step(0, 3, 8, 1, 0, grid_dis) == .Some(1u64)
+    assert roving_grid_step(2, 3, 8, 1, 0, grid_dis).is_none() // no row bleed
+    assert roving_grid_step(3, 3, 8, -1, 0, grid_dis).is_none() // left boundary
+    assert roving_grid_step(3, 3, 8, 1, 0, grid_dis) == .Some(5u64) // skips disabled 4
+    assert roving_grid_step(1, 3, 8, 0, 1, grid_dis) == .Some(7u64) // skips disabled 4 vertically
+    assert roving_grid_step(5, 3, 8, 0, 1, grid_dis).is_none() // ragged last row (idx 8 >= 8)
+    assert roving_grid_step(0, 0, 8, 1, 0, grid_dis).is_none()
+    assert roving_grid_step(9, 3, 8, 1, 0, grid_dis).is_none()
+    assert roving_grid_step(4, 3, 8, 0, 0, grid_dis).is_none()
+    assert roving_grid_step(1, 3, 8, 0, 0, grid_dis) == .Some(1u64)
+}
+
+test "safe_triangle_contains covers LTR, RTL, vertical corridors and rejects NaN or degenerate rects" {
+    let sub_right = Rect { x: 100.0, y: 50.0, w: 120.0, h: 100.0 }
+    let prev = Point { x: 50.0, y: 80.0 }
+    // Diagonal movement toward submenu stays inside safe corridor.
+    assert safe_triangle_contains(prev, Point { x: 75.0, y: 90.0 }, sub_right)
+    // Inside the submenu rect itself is safe.
+    assert safe_triangle_contains(prev, Point { x: 140.0, y: 100.0 }, sub_right)
+    // Moving straight down to sibling menu item exits corridor.
+    assert !safe_triangle_contains(prev, Point { x: 50.0, y: 125.0 }, sub_right)
+    // Moving left away from submenu exits corridor.
+    assert !safe_triangle_contains(prev, Point { x: 30.0, y: 80.0 }, sub_right)
+
+    // RTL submenu to the left.
+    let sub_left = Rect { x: 0.0, y: 50.0, w: 100.0, h: 100.0 }
+    assert safe_triangle_contains(Point { x: 150.0, y: 80.0 }, Point { x: 125.0, y: 95.0 }, sub_left)
+    assert !safe_triangle_contains(Point { x: 150.0, y: 80.0 }, Point { x: 170.0, y: 80.0 }, sub_left)
+
+    // Submenu below (menubar).
+    let sub_below = Rect { x: 40.0, y: 100.0, w: 120.0, h: 80.0 }
+    assert safe_triangle_contains(Point { x: 90.0, y: 60.0 }, Point { x: 100.0, y: 80.0 }, sub_below)
+    assert !safe_triangle_contains(Point { x: 90.0, y: 60.0 }, Point { x: 90.0, y: 40.0 }, sub_below)
+
+    // Degenerate rects and NaN/Inf inputs return false cleanly.
+    let nan = 0.0 / 0.0
+    assert !safe_triangle_contains(Point { x: nan, y: 80.0 }, Point { x: 75.0, y: 90.0 }, sub_right)
+    assert !safe_triangle_contains(prev, Point { x: 75.0, y: nan }, sub_right)
+    assert !safe_triangle_contains(prev, Point { x: 75.0, y: 90.0 }, Rect { x: 100.0, y: 50.0, w: 0.0, h: 100.0 })
+    assert !safe_triangle_contains(prev, Point { x: 75.0, y: 90.0 }, Rect { x: 100.0, y: 50.0, w: 120.0, h: -10.0 })
+    assert !safe_triangle_contains(prev, Point { x: 75.0, y: 90.0 }, Rect { x: nan, y: 50.0, w: 120.0, h: 100.0 })
+}
+
+test "toast queue caps and unbounded id_set helpers avoid bit-62 aliasing" {
+    let cfg = ToastQueueConfig {}
+    assert cfg.max_visible == 4
+    assert toast_visible_count(2) == 2 && toast_overflow_count(2) == 0
+    assert toast_visible_count(4) == 4 && toast_overflow_count(4) == 0
+    assert toast_visible_count(7) == 4 && toast_overflow_count(7) == 3
+    assert toast_visible_count(5, 0) == 0 && toast_overflow_count(5, 0) == 5
+
+    // Insert 80 distinct IDs spanning bit boundaries (0, 61, 62, 63, 64, 79) plus huge u64 IDs.
+    let set: Vec<u64> = []
+    for i in 0u64..80u64 {
+        set = id_set_toggle(set.view_of(), i)
+    }
+    set = id_set_toggle(set.view_of(), 0xffffffffffffffffu64)
+    assert set.len() == 81
+    assert id_set_contains(set.view_of(), 0)
+    assert id_set_contains(set.view_of(), 62)
+    assert id_set_contains(set.view_of(), 63)
+    assert id_set_contains(set.view_of(), 64)
+    assert id_set_contains(set.view_of(), 79)
+    assert id_set_contains(set.view_of(), 0xffffffffffffffffu64)
+    assert !id_set_contains(set.view_of(), 80)
+
+    // Toggling ID 64 off must NOT alias or disturb ID 0, 62, 63, or max u64.
+    set = id_set_toggle(set.view_of(), 64)
+    assert set.len() == 80 && !id_set_contains(set.view_of(), 64)
+    assert id_set_contains(set.view_of(), 0) && id_set_contains(set.view_of(), 62) && id_set_contains(set.view_of(), 63)
+
+    // Exclusive toggle opens one and closes it on second toggle.
+    let ex1 = id_set_toggle_exclusive(set.view_of(), 999)
+    assert ex1.len() == 1 && ex1[0] == 999
+    let ex2 = id_set_toggle_exclusive(ex1.view_of(), 999)
+    assert ex2.is_empty()
+
+    // Reorder index clamping.
+    assert reorder_move_index(0, 3, 1) == (0u64, 0u64)
+    assert reorder_move_index(5, 1, 3) == (1u64, 3u64)
+    assert reorder_move_index(5, 2, 99) == (2u64, 4u64)
+    assert reorder_move_index(5, 99, 1) == (4u64, 1u64)
+}
