@@ -5,23 +5,38 @@ priv const SIDEBAR_INNER_HEIGHT: f32 = ROW_HEIGHT - 2.0 * SIDEBAR_INSET
 
 priv fn sidebar_style<Msg>(mut v: ui.View<Msg>, key: str, selected: bool, t: Theme) -> ui.StyleId {
     let m = control_metrics_for(.Md, t.density)
-    let r = preset_control_radius(t, m)
-    let corners = preset_corners(t)
-    let is_glass = t.is_glass()
+    let preset = t.effective_style()
+    let is_glass = preset == .LiquidGlass
+    let is_edit = preset == .Editorial
+    let is_elev = preset == .Elevated
     let use_glass = selected && is_glass
+    let corners: ui.CornerShape = if is_glass { .Capsule } else { preset_corners(t) }
+    let r: f32 = if is_glass { 0.0 } else { preset_control_radius(t, m) }
+    let bg = if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.78 } else { 0.84 }) }
+        else if selected { color(t.accent_soft) }
+        else { ui.Color.clear() }
+    let edge = if use_glass { color(t.accent).with_alpha(0.32) }
+        else if selected && is_edit { color(t.accent) }
+        else if selected && is_elev { color(t.accent).with_alpha(0.22) }
+        else { ui.Color.clear() }
+    let border_w: f32 = if use_glass || (selected && (is_edit || is_elev)) { 1.0 } else { 0.0 }
     let hov = if is_glass {
-        color(if selected { t.accent_soft } else { t.raised }).with_alpha(if t.dark { 0.88 } else { 0.92 })
+        color(if selected { t.accent_soft } else { t.raised }).with_alpha(if t.dark { 0.86 } else { 0.90 })
     } else {
         color(if selected { t.accent_soft } else { t.raised })
     }
     let prs = if is_glass { color(t.accent_soft).with_alpha(0.94) } else { color(t.accent_soft) }
+    let focus_id = if key.is_empty() { ui.Id.none() } else { v.scope_id().child(key) }
     v.style(ui.Style {
-        corners, radius: r, focus_for: v.scope_id().child(key),
-        bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if selected { color(t.accent_soft) } else { ui.Color.clear() }),
-        border: .Some(if use_glass { color(t.accent).with_alpha(0.32) } else { ui.Color.clear() }),
-        border_w: if use_glass { 1.0 } else { 0.0 },
-        glass: if use_glass { .Surface } else { .Flat },
-        glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
+        corners, radius: r, focus_for: focus_id,
+        bg: .Some(bg),
+        border: .Some(edge),
+        border_w,
+        glass: if use_glass { .Pill } else { .Flat },
+        glass_rim: if use_glass { .Some(glass_rim_for(t, true)) } else { .None },
+        shadow_blur: if selected && is_elev { if t.dark { 10.0 } else { 8.0 } } else { 0.0 },
+        shadow_dy: if selected && is_elev { 2.0 } else { 0.0 },
+        shadow_alpha: if selected && is_elev { if t.dark { 0.34 } else { 0.11 } } else { 0.0 },
         hover_bg: .Some(hov),
         pressed_bg: .Some(prs),
         direction: theme_direction(t)
@@ -48,30 +63,16 @@ pub fn sidebar_group<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, 
     let ink = if current { t.accent } else { t.text }
     let toggle_ink = if current { t.accent } else { t.muted }
     let ctrl_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
-    let inner_r = preset_inset_radius(t, ctrl_r, SIDEBAR_INSET)
-    let corners = preset_corners(t)
     let is_glass = t.is_glass()
-    let use_glass = current && is_glass
-    let header_hov = if is_glass {
-        color(if current { t.accent_soft } else { t.raised }).with_alpha(if t.dark { 0.88 } else { 0.92 })
-    } else {
-        color(if current { t.accent_soft } else { t.raised })
-    }
-    let header_st = v.style(ui.Style {
-        corners, radius: ctrl_r,
-        bg: .Some(if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else if current { color(t.accent_soft) } else { ui.Color.clear() }),
-        border: .Some(if use_glass { color(t.accent).with_alpha(0.32) } else { ui.Color.clear() }),
-        border_w: if use_glass { 1.0 } else { 0.0 },
-        glass: if use_glass { .Surface } else { .Flat },
-        glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
-        hover_bg: .Some(header_hov),
-        direction: dir
-    })
+    let inner_r = if is_glass { SIDEBAR_INNER_HEIGHT * 0.5 } else { preset_inset_radius(t, ctrl_r, SIDEBAR_INSET) }
+    let corners = preset_corners(t)
+    let header_st = sidebar_style(mut v, "", current, t)
     v.col(key, ui.Box { gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
         v.row("header", ui.Box { min_h: ROW_HEIGHT, align: .Center, gap: SPACE_XS,
             pad: ui.Insets.all(SIDEBAR_INSET), style: header_st }) { mut v =>
             let open_st = v.style(ui.Style {
-                corners, radius: inner_r,
+                corners: if is_glass { .Capsule } else { corners },
+                radius: if is_glass { 0.0 } else { inner_r },
                 focus_for: v.scope_id().child("open"),
                 bg: .Some(ui.Color.clear()),
                 hover_bg: .Some(if current { color(t.accent).with_alpha(0.08) } else { color(t.raised) }),

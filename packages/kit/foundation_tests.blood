@@ -545,27 +545,55 @@ impl ui.App<StyleGlassMsg> for StyleGlassProbe {
     }
 }
 
-test "StylePreset packs cleanly in Theme flags, degrades under AAA, and renders Apple Liquid Glass primitives" {
+test "StylePreset packs cleanly in Theme flags, applies 4 distinct AA palettes, degrades under AAA, and keeps Theme == 64B" {
+    assert std.mem.size_of<Theme>() == 64u64
     let base = theme(false)
     assert base.style_preset() == .Standard && base.effective_style() == .Standard && !base.is_glass()
 
-    let glass = theme_styled(false, .LiquidGlass, .Zh).with_rtl(true).with_reduced_motion(true)
+    let glass = theme_styled(false, .LiquidGlass, .Zh).with_density(.Compact).with_rtl(true).with_reduced_motion(true)
     assert glass.style_preset() == .LiquidGlass && glass.effective_style() == .LiquidGlass && glass.is_glass()
-    assert glass.is_rtl() && glass.is_reduced_motion() && glass.locale == .Zh
-    assert preset_corners(glass) == .Squircle && preset_surface_radius(glass) == 14.0
-    assert preset_inset_radius(glass, preset_surface_radius(glass), SPACE_XS) == 10.0
+    assert glass.density == .Compact && glass.is_rtl() && glass.is_reduced_motion() && glass.locale == .Zh
+    assert glass.page == 0xe4ebf5 && glass.panel == 0xf8fbff && glass.accent == 0x0f5cc0
+    assert preset_corners(glass) == .Squircle && preset_surface_radius(glass) == 16.0 && preset_popup_radius(glass) == 18.0
+    assert preset_inset_radius(glass, preset_surface_radius(glass), SPACE_XS) == 12.0
 
-    let edit = base.with_style(.Editorial)
+    let glass_dark = theme_styled(true, .LiquidGlass)
+    assert glass_dark.dark && glass_dark.page == 0x101724 && glass_dark.panel == 0x1b2436 && glass_dark.accent == 0x8ac5ff
+
+    // Switching styles via with_style preserves density, locale, RTL, reduced motion and swaps palettes.
+    let edit = glass.with_style(.Editorial)
     assert edit.effective_style() == .Editorial && !edit.is_glass() && preset_corners(edit) == .Rounded
-    assert preset_surface_radius(edit) == 3.0 && preset_inset_radius(edit, 3.0, 3.0) == 1.0
+    assert edit.density == .Compact && edit.is_rtl() && edit.is_reduced_motion() && edit.locale == .Zh
+    assert edit.page == 0xf6f3ec && edit.panel == 0xfffdf9 && edit.accent == 0x9c3419
+    assert preset_surface_radius(edit) == 2.0 && preset_popup_radius(edit) == 2.0 && preset_inset_radius(edit, 2.0, 2.0) == 1.0
 
-    let elev = base.with_style(.Elevated)
+    let edit_dark = theme_styled(true, .Editorial)
+    assert edit_dark.dark && edit_dark.page == 0x161412 && edit_dark.panel == 0x201d19 && edit_dark.accent == 0xf0a384
+
+    let elev = edit.with_style(.Elevated)
     assert elev.effective_style() == .Elevated && !elev.is_glass() && preset_corners(elev) == .Squircle
+    assert elev.density == .Compact && elev.is_rtl() && elev.is_reduced_motion() && elev.locale == .Zh
+    assert elev.page == 0xeaedf5 && elev.panel == 0xffffff && elev.accent == 0x4942c4
+    assert preset_surface_radius(elev) == 14.0 && preset_popup_radius(elev) == 16.0
 
-    // High-contrast AAA always forces effective_style() == .Standard and disables window glass.
-    let hc_glass = theme_high_contrast(true).with_style(.LiquidGlass)
+    let elev_dark = theme_styled(true, .Elevated)
+    assert elev_dark.dark && elev_dark.page == 0x11131a && elev_dark.panel == 0x1c202b && elev_dark.accent == 0xaba6ff
+
+    // Switching back to Standard restores exact Standard tokens while keeping flags/density/locale.
+    let restored = elev.with_style(.Standard)
+    assert restored.page == base.page && restored.panel == base.panel && restored.accent == base.accent
+    assert restored.density == .Compact && restored.is_rtl() && restored.is_reduced_motion() && restored.locale == .Zh
+
+    // All 4 light presets have genuinely distinct accent hues.
+    assert base.accent != glass.accent && base.accent != edit.accent && base.accent != elev.accent
+    assert glass.accent != edit.accent && glass.accent != elev.accent && edit.accent != elev.accent
+
+    // High-contrast AAA always forces effective_style() == .Standard, retains AAA palette and disables window glass.
+    let hc_base = theme_high_contrast(true)
+    let hc_glass = hc_base.with_style(.LiquidGlass)
     assert hc_glass.is_high_contrast() && hc_glass.style_preset() == .LiquidGlass
     assert hc_glass.effective_style() == .Standard && !hc_glass.is_glass()
+    assert hc_glass.page == hc_base.page && hc_glass.accent == hc_base.accent
     let hc_knobs = window_glass_knobs(hc_glass)
     let base_knobs = window_glass_knobs(base)
     assert hc_knobs.glass_opacity == 0.0 && hc_knobs.frost_opacity == 0.0
@@ -619,9 +647,14 @@ priv struct GlassPolicyProbe {
 
 impl ui.App<StyleGlassMsg> for GlassPolicyProbe {
     fn draw(s: GlassPolicyProbe, mut v: ui.View<StyleGlassMsg>) {
-        let base = if s.hc { theme_high_contrast(false) } else { theme_styled(false, s.preset) }
-        v.col("wrap", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+        let base = if s.hc { theme_high_contrast(false).with_style(s.preset) } else { theme_styled(false, s.preset) }
+        v.col("wrap", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD), style: page_backdrop_style(mut v, base) }) { mut v =>
             v.field("fld", "Name", "Ada", ui.FieldSpec { h: .Fixed { pt: field_height(base) }, style: field_style(mut v, base, false) }, { move _ => .Click })
+            v.field("fld-sm-empty", "Filter tags", "", ui.FieldSpec {
+                h: .Fixed { pt: field_height(base, .Sm) },
+                style: field_style_sized(mut v, base, FieldStyleSpec { empty: true, size: .Sm })
+            }, { move _ => .Click })
+            v.col("ov-panel", ui.Box { w: .Fixed { pt: 120.0 }, h: .Fixed { pt: 40.0 }, style: surface_style(mut v, base, .Floating, true) }) { mut _v => () }
             icon_button(mut v, "ib", .Star, "Star", base, Action { kind: .Secondary }, .Click)
             slider(mut v, "sl", 50.0, 0.0, 100.0, base, { _ => .Click })
             v.col("sh", ui.Box { w: .Fixed { pt: 120.0 }, h: .Fixed { pt: 40.0 }, style: overlay_glass_shadow_style(mut v, base, 0.0, true) }) { mut _v => () }
@@ -630,52 +663,83 @@ impl ui.App<StyleGlassMsg> for GlassPolicyProbe {
     fn on(mut _s: GlassPolicyProbe, _msg: StyleGlassMsg, mut _cmds: ui.Cmds<StyleGlassMsg>) {}
 }
 
-test "field_style stays opaque flat under LiquidGlass, Editorial slider drops shadow and overlay_glass_shadow_style adapts" {
+test "field_style_sized, page_backdrop_style, Editorial zero-shadow 1.5pt overlay and Elevated shadows" {
     let shell = ui.FakeShell {}
-    let scene = ui.Scene.open<StyleGlassMsg>(256, 480.0, 360.0)
+    let scene = ui.Scene.open<StyleGlassMsg>(256, 480.0, 420.0)
     scene.prefer(.Instant)
 
-    // 1. LiquidGlass: field_style keeps glass == .Flat (no QUAD_GLASS glare on dense inputs) while overlay_glass_shadow_style carries drop shadow.
+    // 1. LiquidGlass: page_backdrop_style sets vertical gradient, field_style stays flat,
+    //    field_style_sized(.Sm, empty) uses non-clipping pad_y (4.5pt) & muted placeholder + accent caret.
     let m = GlassPolicyProbe { preset: .LiquidGlass, hc: false }
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    let fld_id = ui.key("wrap").child("fld")
-    let sh_id = ui.key("wrap").child("sh")
-    assert scene.rect_of(fld_id).is_some() && scene.rect_of(sh_id).is_some()
+    let wrap_id = ui.key("wrap")
+    let fld_id = wrap_id.child("fld")
+    let fld_sm_id = wrap_id.child("fld-sm-empty")
+    let sh_id = wrap_id.child("sh")
+    let glass_t = theme_styled(false, .LiquidGlass)
+    assert scene.rect_of(fld_id).is_some() && scene.rect_of(fld_sm_id).is_some() && scene.rect_of(sh_id).is_some()
+    let found_gradient = false
     let found_flat_field = false
+    let found_sm_field = false
     let found_glass_shadow = false
     for i in 0..scene.slab.v.decl.id.len() {
         let nid = scene.slab.v.decl.id[i]
         let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == wrap_id { found_gradient = st.gradient.is_some() }
         if nid == fld_id { found_flat_field = st.glass == .Flat && st.corners == .Squircle }
+        if nid == fld_sm_id {
+            found_sm_field = st.pad.top >= 3.0 && st.pad.top <= 5.0
+                && st.font.size_pt == control_metrics_for(.Sm, .Default).font_pt
+                && st.color == .Some(color(glass_t.muted))
+                && st.caret_ink == .Some(color(glass_t.accent))
+        }
         if nid == sh_id { found_glass_shadow = st.shadow_blur > 0.0 && st.corners == .Squircle }
     }
-    assert found_flat_field && found_glass_shadow
+    assert found_gradient && found_flat_field && found_sm_field && found_glass_shadow
 
-    // 2. Editorial: slider thumb must carry zero shadow.
+    // 2. Editorial: flat backdrop (no gradient), slider thumb & floating overlay carry zero shadow + 1.5pt overlay border.
     m.preset = .Editorial
     scene.invalidate()
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    let thumb_id = ui.key("wrap").child("sl").child("thumb-wrap").child("pos").child("thumb")
+    let thumb_id = wrap_id.child("sl").child("thumb-wrap").child("pos").child("thumb")
+    let ov_id = wrap_id.child("ov-panel")
+    let edit_flat_backdrop = false
     let thumb_zero_shadow = false
+    let ov_edit_crisp = false
     for i in 0..scene.slab.v.decl.id.len() {
-        if scene.slab.v.decl.id[i] == thumb_id {
-            let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
-            thumb_zero_shadow = st.shadow_blur == 0.0 && st.shadow_alpha == 0.0
-        }
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == wrap_id { edit_flat_backdrop = st.gradient.is_none() }
+        if nid == thumb_id { thumb_zero_shadow = st.shadow_blur == 0.0 && st.shadow_alpha == 0.0 }
+        if nid == ov_id { ov_edit_crisp = st.shadow_blur == 0.0 && st.shadow_alpha == 0.0 && st.border_w == 1.5 }
     }
-    assert thumb_zero_shadow
+    assert edit_flat_backdrop && thumb_zero_shadow && ov_edit_crisp
 
-    // 3. Elevated: icon_button carries elevation drop shadow.
+    // 3. Elevated: icon_button and floating overlay carry visible tactile drop shadows.
     m.preset = .Elevated
     scene.invalidate()
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
-    let ib_id = ui.key("wrap").child("ib")
+    let ib_id = wrap_id.child("ib")
     let ib_elev_shadow = false
+    let ov_elev_shadow = false
     for i in 0..scene.slab.v.decl.id.len() {
-        if scene.slab.v.decl.id[i] == ib_id {
-            let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
-            ib_elev_shadow = st.shadow_blur > 0.0 && st.shadow_alpha > 0.0
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == ib_id { ib_elev_shadow = st.shadow_blur > 0.0 && st.shadow_alpha > 0.0 }
+        if nid == ov_id { ov_elev_shadow = st.shadow_blur >= 28.0 && st.shadow_alpha >= 0.20 }
+    }
+    assert ib_elev_shadow && ov_elev_shadow
+
+    // 4. High Contrast AAA with LiquidGlass preset forces flat backdrop (no gradient).
+    m.preset = .LiquidGlass
+    m.hc = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let hc_no_gradient = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        if scene.slab.v.decl.id[i] == wrap_id {
+            hc_no_gradient = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()].gradient.is_none()
         }
     }
-    assert ib_elev_shadow
+    assert hc_no_gradient
 }

@@ -31,7 +31,7 @@ pub struct GlassSurfaceSpec {
     pub pill: bool = false
     pub frosted: bool = false
     pub tint: Option<u32> = .None
-    pub radius: f32 = 14.0
+    pub radius: f32 = 16.0
 }
 
 /// Semantic values for a calm native desktop surface. RGB values are encoded sRGB.
@@ -70,6 +70,51 @@ pub fn theme(dark: bool, locale: Locale = .En) -> Theme {
             muted: 0x586779, border: 0xd9dfe7, accent: 0x2c5d9e, on_accent: 0xffffff,
             accent_soft: 0xe2eafa, success: 0x237543, warning: 0x8a5312, danger: 0xb33b3b,
             success_soft: 0xe6f4ec, warning_soft: 0xfbf1e2, danger_soft: 0xfbeaea, locale }
+    }
+}
+
+/// Glacial cool-tint LiquidGlass light and dark palettes (WCAG AA >= 4.9 light / >= 6.1 dark).
+priv fn theme_liquid_glass(dark: bool, locale: Locale) -> Theme {
+    if dark {
+        Theme { dark: true, page: 0x101724, panel: 0x1b2436, raised: 0x26334a, text: 0xf1f6fc,
+            muted: 0xaec0d6, border: 0x445674, accent: 0x8ac5ff, on_accent: 0x0c223d,
+            accent_soft: 0x223958, success: 0x85deb0, warning: 0xf4c880, danger: 0xfca5a5,
+            success_soft: 0x193328, warning_soft: 0x362b1a, danger_soft: 0x3b2025, locale }
+    } else {
+        Theme { dark: false, page: 0xe4ebf5, panel: 0xf8fbff, raised: 0xe9f0fa, text: 0x162231,
+            muted: 0x4c5f77, border: 0xb9c9df, accent: 0x0f5cc0, on_accent: 0xffffff,
+            accent_soft: 0xdceaff, success: 0x196e40, warning: 0x864f0c, danger: 0xb53339,
+            success_soft: 0xe0f3e9, warning_soft: 0xfbf0de, danger_soft: 0xfce7e8, locale }
+    }
+}
+
+/// Warm archival paper and espresso Editorial light and dark palettes (WCAG AA >= 5.2 light / >= 6.7 dark).
+priv fn theme_editorial(dark: bool, locale: Locale) -> Theme {
+    if dark {
+        Theme { dark: true, page: 0x161412, panel: 0x201d19, raised: 0x2d2823, text: 0xf4efe6,
+            muted: 0xbbb2a5, border: 0x463f37, accent: 0xf0a384, on_accent: 0x281108,
+            accent_soft: 0x3c261e, success: 0x8fd4aa, warning: 0xf0c47e, danger: 0xf5a29c,
+            success_soft: 0x1d3225, warning_soft: 0x352a1b, danger_soft: 0x3a2120, locale }
+    } else {
+        Theme { dark: false, page: 0xf6f3ec, panel: 0xfffdf9, raised: 0xede8de, text: 0x1c1917,
+            muted: 0x575148, border: 0xcbc3b5, accent: 0x9c3419, on_accent: 0xffffff,
+            accent_soft: 0xf6e7e0, success: 0x256b43, warning: 0x844f0d, danger: 0xa9302c,
+            success_soft: 0xe6f2ea, warning_soft: 0xfaf0df, danger_soft: 0xfae7e6, locale }
+    }
+}
+
+/// Recessed cool canvas with lifted pure cards and indigo-violet Elevated palettes (WCAG AA >= 4.7 light / >= 6.2 dark).
+priv fn theme_elevated(dark: bool, locale: Locale) -> Theme {
+    if dark {
+        Theme { dark: true, page: 0x11131a, panel: 0x1c202b, raised: 0x282e3d, text: 0xf1f3f9,
+            muted: 0xaeb5c9, border: 0x3c4358, accent: 0xaba6ff, on_accent: 0x171442,
+            accent_soft: 0x2b294f, success: 0x8ad8af, warning: 0xf2c57e, danger: 0xf8a4ac,
+            success_soft: 0x1a3327, warning_soft: 0x362b1c, danger_soft: 0x3b2126, locale }
+    } else {
+        Theme { dark: false, page: 0xeaedf5, panel: 0xffffff, raised: 0xeef1f8, text: 0x1b2030,
+            muted: 0x525b72, border: 0xd4dae6, accent: 0x4942c4, on_accent: 0xffffff,
+            accent_soft: 0xe6e5fb, success: 0x1f7245, warning: 0x88510f, danger: 0xb53642,
+            success_soft: 0xe4f4eb, warning_soft: 0xfbf0df, danger_soft: 0xfce8ea, locale }
     }
 }
 
@@ -117,7 +162,8 @@ pub fn Theme.effective_style(t: Theme) -> StylePreset {
 /// Whether Apple-style Liquid Glass optics are active on this theme.
 pub fn Theme.is_glass(t: Theme) -> bool { t.effective_style() == .LiquidGlass }
 
-/// Return a copy of the theme with the requested global aesthetic preset.
+/// Return a copy of the theme with the requested global aesthetic preset and its tuned palette
+/// (preserving density, locale, RTL, reduced motion; high-contrast AAA retains its opaque AAA palette).
 pub fn Theme.with_style(t: Theme, preset: StylePreset) -> Theme {
     let bits: u8 = match preset {
         .Standard => 0u8
@@ -126,12 +172,38 @@ pub fn Theme.with_style(t: Theme, preset: StylePreset) -> Theme {
         .Elevated => 3u8
     }
     let flags = (t.flags & (0xffu8 ^ THEME_STYLE_MASK)) | (bits << THEME_STYLE_SHIFT)
-    Theme { flags, ..t }
+    if t.is_high_contrast() {
+        return Theme { flags, ..t }
+    }
+    let base = match preset {
+        .Standard => theme(t.dark, t.locale)
+        .LiquidGlass => theme_liquid_glass(t.dark, t.locale)
+        .Editorial => theme_editorial(t.dark, t.locale)
+        .Elevated => theme_elevated(t.dark, t.locale)
+    }
+    Theme { density: t.density, flags, ..base }
 }
 
 /// Convenience constructor selecting appearance, style preset and locale together.
 pub fn theme_styled(dark: bool, preset: StylePreset, locale: Locale = .En) -> Theme {
     theme(dark, locale).with_style(preset)
+}
+
+/// Atmospheric page backdrop style: vertical gradient in LiquidGlass so translucent glass and
+/// specular rims read cleanly; flat `t.page` in Standard, Editorial, Elevated and AAA.
+pub fn page_backdrop_style<Msg>(mut v: ui.View<Msg>, t: Theme) -> ui.StyleId {
+    let dir = theme_direction(t)
+    if t.is_glass() {
+        let from = color(if t.dark { 0x0e1625u32 } else { 0xebf1fau32 })
+        let to = color(if t.dark { 0x192338u32 } else { 0xd9e4f3u32 })
+        v.style(ui.Style {
+            bg: .Some(color(t.page)),
+            gradient: .Some(ui.Gradient { from, to, vertical: true }),
+            direction: dir
+        })
+    } else {
+        v.style(ui.Style { bg: .Some(color(t.page)), direction: dir })
+    }
 }
 
 /// Corner geometry for the active style preset: Apple continuous Squircle for LiquidGlass/Elevated.
@@ -146,8 +218,8 @@ pub fn preset_corners(t: Theme) -> ui.CornerShape {
 pub fn preset_surface_radius(t: Theme) -> f32 {
     match t.effective_style() {
         .Standard => SURFACE_RADIUS
-        .LiquidGlass => 14.0
-        .Editorial => 3.0
+        .LiquidGlass => 16.0
+        .Editorial => 2.0
         .Elevated => 14.0
     }
 }
@@ -156,9 +228,9 @@ pub fn preset_surface_radius(t: Theme) -> f32 {
 pub fn preset_popup_radius(t: Theme) -> f32 {
     match t.effective_style() {
         .Standard => POPUP_RADIUS
-        .LiquidGlass => 16.0
-        .Editorial => 3.0
-        .Elevated => 14.0
+        .LiquidGlass => 18.0
+        .Editorial => 2.0
+        .Elevated => 16.0
     }
 }
 
@@ -167,7 +239,7 @@ pub fn preset_control_radius(t: Theme, m: ControlMetrics) -> f32 {
     match t.effective_style() {
         .Standard => m.radius
         .LiquidGlass => m.radius + 2.0
-        .Editorial => std.f32.min(3.0, m.radius)
+        .Editorial => std.f32.min(2.0, m.radius)
         .Elevated => m.radius + 2.0
     }
 }
@@ -182,32 +254,32 @@ pub fn preset_inset_radius(t: Theme, outer: f32, inset: f32) -> f32 {
 pub fn glass_rim_for(t: Theme, pill: bool = false) -> ui.GlassRim {
     if t.dark {
         ui.GlassRim {
-            width: if pill { 0.85 } else { 0.75 },
-            glow_spread: if pill { 5.0 } else { 6.0 },
-            glow: if pill { 0.024 } else { 0.016 },
-            prism: if pill { 0.08 } else { 0.0 },
-            sheen: if pill { 0.65 } else { 0.55 },
-            corner: if pill { 0.55 } else { 0.48 },
-            wash: if pill { 0.024 } else { 0.015 }
+            width: 0.9,
+            glow_spread: 7.0,
+            glow: if pill { 0.036 } else { 0.024 },
+            prism: if pill { 0.14 } else { 0.06 },
+            sheen: 0.78,
+            corner: 0.68,
+            wash: 0.030
         }
     } else {
         ui.GlassRim {
-            width: if pill { 0.9 } else { 0.8 },
+            width: 1.0,
             glow_spread: if pill { 5.0 } else { 6.0 },
             glow: 0.0,
-            prism: if pill { 0.06 } else { 0.0 },
-            sheen: if pill { 0.76 } else { 0.68 },
-            corner: if pill { 0.62 } else { 0.55 },
-            wash: if pill { 0.014 } else { 0.01 }
+            prism: if pill { 0.14 } else { 0.05 },
+            sheen: 0.92,
+            corner: 0.80,
+            wash: 0.024
         }
     }
 }
 
 priv fn glass_rim_ink(t: Theme) -> ui.Color {
     if t.dark {
-        ui.Color.from_rgb(0xffffffu32, 0.20)
+        ui.Color.from_rgb(0xffffffu32, 0.24)
     } else {
-        color(t.border).with_alpha(0.88)
+        color(t.text).with_alpha(0.18)
     }
 }
 
@@ -235,7 +307,7 @@ pub fn window_glass_knobs(t: Theme, corner_radius: f32 = 12.0, clear: bool = fal
 
 /// Style builder for explicit Apple Liquid Glass surfaces; degrades cleanly to opaque AAA when high contrast is active.
 pub fn glass_surface_style<Msg>(mut v: ui.View<Msg>, t: Theme, spec: GlassSurfaceSpec = GlassSurfaceSpec {}) -> ui.StyleId {
-    let r = if spec.radius.is_finite() && spec.radius >= 0.0 { spec.radius } else { 14.0 }
+    let r = if spec.radius.is_finite() && spec.radius >= 0.0 { spec.radius } else { 16.0 }
     let reduced = t.is_reduced_motion()
     if t.is_high_contrast() {
         let base_rgb = spec.tint ?? t.panel
@@ -248,11 +320,11 @@ pub fn glass_surface_style<Msg>(mut v: ui.View<Msg>, t: Theme, spec: GlassSurfac
     }
     let use_frost = spec.overlay && spec.frosted
     let alpha: f32 = if use_frost {
-        if t.dark { 0.78 } else { 0.82 }
+        if t.dark { 0.70 } else { 0.72 }
     } else if spec.pill {
-        if t.dark { 0.84 } else { 0.90 }
+        0.82
     } else {
-        if t.dark { 0.93 } else { 0.95 }
+        if t.dark { 0.84 } else { 0.80 }
     }
     let rim = glass_rim_for(t, spec.pill)
     let effective_rim = if use_frost { ui.GlassRim { prism: 0.0, ..rim } } else { rim }
@@ -264,7 +336,7 @@ pub fn glass_surface_style<Msg>(mut v: ui.View<Msg>, t: Theme, spec: GlassSurfac
         radius: if spec.pill { 0.0 } else { r },
         glass: if spec.pill { .Pill } else { .Surface },
         glass_rim: .Some(effective_rim),
-        frost: if use_frost { if t.dark { 0.84 } else { 0.86 } } else { 0.0 },
+        frost: if use_frost { 0.88 } else { 0.0 },
         fade_enter: spec.overlay && !reduced,
         enter_dy: if spec.overlay && !reduced { 4.0 } else { 0.0 },
         overlay: spec.overlay,
@@ -284,7 +356,7 @@ pub fn surface_style<Msg>(mut v: ui.View<Msg>, t: Theme, role: SurfaceRole, bord
         .LiquidGlass => match role {
             .Panel => glass_surface_style(mut v, t, GlassSurfaceSpec { radius: surf_r })
             .Raised => glass_surface_style(mut v, t, GlassSurfaceSpec { tint: .Some(t.raised), radius: ctrl_r })
-            .Bar => glass_surface_style(mut v, t, GlassSurfaceSpec { radius: 12.0 })
+            .Bar => glass_surface_style(mut v, t, GlassSurfaceSpec { radius: 14.0 })
             .Pill => glass_surface_style(mut v, t, GlassSurfaceSpec { pill: true })
             .Floating => glass_surface_style(mut v, t, GlassSurfaceSpec { overlay: true, blocks_input: false, frosted: true, radius: pop_r })
             .Modal => glass_surface_style(mut v, t, GlassSurfaceSpec { overlay: true, blocks_input: true, frosted: true, radius: pop_r })
@@ -292,44 +364,48 @@ pub fn surface_style<Msg>(mut v: ui.View<Msg>, t: Theme, role: SurfaceRole, bord
         .Editorial => match role {
             .Panel => v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, corners, radius: surf_r })
             .Raised => v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, corners, radius: ctrl_r })
-            .Bar => v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, corners, radius: ctrl_r })
-            .Pill => v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, corners: .Rounded, radius: 3.0 })
+            .Bar => v.style(ui.Style { bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, corners: .Sharp, radius: 0.0 })
+            .Pill => v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, corners: .Rounded, radius: 2.0 })
             .Floating => v.style(ui.Style {
-                bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, corners, radius: pop_r,
+                bg: .Some(color(t.panel)), border: .Some(color(t.muted)), border_w: 1.5, corners, radius: pop_r,
                 fade_enter: !reduced, overlay: true, blocks_input: false
             })
             .Modal => v.style(ui.Style {
-                bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0, corners, radius: pop_r,
+                bg: .Some(color(t.panel)), border: .Some(color(t.muted)), border_w: 1.5, corners, radius: pop_r,
                 fade_enter: !reduced, overlay: true, blocks_input: true
             })
         }
         .Elevated => {
-            let edge = color(t.border).with_alpha(if t.dark { 0.65 } else { 0.52 })
+            let edge = color(t.border).with_alpha(if t.dark { 0.80 } else { 0.50 })
             match role {
                 .Panel => v.style(ui.Style {
                     bg: .Some(color(t.panel)), border: .Some(edge), border_w: 1.0, corners, radius: surf_r,
-                    shadow_blur: if t.dark { 14.0 } else { 10.0 }, shadow_dy: 3.0, shadow_alpha: if t.dark { 0.34 } else { 0.08 }
+                    shadow_blur: if t.dark { 20.0 } else { 18.0 }, shadow_dy: if t.dark { 6.0 } else { 5.0 },
+                    shadow_alpha: if t.dark { 0.48 } else { 0.14 }
                 })
                 .Raised => v.style(ui.Style {
                     bg: .Some(color(t.raised)), border: .Some(edge), border_w: 1.0, corners, radius: ctrl_r,
-                    shadow_blur: if t.dark { 8.0 } else { 6.0 }, shadow_dy: 2.0, shadow_alpha: if t.dark { 0.24 } else { 0.06 }
+                    shadow_blur: if t.dark { 10.0 } else { 8.0 }, shadow_dy: 2.0,
+                    shadow_alpha: if t.dark { 0.32 } else { 0.09 }
                 })
                 .Bar => v.style(ui.Style {
-                    bg: .Some(color(t.panel)), border: .Some(edge), border_w: 1.0, corners, radius: 12.0,
-                    shadow_blur: if t.dark { 12.0 } else { 8.0 }, shadow_dy: 2.0, shadow_alpha: if t.dark { 0.30 } else { 0.07 }
+                    bg: .Some(color(t.panel)), border: .Some(edge), border_w: 1.0, corners, radius: 14.0,
+                    shadow_blur: if t.dark { 14.0 } else { 12.0 }, shadow_dy: 3.0,
+                    shadow_alpha: if t.dark { 0.38 } else { 0.11 }
                 })
                 .Pill => v.style(ui.Style {
                     bg: .Some(color(t.panel)), border: .Some(edge), border_w: 1.0, corners: .Capsule,
-                    shadow_blur: if t.dark { 8.0 } else { 6.0 }, shadow_dy: 2.0, shadow_alpha: if t.dark { 0.24 } else { 0.06 }
+                    shadow_blur: if t.dark { 10.0 } else { 8.0 }, shadow_dy: 2.0,
+                    shadow_alpha: if t.dark { 0.32 } else { 0.09 }
                 })
                 .Floating => v.style(ui.Style {
                     bg: .Some(color(t.panel)), border: .Some(edge), border_w: 1.0, corners, radius: pop_r,
-                    shadow_blur: if t.dark { 22.0 } else { 18.0 }, shadow_dy: 8.0, shadow_alpha: if t.dark { 0.48 } else { 0.16 },
+                    shadow_blur: 28.0, shadow_dy: 10.0, shadow_alpha: if t.dark { 0.56 } else { 0.22 },
                     fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 4.0 }, overlay: true, blocks_input: false
                 })
                 .Modal => v.style(ui.Style {
                     bg: .Some(color(t.panel)), border: .Some(edge), border_w: 1.0, corners, radius: pop_r,
-                    shadow_blur: if t.dark { 22.0 } else { 18.0 }, shadow_dy: 8.0, shadow_alpha: if t.dark { 0.48 } else { 0.16 },
+                    shadow_blur: 28.0, shadow_dy: 10.0, shadow_alpha: if t.dark { 0.56 } else { 0.22 },
                     fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 4.0 }, overlay: true, blocks_input: true
                 })
             }
@@ -431,7 +507,7 @@ pub fn glass_sheet<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, t: Theme, move
     } else {
         let reduced = t.is_reduced_motion()
         v.style(ui.Style {
-            bg: .Some(ui.Color.clear()), corners: .Squircle, radius: 16.0,
+            bg: .Some(ui.Color.clear()), corners: .Squircle, radius: 18.0,
             shadow_blur: if t.dark { 24.0 } else { 20.0 }, shadow_dy: 8.0,
             shadow_alpha: if t.dark { 0.48 } else { 0.16 },
             fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 4.0 },
@@ -440,7 +516,7 @@ pub fn glass_sheet<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, t: Theme, move
     }
     let g_shadow: ui.Group = v.open_col("shadow", ui.Box { w: .Hug, h: .Hug, style: shadow_st })
     defer v.end(move g_shadow)
-    let sheet_st = glass_surface_style(mut v, t, GlassSurfaceSpec { overlay: true, blocks_input: true, frosted: true, radius: 16.0 })
+    let sheet_st = glass_surface_style(mut v, t, GlassSurfaceSpec { overlay: true, blocks_input: true, frosted: true, radius: 18.0 })
     let g_sheet: ui.Group = v.open_col("sheet", ui.Box { w: .Hug, h: .Hug, gap: SPACE_MD, pad: ui.Insets.all(SPACE_LG), style: sheet_st })
     defer v.end(move g_sheet)
     v.key(.Escape, ui.Mods {}, move on_dismiss)
@@ -710,9 +786,9 @@ priv fn button_chrome_style<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, spec: 
             radius: if is_glass_btn { m.radius + 2.0 } else { radius },
             glass: if use_glass { .Surface } else { .Flat },
             glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
-            shadow_blur: if elev_shadow { if t.dark { 8.0 } else { 6.0 } } else { 0.0 },
+            shadow_blur: if elev_shadow { if t.dark { 10.0 } else { 8.0 } } else { 0.0 },
             shadow_dy: if elev_shadow { 2.0 } else { 0.0 },
-            shadow_alpha: if elev_shadow { if t.dark { 0.28 } else { 0.10 } } else { 0.0 },
+            shadow_alpha: if elev_shadow { if t.dark { 0.34 } else { 0.12 } } else { 0.0 },
             border_w: 1.0, border: .Some(edge),
             hover_bg: .Some(if spec.disabled { base } else { hover }),
             pressed_bg: .Some(if spec.disabled { base } else { press }),
@@ -726,9 +802,9 @@ priv fn button_chrome_style<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, spec: 
             radius: if is_glass_btn { m.radius + 2.0 } else { radius },
             glass: if use_glass { .Surface } else { .Flat },
             glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
-            shadow_blur: if elev_shadow { if t.dark { 8.0 } else { 6.0 } } else { 0.0 },
+            shadow_blur: if elev_shadow { if t.dark { 10.0 } else { 8.0 } } else { 0.0 },
             shadow_dy: if elev_shadow { 2.0 } else { 0.0 },
-            shadow_alpha: if elev_shadow { if t.dark { 0.28 } else { 0.10 } } else { 0.0 },
+            shadow_alpha: if elev_shadow { if t.dark { 0.34 } else { 0.12 } } else { 0.0 },
             pad: ui.Insets.xy(m.inset_x, 0.0), text_trim: .Cap,
             text_align: if spec.full && (spec.kind == .Ghost || spec.kind == .Secondary) { .None } else { .Some(.Center) },
             border_w: 1.0, border: .Some(edge),
@@ -776,13 +852,13 @@ pub fn popup_surface_style<Msg>(mut v: ui.View<Msg>, t: Theme, overlay: bool = f
     match t.effective_style() {
         .LiquidGlass => glass_surface_style(mut v, t, GlassSurfaceSpec { overlay: false, blocks_input: true, frosted: false, radius: r })
         .Editorial => v.style(ui.Style {
-            bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0,
+            bg: .Some(color(t.panel)), border: .Some(color(t.muted)), border_w: 1.5,
             corners, radius: r, fade_enter: !reduced
         })
         .Elevated => v.style(ui.Style {
-            bg: .Some(color(t.panel)), border: .Some(color(t.border).with_alpha(if t.dark { 0.65 } else { 0.52 })), border_w: 1.0,
-            corners, radius: r, shadow_blur: if t.dark { 22.0 } else { 18.0 },
-            shadow_dy: 8.0, shadow_alpha: if t.dark { 0.48 } else { 0.16 },
+            bg: .Some(color(t.panel)), border: .Some(color(t.border).with_alpha(if t.dark { 0.80 } else { 0.50 })), border_w: 1.0,
+            corners, radius: r, shadow_blur: 28.0,
+            shadow_dy: 10.0, shadow_alpha: if t.dark { 0.56 } else { 0.22 },
             fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 4.0 }
         })
         .Standard => v.style(ui.Style {
@@ -877,23 +953,38 @@ priv fn field_height(t: Theme, size: ControlSize = .Md) -> f32 {
     control_metrics_for(size, t.density).height
 }
 
+/// Configuration for size- and placeholder-aware text input styling.
+@derive(Copy, Eq)
+pub struct FieldStyleSpec {
+    pub invalid: bool = false
+    pub empty: bool = false
+    pub size: ControlSize = .Md
+}
+
+/// Input style with size-aware vertical padding (preventing descender clipping in .Sm fields),
+/// muted placeholder ink when empty, and opaque flat legibility across all style presets.
+pub fn field_style_sized<Msg>(mut v: ui.View<Msg>, t: Theme, spec: FieldStyleSpec = FieldStyleSpec {}) -> ui.StyleId {
+    let edge = if spec.invalid { t.danger } else { t.accent }
+    let m = control_metrics_for(spec.size, t.density)
+    let pad_y = std.f32.max(3.0, (m.height - m.font_pt - 6.0) * 0.5)
+    let border = if spec.invalid { color(t.danger) }
+        else { color(t.muted).mix_srgb(color(t.panel), 0.22) }
+    let ink = if spec.empty { t.muted } else { t.text }
+    v.style(ui.Style {
+        bg: .Some(color(t.panel)), color: .Some(color(ink)), caret_ink: .Some(color(t.accent)),
+        border: .Some(border),
+        hover_border: .Some(color(if spec.invalid { t.danger } else { t.muted })),
+        pressed_border: .Some(color(edge)), border_w: 1.0,
+        corners: preset_corners(t), radius: preset_control_radius(t, m),
+        font: ui.Font { size_pt: m.font_pt }, pad: ui.Insets.xy(m.inset_x, pad_y)
+    })
+}
+
 /// Input style with a fixed border width; errors change the ink, not the geometry.
 /// Dense text fields stay crisp and opaque even under LiquidGlass (per Apple Liquid Glass legibility guidelines),
 /// while inheriting preset corner geometry and density scaling.
-pub fn field_style<Msg>(mut v: ui.View<Msg>, t: Theme, invalid: bool) -> ui.StyleId {
-    let edge = if invalid { t.danger } else { t.accent }
-    let m = control_metrics_for(.Md, t.density)
-    let pad_y: f32 = if t.density == .Compact { 4.0 } else { 8.0 }
-    let border = if invalid { color(t.danger) }
-        else { color(t.muted).mix_srgb(color(t.panel), 0.22) }
-    v.style(ui.Style {
-        bg: .Some(color(t.panel)), color: .Some(color(t.text)), caret_ink: .Some(color(t.accent)),
-        border: .Some(border),
-        hover_border: .Some(color(if invalid { t.danger } else { t.muted })),
-        pressed_border: .Some(color(edge)), border_w: 1.0,
-        corners: preset_corners(t), radius: preset_control_radius(t, m),
-        font: ui.Font { size_pt: m.font_pt }, pad: ui.Insets.xy(CONTROL_INSET, pad_y)
-    })
+pub fn field_style<Msg>(mut v: ui.View<Msg>, t: Theme, invalid: bool, size: ControlSize = .Md) -> ui.StyleId {
+    field_style_sized(mut v, t, FieldStyleSpec { invalid, size })
 }
 
 /// Semantic fill tone for bounded and indeterminate progress bars.

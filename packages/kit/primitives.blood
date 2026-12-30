@@ -11,7 +11,8 @@ pub enum IconGlyph {
     Command, Calendar, Keyboard, Split, More, Refresh, Lock, Menu,
     Copy, Trash, Edit, Eye, EyeOff, Filter, Download, Upload,
     Folder, File, Link, ExternalLink, Settings, Star, Bell,
-    Home, Terminal, Code, Layers, Columns, GripVertical
+    Home, Terminal, Code, Layers, Columns, GripVertical,
+    Maximize, Minimize
 }
 
 priv fn icon_pt(x: f32, y: f32, s: f32) -> ui.canvas.Pt {
@@ -318,6 +319,22 @@ pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, size: f32, ink
                 ctx.line(icon_pt(6.0, 12.0, s), icon_pt(6.1, 12.0, s), dot)
                 ctx.line(icon_pt(10.0, 12.0, s), icon_pt(10.1, 12.0, s), dot)
             }
+            .Maximize => {
+                ctx.line(icon_pt(9.4, 2.8, s), icon_pt(13.2, 2.8, s), pen)
+                ctx.line(icon_pt(13.2, 2.8, s), icon_pt(13.2, 6.6, s), pen)
+                ctx.line(icon_pt(13.2, 2.8, s), icon_pt(9.0, 7.0, s), pen)
+                ctx.line(icon_pt(6.6, 13.2, s), icon_pt(2.8, 13.2, s), pen)
+                ctx.line(icon_pt(2.8, 13.2, s), icon_pt(2.8, 9.4, s), pen)
+                ctx.line(icon_pt(2.8, 13.2, s), icon_pt(7.0, 9.0, s), pen)
+            }
+            .Minimize => {
+                ctx.line(icon_pt(13.2, 2.8, s), icon_pt(9.0, 7.0, s), pen)
+                ctx.line(icon_pt(9.0, 3.6, s), icon_pt(9.0, 7.0, s), pen)
+                ctx.line(icon_pt(9.0, 7.0, s), icon_pt(12.4, 7.0, s), pen)
+                ctx.line(icon_pt(2.8, 13.2, s), icon_pt(7.0, 9.0, s), pen)
+                ctx.line(icon_pt(3.6, 9.0, s), icon_pt(7.0, 9.0, s), pen)
+                ctx.line(icon_pt(7.0, 9.0, s), icon_pt(7.0, 12.4, s), pen)
+            }
         }
     }
     v.decorative()
@@ -412,8 +429,8 @@ pub fn badge<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t:
     let r: f32 = if t.effective_style() == .Editorial { 2.0 } else { INSET_RADIUS }
     v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 22.0 }, align: .Center, pad: ui.Insets.xy(SPACE_SM, 0.0),
         style: v.style(ui.Style {
-            bg: .Some(if is_glass { color(bg).with_alpha(if t.dark { 0.80 } else { 0.88 }) } else { color(bg) }),
-            border: .Some(if is_glass { color(ink).with_alpha(0.22) } else if t.effective_style() == .Editorial { color(t.border) } else { ui.Color.clear() }),
+            bg: .Some(if is_glass { color(bg).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else { color(bg) }),
+            border: .Some(if is_glass { color(ink).with_alpha(0.24) } else if t.effective_style() == .Editorial { color(t.border) } else { ui.Color.clear() }),
             border_w: if is_glass || t.effective_style() == .Editorial { 1.0 } else { 0.0 },
             corners, radius: if is_glass { 0.0 } else { r }
         }) }) { mut v =>
@@ -423,10 +440,19 @@ pub fn badge<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t:
 
 /// Monospace keyboard shortcut cap with subtle border and surface contrast.
 pub fn kbd<Msg>(mut v: ui.View<Msg>, key: str, shortcut: str, t: Theme) {
+    let is_glass = t.is_glass()
+    let corners: ui.CornerShape = if is_glass { .Capsule } else { preset_corners(t) }
     let r: f32 = if t.effective_style() == .Editorial { 2.0 } else { INSET_RADIUS }
+    let pad_x: f32 = if is_glass { SPACE_SM } else { 6.0 }
     v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 22.0 }, align: .Center, justify: .Center,
-        pad: ui.Insets.xy(6.0, 0.0),
-        style: v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, corners: preset_corners(t), radius: r }) }) { mut v =>
+        pad: ui.Insets.xy(pad_x, 0.0),
+        style: v.style(ui.Style {
+            bg: .Some(if is_glass { glass_fill_color(t, .Some(t.raised), if t.dark { 0.78 } else { 0.84 }) } else { color(t.raised) }),
+            border: .Some(if is_glass { glass_rim_ink(t) } else { color(t.border) }),
+            border_w: 1.0,
+            corners,
+            radius: if is_glass { 0.0 } else { r }
+        }) }) { mut v =>
         text(mut v, "keys", shortcut, t, Text { size: 12.0, mono: true, muted: true })
     }
 }
@@ -649,15 +675,16 @@ pub fn checkbox<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, state
     let box_bg = if disabled { color(t.raised) } else if active { color(t.accent) } else { color(t.panel) }
     let box_border = if disabled { color(t.border) } else if active { color(t.accent) } else { color(t.muted) }
     let mark_ink = if disabled { t.muted } else { t.on_accent }
+    let box_r: f32 = if t.effective_style() == .Editorial { 1.0 } else { INSET_RADIUS }
     let row_st = v.style(ui.Style {
-        radius: m.radius, pad: ui.Insets.xy(SPACE_XS, 0.0),
+        corners: preset_corners(t), radius: preset_control_radius(t, m), pad: ui.Insets.xy(SPACE_XS, 0.0),
         hover_bg: .Some(if disabled { ui.Color.clear() } else { color(t.raised).with_alpha(0.6) }),
         focus_for: if disabled { ui.Id.none() } else { v.scope_id().child(key) },
         direction: theme_direction(t)
     })
     v.row(key, ui.Box { w: .Hug, min_h: m.height, align: .Center, gap: SPACE_SM, style: row_st }) { mut v =>
         v.row("box", ui.Box { w: .Fixed { pt: box_pt }, h: .Fixed { pt: box_pt }, align: .Center, justify: .Center,
-            style: v.style(ui.Style { bg: .Some(box_bg), border: .Some(box_border), border_w: 1.5, radius: INSET_RADIUS }) }) { mut v =>
+            style: v.style(ui.Style { bg: .Some(box_bg), border: .Some(box_border), border_w: 1.5, corners: preset_corners(t), radius: box_r }) }) { mut v =>
             match state {
                 .Checked => icon(mut v, "mark", .Check, box_pt - 5.0, mark_ink)
                 .Indeterminate => icon(mut v, "mark", .Minus, box_pt - 5.0, mark_ink)
@@ -697,8 +724,12 @@ pub fn switch<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, checked
     let track_h = std.f32.max(20.0, m.icon_pt + 6.0)
     let track_w = (track_h * 1.75).round()
     let knob_pt = track_h - 4.0
-    let track_bg = if spec.disabled { color(t.raised) } else if checked { color(t.accent) } else { color(t.border) }
-    let knob_bg = if spec.disabled { color(t.muted) } else if checked { color(t.on_accent) } else { color(t.panel) }
+    let track_bg = if spec.disabled {
+        if checked { color(t.accent).with_alpha(0.35) } else { color(t.raised) }
+    } else if checked { color(t.accent) } else { color(t.border) }
+    let knob_bg = if spec.disabled {
+        if checked { color(t.panel) } else { color(t.muted) }
+    } else if checked { color(t.on_accent) } else { color(t.panel) }
     let dir = theme_direction(t)
     let anim = !t.is_reduced_motion()
     let row_st = v.style(ui.Style {
@@ -1089,22 +1120,40 @@ priv fn segmented_item_view<Msg>(mut v: ui.View<Msg>, item: SegmentItem, i: u64,
     on_select: (u64) -> Msg, font: ui.Font, corners: ui.CornerShape, inner_r: f32, seg_h: f32,
     pad_x: f32, w: ui.Sizing, use_glass: bool, dir: ui.Direction, disabled: [bool],
     first_idx: Option<u64>, last_idx: Option<u64>) {
+    let preset = t.effective_style()
     let is_sel = i == selected && !item.disabled
-    let sel_bg = if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.82 } else { 0.88 }) } else { color(t.accent_soft) }
+    let is_elev = preset == .Elevated
+    let is_edit = preset == .Editorial
+    let sel_bg = if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.82 } else { 0.88 }) }
+        else if is_elev || is_edit { color(t.panel) }
+        else { color(t.accent_soft) }
     let base = if item.disabled { ui.Color.clear() } else if is_sel { sel_bg } else { ui.Color.clear() }
-    let edge = if is_sel { color(t.accent) } else { ui.Color.clear() }
+    let edge = if is_sel {
+        if is_elev { color(t.border).with_alpha(if t.dark { 0.75 } else { 0.45 }) }
+        else if use_glass { color(t.accent).with_alpha(0.42) }
+        else { color(t.accent) }
+    } else { ui.Color.clear() }
     let ink = if item.disabled { t.muted } else if is_sel { t.accent } else { t.text }
     let hov = if item.disabled { base }
-        else if is_sel { if use_glass { color(t.accent_soft).with_alpha(0.92) } else { color(t.accent_soft) } }
+        else if is_sel {
+            if use_glass { color(t.accent_soft).with_alpha(0.92) }
+            else if is_elev || is_edit { color(t.panel) }
+            else { color(t.accent_soft) }
+        }
         else { color(t.panel).with_alpha(0.6) }
     let prs = if item.disabled { base }
         else if use_glass { color(t.accent_soft).with_alpha(0.94) }
         else { color(t.accent_soft) }
+    let item_corners: ui.CornerShape = if use_glass { .Capsule } else { corners }
     let st = v.style(ui.Style {
         bg: .Some(base), color: .Some(color(ink)), font,
-        corners, radius: inner_r, border: .Some(edge), border_w: 1.0,
-        glass: if use_glass && is_sel { .Surface } else { .Flat },
-        glass_rim: if use_glass && is_sel { .Some(glass_rim_for(t, false)) } else { .None },
+        corners: item_corners, radius: if use_glass { 0.0 } else { inner_r },
+        border: .Some(edge), border_w: 1.0,
+        glass: if use_glass && is_sel { .Pill } else { .Flat },
+        glass_rim: if use_glass && is_sel { .Some(glass_rim_for(t, true)) } else { .None },
+        shadow_blur: if is_elev && is_sel { 6.0 } else { 0.0 },
+        shadow_dy: if is_elev && is_sel { 2.0 } else { 0.0 },
+        shadow_alpha: if is_elev && is_sel { if t.dark { 0.36 } else { 0.12 } } else { 0.0 },
         pad: ui.Insets.xy(pad_x, 0.0), text_trim: .Cap, text_align: .Some(.Center),
         hover_bg: .Some(hov),
         pressed_bg: .Some(prs),
@@ -1140,12 +1189,16 @@ pub fn segmented_control<Msg>(mut v: ui.View<Msg>, key: str, items: [SegmentItem
     let corners = preset_corners(t)
     let outer_r = preset_control_radius(t, m)
     let use_glass = t.is_glass()
+    let outer_corners: ui.CornerShape = if use_glass { .Capsule } else { corners }
+    let outer_edge = if use_glass { glass_rim_ink(t) }
+        else if t.effective_style() == .Elevated { color(t.border).with_alpha(if t.dark { 0.80 } else { 0.50 }) }
+        else { color(t.border) }
     let outer_st = v.style(ui.Style {
         bg: .Some(if use_glass { glass_fill_color(t, .Some(t.raised), if t.dark { 0.72 } else { 0.78 }) } else { color(t.raised) }),
-        border: .Some(if use_glass { glass_rim_ink(t) } else { color(t.border) }), border_w: 1.0,
-        corners, radius: outer_r,
-        glass: if use_glass { .Surface } else { .Flat },
-        glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
+        border: .Some(outer_edge), border_w: 1.0,
+        corners: outer_corners, radius: if use_glass { 0.0 } else { outer_r },
+        glass: if use_glass { .Pill } else { .Flat },
+        glass_rim: if use_glass { .Some(glass_rim_for(t, true)) } else { .None },
         pad: ui.Insets.all(2.0), direction: dir
     })
     let inner_r = preset_inset_radius(t, outer_r, 2.0)
@@ -1183,12 +1236,13 @@ pub fn alert_banner<Msg>(mut v: ui.View<Msg>, key: str, tone: AlertTone, title: 
         .Danger => (t.danger_soft, t.danger, .Error)
     }
     let use_glass = t.is_glass()
-    let outer_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+    let outer_r = preset_surface_radius(t)
     let inner_r = preset_inset_radius(t, outer_r, 3.0)
+    let edge = if use_glass { color(ink).with_alpha(if t.dark { 0.38 } else { 0.32 }) } else { color(ink) }
     v.row(key, ui.Box { w: .Fill, align: .Center, gap: SPACE_MD, pad: ui.Insets.all(SPACE_MD),
         style: v.style(ui.Style {
-            bg: .Some(if use_glass { color(bg).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else { color(bg) }),
-            border: .Some(color(ink)), border_w: 1.0,
+            bg: .Some(if use_glass { color(bg).with_alpha(if t.dark { 0.80 } else { 0.84 }) } else { color(bg) }),
+            border: .Some(edge), border_w: 1.0,
             corners: preset_corners(t), radius: outer_r,
             glass: if use_glass { .Surface } else { .Flat },
             glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
@@ -1216,22 +1270,27 @@ pub fn alert_banner<Msg>(mut v: ui.View<Msg>, key: str, tone: AlertTone, title: 
 pub fn tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t: Theme,
     selected: bool = false, move on_select: Option<Msg> = .None, move on_remove: Option<Msg> = .None) {
     let (bg, ink) = badge_colors(tone, t)
-    let edge = if selected { color(if tone == .Neutral { t.accent } else { ink }) } else { color(t.border) }
-    let has_rem = on_remove.is_some()
     let use_glass = t.is_glass()
-    let corners = preset_corners(t)
-    let outer_r: f32 = if t.effective_style() == .Editorial { 3.0 } else if use_glass || t.effective_style() == .Elevated { 8.0 } else { 6.0 }
+    let edge = if selected { color(if tone == .Neutral { t.accent } else { ink }) }
+        else if use_glass { glass_rim_ink(t) }
+        else { color(t.border) }
+    let has_rem = on_remove.is_some()
+    let corners: ui.CornerShape = if use_glass { .Capsule } else { preset_corners(t) }
+    let outer_r: f32 = if use_glass { 12.0 }
+        else if t.effective_style() == .Editorial { 2.0 }
+        else if t.effective_style() == .Elevated { 8.0 }
+        else { 6.0 }
     let inner_r = preset_inset_radius(t, outer_r, 2.0)
     let lead_pad = SPACE_SM
     let trail_pad = if has_rem { 2.0 } else { SPACE_SM }
     let pad = ui.Insets { left: lead_pad, top: 2.0, right: trail_pad, bottom: 2.0, specified: true }
     v.row(key, ui.Box { w: .Hug, min_h: 24.0, align: .Center, gap: SPACE_XS, pad,
         style: v.style(ui.Style {
-            bg: .Some(if use_glass { color(bg).with_alpha(if t.dark { 0.78 } else { 0.86 }) } else { color(bg) }),
+            bg: .Some(if use_glass { color(bg).with_alpha(if t.dark { 0.78 } else { 0.84 }) } else { color(bg) }),
             border: .Some(edge), border_w: 1.0,
-            corners, radius: outer_r,
-            glass: if use_glass { .Surface } else { .Flat },
-            glass_rim: if use_glass { .Some(glass_rim_for(t, false)) } else { .None },
+            corners, radius: if use_glass { 0.0 } else { outer_r },
+            glass: if use_glass { .Pill } else { .Flat },
+            glass_rim: if use_glass { .Some(glass_rim_for(t, true)) } else { .None },
             direction: theme_direction(t)
         }) }) { mut v =>
         if move on_select is .Some(sel_msg) {
@@ -1330,9 +1389,25 @@ pub fn card_with_footer<Msg>(mut v: ui.View<Msg>, key: str, title: str, subtitle
 /// Reusable cause-driven empty state with icon, title, explanatory copy and optional CTA.
 pub fn empty_state<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, title: str, body: str, t: Theme,
     cta_label: str = "", move on_cta: Option<Msg> = .None) {
+    let well_st = match t.effective_style() {
+        .LiquidGlass => glass_surface_style(mut v, t, GlassSurfaceSpec { pill: true, tint: .Some(t.raised) })
+        .Editorial => v.style(ui.Style {
+            bg: .Some(color(t.panel)), border: .Some(color(t.border)), border_w: 1.0,
+            corners: .Rounded, radius: 2.0
+        })
+        .Elevated => v.style(ui.Style {
+            bg: .Some(color(t.panel)), border: .Some(color(t.border).with_alpha(if t.dark { 0.75 } else { 0.50 })),
+            border_w: 1.0, corners: .Circle,
+            shadow_blur: if t.dark { 10.0 } else { 8.0 }, shadow_dy: 2.0,
+            shadow_alpha: if t.dark { 0.32 } else { 0.10 }
+        })
+        .Standard => v.style(ui.Style {
+            bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, corners: .Circle
+        })
+    }
     v.col(key, ui.Box { w: .Fill, align: .Center, gap: SPACE_SM, pad: ui.Insets.all(SPACE_XL) }) { mut v =>
         v.row("badge", ui.Box { w: .Fixed { pt: 44.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center,
-            style: v.style(ui.Style { bg: .Some(color(t.raised)), border: .Some(color(t.border)), border_w: 1.0, radius: 22.0 }) }) { mut v =>
+            style: well_st }) { mut v =>
             icon(mut v, "glyph", glyph, 22.0, t.muted)
         }
         if !title.is_empty() { text(mut v, "title", title, t, Text { size: SECTION_SIZE, strong: true }) }
@@ -1348,7 +1423,7 @@ pub fn empty_state<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, title: 
 /// Stateless non-blocking floating tooltip surface rendered in the native overlay layer.
 pub fn tooltip_box<Msg>(mut v: ui.View<Msg>, key: str, text_value: str, t: Theme, shortcut: str = "") {
     let outer = v.open_col(key, ui.Box { w: .Hug, h: .Hug,
-        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: theme_direction(t) }) })
+        style: overlay_glass_shadow_style(mut v, t, 0.0, false) })
     defer v.end(move outer)
     let surf = v.open_row("surface", ui.Box { w: .Hug, max_w: 280.0, align: .Center, gap: SPACE_SM,
         pad: ui.Insets.xy(SPACE_SM, 6.0), style: overlay_surface_style(mut v, t, false) })
@@ -1361,7 +1436,7 @@ pub fn tooltip_box<Msg>(mut v: ui.View<Msg>, key: str, text_value: str, t: Theme
 pub fn hover_card<Msg>(mut v: ui.View<Msg>, key: str, title: str, t: Theme, max_w: f32 = 300.0, body: (mut ui.View<Msg>) -> ()) {
     let mw = if max_w.is_finite() && max_w > 0.0 { max_w } else { 300.0 }
     let outer = v.open_col(key, ui.Box { w: .Hug, h: .Hug,
-        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: theme_direction(t) }) })
+        style: overlay_glass_shadow_style(mut v, t, 0.0, false) })
     defer v.end(move outer)
     let surf = v.open_col("surface", ui.Box { w: .Hug, min_w: 200.0, max_w: mw, gap: SPACE_SM,
         pad: ui.Insets.all(SPACE_MD), style: overlay_surface_style(mut v, t, false) })

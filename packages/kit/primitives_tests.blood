@@ -709,10 +709,11 @@ impl ui.App<MediaMsg> for MediaSkeletonProbe {
         let t = theme(false).with_reduced_motion(s.reduced_motion).with_accent(0x1f5a99, 0xffffff, 0xdceafb)
         v.col("media", ui.Box { gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
             v.row("glyphs", ui.Box { gap: SPACE_XS }) { mut v =>
-                let all: [IconGlyph; 21] = [
+                let all: [IconGlyph; 23] = [
                     .Copy, .Trash, .Edit, .Eye, .EyeOff, .Filter, .Download, .Upload,
                     .Folder, .File, .Link, .ExternalLink, .Settings, .Star, .Bell,
-                    .Home, .Terminal, .Code, .Layers, .Columns, .GripVertical
+                    .Home, .Terminal, .Code, .Layers, .Columns, .GripVertical,
+                    .Maximize, .Minimize
                 ]
                 for i in 0..all.len() {
                     icon(mut v, "g-$i", all[i], 16.0, t.accent)
@@ -740,7 +741,7 @@ test "new vector icons, media/avatar fallbacks and animated vs reduced-motion sk
     let _ = scene.step_outline(MediaSkeletonProbe { reduced_motion: false }, mut shell, ui.OutlineText {})
     let root = ui.key("media")
     assert scene.rect_of(root.child("glyphs").child("g-0")).is_some()
-    assert scene.rect_of(root.child("glyphs").child("g-20")).is_some()
+    assert scene.rect_of(root.child("glyphs").child("g-22")).is_some()
     assert scene.rect_of(root.child("imgs").child("img-live")).is_some()
     assert scene.rect_of(root.child("imgs").child("img-fallback").child("placeholder")).is_some()
     assert scene.rect_of(root.child("imgs").child("av-live")).is_some()
@@ -1213,4 +1214,124 @@ test "range_slider avoids hit-zone teleportation, f0 > 0.95 inversion, supports 
     assert rem_r.x < lbl_r.x
     // Trail inset (next to remove button on physical left) must be ~2pt, NOT double-mirrored to 8pt.
     assert (rem_r.x - tg_r.x) <= 4.0
+}
+
+@derive(Copy)
+priv struct StyleSyncProbe { preset: StylePreset = .LiquidGlass }
+
+impl ui.App<RichPrimitivesMsg> for StyleSyncProbe {
+    fn draw(s: StyleSyncProbe, mut v: ui.View<RichPrimitivesMsg>) {
+        let t = theme_styled(false, s.preset)
+        let segs = [
+            SegmentItem { key: "a", label: "One" },
+            SegmentItem { key: "b", label: "Two" }
+        ]
+        v.stack("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.col("body", ui.Box { w: .Fill, gap: SPACE_SM, pad: ui.Insets.all(SPACE_MD) }) { mut v =>
+                badge(mut v, "bdg", "Live", .Accent, t)
+                kbd(mut v, "kb", "Cmd+K", t)
+                tag(mut v, "tg", "Glass", .Accent, t, false, .None, .None)
+                segmented_control(mut v, "seg", segs, 0, t, { _ => .Bg })
+                alert_banner(mut v, "al", .Info, "Note", "Sync test", t)
+                checkbox(mut v, "cb", "Check", .Checked, t, .Bg)
+                switch(mut v, "sw-dis-on", "Locked on", true, t, .Bg, SwitchSpec { disabled: true })
+                switch(mut v, "sw-dis-off", "Locked off", false, t, .Bg, SwitchSpec { disabled: true })
+                empty_state(mut v, "emp", .Maximize, "Empty", "None", t)
+                sidebar_item(mut v, "sb-sel", "Overview", true, t, .Bg)
+            }
+            tooltip_box(mut v, "tip", "Hint", t, "Cmd+?")
+            hover_card(mut v, "hc", "Profile", t) { mut v =>
+                text(mut v, "copy", "Details", t, Text { size: META_SIZE })
+            }
+        }
+    }
+    fn on(mut _s: StyleSyncProbe, _msg: RichPrimitivesMsg, mut _cmds: ui.Cmds<RichPrimitivesMsg>) {}
+}
+
+test "primitives and sidebar sync across LiquidGlass, Editorial, Elevated and disabled-ON switch stays legible" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<RichPrimitivesMsg>(512, 640.0, 720.0)
+    scene.prefer(.Instant)
+
+    let stage = ui.key("stage")
+    let body = stage.child("body")
+
+    // 1. LiquidGlass: badge/kbd/tag/segmented track & selected thumb use .Capsule; tooltip & hover_card carry outer drop shadow;
+    //    disabled-ON switch has muted-accent soft track + panel knob, distinct from disabled-OFF.
+    let m = StyleSyncProbe { preset: .LiquidGlass }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let lg_t = theme_styled(false, .LiquidGlass)
+    let bdg_cap = false
+    let kbd_cap = false
+    let tag_cap = false
+    let seg_cap = false
+    let seg_sel_cap = false
+    let tip_shadow = false
+    let hc_shadow = false
+    let al_surf_r = false
+    let sb_glass_pill = false
+    let sw_on_track = false
+    let sw_on_knob = false
+    let sw_off_track = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == body.child("bdg") { bdg_cap = st.corners == .Capsule }
+        if nid == body.child("kb") { kbd_cap = st.corners == .Capsule }
+        if nid == body.child("tg") { tag_cap = st.corners == .Capsule && st.glass == .Pill }
+        if nid == body.child("seg") { seg_cap = st.corners == .Capsule && st.glass == .Pill }
+        if nid == body.child("seg").child("a") { seg_sel_cap = st.corners == .Capsule && st.glass == .Pill }
+        if nid == stage.child("tip") { tip_shadow = st.shadow_blur > 0.0 && !st.blocks_input }
+        if nid == stage.child("hc") { hc_shadow = st.shadow_blur > 0.0 && !st.blocks_input }
+        if nid == body.child("al") { al_surf_r = st.radius == preset_surface_radius(lg_t) }
+        if nid == body.child("sb-sel") { sb_glass_pill = st.corners == .Capsule && st.glass == .Pill }
+        if nid == body.child("sw-dis-on").child("track") { sw_on_track = st.bg == .Some(color(lg_t.accent).with_alpha(0.35)) }
+        if nid == body.child("sw-dis-on").child("track").child("knob") { sw_on_knob = st.bg == .Some(color(lg_t.panel)) }
+        if nid == body.child("sw-dis-off").child("track") { sw_off_track = st.bg == .Some(color(lg_t.raised)) }
+    }
+    assert bdg_cap && kbd_cap && tag_cap && seg_cap && seg_sel_cap
+    assert tip_shadow && hc_shadow && al_surf_r && sb_glass_pill
+    assert sw_on_track && sw_on_knob && sw_off_track
+
+    // 2. Editorial: checkbox uses 1pt radius, segmented thumb & sidebar active use 1pt accent border and zero shadow.
+    m.preset = .Editorial
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let ed_t = theme_styled(false, .Editorial)
+    let cb_1pt = false
+    let seg_ed = false
+    let sb_ed = false
+    let emp_ed = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == body.child("cb").child("box") { cb_1pt = st.radius == 1.0 }
+        if nid == body.child("seg").child("a") {
+            seg_ed = st.border == .Some(color(ed_t.accent)) && st.border_w == 1.0 && st.shadow_blur == 0.0
+        }
+        if nid == body.child("sb-sel") {
+            sb_ed = st.border == .Some(color(ed_t.accent)) && st.border_w == 1.0 && st.shadow_blur == 0.0
+        }
+        if nid == body.child("emp").child("badge") { emp_ed = st.radius == 2.0 && st.border_w == 1.0 }
+    }
+    assert cb_1pt && seg_ed && sb_ed && emp_ed
+
+    // 3. Elevated: segmented thumb uses lifted t.panel shadow card; active sidebar carries soft shadow.
+    m.preset = .Elevated
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let el_t = theme_styled(false, .Elevated)
+    let seg_elev = false
+    let sb_elev = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == body.child("seg").child("a") {
+            seg_elev = st.bg == .Some(color(el_t.panel)) && st.shadow_blur > 0.0 && st.shadow_alpha > 0.0
+        }
+        if nid == body.child("sb-sel") {
+            sb_elev = st.shadow_blur > 0.0 && st.shadow_alpha > 0.0
+        }
+    }
+    assert seg_elev && sb_elev
 }
