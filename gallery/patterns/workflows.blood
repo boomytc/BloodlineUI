@@ -515,45 +515,8 @@ priv fn flow_message(s: Model, design: bloodlineui.FlowDesign, spec: bloodlineui
     }
 }
 
-priv fn flow_chrome_demo(s: Model, scene: str, mut state: bloodlineui.FlowView) -> (bloodlineui.FlowDesign, bloodlineui.FlowSpec) {
+priv fn flow_chrome_demo(s: Model, mut state: bloodlineui.FlowView) -> (bloodlineui.FlowDesign, bloodlineui.FlowSpec) {
     let t = s.theme
-    if scene == "pattern:flow-diff-viewer" {
-        let compact = state.option == 1
-        let items: Vec<bloodlineui.FlowItem> = [
-            bloodlineui.FlowItem {
-                id: 0, label: "packages/kit/foundation.blood", summary: "+3 −1",
-                content: if compact {
-                    "@@ -14,3 +14,5 @@\n-    pub danger: u32\n+    pub danger: u32\n+    pub success_soft: u32 = 0xe6f4ec\n+    pub danger_soft: u32 = 0xfbeaea"
-                } else {
-                    "@@ -12,5 +12,7 @@ pub struct Theme {\n     pub success: u32\n     pub warning: u32\n-    pub danger: u32\n+    pub danger: u32\n+    pub success_soft: u32 = 0xe6f4ec\n+    pub warning_soft: u32 = 0xfbf1e2\n+    pub danger_soft: u32 = 0xfbeaea\n }"
-                }
-            },
-            bloodlineui.FlowItem {
-                id: 1, label: "packages/kit/sidebar.blood", summary: "+2 −2",
-                content: "@@ -33,4 +33,4 @@\n-            action_pair(mut v, \"toggle\", [\"›\", \"⌄\"], expanded, t, Action { kind: .Ghost }, toggle.clone())\n+            icon_button(mut v, \"toggle\", if expanded { .ChevronDown } else { .ChevronRight }, label, t, Action { kind: .Ghost, size: .Sm }, toggle.clone())\n             v.describe(if expanded { ui.EXPANDED } else { 0u8 }, label)"
-            }
-        ]
-        if state.selected >= items.len() { state.selected = 0 }
-        return (.DiffViewer, bloodlineui.FlowSpec { title: bloodlineui.tr(t, "Unified diff viewer", "统一差异查看器"), choices: if t.locale == .Zh { ["完整上下文", "紧凑变更块"] } else { ["Full context", "Compact hunks"] }, items: move items })
-    }
-    if scene == "pattern:flow-rich-notes" {
-        let items: Vec<bloodlineui.FlowItem> = [
-            bloodlineui.FlowItem {
-                id: 0, label: bloodlineui.tr(t, "Architecture", "架构原则"), summary: bloodlineui.tr(t, "Overview", "概述"),
-                content: bloodlineui.tr(t,
-                    "# Stateless Draw Contract\nBloodlineUI components read caller-owned state during draw and emit semantic messages on interaction.\n> Host applications own async I/O, persistence, and authorization boundaries.\n- Zero external UI framework dependencies\n- Direct native Metal rendering via Blood 0.0.26\n` ./start.sh --scene pattern:flow-rich-notes --dark",
-                    "# 无状态绘制约定\nBloodlineUI 组件在绘制时仅读取调用方传入的状态，交互时发出语义消息。\n> 异步 I/O、持久化与权限边界完全由宿主应用持有。\n- 零外部 UI 框架依赖\n- 基于 Blood 0.0.26 原生 Metal 渲染\n` ./start.sh --scene pattern:flow-rich-notes --lang zh --dark")
-            },
-            bloodlineui.FlowItem {
-                id: 1, label: bloodlineui.tr(t, "Motion & Contrast", "动效与对比度"), summary: bloodlineui.tr(t, "Verification", "验证"),
-                content: bloodlineui.tr(t,
-                    "# Measurable Visual Quality\nEvery foreground and background token pair meets WCAG AA 4.5:1 in both light and dark appearances.\n> Reduced motion collapses springs and transitions to instant state changes.\n- Drawn vector icons replace inconsistent font glyphs\n- Shared popup surface keeps menus and dialogs consistent\n` python3 scripts/contrast.py",
-                    "# 可度量的视觉质量\n亮色与暗色主题下的所有前景色与背景色组合均满足 WCAG AA 4.5:1 对比度。\n> 减少动效模式下，弹簧与过渡会自动折叠为瞬时切换。\n- 原生绘制矢量图标取代易漂移的字体符号\n- 统一浮层表面确保菜单、气泡与弹窗风格一致\n` python3 scripts/contrast.py")
-            }
-        ]
-        if state.selected >= items.len() { state.selected = 0 }
-        return (.RichNotes, bloodlineui.FlowSpec { title: bloodlineui.tr(t, "Design specification", "设计规范说明"), items: move items })
-    }
     let items: Vec<bloodlineui.FlowItem> = [
         bloodlineui.FlowItem { id: 0, label: "foundation.blood", summary: bloodlineui.tr(t, "Ln 42, Col 9", "第 42 行，第 9 列"), content: bloodlineui.tr(t, "# Theme & Control Scale\nUnified Sm / Md / Lg sizing with concentric 4 / 7 / 10 pt corner radii.\n` pub fn control_metrics(size: ControlSize) -> ControlMetrics", "# 主题与控件尺寸阶梯\n统一的 Sm / Md / Lg 密度尺寸，配合 4 / 7 / 10 pt 同心圆角。\n` pub fn control_metrics(size: ControlSize) -> ControlMetrics") },
         bloodlineui.FlowItem { id: 1, label: "primitives.blood", summary: bloodlineui.tr(t, "Ln 118, Col 1", "第 118 行，第 1 列"), content: bloodlineui.tr(t, "# Vector Icons & Primitives\nDrawn geometric glyphs, badges, kbd caps, avatars, spinners and skeletons.\n` pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, size: f32, ink: u32)", "# 矢量图标与基础原语\n原生几何图标、状态徽标、键帽、头像、旋转指示器与骨架占位。\n` pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, size: f32, ink: u32)") }
@@ -599,8 +562,8 @@ priv fn flow_standalone_notes(s: Model, mut v: ui.View<Msg>) {
         "# Stateless Draw Contract\nBloodlineUI components read caller-owned state during draw and emit semantic messages on interaction.\n\n> [!NOTE]\n> Host applications own async I/O, persistence, and authorization boundaries.\n\n## Core Guarantees\n1. Zero external UI framework dependencies\n2. Direct native Metal rendering via Blood 0.0.26\n3. Roving keyboard focus with RTL mirroring\n\n```blood\nlet t = bloodlineui.theme_high_contrast(true, .En)\n    .with_density(.Compact)\n    .with_rtl(false)\n```\n\n---\n\n| Layer | Responsibility | State Owner |\n|---|---|---|\n| Foundation | Theme, density, motion, overlays | Caller |\n| Primitives | Checkbox, switch, slider, card | Caller |\n| Patterns | Table Pro, virtual list, dock | Caller |",
         "# 无状态绘制约定\nBloodlineUI 组件在绘制时仅读取调用方传入的状态，交互时发出语义消息。\n\n> [!NOTE]\n> 异步 I/O、持久化与权限边界完全由宿主应用持有。\n\n## 核心保障\n1. 零外部 UI 框架依赖\n2. 基于 Blood 0.0.26 原生 Metal 渲染\n3. 支持 RTL 镜像的键盘漫游焦点\n\n```blood\nlet t = bloodlineui.theme_high_contrast(true, .Zh)\n    .with_density(.Compact)\n    .with_rtl(false)\n```\n\n---\n\n| 分层 | 核心职责 | 状态归属 |\n|---|---|---|\n| 基础层 | 主题、密度、动效与真弹层 | 调用方 |\n| 原语层 | 复选框、开关、滑块与卡片 | 调用方 |\n| 模式层 | 七层表格、虚拟列表与停靠区 | 调用方 |")
     let doc_1 = bloodlineui.tr(t,
-        "# Measurable Visual Quality\nEvery foreground and background token pair is audited automatically by `scripts/contrast.py`.\n\n> [!TIP]\n> High-contrast themes enforce WCAG AAA (>= 7.0:1) across all 31 token pairs.\n\n> [!WARNING]\n> Reduced motion collapses springs and enter transitions to instant changes.\n\n- Drawn vector icons replace inconsistent font glyphs\n- Shared overlay surfaces keep menus, popovers and dialogs coherent\n\n| Palette | Minimum Ratio | Target |\n|---|---|---|\n| Light Standard | 4.86:1 | WCAG AA |\n| Dark Standard | 5.21:1 | WCAG AA |\n| Light High-Contrast | 7.31:1 | WCAG AAA |\n| Dark High-Contrast | 7.64:1 | WCAG AAA |",
-        "# 可度量的视觉质量\n亮色、暗色与高对比度主题下的全部前景色与背景色组合均由 `scripts/contrast.py` 自动校验。\n\n> [!TIP]\n> 高对比度主题在全部 31 组语义色对上严格满足 WCAG AAA（>= 7.0:1）。\n\n> [!WARNING]\n> 开启减少动效后，弹簧与入场过渡会自动折叠为瞬时切换。\n\n- 原生绘制矢量图标取代易漂移的字体符号\n- 统一真弹层表面保证菜单、气泡与弹窗视觉一致\n\n| 主题方案 | 最低对比度 | 目标标准 |\n|---|---|---|\n| 浅色标准 | 4.86:1 | WCAG AA |\n| 深色标准 | 5.21:1 | WCAG AA |\n| 浅色高对比 | 7.31:1 | WCAG AAA |\n| 深色高对比 | 7.64:1 | WCAG AAA |")
+        "# Measurable Visual Quality\nEvery foreground and background token pair is audited automatically by `scripts/contrast.py`.\n\n> [!TIP]\n> High-contrast themes enforce WCAG AAA (>= 7.0:1) across all 32 token pairs.\n\n> [!WARNING]\n> Reduced motion collapses springs and enter transitions to instant changes.\n\n- Drawn vector icons replace inconsistent font glyphs\n- Shared overlay surfaces keep menus, popovers and dialogs coherent\n\n| Palette | Minimum Ratio | Target |\n|---|---|---|\n| Light Standard | 4.70:1 | WCAG AA |\n| Dark Standard | 5.46:1 | WCAG AA |\n| Light High-Contrast | 7.52:1 | WCAG AAA |\n| Dark High-Contrast | 7.67:1 | WCAG AAA |",
+        "# 可度量的视觉质量\n亮色、暗色与高对比度主题下的全部前景色与背景色组合均由 `scripts/contrast.py` 自动校验。\n\n> [!TIP]\n> 高对比度主题在全部 32 组语义色对上严格满足 WCAG AAA（>= 7.0:1）。\n\n> [!WARNING]\n> 开启减少动效后，弹簧与入场过渡会自动折叠为瞬时切换。\n\n- 原生绘制矢量图标取代易漂移的字体符号\n- 统一真弹层表面保证菜单、气泡与弹窗视觉一致\n\n| 主题方案 | 最低对比度 | 目标标准 |\n|---|---|---|\n| 浅色标准 | 4.70:1 | WCAG AA |\n| 深色标准 | 5.46:1 | WCAG AA |\n| 浅色高对比 | 7.52:1 | WCAG AAA |\n| 深色高对比 | 7.67:1 | WCAG AAA |")
     let stage_w = studio_stage_width(v.vp().w)
     let side = stage_w >= 620.0
     v.col("workflow-stage", ui.Box {}) { mut v =>
@@ -629,7 +592,7 @@ priv fn pattern_workflows(s: Model, mut v: ui.View<Msg>, scene: str) {
         "pattern:flow-chat" | "pattern:flow-terminal" => flow_history_demo(s, scene == "pattern:flow-chat", mut state)
         "pattern:flow-brief" | "pattern:flow-task-review" | "pattern:flow-log-stream" | "pattern:flow-change-review" => flow_review_demo(s, scene, mut state)
         "pattern:flow-import-verify" | "pattern:flow-export-form" | "pattern:flow-outline" => flow_files_demo(s, scene, mut state)
-        "pattern:flow-workspace-bar" => flow_chrome_demo(s, scene, mut state)
+        "pattern:flow-workspace-bar" => flow_chrome_demo(s, mut state)
         _ => return
     }
     spec.available = studio_stage_width(v.vp().w)

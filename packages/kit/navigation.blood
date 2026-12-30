@@ -427,11 +427,12 @@ pub fn hierarchy_index<Msg: std.Storable>(mut v: ui.View<Msg>, key: str, entries
                     v.spacer("depth", .Fixed { pt: depth_pad }, .Fixed { pt: 1.0 })
                 }
                 if d.folder {
-                    let disc = if d.disclosure_title.is_empty() { tr(t, "Expand or collapse folder", "展开或收起文件夹") } else { d.disclosure_title.clone() }
+                    let disc = if d.disclosure_title.is_empty() {
+                        if d.expanded { tr(t, "Collapse ${d.title}", "收起 ${d.title}") } else { tr(t, "Expand ${d.title}", "展开 ${d.title}") }
+                    } else { d.disclosure_title.clone() }
                     let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
-                    let disc_label = if d.expanded { tr(t, "Collapse ${d.title}", "收起 ${d.title}") } else { tr(t, "Expand ${d.title}", "展开 ${d.title}") }
                     inset_icon_target(mut v, "disclosure", if d.expanded { .ChevronDown } else { collapsed_glyph },
-                        disc_label, inner_h, 14.0, inner_r, if is_sel { t.accent } else { t.muted }, is_sel, false, t, toggle(i))
+                        disc, inner_h, 14.0, inner_r, if is_sel { t.accent } else { t.muted }, is_sel, false, t, toggle(i))
                     v.describe(if d.expanded { ui.EXPANDED } else { 0u8 }, disc)
                     v.on_key(if d.expanded { collapse_key } else { expand_key }, ui.Mods {}, toggle(i))
                     attach_vertical_roving(mut v, i, disabled.view_of(), first_idx, last_idx, select)
@@ -815,36 +816,40 @@ priv fn menu_section_header<Msg>(mut v: ui.View<Msg>, items: [MenuAction], i: u6
     last_section.clone()
 }
 
+priv fn action_menu_trigger<Msg: std.Clone>(mut v: ui.View<Msg>, trigger_label: str, opened: bool, t: Theme, move toggle: Msg) {
+    let trig_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
+    let trig_glass = t.is_glass()
+    let trig_hov = if trig_glass { color(if opened { t.accent_soft } else { t.raised }).with_alpha(if t.dark { 0.88 } else { 0.92 }) }
+        else { color(if opened { t.accent_soft } else { t.raised }) }
+    let trig_prs = if trig_glass { color(t.accent_soft).with_alpha(0.94) } else { color(t.accent_soft) }
+    v.row("trigger", ui.Box { w: .Hug, min_h: field_height(t), gap: SPACE_SM, align: .Center,
+        pad: ui.Insets.xy(CONTROL_INSET, 0.0),
+        style: v.style(ui.Style {
+            bg: .Some(if opened { if trig_glass { color(t.accent_soft).with_alpha(if t.dark { 0.82 } else { 0.88 }) } else { color(t.accent_soft) } }
+                else if trig_glass { glass_fill_color(t, .None, if t.dark { 0.68 } else { 0.80 }) } else { ui.Color.clear() }),
+            border: .Some(if opened { color(t.accent) } else if trig_glass { glass_rim_ink(t) } else { color(t.border) }), border_w: 1.0,
+            corners: preset_corners(t), radius: trig_r,
+            glass: if trig_glass { .Surface } else { .Flat },
+            glass_rim: if trig_glass { .Some(glass_rim_for(t, false)) } else { .None },
+            hover_bg: .Some(trig_hov),
+            pressed_bg: .Some(trig_prs),
+            focus_for: v.scope_id().child("trigger"),
+            direction: theme_direction(t)
+        }) }) { mut v =>
+        text(mut v, "label", trigger_label, t, Text { strong: true, ink: if opened { .Some(t.accent) } else { .None } })
+        icon(mut v, "chevron", if opened { .ChevronUp } else { .ChevronDown }, 14.0, if opened { t.accent } else { t.muted })
+    }
+    v.on_click(move toggle)
+    v.describe(if opened { ui.EXPANDED } else { 0u8 }, trigger_label)
+}
+
 /// Anchored action menu with persistent trigger state, fixed checkmark lane, and optional blocking overlay surface.
 pub fn action_menu<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, key: str, trigger_label: str, opened: bool, items: [MenuAction], t: Theme,
     move toggle: Msg, choose: (u64) -> Msg, move close: Msg, opts: MenuOptions = MenuOptions {}) {
     let disabled = menu_disabled_flags(items)
     let active_opt = menu_resolve_active(items, disabled.view_of(), opts.highlighted)
     v.col(key, ui.Box { gap: SPACE_XS, align: .Start }) { mut v =>
-        let trig_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
-        let trig_glass = t.is_glass()
-        let trig_hov = if trig_glass { color(if opened { t.accent_soft } else { t.raised }).with_alpha(if t.dark { 0.88 } else { 0.92 }) }
-            else { color(if opened { t.accent_soft } else { t.raised }) }
-        let trig_prs = if trig_glass { color(t.accent_soft).with_alpha(0.94) } else { color(t.accent_soft) }
-        v.row("trigger", ui.Box { w: .Hug, min_h: field_height(t), gap: SPACE_SM, align: .Center,
-            pad: ui.Insets.xy(CONTROL_INSET, 0.0),
-            style: v.style(ui.Style {
-                bg: .Some(if opened { if trig_glass { color(t.accent_soft).with_alpha(if t.dark { 0.82 } else { 0.88 }) } else { color(t.accent_soft) } }
-                    else if trig_glass { glass_fill_color(t, .None, if t.dark { 0.68 } else { 0.80 }) } else { ui.Color.clear() }),
-                border: .Some(if opened { color(t.accent) } else if trig_glass { glass_rim_ink(t) } else { color(t.border) }), border_w: 1.0,
-                corners: preset_corners(t), radius: trig_r,
-                glass: if trig_glass { .Surface } else { .Flat },
-                glass_rim: if trig_glass { .Some(glass_rim_for(t, false)) } else { .None },
-                hover_bg: .Some(trig_hov),
-                pressed_bg: .Some(trig_prs),
-                focus_for: v.scope_id().child("trigger"),
-                direction: theme_direction(t)
-            }) }) { mut v =>
-            text(mut v, "label", trigger_label, t, Text { strong: true, ink: if opened { .Some(t.accent) } else { .None } })
-            icon(mut v, "chevron", if opened { .ChevronUp } else { .ChevronDown }, 14.0, if opened { t.accent } else { t.muted })
-        }
-        v.on_click(toggle.clone())
-        v.describe(if opened { ui.EXPANDED } else { 0u8 }, trigger_label)
+        action_menu_trigger(mut v, trigger_label, opened, t, move toggle)
         if opened { v.on_key(.Escape, ui.Mods {}, close.clone()) }
         if opened && !items.is_empty() {
             let surf = if opts.overlay { overlay_surface_style(mut v, t, true) } else { popup_surface_style(mut v, t) }
@@ -880,30 +885,7 @@ pub fn action_menu_overlay<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
     let last_idx = roving_last(disabled.view_of())
     let is_overlay = layer == .Overlay
     v.col(key, ui.Box { gap: SPACE_XS, align: .Start }) { mut v =>
-        let trig_r = preset_control_radius(t, control_metrics_for(.Md, t.density))
-        let trig_glass = t.is_glass()
-        let trig_hov = if trig_glass { color(if opened { t.accent_soft } else { t.raised }).with_alpha(if t.dark { 0.88 } else { 0.92 }) }
-            else { color(if opened { t.accent_soft } else { t.raised }) }
-        let trig_prs = if trig_glass { color(t.accent_soft).with_alpha(0.94) } else { color(t.accent_soft) }
-        v.row("trigger", ui.Box { w: .Hug, min_h: field_height(t), gap: SPACE_SM, align: .Center,
-            pad: ui.Insets.xy(CONTROL_INSET, 0.0),
-            style: v.style(ui.Style {
-                bg: .Some(if opened { if trig_glass { color(t.accent_soft).with_alpha(if t.dark { 0.82 } else { 0.88 }) } else { color(t.accent_soft) } }
-                    else if trig_glass { glass_fill_color(t, .None, if t.dark { 0.68 } else { 0.80 }) } else { ui.Color.clear() }),
-                border: .Some(if opened { color(t.accent) } else if trig_glass { glass_rim_ink(t) } else { color(t.border) }), border_w: 1.0,
-                corners: preset_corners(t), radius: trig_r,
-                glass: if trig_glass { .Surface } else { .Flat },
-                glass_rim: if trig_glass { .Some(glass_rim_for(t, false)) } else { .None },
-                hover_bg: .Some(trig_hov),
-                pressed_bg: .Some(trig_prs),
-                focus_for: v.scope_id().child("trigger"),
-                direction: theme_direction(t)
-            }) }) { mut v =>
-            text(mut v, "label", trigger_label, t, Text { strong: true, ink: if opened { .Some(t.accent) } else { .None } })
-            icon(mut v, "chevron", if opened { .ChevronUp } else { .ChevronDown }, 14.0, if opened { t.accent } else { t.muted })
-        }
-        v.on_click(toggle.clone())
-        v.describe(if opened { ui.EXPANDED } else { 0u8 }, trigger_label)
+        action_menu_trigger(mut v, trigger_label, opened, t, move toggle)
         if opened {
             v.on_key(.Escape, ui.Mods {}, close.clone())
             if active_opt is .Some(cur) {

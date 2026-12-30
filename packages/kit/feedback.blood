@@ -580,20 +580,9 @@ pub fn popover_panel<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, trigger_labe
         v.describe(if open { ui.EXPANDED } else { 0u8 }, trigger_label)
         if open {
             v.on_key(.Escape, ui.Mods {}, close.clone())
-            let dir = theme_direction(t)
-            let ov = v.open_stack("overlay", ui.Box { w: .Fill, h: .Fill,
-                style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) })
-            v.rect("scrim", ui.Box { w: .Fill, h: .Fill, style: overlay_scrim_style(mut v, t, true) })
-            v.on_click(close.clone())
-            let center = v.open_col("center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center,
-                style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) })
-            let content = v.open_col("content", ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center,
-                style: overlay_glass_shadow_style(mut v, t, 0.0, true) })
-            v.key(.Escape, ui.Mods {}, close.clone())
+            let g = open_overlay_backdrop(mut v, "overlay", t, close.clone())
             popover_card(mut v, title, t, move close, spec, body)
-            v.end(move content)
-            v.end(move center)
-            v.end(move ov)
+            end_overlay_backdrop(mut v, move g)
         }
         return
     }
@@ -659,19 +648,8 @@ pub fn modal_dialog<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, open: bool, s
     move cancel: Msg, move confirm: Msg, body: (mut ui.View<Msg>) -> ()) {
     if !open { return }
     if spec.overlay {
-        let dir = theme_direction(t)
-        let ov = v.open_stack(key, ui.Box { w: .Fill, h: .Fill,
-            style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) })
-        defer v.end(move ov)
-        v.rect("scrim", ui.Box { w: .Fill, h: .Fill, style: overlay_scrim_style(mut v, t, true) })
-        v.on_click(cancel.clone())
-        let center = v.open_col("center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center,
-            style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) })
-        defer v.end(move center)
-        let content = v.open_col("content", ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center,
-            style: overlay_glass_shadow_style(mut v, t, 0.0, true) })
-        defer v.end(move content)
-        v.key(.Escape, ui.Mods {}, cancel.clone())
+        let g = open_overlay_backdrop(mut v, key, t, cancel.clone())
+        defer end_overlay_backdrop(mut v, move g)
         modal_dialog_card(mut v, spec, t, move cancel, move confirm, body)
         return
     }

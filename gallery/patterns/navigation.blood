@@ -102,7 +102,7 @@ priv fn nav_open_work(s: Model, mut v: ui.View<Msg>, vertical: bool) {
             if s.pattern_flags[2] { bloodlineui.action(mut v, "brief", bloodlineui.tr(t, "Reopen Brief", "重新打开简报"), t, bloodlineui.Action {}, .PatternToggle { index: 2 }) }
         }
     }
-    if vertical && studio_stage_width(v.width()) >= 520.0 {
+    if vertical && studio_stage_width(v.vp().w) >= 520.0 {
         v.row("workspace", ui.Box { gap: bloodlineui.SPACE_LG }) { mut v =>
             v.col("open", ui.Box { w: .Fixed { pt: 220.0 }, gap: bloodlineui.SPACE_XS }) { mut v =>
                 bloodlineui.document_index(mut v, "files", visible, current, t,
@@ -149,7 +149,7 @@ priv fn nav_tree(s: Model, mut v: ui.View<Msg>) {
         ["Project and Archive.zip", "Notes.md and Plan.md", "Review the prototype before Thursday.", "Test the installer and prepare the release notes.", "42 files, 162 MB"]
     }
     let ix = std.num.min(4u64, s.pattern_choice)
-    let side = studio_stage_width(v.width()) >= 560.0
+    let side = studio_stage_width(v.vp().w) >= 560.0
     let split = if side { v.open_row("workspace", ui.Box { gap: bloodlineui.SPACE_LG }) }
         else { v.open_col("workspace", ui.Box { gap: bloodlineui.SPACE_MD }) }
     v.col("index", ui.Box { w: if side { .Fixed { pt: 248.0 } } else { .Fill } }) { mut v =>
@@ -296,7 +296,7 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
         "pattern:nav-drilldown" => nav_location(s, mut v, true)
         "pattern:nav-command-bar" => {
             let primary = bloodlineui.CommandEntry { id: "review", title: bloodlineui.tr(t, "Mark reviewed", "标记为已审阅"), alternate: bloodlineui.tr(t, "Mark as draft", "标记为草稿"), active: s.pattern_flags[ix + 3] }
-            bloodlineui.command_header(mut v, "commands", commands, primary, t, { i => nav_review_change(i, ix) }, .PatternToggle { index: ix + 3 }, studio_stage_width(v.width()))
+            bloodlineui.command_header(mut v, "commands", commands, primary, t, { i => nav_review_change(i, ix) }, .PatternToggle { index: ix + 3 }, studio_stage_width(v.vp().w))
             nav_review_body(s, mut v, t, ix)
         }
         "pattern:nav-selection-bar" => {
@@ -326,7 +326,7 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
             }
             bloodlineui.batch_command_bar(mut v, "selection", count > 0, labels[count], batch, t,
                 { i => match i { 0 => .PatternAction { label: "Select all" }, 1 => .PatternAction { label: if all { "Clear selection" } else { "Invert selection" } }, _ => .PatternToggle { index: 3 } } },
-                .PatternAction { label: "Clear selection" }, studio_stage_width(v.width()))
+                .PatternAction { label: "Clear selection" }, studio_stage_width(v.vp().w))
         }
         "pattern:nav-command-disclosure" => {
             let primary = bloodlineui.CommandEntry { id: "review", title: bloodlineui.tr(t, "Mark reviewed", "标记为已审阅"), alternate: bloodlineui.tr(t, "Mark as draft", "标记为草稿"), active: s.pattern_flags[ix + 3] }
@@ -388,7 +388,7 @@ priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, scene: str) {
                     bloodlineui.surface(mut v, "paper", t, ui.Box { gap: bloodlineui.SPACE_SM, pad: ui.Insets.all(bloodlineui.SPACE_LG) }) { mut v =>
                         nav_doc(mut v, t, ix)
                     }
-                }, studio_stage_width(v.width()))
+                }, studio_stage_width(v.vp().w))
         }
         "pattern:nav-drawer-sheet" => {
             let edge_items = [

@@ -57,8 +57,10 @@ priv fn directory(s: Model, mut v: ui.View<Msg>, available: f32) {
         while first < SLUGS.len() {
             let end = family_end(first)
             if GROUPS[first] == GROUP_KEYS[s.group] {
+                let card_base = bloodlineui.surface_style(mut v, t, .Panel, true)
+                let card_st = v.style(ui.Style { clip_children: true, ..v.lookup_style(card_base) })
                 v.col(FAMILY_NAMES[first], ui.Box { pad: ui.Insets { bottom: bloodlineui.SPACE_XS },
-                    style: bloodlineui.surface_style(mut v, t, .Panel, true) }) { mut v =>
+                    style: card_st }) { mut v =>
                     v.row("title", ui.Box { pad: ui.Insets.xy(INSET, INSET), align: .Center, gap: bloodlineui.SPACE_SM,
                         style: v.style(ui.Style { direction: bloodlineui.theme_direction(t) }) }) { mut v =>
                         bloodlineui.heading(mut v, "name", family_name(t, first), t, bloodlineui.SECTION_SIZE)
@@ -111,7 +113,7 @@ priv fn links(mut v: ui.View<Msg>, key: str, keys: [str], labels: [str], current
             })
             v.col(keys[i], ui.Box { style, pad: ui.Insets.xy(inset, 0.0) }) { mut v =>
                 let label = v.style(ui.Style { font: bloodlineui.CONTROL_FONT, text_trim: if wrap { .None } else { .Cap },
-                    text_align: .Some(if single { .Center } else { .Left }),
+                    text_align: if single { .Some(.Center) } else { .None },
                     color: .Some(bloodlineui.color(if selected { t.accent } else { t.text })) })
                 v.col("caption", ui.Box { min_h: height - 2.0, justify: .Center }) { mut v =>
                     v.text_box("label", labels[i], .Fill, .Hug, label)

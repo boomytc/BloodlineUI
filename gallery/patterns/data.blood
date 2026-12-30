@@ -21,7 +21,7 @@ priv fn data_results(entries: [bloodlineui.Entry], query: str, reverse: bool, re
 
 priv fn pattern_data(s: Model, mut v: ui.View<Msg>, scene: str) {
     let t = s.theme
-    let width = studio_stage_width(v.width())
+    let width = studio_stage_width(v.vp().w)
     if scene.starts_with("pattern:data-record-") || scene.starts_with("pattern:data-asset-") {
         let this_week = bloodlineui.tr(t, "This week", "本周")
         let earlier = bloodlineui.tr(t, "Earlier", "更早")

@@ -1040,6 +1040,41 @@ pub struct SegmentItem {
     pub disabled: bool = false
 }
 
+priv fn segmented_item_view<Msg>(mut v: ui.View<Msg>, item: SegmentItem, i: u64, selected: u64, t: Theme,
+    on_select: (u64) -> Msg, font: ui.Font, corners: ui.CornerShape, inner_r: f32, seg_h: f32,
+    pad_x: f32, w: ui.Sizing, use_glass: bool, dir: ui.Direction, disabled: [bool],
+    first_idx: Option<u64>, last_idx: Option<u64>) {
+    let is_sel = i == selected && !item.disabled
+    let sel_bg = if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.82 } else { 0.88 }) } else { color(t.accent_soft) }
+    let base = if item.disabled { ui.Color.clear() } else if is_sel { sel_bg } else { ui.Color.clear() }
+    let edge = if is_sel { color(t.accent) } else { ui.Color.clear() }
+    let ink = if item.disabled { t.muted } else if is_sel { t.accent } else { t.text }
+    let hov = if item.disabled { base }
+        else if is_sel { if use_glass { color(t.accent_soft).with_alpha(0.92) } else { color(t.accent_soft) } }
+        else { color(t.panel).with_alpha(0.6) }
+    let prs = if item.disabled { base }
+        else if use_glass { color(t.accent_soft).with_alpha(0.94) }
+        else { color(t.accent_soft) }
+    let st = v.style(ui.Style {
+        bg: .Some(base), color: .Some(color(ink)), font,
+        corners, radius: inner_r, border: .Some(edge), border_w: 1.0,
+        glass: if use_glass && is_sel { .Surface } else { .Flat },
+        glass_rim: if use_glass && is_sel { .Some(glass_rim_for(t, false)) } else { .None },
+        pad: ui.Insets.xy(pad_x, 0.0), text_trim: .Cap, text_align: .Some(.Center),
+        hover_bg: .Some(hov),
+        pressed_bg: .Some(prs),
+        focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.key) }
+    })
+    v.button_box(item.key, item.label, w, .Fixed { pt: seg_h }, st, on_select(i))
+    if !item.disabled {
+        if roving_horizontal(i, .Left, dir, disabled, true) is .Some(li) { v.on_key(.Left, ui.Mods {}, on_select(li)) }
+        if roving_horizontal(i, .Right, dir, disabled, true) is .Some(ri) { v.on_key(.Right, ui.Mods {}, on_select(ri)) }
+        if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_select(fi)) }
+        if last_idx is .Some(ei) { v.on_key(.End, ui.Mods {}, on_select(ei)) }
+    }
+    v.describe((if item.disabled { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if is_sel { ui.SELECTED } else { 0u8 }), item.label)
+}
+
 /// Fully themed single-silhouette segmented control with roving focus, density scaling and responsive sizing.
 pub fn segmented_control<Msg>(mut v: ui.View<Msg>, key: str, items: [SegmentItem], selected: u64, t: Theme,
     on_select: (u64) -> Msg, size: ControlSize = .Md, full: bool = false, available: f32 = 0.0) {
@@ -1075,71 +1110,15 @@ pub fn segmented_control<Msg>(mut v: ui.View<Msg>, key: str, items: [SegmentItem
         for _ in 0..items.len() { tracks.push(.Fr { n: 1.0 }) }
         v.grid(key, ui.Box { w: .Fill, gap: 2.0, style: outer_st }, tracks.view_of()) { mut v =>
             for i in 0..items.len() {
-                let item = items[i]
-                let is_sel = i == selected && !item.disabled
-                let sel_bg = if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.82 } else { 0.88 }) } else { color(t.accent_soft) }
-                let base = if item.disabled { ui.Color.clear() } else if is_sel { sel_bg } else { ui.Color.clear() }
-                let edge = if is_sel { color(t.accent) } else { ui.Color.clear() }
-                let ink = if item.disabled { t.muted } else if is_sel { t.accent } else { t.text }
-                let hov = if item.disabled { base }
-                    else if is_sel { if use_glass { color(t.accent_soft).with_alpha(0.92) } else { color(t.accent_soft) } }
-                    else { color(t.panel).with_alpha(0.6) }
-                let prs = if item.disabled { base }
-                    else if use_glass { color(t.accent_soft).with_alpha(0.94) }
-                    else { color(t.accent_soft) }
-                let st = v.style(ui.Style {
-                    bg: .Some(base), color: .Some(color(ink)), font,
-                    corners, radius: inner_r, border: .Some(edge), border_w: 1.0,
-                    glass: if use_glass && is_sel { .Surface } else { .Flat },
-                    glass_rim: if use_glass && is_sel { .Some(glass_rim_for(t, false)) } else { .None },
-                    pad: ui.Insets.xy(SPACE_SM, 0.0), text_trim: .Cap, text_align: .Some(.Center),
-                    hover_bg: .Some(hov),
-                    pressed_bg: .Some(prs),
-                    focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.key) }
-                })
-                v.button_box(item.key, item.label, .Fill, .Fixed { pt: seg_h }, st, on_select(i))
-                if !item.disabled {
-                    if roving_horizontal(i, .Left, dir, disabled.view_of(), true) is .Some(li) { v.on_key(.Left, ui.Mods {}, on_select(li)) }
-                    if roving_horizontal(i, .Right, dir, disabled.view_of(), true) is .Some(ri) { v.on_key(.Right, ui.Mods {}, on_select(ri)) }
-                    if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_select(fi)) }
-                    if last_idx is .Some(ei) { v.on_key(.End, ui.Mods {}, on_select(ei)) }
-                }
-                v.describe((if item.disabled { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if is_sel { ui.SELECTED } else { 0u8 }), item.label)
+                segmented_item_view(mut v, items[i], i, selected, t, on_select, font, corners, inner_r, seg_h,
+                    SPACE_SM, .Fill, use_glass, dir, disabled.view_of(), first_idx, last_idx)
             }
         }
     } else {
         v.row(key, ui.Box { w: .Hug, align: .Center, gap: 2.0, style: outer_st }) { mut v =>
             for i in 0..items.len() {
-                let item = items[i]
-                let is_sel = i == selected && !item.disabled
-                let sel_bg = if use_glass { color(t.accent_soft).with_alpha(if t.dark { 0.82 } else { 0.88 }) } else { color(t.accent_soft) }
-                let base = if item.disabled { ui.Color.clear() } else if is_sel { sel_bg } else { ui.Color.clear() }
-                let edge = if is_sel { color(t.accent) } else { ui.Color.clear() }
-                let ink = if item.disabled { t.muted } else if is_sel { t.accent } else { t.text }
-                let hov = if item.disabled { base }
-                    else if is_sel { if use_glass { color(t.accent_soft).with_alpha(0.92) } else { color(t.accent_soft) } }
-                    else { color(t.panel).with_alpha(0.6) }
-                let prs = if item.disabled { base }
-                    else if use_glass { color(t.accent_soft).with_alpha(0.94) }
-                    else { color(t.accent_soft) }
-                let st = v.style(ui.Style {
-                    bg: .Some(base), color: .Some(color(ink)), font,
-                    corners, radius: inner_r, border: .Some(edge), border_w: 1.0,
-                    glass: if use_glass && is_sel { .Surface } else { .Flat },
-                    glass_rim: if use_glass && is_sel { .Some(glass_rim_for(t, false)) } else { .None },
-                    pad: ui.Insets.xy(m.inset_x, 0.0), text_trim: .Cap, text_align: .Some(.Center),
-                    hover_bg: .Some(hov),
-                    pressed_bg: .Some(prs),
-                    focus_for: if item.disabled { ui.Id.none() } else { v.scope_id().child(item.key) }
-                })
-                v.button_box(item.key, item.label, .Hug, .Fixed { pt: seg_h }, st, on_select(i))
-                if !item.disabled {
-                    if roving_horizontal(i, .Left, dir, disabled.view_of(), true) is .Some(li) { v.on_key(.Left, ui.Mods {}, on_select(li)) }
-                    if roving_horizontal(i, .Right, dir, disabled.view_of(), true) is .Some(ri) { v.on_key(.Right, ui.Mods {}, on_select(ri)) }
-                    if first_idx is .Some(fi) { v.on_key(.Home, ui.Mods {}, on_select(fi)) }
-                    if last_idx is .Some(ei) { v.on_key(.End, ui.Mods {}, on_select(ei)) }
-                }
-                v.describe((if item.disabled { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if is_sel { ui.SELECTED } else { 0u8 }), item.label)
+                segmented_item_view(mut v, items[i], i, selected, t, on_select, font, corners, inner_r, seg_h,
+                    m.inset_x, .Hug, use_glass, dir, disabled.view_of(), first_idx, last_idx)
             }
         }
     }
@@ -1227,17 +1206,8 @@ pub fn tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t: T
             text(mut v, "label", label, t, Text { size: 12.0, strong: true, ink: .Some(ink) })
         }
         if move on_remove is .Some(rem_msg) {
-            let rem_st = v.style(ui.Style {
-                corners, radius: inner_r,
-                hover_bg: .Some(color(ink).with_alpha(0.12)),
-                pressed_bg: .Some(color(ink).with_alpha(0.20)),
-                focus_for: v.scope_id().child("remove")
-            })
-            v.row("remove", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center, style: rem_st }) { mut v =>
-                icon(mut v, "close", .Close, 10.0, ink)
-            }
-            v.on_click(move rem_msg)
-            v.describe_click_label(tr(t, "Remove $label", "移除 $label"))
+            inset_icon_target(mut v, "remove", .Close, tr(t, "Remove $label", "移除 $label"),
+                20.0, 10.0, inner_r, ink, true, false, t, move rem_msg)
         }
     }
 }

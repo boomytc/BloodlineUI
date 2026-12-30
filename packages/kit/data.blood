@@ -1351,7 +1351,6 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
     available: f32 = 0.0,
 ) {
     let width = data_width(v, available)
-    let compact = width < 560.0
     let dir = theme_direction(t)
     let rtl = t.is_rtl()
     let min_w = if config.min_col_width.is_finite() && config.min_col_width >= 48.0 { config.min_col_width } else { 72.0 }
@@ -1373,6 +1372,18 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
     }
     let all_state: TableCheck = if enabled_total > 0 && selected_total == enabled_total { .Checked }
         else if selected_total > 0 { .Indeterminate } else { .Unchecked }
+
+    let sm = control_metrics_for(.Sm, t.density)
+    let required_w: f32 = 2.0 * CONTROL_INSET + 24.0
+        + (if config.expandable { sm.height + SPACE_SM } else { 0.0 })
+        + (if has_status { 92.0 + SPACE_SM } else { 0.0 })
+        + (if config.row_actions { sm.height + SPACE_SM } else { 0.0 })
+    for c in 0..columns.len() {
+        if !table_col_is_visible(state.hidden_cols.view_of(), c, primary_col) { continue }
+        let cw = table_resolved_width(columns[c], state.col_widths.view_of(), c, min_w, max_w)
+        required_w += (if cw > 0.0 { cw } else { min_w }) + SPACE_SM
+    }
+    let compact = width < std.f32.max(560.0, required_w)
 
     let col_disabled: Vec<bool> = []
     for c in 0..columns.len() {
@@ -1430,40 +1441,57 @@ pub fn data_table_pro<Msg: std.Storable + std.Clone>(
                     }
                 }
                 if !state.filters.is_empty() {
-                    v.row("filters", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center }) { mut v =>
-                        icon(mut v, "filter-icon", .Filter, 14.0, t.muted)
-                        for i in 0..state.filters.len() {
-                            let f = state.filters[i]
-                            tag(mut v, "chip-${f.id}", f.label, if f.active { .Accent } else { .Neutral }, t,
-                                f.active, .Some(on_event(.ToggleFilter { id: f.id.clone() })), .None)
-                        }
-                        if has_active_filter {
-                            action(mut v, "clear-filters", tr(t, "Clear filters", "清除筛选"), t,
-                                Action { kind: .Ghost, size: .Sm }, on_event(.ClearFilters))
-                        }
+                    let fg = if compact {
+                        v.open_col("filters", ui.Box { w: .Fill, gap: SPACE_XS, align: .Start, style: v.style(ui.Style { direction: dir }) })
+                    } else {
+                        v.open_row("filters", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) })
                     }
+                    if !compact { icon(mut v, "filter-icon", .Filter, 14.0, t.muted) }
+                    for i in 0..state.filters.len() {
+                        let f = state.filters[i]
+                        tag(mut v, "chip-${f.id}", f.label, if f.active { .Accent } else { .Neutral }, t,
+                            f.active, .Some(on_event(.ToggleFilter { id: f.id.clone() })), .None)
+                    }
+                    if has_active_filter {
+                        action(mut v, "clear-filters", tr(t, "Clear filters", "清除筛选"), t,
+                            Action { kind: .Ghost, size: .Sm }, on_event(.ClearFilters))
+                    }
+                    v.end(move fg)
                 }
             }
         }
 
         // Layer 2: Column visibility toggle bar (primary column stays protected and non-hideable).
         if config.show_column_toggles && !columns.is_empty() {
-            v.row("column-toggles", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center }) { mut v =>
-                icon(mut v, "cols-icon", .Columns, 14.0, t.muted)
-                text(mut v, "cols-label", tr(t, "Columns", "显示列"), t, Text { size: META_SIZE, muted: true })
-                for c in 0..columns.len() {
-                    let col = columns[c]
-                    let is_primary = c == primary_col
-                    let visible = table_col_is_visible(state.hidden_cols.view_of(), c, primary_col)
-                    action(mut v, "col-toggle-${col.id}", col.title, t,
-                        Action { kind: if visible { .Secondary } else { .Outline }, size: .Sm, selected: visible, disabled: is_primary },
-                        on_event(.ToggleColumn { col: c }))
+            if compact {
+                let cols_2: [ui.GridTrack; 2] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
+                v.grid("column-toggles", ui.Box { w: .Fill, gap: SPACE_XS, style: v.style(ui.Style { direction: dir }) }, cols_2) { mut v =>
+                    for c in 0..columns.len() {
+                        let col = columns[c]
+                        let is_primary = c == primary_col
+                        let visible = table_col_is_visible(state.hidden_cols.view_of(), c, primary_col)
+                        action(mut v, "col-toggle-${col.id}", col.title, t,
+                            Action { kind: if visible { .Secondary } else { .Outline }, size: .Sm, full: true, selected: visible, disabled: is_primary },
+                            on_event(.ToggleColumn { col: c }))
+                    }
+                }
+            } else {
+                v.row("column-toggles", ui.Box { w: .Fill, gap: SPACE_XS, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                    icon(mut v, "cols-icon", .Columns, 14.0, t.muted)
+                    text(mut v, "cols-label", tr(t, "Columns", "显示列"), t, Text { size: META_SIZE, muted: true })
+                    for c in 0..columns.len() {
+                        let col = columns[c]
+                        let is_primary = c == primary_col
+                        let visible = table_col_is_visible(state.hidden_cols.view_of(), c, primary_col)
+                        action(mut v, "col-toggle-${col.id}", col.title, t,
+                            Action { kind: if visible { .Secondary } else { .Outline }, size: .Sm, selected: visible, disabled: is_primary },
+                            on_event(.ToggleColumn { col: c }))
+                    }
                 }
             }
         }
 
         // Layer 3–7: Bordered table surface with resizable headers, selection, expansion & row actions.
-        let sm = control_metrics_for(.Sm, t.density)
         let collapse_key: ui.KeyIn = if rtl { .Right } else { .Left }
         let expand_key: ui.KeyIn = if rtl { .Left } else { .Right }
         let collapsed_glyph: IconGlyph = if rtl { .ChevronLeft } else { .ChevronRight }
@@ -1839,7 +1867,7 @@ pub fn virtual_list<Msg: std.Clone + std.Storable>(
                     let chosen = item.id == selected && !item.disabled
                     let row_id = v.scope_id().index(r)
                     let row_st = v.style(ui.Style {
-                        bg: .Some(color(if chosen { t.accent_soft } else { t.panel })),
+                        bg: .Some(if chosen { color(t.accent_soft) } else { ui.Color.clear() }),
                         hover_bg: if item.disabled || chosen { .None } else { .Some(color(t.raised)) },
                         pressed_bg: if item.disabled { .None } else { .Some(color(t.accent_soft)) },
                         focus_for: if item.disabled { ui.Id.none() } else { row_id }
@@ -2044,7 +2072,7 @@ pub fn virtual_table<Msg: std.Clone + std.Storable>(
             for r in first..end {
                 let row = rows[r]
                 let row_label = if !row.cells.is_empty() { row.cells[0].clone() } else { tr(t, "Row ${row.id}", "第 ${row.id} 行") }
-                let row_bg = if row.selected && !row.disabled { color(t.accent_soft) } else { color(t.panel) }
+                let row_bg = if row.selected && !row.disabled { color(t.accent_soft) } else { ui.Color.clear() }
                 let st = v.style(ui.Style {
                     bg: .Some(row_bg),
                     hover_bg: if row.disabled || row.selected { .None } else { .Some(color(t.raised)) }
@@ -2172,7 +2200,7 @@ pub fn virtual_tree<Msg: std.Clone + std.Storable>(
                 let indent = std.f32.min(row.depth.to_f32(), 8.0) * 18.0
                 let row_id = v.scope_id().index(r)
                 let st = v.style(ui.Style {
-                    bg: .Some(color(if chosen { t.accent_soft } else { t.panel })),
+                    bg: .Some(if chosen { color(t.accent_soft) } else { ui.Color.clear() }),
                     hover_bg: if row.disabled || chosen { .None } else { .Some(color(t.raised)) },
                     pressed_bg: if row.disabled { .None } else { .Some(color(t.accent_soft)) },
                     focus_for: if row.disabled { ui.Id.none() } else { row_id },
@@ -2692,7 +2720,7 @@ pub fn sortable_list<Msg: std.Clone + std.Storable>(
             let is_dragged = drag.dragging == .Some(i)
             let ctrl_ink = if is_dragged { t.accent } else { t.muted }
             let row_st = v.style(ui.Style {
-                bg: .Some(color(if is_dragged { t.accent_soft } else { t.panel })),
+                bg: .Some(if is_dragged { color(t.accent_soft) } else { ui.Color.clear() }),
                 border: .Some(if is_dragged { color(t.accent) } else { color(t.border).with_alpha(0.5) }),
                 border_w: 1.0,
                 corners,

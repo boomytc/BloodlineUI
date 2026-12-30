@@ -89,7 +89,7 @@ pub fn sidebar_group<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, 
             let toggle_label = if expanded { tr(t, "Collapse $label", "收起 $label") } else { tr(t, "Expand $label", "展开 $label") }
             inset_icon_target(mut v, "toggle", if expanded { .ChevronDown } else { collapsed_glyph },
                 toggle_label, SIDEBAR_INNER_HEIGHT, 14.0, inner_r, toggle_ink, current, false, t, toggle.clone())
-            v.describe(if expanded { ui.EXPANDED } else { 0u8 }, label)
+            v.describe(if expanded { ui.EXPANDED } else { 0u8 }, toggle_label)
             v.on_key(if expanded { collapse_key } else { expand_key }, ui.Mods {}, move toggle)
         }
         if expanded {

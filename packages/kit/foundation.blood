@@ -376,7 +376,10 @@ pub fn glass_surface<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, layout: ui.Bo
 pub fn glass_bar<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, layout: ui.Box,
     overlay: bool = false, body: |mut ui.View<Msg>| -> ()) {
     let st = glass_surface_style(mut v, t, GlassSurfaceSpec { overlay, blocks_input: true, frosted: overlay, radius: 14.0 })
-    let g: ui.Group = v.open_row(key, ui.Box { align: .Center, gap: SPACE_SM, pad: ui.Insets.xy(CONTROL_INSET, SPACE_XS), style: st, ..layout })
+    let align = if layout.align == .Start { ui.Align.Center } else { layout.align }
+    let gap = if layout.gap > 0.0 { layout.gap } else { SPACE_SM }
+    let pad = if layout.pad.specified { layout.pad } else { ui.Insets.xy(CONTROL_INSET, SPACE_XS) }
+    let g: ui.Group = v.open_row(key, ui.Box { align, gap, pad, style: st, ..layout })
     defer v.end(move g)
     body(mut v)
 }
@@ -727,7 +730,7 @@ priv fn button_chrome_style<Msg>(mut v: ui.View<Msg>, key: str, t: Theme, spec: 
             shadow_dy: if elev_shadow { 2.0 } else { 0.0 },
             shadow_alpha: if elev_shadow { if t.dark { 0.28 } else { 0.10 } } else { 0.0 },
             pad: ui.Insets.xy(m.inset_x, 0.0), text_trim: .Cap,
-            text_align: .Some(if spec.full && (spec.kind == .Ghost || spec.kind == .Secondary) { .Left } else { .Center }),
+            text_align: if spec.full && (spec.kind == .Ghost || spec.kind == .Secondary) { .None } else { .Some(.Center) },
             border_w: 1.0, border: .Some(edge),
             hover_bg: .Some(if spec.disabled { base } else { hover }),
             pressed_bg: .Some(if spec.disabled { base } else { press }),
@@ -810,22 +813,37 @@ pub fn overlay_scrim_style<Msg>(mut v: ui.View<Msg>, t: Theme, blocks_input: boo
     })
 }
 
+priv struct BackdropGuard {
+    ov: ui.Group
+    center: ui.Group
+    content: ui.Group
+}
+
+priv fn open_overlay_backdrop<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, t: Theme, move on_dismiss: Msg) -> BackdropGuard {
+    let dir = theme_direction(t)
+    let ov = v.open_stack(key, ui.Box { w: .Fill, h: .Fill,
+        style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) })
+    v.rect("scrim", ui.Box { w: .Fill, h: .Fill, style: overlay_scrim_style(mut v, t, true) })
+    v.on_click(on_dismiss.clone())
+    let center = v.open_col("center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center,
+        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) })
+    let content = v.open_col("content", ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center,
+        style: overlay_glass_shadow_style(mut v, t, 0.0, true) })
+    v.key(.Escape, ui.Mods {}, move on_dismiss)
+    BackdropGuard { ov: move ov, center: move center, content: move content }
+}
+
+priv fn end_overlay_backdrop<Msg>(mut v: ui.View<Msg>, move g: BackdropGuard) {
+    v.end(move g.content)
+    v.end(move g.center)
+    v.end(move g.ov)
+}
+
 /// Root-layer modal backdrop with click-on-scrim dismissal, Escape dismissal and click-absorbing foreground content.
 @inline
 pub fn overlay_backdrop<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, t: Theme, move on_dismiss: Msg, body: |mut ui.View<Msg>| -> ()) {
-    let dir = theme_direction(t)
-    let g_stack: ui.Group = v.open_stack(key, ui.Box { w: .Fill, h: .Fill,
-        style: v.style(ui.Style { overlay: true, blocks_input: true, direction: dir }) })
-    defer v.end(move g_stack)
-    v.rect("scrim", ui.Box { w: .Fill, h: .Fill, style: overlay_scrim_style(mut v, t, true) })
-    v.on_click(on_dismiss.clone())
-    let g_center: ui.Group = v.open_col("center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center,
-        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: dir }) })
-    defer v.end(move g_center)
-    let g_content: ui.Group = v.open_col("content", ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center,
-        style: overlay_glass_shadow_style(mut v, t, 0.0, true) })
-    defer v.end(move g_content)
-    v.key(.Escape, ui.Mods {}, move on_dismiss)
+    let g = open_overlay_backdrop(mut v, key, t, move on_dismiss)
+    defer end_overlay_backdrop(mut v, move g)
     body(mut v)
 }
 

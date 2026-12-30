@@ -729,21 +729,10 @@ pub fn form_multi_combobox<Msg: std.Storable + std.Clone>(mut v: ui.View<Msg>, k
                     text(mut v, "placeholder", placeholder, t, Text { muted: true, fill: true })
                 }
             }
-            let tog_st = v.style(ui.Style {
-                bg: .Some(if opened { color(t.accent_soft) } else { ui.Color.clear() }),
-                corners, radius: inner_r,
-                hover_bg: .Some(if opened { color(t.accent).with_alpha(0.14) } else { color(t.raised) }),
-                pressed_bg: .Some(if opened { color(t.accent).with_alpha(0.22) } else { color(t.accent_soft) }),
-                focus_for: v.scope_id().child("toggle")
-            })
             let tog_label = tr(t, "Toggle $label options", "展开或收起 $label 选项")
-            v.row("toggle", ui.Box { w: .Fixed { pt: tog_pt }, h: .Fixed { pt: tog_pt },
-                align: .Center, justify: .Center, style: tog_st }) { mut v =>
-                icon(mut v, "glyph", if opened { .ChevronUp } else { .ChevronDown }, 14.0, if opened { t.accent } else { t.muted })
-            }
-            v.on_click(move toggle_open)
+            inset_icon_target(mut v, "toggle", if opened { .ChevronUp } else { .ChevronDown },
+                tog_label, tog_pt, 14.0, inner_r, if opened { t.accent } else { t.muted }, opened, false, t, move toggle_open)
             v.describe(if opened { ui.EXPANDED } else { 0u8 }, tog_label)
-            v.describe_click_label(tog_label)
             if opened { v.on_key(.Escape, ui.Mods {}, close.clone()) }
         }
         if opened {

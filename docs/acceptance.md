@@ -1,8 +1,12 @@
 # 本地原生验收
 
-## 全套风格预设、液态玻璃、虚拟化与全量组件验收（2026-12-30，Blood 0.0.26）
+## 全量审计闭环、RTL/交互修正、液态玻璃一致性与去重验收（2026-12-30，Blood 0.0.26）
 
-在 macOS arm64、Blood 0.0.26（`.blood/toolchains/0.0.26/`）上，基于当前主分支提交 `b95c209` 完成全量回归与原生视觉验收。本阶段在 `a0a0a76` 基线之上依次落地：真浮层与键盘漫游（`roving.blood`、`overlay_backdrop`/`overlay_floating`、四向抽屉、右键菜单、级联子菜单、多栏分栏、Dock 工作区）、富输入与数据虚拟化（`form_textarea`、`form_number_input`、`form_multi_combobox`、`form_date_range`/`form_time_picker`、`form_color_picker`、`data_table_pro`、原生 `v.list` 驱动的 `virtual_list`/`virtual_table`/`virtual_tree`、`sortable_list`、`chart_view`）、全套主题化基础原语、独立强类型工作流组件（`diff_viewer`、`rich_notes`、`workspace_bar`、`dialogue_stream`、`log_stream`、`terminal_console`）、复合行同心圆角与 RTL 对齐统一（`ad11d2f`），以及四套统一 `StylePreset`（`Standard`、`LiquidGlass`、`Editorial`、`Elevated`）与产品级 Apple 液态玻璃原语体系（`b95c209`）。全程仅使用官方 Blood 0.0.26 标准 UI API，无新增外部依赖，组件包 `caps: []`，绘制保持无状态。
+在 macOS arm64、Blood 0.0.26（`.blood/toolchains/0.0.26/`）上，在 `60efb2e` 基线之上完成三阶段闭环修复与全量原生复验：
+
+1. **阶段 1（`fd7de2a`）— 功能、排序、交互与 RTL 正确性**：移除 `sidebar_group`、`tag`、`accordion`、`accordion_list` 的 4 处 RTL 内距双重镜像；修正图表、OTP、24 小时时间、代码差异、终端、右键菜单、抽屉、通知栈与 Studio 弹层的 8 项 RTL 方向约定；用 20 份恒定几何拖拽分片修复 `range_slider` 跳变、`f0 > 0.95` 反转与多步漂移；补齐 Studio `pattern:data-table-pro` 真实排序与 `pattern:feedback-surface-primitives` 空态切换文案同步；修复 `data_table_pro` 数值列 16pt 对齐、`dock_area` 640pt 垂直堆叠、`form_multi_combobox` 方向键误改选态、`cascading_submenu` 过期子菜单与 overlay `Escape`、`theme_rev_mix` 缓存键及 `workflows.blood` 减动效/RTL/列表对齐/预变更块保留。
+2. **阶段 2（`b704eb9`）— `StylePreset`、Apple 液态玻璃与控件密度一致性**：新增 `overlay_glass_shadow_style`、`command_palette_frosted` 与共享 `button_chrome_style`，同步 `glass_sheet` 入场动效并为 `command_palette`、`popover_panel`、`modal_dialog`、`drawer_sheet` 与 Studio `Cmd+K` 面板补齐液态玻璃外投影与雾化模糊；按 `docs/design.md` 准则使密集文本输入 `field_style` 保持实色扁平并继承预设圆角与密度高度；保持 `LiquidGlass` 下按钮、分段控件、侧栏与路由项悬停/按压半透明连贯；补齐 `virtual_table` 底角圆角裁切、`data_table_pro` 详情圆角、`icon_button` 高程投影、`Editorial` 滑块零投影、表单/触发器密度高度、全库预设圆角传播、`form_textarea` 空格键回退与 Studio AAA 风格锁定提示。
+3. **阶段 3（本提交）— 死代码清理、组件去重、细节打磨与全量复验**：移除 `gallery/patterns/workflows.blood` 中不可达分支并更新对比度文档数值；对 `segmented_control`、`tag`、`form_multi_combobox`、`action_menu`/`action_menu_overlay` 及 `popover_panel`/`modal_dialog`（通过 `open_overlay_backdrop`/`end_overlay_backdrop`）去重；修正 `glass_bar` 默认布局覆盖顺序、`data_table_pro` 按列宽动态切换紧凑模式并堆叠筛选/列开关条、清理残留 `v.width()`、去除非居中按钮/链接硬编码 `.Left` 对齐以适配 RTL、保留 `sidebar_group`/`hierarchy_index` 展开按钮无障碍标签、将虚拟列表/表/树与可排序列表未选行改为透明背景以透出液态玻璃容器，并为 Studio 目录卡片启用 `clip_children`。
 
 ### 场景覆盖
 
@@ -22,17 +26,17 @@
 | `python3 scripts/catalog.py --check` | 通过（34 类场景、120 种设计，目录与 Studio 注册表零漂移） |
 | `python3 scripts/contrast.py` | 4 套调色板 × 32 组 = **128 组** WCAG 对比度全部通过：浅色标准最低 **4.70∶1**（`success`/`accent_soft`）、深色标准最低 **5.46∶1**（`muted`/`accent_soft`）、高对比浅色 AAA 最低 **7.52∶1**（`success`/`accent_soft`）、高对比深色 AAA 最低 **7.67∶1**（`danger`/`accent_soft`） |
 | `blood lint packages/kit gallery` | 通过（**0 条**提示 / 0 lint findings） |
-| `blood test bloodlineui` | **80 / 80** 通过（0 失败、0 跳过、0 拒绝） |
-| `blood test studio` | **14 / 14** 通过（0 失败、0 跳过、0 拒绝）；无头单元测试合计 **94 / 94** 通过 |
-| `./start.sh --build-only` | 通过（`build/bloodlineui-studio` 2,780,495 字节） |
-| `python3 scripts/interactions.py` | **87 / 87** 原生交互探针全部通过（`artifacts/interactions/report.json`，覆盖全部新场景族、双语切换、高对比/密度/RTL/减动效、四套 `StylePreset` 切换、AAA 强制降级实体面与窄窗设置浮层） |
-| `python3 scripts/verify.py` | **276 / 276** 张有效无头 Metal PNG 截图（`artifacts/verification/report.json`：1200×800 浅色目录与 120 种设计共 121 张、1200×800 深色目录与 120 种设计共 121 张、640×800 场景族代表窄窗 34 张） |
-| 风格预设与复合行视觉核验 | 另行核验全部 4 套 `StylePreset`（`Standard`、`LiquidGlass`、`Editorial`、`Elevated`）渲染截图，以及重构后的 `sidebar_group` 在中文（`zh`）、RTL 与深色外观下的统一行轮廓与同心圆角视觉效果 |
+| `blood test bloodlineui` | **88 / 88** 通过（0 失败、0 跳过、0 拒绝） |
+| `blood test studio` | **16 / 16** 通过（0 失败、0 跳过、0 拒绝）；无头单元测试合计 **104 / 104** 通过 |
+| `./start.sh --build-only` | 通过（`build/bloodlineui-studio` 2,797,023 字节） |
+| `python3 scripts/interactions.py` | **87 / 87** 原生交互探针全部通过（`artifacts/interactions/report.json`） |
+| `python3 scripts/verify.py` | **276 / 276** 张有效无头 Metal PNG 截图（`artifacts/verification/report.json`：1200×800 亮/暗各 121 张 + 640×800 窄窗 34 张） |
+| 专项 Metal 截图目视核验 | 逐张核验 RTL 专项截图（`sidebar_group`、`accordion`、`chart_view`、`form_otp`、`form_time_picker`、`diff_viewer`、`studio_a11y_panel`）、浅色 `LiquidGlass` 浮层与虚拟列表截图（`command_palette`、`context_menu`、`modal_dialog`、`virtual_list`）、`data-table-pro` 降序排序与数值列对齐，以及 640×800 `dock_area` 与 `data-table-pro` 窄窗紧凑布局（无水平溢出） |
 
 ### 验证边界与平台约束
 
 - **已验证环境**：macOS arm64 无头 Metal 离屏渲染与 `ui.Scene` 原生事件注入。
-- **尚未验证范围**：前台物理键鼠输入、系统实时输入法（IME）候选窗口、VoiceOver 读屏、代码签名分发与安装包、Linux / Windows 宿主平台一致性；以及本轮文档提交之后的独立外部 Git 消费构建（需在提交进入 Git 历史后按新 `HEAD` 复验）。
+- **尚未验证范围**：前台物理键鼠输入、系统实时输入法（IME）候选窗口、VoiceOver 读屏、代码签名分发与安装包、Linux / Windows 宿主平台一致性；以及远端推送后的公开 GitHub 消费构建（本地 Git 消费构建在本提交落地后以隔离目录按 `HEAD` 实测）。
 - **Blood 0.0.26 上游限制**：
   - 原生浮层仅提供 2 层 z-order（常规内容层与 `overlay: true` 浮层），不支持任意多层嵌套 z-index 堆叠；
   - `draw` 阶段不提供组件绝对坐标 `rect_of` 查询（锚定菜单/浮层定位由调用方布局或状态参数驱动）；
