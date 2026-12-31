@@ -5,7 +5,7 @@
 BloodlineUI 围绕一份零依赖共享核心（`packages/core`，包名 `bloodlineui.core`）与原生图形共享底座（`packages/ui_base`，包名 `bloodlineui.ui_base`）构建三套彼此独立、尊重各自平台惯例的组件库：
 
 - **共享核心（`packages/core` / `bloodlineui.core`）**：仅包含纯数据、设计令牌、10 套 WCAG 色板（330 组色对）、控件度量、圆角计算、本地化文案、键盘漫游与几何状态机（`roving.blood`）、表单校验与日历/时间/数值/颜色/grapheme 计算（`forms.blood`）、分页窗口/手风琴/表格/Toast/分栏/Diff/Markdown/日志纯逻辑（`logic.blood`），以及移动平台/设备形态/安全区/触控度量与 7 套无头移动状态机（`mobile.blood`：`NavStackState`、`SheetDetentState`、`SwipeActionState`、`PullRefreshState`、`PredictiveBackState`、`PinchZoomState`、`TabletSplitSpec`）。保持 `caps: []`，零 `ui` / DOM / FFI 依赖，原生桌面、iOS、Android 与 `wasm32` 共用同一实现。
-- **原生图形底座（`packages/ui_base` / `bloodlineui.ui_base`）**：抽离 `Theme -> ui.Style` 映射、显式平台受控的 `FrostPolicy` / `allow_frost` 玻璃光学、基础排版/分割线/进度条与 64 枚矢量图标（`IconGlyph`），供 `bloodlineui.desktop` 与 `bloodlineui.mobile` 共同复用。保持 `caps: []`，无状态绘制。
+- **原生图形底座（`packages/ui_base` / `bloodlineui.ui_base`）**：抽离 `Theme -> ui.Style` 映射、显式平台受控的 `FrostPolicy` / `allow_frost` 玻璃光学、基础排版/分割线/进度条与 65 枚矢量图标（`IconGlyph`，含完整 RTL 镜像方向箭头），供 `bloodlineui.desktop` 与 `bloodlineui.mobile` 共同复用。保持 `caps: []`，无状态绘制。
 - **桌面端（`packages/desktop` / `bloodlineui.desktop`）**：基于 `bloodlineui.ui_base` 与 Blood 0.0.26 官方 `ui` / `ui.tokens` / `motion` 的原生桌面组件库（**6 组、39 类场景、136 种设计**）。聚焦原生桌面工作流与操作系统能力（`ui.MenuNode` 应用菜单栏、一体化标题栏、多窗口切换与浮动面板、后台伴随浮窗、显示缩放与防录屏隐私、原生偏好设置与钥匙串、原生文件面板与剪贴板桥接、专业属性检查器、可拖拽数值矩阵、系统通知与程序坞角标），保持 100% 公开 API 向后兼容。
 - **网页端（`packages/web` / `bloodlineui.web` + `packages/web_runtime`）**：从零按真实网页产品场景设计（**3 大产品类别、21 类场景、76 种设计**，含响应式移动 Web 布局），运行于自实现的 `web_runtime` DOM + CSS / SSR / SSG / 三层 Islands WASM 引擎之上，涵盖登录后应用/SaaS、内容/营销/文档、交易/消费三类场景，而非桌面组件的换皮。
 - **原生移动端（`packages/mobile` / `bloodlineui.mobile`）**：基于 `bloodlineui.ui_base` 与 `bloodlineui.core` 面向原生 **iOS + Android** 的触控优先组件库（**6 大类、26 类场景、89 种设计**），同时覆盖 **手机（Phone）与平板/折叠屏（Tablet / Foldable）** 形态，而非桌面或网页端缩屏套壳。
@@ -40,7 +40,7 @@ BloodlineUI 围绕一份零依赖共享核心（`packages/core`，包名 `bloodl
 
 ## 原生移动端触控、安全区与形态契约
 
-1. **零悬停与明确按压态**：`bloodlineui.mobile` 全面禁止鼠标专属 `hover_bg`、`hover_border`、Tooltip、HoverCard 与右键菜单；所有可点击控件通过 `mobile_touch_style` 显式提供 `pressed_bg` / `pressed_border` 反馈并向宿主回传 `HapticIntent`（`Selection` / `ImpactLight` / `ImpactMedium` / `ImpactHeavy` / `Success` / `Warning` / `Error`）。
+1. **零悬停与明确按压态**：`bloodlineui.mobile` 全面禁止鼠标专属 `hover_bg`、`hover_border`、Tooltip、HoverCard 与右键菜单；所有可点击控件通过 `mobile_touch_style` 显式提供 `pressed_bg` / `pressed_border` 反馈；`bloodlineui.core` 提供纯数据 `HapticIntent` 枚举（`Selection` / `ImpactLight` / `ImpactMedium` / `ImpactHeavy` / `Success` / `Warning` / `Error`）供宿主在事件处理中按需映射原生触觉反馈。
 2. **触控热区硬约束**：所有交互控件严格遵守 `touch_metrics_for`——iOS 最小点击目标 `>= 44pt`，Android 最小点击目标 `>= 48dp`，且全量 `packages/mobile/*.blood` 均由单元测试断言 `st.frost == 0.0`、`st.hover_bg.is_none()` 与 `st.hover_border.is_none()`。
 3. **平台惯例自适应（`MobilePlatform`）**：在统一 4 套 `StylePreset` 的前提下，仅在系统习惯处区分平台——导航标题对齐（iOS 居中 vs Android 起始对齐）、返回手势（iOS 左缘位移侧滑返回 vs Android 14+ 缩放至 0.90 的预测性返回预览）、操作表形态（iOS 分离取消卡 vs Android Material 底部图标列表）、开关与弹窗按钮排布。
 4. **安全区、IME 与预测性返回**：页面通过 `safe_area_box` / `mobile_page` 自动避让状态栏、灵动岛/挖孔与底部指示条；底部输入栏通过 `ime_avoidance_spacer` 与 `MobileEnv.effective_bottom_inset()` 避让软键盘；边缘返回手势经 `NavStackState` + `PredictiveBackState` 驱动无副作用状态迁移。

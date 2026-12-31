@@ -7,7 +7,7 @@
 ```mermaid
 flowchart TD
     Core["packages/core (bloodlineui.core)<br/>caps: [] · 纯令牌/330色对/状态机"]
-    UIBase["packages/ui_base (bloodlineui.ui_base)<br/>caps: [] · Theme->ui.Style / 64图标 / FrostPolicy"]
+    UIBase["packages/ui_base (bloodlineui.ui_base)<br/>caps: [] · Theme->ui.Style / 65图标 / FrostPolicy"]
     Desktop["packages/desktop (bloodlineui.desktop)<br/>caps: [] · 6组/39类/136设计"]
     Mobile["packages/mobile (bloodlineui.mobile)<br/>caps: [] · 6大类/26类/89设计 (iOS+Android, Phone+Tablet)"]
     WebRT["packages/web_runtime (+slots/http/dev/build)<br/>仓库内自实现 DOM/SSR/SSG/Islands 引擎"]
@@ -31,7 +31,7 @@ flowchart TD
 
 ```text
 packages/core/                   bloodlineui.core      纯数据、主题令牌、WCAG 色板、度量、表单/表格/移动状态机（caps: []，native + wasm32 + ios + android）
-packages/ui_base/                bloodlineui.ui_base   共享 Theme -> ui.Style 映射、FrostPolicy 玻璃光学、排版与 64 枚矢量图标（caps: []）
+packages/ui_base/                bloodlineui.ui_base   共享 Theme -> ui.Style 映射、FrostPolicy 玻璃光学、排版与 65 枚矢量图标（caps: []）
 packages/desktop/                bloodlineui.desktop   原生桌面组件库（6 组 / 39 类 / 136 设计，caps: []，100% 向后兼容）
 packages/mobile/                 bloodlineui.mobile    原生移动组件库（6 大类 / 26 类 / 89 设计，Phone+Tablet，iOS+Android，caps: []）
 packages/web_runtime/            web_runtime{,.slots,.http,.dev,.build} + js/
@@ -208,7 +208,7 @@ python3 scripts/contrast.py                       # 10 套调色板 × 33 组 = 
 # 2. 全工作区静态检查、零告警 lint 与原生无头单测（18 个工作区成员）
 blood check
 blood lint                                        # ok: 0 lint findings
-blood test --engine native                        # 267 / 267 passed
+blood test --engine native                        # 269 / 269 passed
 
 # 3. 桌面端原生 Metal 构建、交互探针与离屏截图
 ./start.sh --build-only                           # build/bloodlineui-studio

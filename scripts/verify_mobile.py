@@ -157,6 +157,8 @@ def find_simulator_udid(preferred_names: tuple[str, ...], fallback_prefix: str) 
 
 def run_ios_sim(out_dir: Path) -> bool:
     out_dir.mkdir(parents=True, exist_ok=True)
+    for stale in out_dir.glob("*.png"):
+        stale.unlink(missing_ok=True)
     build_script = root / "apps/studio_mobile/ios/build_sim.sh"
     out_build = Path("/tmp/bloodlineui-ios-sim-build")
     env = os.environ.copy()
@@ -243,7 +245,7 @@ def run_android_build() -> bool:
     assert e_machine == 183, f"expected EM_AARCH64 (183), got {e_machine}"
 
     ndk = find_android_ndk()
-    prebuilt = next((ndk / "toolchains/llvm/prebuilt").iterdir())
+    prebuilt = next(p for p in (ndk / "toolchains/llvm/prebuilt").iterdir() if p.is_dir())
     llvm_nm = prebuilt / "bin/llvm-nm"
     nm_tool = str(llvm_nm) if llvm_nm.is_file() else (shutil.which("llvm-nm") or shutil.which("nm"))
     assert nm_tool, "no llvm-nm or nm found to inspect exported symbols"
@@ -251,7 +253,7 @@ def run_android_build() -> bool:
     missing = [sym for sym in REQUIRED_ANDROID_SYMBOLS if sym not in sym_out]
     assert not missing, f"missing exported Android C ABI symbols: {missing}"
 
-    # Compile-check Kotlin/JNI C bridge against generated header using NDK Clang.
+    # Compile-check Kotlin/JNI C bridge against BOTH the emitted C header and the #else fallback declarations.
     clang = prebuilt / "bin/aarch64-linux-android28-clang"
     assert clang.is_file(), f"missing NDK clang: {clang}"
     jni_c = root / "apps/studio_mobile/android/jni/bloodlineui_jni.c"
@@ -263,7 +265,12 @@ def run_android_build() -> bool:
         "-c", str(jni_c), "-o", str(obj_out),
     ], check=True)
     obj_out.unlink(missing_ok=True)
-    print(f"Android arm64 cdylib OK: {so_path.stat().st_size} bytes, {len(REQUIRED_ANDROID_SYMBOLS)}/9 C ABI symbols, JNI C11 clean", flush=True)
+    subprocess.run([
+        str(clang), "-std=c11", "-Wall", "-Wextra", "-Werror",
+        "-c", str(jni_c), "-o", str(obj_out),
+    ], check=True)
+    obj_out.unlink(missing_ok=True)
+    print(f"Android arm64 cdylib OK: {so_path.stat().st_size} bytes, {len(REQUIRED_ANDROID_SYMBOLS)}/9 C ABI symbols, JNI C11 (header + fallback) clean", flush=True)
     return True
 
 

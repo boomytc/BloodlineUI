@@ -29,6 +29,11 @@ case "${1:-}" in
   --ios-sim)
     shift
     BLOOD_BIN="$BLOOD" ./apps/studio_mobile/ios/build_sim.sh "$@"
+    for arg in "$@"; do
+      if [[ "$arg" == "--check-shell" ]]; then
+        exit 0
+      fi
+    done
     app_bundle="${OUT_DIR:-/tmp/bloodlineui-ios-sim-build}/BloodlineMobileStudio.app"
     booted_udid="$(xcrun simctl list devices booted -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next((dev["udid"] for devs in d.values() for dev in devs if dev.get("state")=="Booted"), ""))')"
     if [[ -z "$booted_udid" ]]; then
