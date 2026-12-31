@@ -1,0 +1,723 @@
+namespace bloodlineui.core
+
+// Pure mobile data models, touch metrics, layout breakpoint math, and headless
+// state machines shared across native iOS, Android, macOS headless and WASM targets.
+
+/// Minimum shortest-side dimension (pt/dp) for regular Tablet / unfolded Foldable form factors.
+pub const TABLET_MIN_SHORT_SIDE: f32 = 600.0
+
+/// Minimum viewport width (pt/dp) required to expand a ThreeColumn tablet split layout.
+pub const TABLET_THREE_COL_MIN_W: f32 = 960.0
+
+/// Platform minimum touch target sizes (HIG 44pt on iOS, Material 3 48dp on Android).
+pub const IOS_MIN_TOUCH_TARGET: f32 = 44.0
+pub const ANDROID_MIN_TOUCH_TARGET: f32 = 48.0
+
+/// Safe Dynamic Type / Android fontScale bounds so scaled copy stays legible without breaking chrome.
+pub const TEXT_SCALE_MIN: f32 = 0.85
+pub const TEXT_SCALE_MAX: f32 = 2.0
+pub const SCALED_FONT_MIN: f32 = 11.0
+pub const SCALED_FONT_MAX: f32 = 64.0
+
+/// Maximum bounded depth for Copy-safe (<= 64B) navigation stacks.
+pub const NAV_STACK_CAPACITY: u64 = 15u64
+
+/// Native mobile operating system convention used for navigation, gestures, sheets and touch targets.
+@derive(Copy, Eq)
+pub enum MobilePlatform { Ios, Android }
+
+/// Device layout class: Compact Phone vs Regular Tablet / unfolded Foldable.
+@derive(Copy, Eq)
+pub enum FormFactor { Phone, Tablet }
+
+/// Logical viewport dimensions in points (iOS) or density-independent pixels (Android).
+@derive(Copy, Eq)
+pub struct DeviceViewport {
+    pub width: f32
+    pub height: f32
+}
+
+/// Classify a viewport into Compact Phone or Regular Tablet/Foldable (>= 600pt shortest side).
+pub fn form_factor_for(width: f32, height: f32) -> FormFactor {
+    if !width.is_finite() || !height.is_finite() { return .Phone }
+    if std.f32.min(width, height) >= TABLET_MIN_SHORT_SIDE { .Tablet } else { .Phone }
+}
+
+/// Classify this viewport's form factor.
+pub fn DeviceViewport.form_factor(v: DeviceViewport) -> FormFactor {
+    form_factor_for(v.width, v.height)
+}
+
+/// Return true when viewport width strictly exceeds viewport height.
+pub fn DeviceViewport.is_landscape(v: DeviceViewport) -> bool {
+    v.width.is_finite() && v.height.is_finite() && v.width > v.height
+}
+
+/// Preset portrait iPhone logical viewport (390 x 844 pt).
+pub fn iphone_portrait() -> DeviceViewport { DeviceViewport { width: 390.0, height: 844.0 } }
+
+/// Preset portrait Android phone logical viewport (412 x 915 dp).
+pub fn android_phone_portrait() -> DeviceViewport { DeviceViewport { width: 412.0, height: 915.0 } }
+
+/// Preset portrait iPad logical viewport (834 x 1194 pt).
+pub fn ipad_portrait() -> DeviceViewport { DeviceViewport { width: 834.0, height: 1194.0 } }
+
+/// Preset landscape iPad logical viewport (1194 x 834 pt).
+pub fn ipad_landscape() -> DeviceViewport { DeviceViewport { width: 1194.0, height: 834.0 } }
+
+/// Preset unfolded foldable logical viewport (768 x 920 dp).
+pub fn foldable_unfolded() -> DeviceViewport { DeviceViewport { width: 768.0, height: 920.0 } }
+
+/// Edge safe-area insets (status bar, notch/cutout, home indicator, gesture bar).
+@derive(Copy, Eq)
+pub struct SafeAreaInsets {
+    pub top: f32 = 0.0
+    pub bottom: f32 = 0.0
+    pub left: f32 = 0.0
+    pub right: f32 = 0.0
+}
+
+priv fn non_negative_f32(v: f32) -> f32 {
+    if v.is_finite() && v > 0.0 { v } else { 0.0 }
+}
+
+/// Clamp any negative or non-finite safe-area inset edge cleanly to 0.0.
+pub fn SafeAreaInsets.sanitized(s: SafeAreaInsets) -> SafeAreaInsets {
+    SafeAreaInsets {
+        top: non_negative_f32(s.top),
+        bottom: non_negative_f32(s.bottom),
+        left: non_negative_f32(s.left),
+        right: non_negative_f32(s.right)
+    }
+}
+
+/// Default iPhone portrait safe-area insets (Dynamic Island / status bar + home indicator).
+pub fn ios_phone_safe_area() -> SafeAreaInsets {
+    SafeAreaInsets { top: 59.0, bottom: 34.0, left: 0.0, right: 0.0 }
+}
+
+/// Default Android phone portrait safe-area insets (status bar / cutout + gesture navigation bar).
+pub fn android_phone_safe_area() -> SafeAreaInsets {
+    SafeAreaInsets { top: 36.0, bottom: 24.0, left: 0.0, right: 0.0 }
+}
+
+/// Default tablet safe-area insets (status bar + bottom home/taskbar indicator).
+pub fn tablet_safe_area() -> SafeAreaInsets {
+    SafeAreaInsets { top: 24.0, bottom: 20.0, left: 0.0, right: 0.0 }
+}
+
+/// Resolve the default safe-area preset for a platform and form factor.
+pub fn safe_area_for(platform: MobilePlatform, form_factor: FormFactor) -> SafeAreaInsets {
+    if form_factor == .Tablet { return tablet_safe_area() }
+    match platform {
+        .Ios => ios_phone_safe_area()
+        .Android => android_phone_safe_area()
+    }
+}
+
+/// Runtime mobile environment passed alongside Theme without inflating core Theme.
+@derive(Copy, Eq)
+pub struct MobileEnv {
+    pub platform: MobilePlatform = .Ios
+    pub form_factor: FormFactor = .Phone
+    pub safe_area: SafeAreaInsets = SafeAreaInsets { top: 59.0, bottom: 34.0, left: 0.0, right: 0.0 }
+    pub ime_bottom: f32 = 0.0
+    pub text_scale: f32 = 1.0
+    pub predictive_back: f32 = 0.0
+    pub viewport_w: f32 = 390.0
+    pub viewport_h: f32 = 844.0
+}
+
+/// Construct a MobileEnv from platform and viewport, resolving form factor and safe-area defaults.
+pub fn mobile_env(platform: MobilePlatform, viewport: DeviceViewport) -> MobileEnv {
+    let w = non_negative_f32(viewport.width)
+    let h = non_negative_f32(viewport.height)
+    let ff = form_factor_for(w, h)
+    MobileEnv {
+        platform,
+        form_factor: ff,
+        safe_area: safe_area_for(platform, ff),
+        ime_bottom: 0.0,
+        text_scale: 1.0,
+        predictive_back: 0.0,
+        viewport_w: w,
+        viewport_h: h
+    }
+}
+
+/// Clamp a Dynamic Type / Android fontScale multiplier into safe mobile bounds.
+pub fn clamp_text_scale(text_scale: f32) -> f32 {
+    if !text_scale.is_finite() { return 1.0 }
+    std.f32.clamp(text_scale, TEXT_SCALE_MIN, TEXT_SCALE_MAX)
+}
+
+/// Scale a base point size by text_scale and clamp cleanly into legible mobile bounds.
+pub fn scaled_font_pt(base: f32, text_scale: f32) -> f32 {
+    let safe_base = if base.is_finite() && base > 0.0 { base } else { BODY_SIZE }
+    let scale = clamp_text_scale(text_scale)
+    std.f32.clamp(safe_base * scale, SCALED_FONT_MIN, SCALED_FONT_MAX)
+}
+
+/// Return a copy of MobileEnv with an updated software keyboard inset (>= 0.0).
+pub fn MobileEnv.with_ime(env: MobileEnv, ime_bottom: f32) -> MobileEnv {
+    MobileEnv { ime_bottom: non_negative_f32(ime_bottom), ..env }
+}
+
+/// Return a copy of MobileEnv with a safely clamped text scale factor.
+pub fn MobileEnv.with_text_scale(env: MobileEnv, text_scale: f32) -> MobileEnv {
+    MobileEnv { text_scale: clamp_text_scale(text_scale), ..env }
+}
+
+/// Return a copy of MobileEnv with a clamped predictive-back progress ratio in [0.0, 1.0].
+pub fn MobileEnv.with_predictive_back(env: MobileEnv, progress: f32) -> MobileEnv {
+    let p = if progress.is_finite() { std.f32.clamp(progress, 0.0, 1.0) } else { 0.0 }
+    MobileEnv { predictive_back: p, ..env }
+}
+
+/// Return a copy of MobileEnv with sanitized custom safe-area insets.
+pub fn MobileEnv.with_safe_area(env: MobileEnv, safe_area: SafeAreaInsets) -> MobileEnv {
+    MobileEnv { safe_area: safe_area.sanitized(), ..env }
+}
+
+/// Return the effective bottom clearance, choosing whichever is larger of home indicator and active IME.
+pub fn MobileEnv.effective_bottom_inset(env: MobileEnv) -> f32 {
+    std.f32.max(non_negative_f32(env.safe_area.bottom), non_negative_f32(env.ime_bottom))
+}
+
+/// Return true when the environment is in Tablet / unfolded Foldable form factor.
+pub fn MobileEnv.is_tablet(env: MobileEnv) -> bool {
+    env.form_factor == .Tablet
+}
+
+/// Return true when the software keyboard is currently raised.
+pub fn MobileEnv.is_ime_open(env: MobileEnv) -> bool {
+    non_negative_f32(env.ime_bottom) > 0.0
+}
+
+/// Platform- and density-aware mobile touch control and chrome metrics.
+@derive(Copy, Eq)
+pub struct TouchMetrics {
+    pub min_target: f32
+    pub control_h: f32
+    pub pad_x: f32
+    pub font_pt: f32
+    pub radius: f32
+    pub icon_pt: f32
+    pub tab_bar_h: f32
+    pub nav_bar_h: f32
+    pub rail_w: f32
+}
+
+/// Resolve touch metrics guaranteeing >= 44pt on iOS and >= 48dp on Android across all sizes and densities.
+pub fn touch_metrics_for(platform: MobilePlatform, size: ControlSize, density: Density) -> TouchMetrics {
+    match platform {
+        .Ios => {
+            let (tab_bar_h, nav_bar_h, rail_w): (f32, f32, f32) = match density {
+                .Compact => (49.0, 44.0, 72.0)
+                .Default => (52.0, 48.0, 76.0)
+                .Comfortable => (56.0, 52.0, 84.0)
+            }
+            match density {
+                .Compact => match size {
+                    .Sm => TouchMetrics { min_target: IOS_MIN_TOUCH_TARGET, control_h: 44.0, pad_x: 12.0, font_pt: 14.0, radius: 10.0, icon_pt: 18.0, tab_bar_h, nav_bar_h, rail_w }
+                    .Md => TouchMetrics { min_target: IOS_MIN_TOUCH_TARGET, control_h: 46.0, pad_x: 14.0, font_pt: 15.0, radius: 11.0, icon_pt: 20.0, tab_bar_h, nav_bar_h, rail_w }
+                    .Lg => TouchMetrics { min_target: IOS_MIN_TOUCH_TARGET, control_h: 50.0, pad_x: 18.0, font_pt: 16.0, radius: 12.0, icon_pt: 22.0, tab_bar_h, nav_bar_h, rail_w }
+                }
+                .Default => match size {
+                    .Sm => TouchMetrics { min_target: IOS_MIN_TOUCH_TARGET, control_h: 44.0, pad_x: 14.0, font_pt: 15.0, radius: 10.0, icon_pt: 18.0, tab_bar_h, nav_bar_h, rail_w }
+                    .Md => TouchMetrics { min_target: IOS_MIN_TOUCH_TARGET, control_h: 48.0, pad_x: 16.0, font_pt: 16.0, radius: 12.0, icon_pt: 20.0, tab_bar_h, nav_bar_h, rail_w }
+                    .Lg => TouchMetrics { min_target: IOS_MIN_TOUCH_TARGET, control_h: 54.0, pad_x: 20.0, font_pt: 17.0, radius: 14.0, icon_pt: 22.0, tab_bar_h, nav_bar_h, rail_w }
+                }
+                .Comfortable => match size {
+                    .Sm => TouchMetrics { min_target: IOS_MIN_TOUCH_TARGET, control_h: 48.0, pad_x: 16.0, font_pt: 15.0, radius: 11.0, icon_pt: 20.0, tab_bar_h, nav_bar_h, rail_w }
+                    .Md => TouchMetrics { min_target: IOS_MIN_TOUCH_TARGET, control_h: 52.0, pad_x: 18.0, font_pt: 17.0, radius: 13.0, icon_pt: 22.0, tab_bar_h, nav_bar_h, rail_w }
+                    .Lg => TouchMetrics { min_target: IOS_MIN_TOUCH_TARGET, control_h: 58.0, pad_x: 22.0, font_pt: 18.0, radius: 15.0, icon_pt: 24.0, tab_bar_h, nav_bar_h, rail_w }
+                }
+            }
+        }
+        .Android => {
+            let (tab_bar_h, nav_bar_h, rail_w): (f32, f32, f32) = match density {
+                .Compact => (56.0, 52.0, 72.0)
+                .Default => (64.0, 56.0, 80.0)
+                .Comfortable => (72.0, 64.0, 88.0)
+            }
+            match density {
+                .Compact => match size {
+                    .Sm => TouchMetrics { min_target: ANDROID_MIN_TOUCH_TARGET, control_h: 48.0, pad_x: 14.0, font_pt: 14.0, radius: 12.0, icon_pt: 18.0, tab_bar_h, nav_bar_h, rail_w }
+                    .Md => TouchMetrics { min_target: ANDROID_MIN_TOUCH_TARGET, control_h: 50.0, pad_x: 16.0, font_pt: 15.0, radius: 14.0, icon_pt: 20.0, tab_bar_h, nav_bar_h, rail_w }
+                    .Lg => TouchMetrics { min_target: ANDROID_MIN_TOUCH_TARGET, control_h: 54.0, pad_x: 20.0, font_pt: 16.0, radius: 16.0, icon_pt: 22.0, tab_bar_h, nav_bar_h, rail_w }
+                }
+                .Default => match size {
+                    .Sm => TouchMetrics { min_target: ANDROID_MIN_TOUCH_TARGET, control_h: 48.0, pad_x: 16.0, font_pt: 15.0, radius: 12.0, icon_pt: 20.0, tab_bar_h, nav_bar_h, rail_w }
+                    .Md => TouchMetrics { min_target: ANDROID_MIN_TOUCH_TARGET, control_h: 52.0, pad_x: 18.0, font_pt: 16.0, radius: 14.0, icon_pt: 22.0, tab_bar_h, nav_bar_h, rail_w }
+                    .Lg => TouchMetrics { min_target: ANDROID_MIN_TOUCH_TARGET, control_h: 56.0, pad_x: 22.0, font_pt: 17.0, radius: 16.0, icon_pt: 24.0, tab_bar_h, nav_bar_h, rail_w }
+                }
+                .Comfortable => match size {
+                    .Sm => TouchMetrics { min_target: ANDROID_MIN_TOUCH_TARGET, control_h: 52.0, pad_x: 18.0, font_pt: 16.0, radius: 14.0, icon_pt: 20.0, tab_bar_h, nav_bar_h, rail_w }
+                    .Md => TouchMetrics { min_target: ANDROID_MIN_TOUCH_TARGET, control_h: 56.0, pad_x: 20.0, font_pt: 17.0, radius: 16.0, icon_pt: 22.0, tab_bar_h, nav_bar_h, rail_w }
+                    .Lg => TouchMetrics { min_target: ANDROID_MIN_TOUCH_TARGET, control_h: 60.0, pad_x: 24.0, font_pt: 18.0, radius: 18.0, icon_pt: 24.0, tab_bar_h, nav_bar_h, rail_w }
+                }
+            }
+        }
+    }
+}
+
+/// Pure haptic feedback intent emitted by mobile controls for host apps to dispatch.
+@derive(Copy, Eq)
+pub enum HapticIntent {
+    None,
+    Selection,
+    ImpactLight,
+    ImpactMedium,
+    ImpactHeavy,
+    Success,
+    Warning,
+    Error
+}
+
+// ============================================================================
+// Headless Mobile State Machines
+// ============================================================================
+
+/// Bounded Copy navigation stack (<= 64B) holding ordered route indices with a protected root entry.
+@derive(Copy, Eq)
+pub struct NavStackState {
+    pub entries: [u32; 15] = [0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32]
+    pub len: u32 = 1u32
+}
+
+/// Construct a navigation stack rooted at `root_index`.
+pub fn nav_stack_root(root_index: u64 = 0u64) -> NavStackState {
+    let entries: [u32; 15] = [root_index.to_u32(), 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32]
+    NavStackState { entries, len: 1u32 }
+}
+
+/// Return current number of routes on the stack, clamped to capacity.
+pub fn NavStackState.depth(s: NavStackState) -> u64 {
+    std.num.min(s.len.to_u64(), NAV_STACK_CAPACITY)
+}
+
+/// Return true when popping will transition to a previous route without removing the root.
+pub fn NavStackState.can_pop(s: NavStackState) -> bool {
+    s.depth() > 1u64
+}
+
+/// Return the top route index (or 0 if stack length was explicitly zeroed).
+pub fn NavStackState.top_index(s: NavStackState) -> u64 {
+    let d = s.depth()
+    if d == 0u64 { 0u64 } else { s.entries[d - 1u64].to_u64() }
+}
+
+/// Return the underlying route index beneath the top screen when can_pop is true.
+pub fn NavStackState.previous_index(s: NavStackState) -> Option<u64> {
+    let d = s.depth()
+    if d < 2u64 { .None } else { .Some(s.entries[d - 2u64].to_u64()) }
+}
+
+/// Push a route index onto the stack when below capacity.
+pub fn NavStackState.push(s: NavStackState, route_index: u64) -> NavStackState {
+    let d = s.depth()
+    if d >= NAV_STACK_CAPACITY { return NavStackState { len: NAV_STACK_CAPACITY.to_u32(), ..s } }
+    let next = s.entries
+    next[d] = route_index.to_u32()
+    NavStackState { entries: next, len: (d + 1u64).to_u32() }
+}
+
+/// Pop the top route while preserving the root entry.
+pub fn NavStackState.pop(s: NavStackState) -> NavStackState {
+    let d = s.depth()
+    if d <= 1u64 { return NavStackState { len: d.to_u32(), ..s } }
+    NavStackState { len: (d - 1u64).to_u32(), ..s }
+}
+
+/// Collapse the navigation stack directly back to its root route.
+pub fn NavStackState.pop_to_root(s: NavStackState) -> NavStackState {
+    let d = s.depth()
+    if d == 0u64 { return NavStackState { len: 0u32, ..s } }
+    NavStackState { len: 1u32, ..s }
+}
+
+/// Commit a predictive-back or edge-swipe pop when progress meets or exceeds threshold.
+pub fn NavStackState.predictive_back_commit(s: NavStackState, progress: f32, threshold: f32 = 0.35) -> NavStackState {
+    if !s.can_pop() || !progress.is_finite() { return s }
+    let thresh = std.f32.clamp(if threshold.is_finite() { threshold } else { 0.35 }, 0.05, 0.95)
+    if progress >= thresh { s.pop() } else { s }
+}
+
+/// Discrete resting heights for a multi-detent mobile bottom sheet.
+@derive(Copy, Eq)
+pub enum SheetDetent { Hidden, Peek, Half, Full }
+
+/// Default viewport-height fraction for each sheet detent.
+pub fn sheet_detent_fraction(detent: SheetDetent) -> f32 {
+    match detent {
+        .Hidden => 0.0
+        .Peek => 0.22
+        .Half => 0.52
+        .Full => 0.92
+    }
+}
+
+/// Headless state for a draggable multi-detent bottom sheet.
+@derive(Copy, Eq)
+pub struct SheetDetentState {
+    pub detent: SheetDetent = .Hidden
+    pub drag_offset_y: f32 = 0.0
+    pub dismissible: bool = true
+    pub peek_fraction: f32 = 0.22
+    pub half_fraction: f32 = 0.52
+    pub full_fraction: f32 = 0.92
+}
+
+priv fn sheet_sanitized_fractions(s: SheetDetentState) -> (f32, f32, f32) {
+    let peek = std.f32.clamp(if s.peek_fraction.is_finite() { s.peek_fraction } else { 0.22 }, 0.12, 0.45)
+    let half = std.f32.clamp(if s.half_fraction.is_finite() { s.half_fraction } else { 0.52 }, peek + 0.1, 0.78)
+    let full = std.f32.clamp(if s.full_fraction.is_finite() { s.full_fraction } else { 0.92 }, half + 0.1, 0.98)
+    (peek, half, full)
+}
+
+/// Resolve the sanitized viewport-height fraction for a specific detent on this sheet state.
+pub fn SheetDetentState.fraction_for(s: SheetDetentState, detent: SheetDetent) -> f32 {
+    let (peek, half, full) = sheet_sanitized_fractions(s)
+    match detent {
+        .Hidden => 0.0
+        .Peek => peek
+        .Half => half
+        .Full => full
+    }
+}
+
+/// Resolve the active resting fraction for the sheet's current detent.
+pub fn SheetDetentState.current_fraction(s: SheetDetentState) -> f32 {
+    s.fraction_for(s.detent)
+}
+
+/// Return true when the sheet is currently visible at any non-Hidden detent.
+pub fn SheetDetentState.is_visible(s: SheetDetentState) -> bool {
+    s.detent != .Hidden
+}
+
+/// Open the sheet directly to a target detent (clamping Hidden to Peek when non-dismissible).
+pub fn SheetDetentState.open(s: SheetDetentState, detent: SheetDetent) -> SheetDetentState {
+    let target: SheetDetent = if detent == .Hidden && !s.dismissible { .Peek } else { detent }
+    SheetDetentState { detent: target, drag_offset_y: 0.0, ..s }
+}
+
+/// Snap the sheet to the nearest allowed detent after a vertical drag (`drag_y > 0` drags downward).
+pub fn SheetDetentState.snap_from_drag_y(s: SheetDetentState, drag_y: f32, viewport_h: f32, velocity_y: f32 = 0.0) -> SheetDetentState {
+    if !drag_y.is_finite() || !viewport_h.is_finite() || viewport_h <= 0.0 {
+        return SheetDetentState { drag_offset_y: 0.0, ..s }
+    }
+    let vel = if velocity_y.is_finite() { velocity_y } else { 0.0 }
+    let base_f = s.fraction_for(s.detent)
+    let effective_drag = drag_y + vel * 0.12
+    let target_f = std.f32.clamp(base_f - effective_drag / viewport_h, 0.0, 1.0)
+    let (peek_f, half_f, full_f) = sheet_sanitized_fractions(s)
+
+    let best: SheetDetent = if s.dismissible { .Hidden } else { .Peek }
+    let best_dist = if s.dismissible { target_f } else { std.f32.abs(target_f - peek_f) }
+
+    let d_peek = std.f32.abs(target_f - peek_f)
+    if d_peek < best_dist {
+        best = .Peek
+        best_dist = d_peek
+    }
+    let d_half = std.f32.abs(target_f - half_f)
+    if d_half < best_dist {
+        best = .Half
+        best_dist = d_half
+    }
+    let d_full = std.f32.abs(target_f - full_f)
+    if d_full < best_dist {
+        best = .Full
+    }
+    SheetDetentState { detent: best, drag_offset_y: 0.0, ..s }
+}
+
+/// Advance the sheet to the next visible detent (`Hidden -> Peek -> Half -> Full -> Peek`).
+pub fn SheetDetentState.next_detent(s: SheetDetentState) -> SheetDetentState {
+    let next: SheetDetent = match s.detent {
+        .Hidden => .Peek
+        .Peek => .Half
+        .Half => .Full
+        .Full => .Peek
+    }
+    SheetDetentState { detent: next, drag_offset_y: 0.0, ..s }
+}
+
+/// Dismiss the sheet to Hidden when dismissible, or collapse safely to Peek otherwise.
+pub fn SheetDetentState.dismiss(s: SheetDetentState) -> SheetDetentState {
+    let target: SheetDetent = if s.dismissible { .Hidden } else { .Peek }
+    SheetDetentState { detent: target, drag_offset_y: 0.0, ..s }
+}
+
+/// Revealed action side for a swipeable list row.
+@derive(Copy, Eq)
+pub enum SwipeActionSide { None, Leading, Trailing }
+
+/// Headless horizontal swipe-action state (`offset_x > 0` reveals Leading, `< 0` reveals Trailing).
+@derive(Copy, Eq)
+pub struct SwipeActionState {
+    pub offset_x: f32 = 0.0
+    pub leading_width: f32 = 88.0
+    pub trailing_width: f32 = 160.0
+    pub revealed: SwipeActionSide = .None
+}
+
+/// Snap a swipeable row open to Leading/Trailing or closed based on raw horizontal offset.
+pub fn SwipeActionState.snap_swipe(s: SwipeActionState, raw_offset_x: f32, threshold_ratio: f32 = 0.45) -> SwipeActionState {
+    let lw = non_negative_f32(s.leading_width)
+    let tw = non_negative_f32(s.trailing_width)
+    if !raw_offset_x.is_finite() {
+        return SwipeActionState { offset_x: 0.0, revealed: .None, ..s }
+    }
+    let ratio = std.f32.clamp(if threshold_ratio.is_finite() { threshold_ratio } else { 0.45 }, 0.1, 0.9)
+    if lw > 0.0 && raw_offset_x >= lw * ratio {
+        SwipeActionState { offset_x: lw, revealed: .Leading, ..s }
+    } else if tw > 0.0 && raw_offset_x <= -tw * ratio {
+        SwipeActionState { offset_x: -tw, revealed: .Trailing, ..s }
+    } else {
+        SwipeActionState { offset_x: 0.0, revealed: .None, ..s }
+    }
+}
+
+/// Reset a swipeable row back to its closed resting position.
+pub fn SwipeActionState.reset(s: SwipeActionState) -> SwipeActionState {
+    SwipeActionState { offset_x: 0.0, revealed: .None, ..s }
+}
+
+/// Return which action side is currently revealed on the row.
+pub fn SwipeActionState.revealed_side(s: SwipeActionState) -> SwipeActionSide {
+    s.revealed
+}
+
+/// Lifecycle phase of a pull-to-refresh list gesture.
+@derive(Copy, Eq)
+pub enum PullRefreshPhase { Idle, Pulling, Armed, Refreshing }
+
+/// Headless state machine for pull-to-refresh interaction.
+@derive(Copy, Eq)
+pub struct PullRefreshState {
+    pub phase: PullRefreshPhase = .Idle
+    pub pull_distance: f32 = 0.0
+    pub threshold: f32 = 72.0
+    pub max_pull: f32 = 132.0
+}
+
+priv fn pull_refresh_bounds(s: PullRefreshState) -> (f32, f32) {
+    let thresh = if s.threshold.is_finite() && s.threshold >= 24.0 { s.threshold } else { 72.0 }
+    let max_p = if s.max_pull.is_finite() && s.max_pull >= thresh { s.max_pull } else { std.f32.max(thresh, 132.0) }
+    (thresh, max_p)
+}
+
+/// Update pull distance while dragging downward; locks while already Refreshing.
+pub fn PullRefreshState.update_pull(s: PullRefreshState, raw_pull: f32) -> PullRefreshState {
+    let (thresh, max_p) = pull_refresh_bounds(s)
+    if s.phase == .Refreshing {
+        return PullRefreshState { pull_distance: thresh, ..s }
+    }
+    if !raw_pull.is_finite() || raw_pull <= 0.0 {
+        return PullRefreshState { phase: .Idle, pull_distance: 0.0, ..s }
+    }
+    let dist = std.f32.clamp(raw_pull, 0.0, max_p)
+    let phase: PullRefreshPhase = if dist >= thresh { .Armed } else { .Pulling }
+    PullRefreshState { phase, pull_distance: dist, ..s }
+}
+
+/// Release the pull gesture: Armed enters Refreshing, otherwise collapses to Idle.
+pub fn PullRefreshState.release(s: PullRefreshState) -> PullRefreshState {
+    let (thresh, _) = pull_refresh_bounds(s)
+    match s.phase {
+        .Armed => PullRefreshState { phase: .Refreshing, pull_distance: thresh, ..s }
+        .Refreshing => PullRefreshState { pull_distance: thresh, ..s }
+        _ => PullRefreshState { phase: .Idle, pull_distance: 0.0, ..s }
+    }
+}
+
+/// Complete an active refresh cycle and return cleanly to Idle.
+pub fn PullRefreshState.finish(s: PullRefreshState) -> PullRefreshState {
+    PullRefreshState { phase: .Idle, pull_distance: 0.0, ..s }
+}
+
+/// Normalized pull progress in [0.0, 1.0] toward the armed refresh threshold.
+pub fn PullRefreshState.progress(s: PullRefreshState) -> f32 {
+    if s.phase == .Refreshing { return 1.0 }
+    let (thresh, _) = pull_refresh_bounds(s)
+    let dist = non_negative_f32(s.pull_distance)
+    std.f32.clamp(dist / thresh, 0.0, 1.0)
+}
+
+/// Headless state for Android Predictive Back and iOS interactive edge-swipe transitions.
+@derive(Copy, Eq)
+pub struct PredictiveBackState {
+    pub active: bool = false
+    pub from_left_edge: bool = true
+    pub progress_ratio: f32 = 0.0
+    pub committed: bool = false
+}
+
+/// Begin an edge-back gesture from the left (default) or right screen edge.
+pub fn PredictiveBackState.start(s: PredictiveBackState, from_left_edge: bool = true) -> PredictiveBackState {
+    PredictiveBackState { active: true, from_left_edge, progress_ratio: 0.0, committed: false }
+}
+
+/// Update an active back gesture's normalized progress in [0.0, 1.0].
+pub fn PredictiveBackState.progress(s: PredictiveBackState, ratio: f32) -> PredictiveBackState {
+    if !s.active { return s }
+    let p = if ratio.is_finite() { std.f32.clamp(ratio, 0.0, 1.0) } else { 0.0 }
+    PredictiveBackState { progress_ratio: p, committed: false, ..s }
+}
+
+/// Complete the gesture: commit when progress >= threshold, otherwise cancel back to rest.
+pub fn PredictiveBackState.commit(s: PredictiveBackState, threshold: f32 = 0.35) -> PredictiveBackState {
+    if !s.active {
+        return PredictiveBackState { active: false, progress_ratio: 0.0, committed: false, ..s }
+    }
+    let thresh = std.f32.clamp(if threshold.is_finite() { threshold } else { 0.35 }, 0.05, 0.95)
+    if s.progress_ratio >= thresh {
+        PredictiveBackState { active: false, progress_ratio: 1.0, committed: true, ..s }
+    } else {
+        PredictiveBackState { active: false, progress_ratio: 0.0, committed: false, ..s }
+    }
+}
+
+/// Cancel an in-flight predictive-back gesture without committing navigation.
+pub fn PredictiveBackState.cancel(s: PredictiveBackState) -> PredictiveBackState {
+    PredictiveBackState { active: false, progress_ratio: 0.0, committed: false, ..s }
+}
+
+/// Horizontal translation offset (pt/dp) for the active predictive-back or edge-swipe frame.
+pub fn PredictiveBackState.translate_x(s: PredictiveBackState, viewport_w: f32, platform: MobilePlatform = .Android) -> f32 {
+    if !s.active || !viewport_w.is_finite() || viewport_w <= 0.0 { return 0.0 }
+    let p = std.f32.clamp(s.progress_ratio, 0.0, 1.0)
+    let dir: f32 = if s.from_left_edge { 1.0 } else { -1.0 }
+    match platform {
+        .Ios => dir * viewport_w * p
+        .Android => dir * viewport_w * 0.08 * p
+    }
+}
+
+/// Scale factor for the active predictive-back frame (Android shrinks 1.0 -> 0.90; iOS stays 1.0).
+pub fn PredictiveBackState.scale_factor(s: PredictiveBackState, platform: MobilePlatform = .Android) -> f32 {
+    if !s.active { return 1.0 }
+    let p = std.f32.clamp(s.progress_ratio, 0.0, 1.0)
+    match platform {
+        .Ios => 1.0
+        .Android => 1.0 - 0.10 * p
+    }
+}
+
+/// Headless pinch-to-zoom state for mobile media galleries and document viewers.
+@derive(Copy, Eq)
+pub struct PinchZoomState {
+    pub scale: f32 = 1.0
+    pub min_scale: f32 = 1.0
+    pub max_scale: f32 = 4.0
+}
+
+/// Sanitize bounds and clamp the current zoom scale into [min_scale, max_scale].
+pub fn PinchZoomState.clamp(s: PinchZoomState) -> PinchZoomState {
+    let lo = if s.min_scale.is_finite() && s.min_scale >= 0.25 { s.min_scale } else { 1.0 }
+    let hi = if s.max_scale.is_finite() && s.max_scale >= lo { s.max_scale } else { std.f32.max(lo, 4.0) }
+    let sc = if s.scale.is_finite() && s.scale > 0.0 { std.f32.clamp(s.scale, lo, hi) } else { lo }
+    PinchZoomState { scale: sc, min_scale: lo, max_scale: hi }
+}
+
+/// Multiply the current zoom scale by a relative pinch factor and clamp safely.
+pub fn PinchZoomState.apply_pinch(s: PinchZoomState, factor: f32) -> PinchZoomState {
+    let base = s.clamp()
+    if !factor.is_finite() || factor <= 0.0 { return base }
+    PinchZoomState { scale: base.scale * factor, ..base }.clamp()
+}
+
+/// Toggle between resting min_scale and an enlarged zoom_scale on double tap.
+pub fn PinchZoomState.double_tap_toggle(s: PinchZoomState, zoom_scale: f32 = 2.0) -> PinchZoomState {
+    let base = s.clamp()
+    if base.scale > base.min_scale + 0.05 {
+        return PinchZoomState { scale: base.min_scale, ..base }
+    }
+    let fallback = std.f32.min(base.max_scale, base.min_scale * 2.0)
+    let target = if zoom_scale.is_finite() && zoom_scale > base.min_scale {
+        std.f32.clamp(zoom_scale, base.min_scale, base.max_scale)
+    } else {
+        fallback
+    }
+    PinchZoomState { scale: target, ..base }
+}
+
+/// Return true when the viewer is currently zoomed in beyond its resting scale.
+pub fn PinchZoomState.is_zoomed(s: PinchZoomState) -> bool {
+    let base = s.clamp()
+    base.scale > base.min_scale + 0.05
+}
+
+/// Column layout mode for adaptive tablet and foldable split workspaces.
+@derive(Copy, Eq)
+pub enum TabletSplitMode { Single, TwoColumn, ThreeColumn }
+
+/// Configuration for computing adaptive tablet split-column widths.
+@derive(Copy, Eq)
+pub struct TabletSplitSpec {
+    pub preferred_mode: TabletSplitMode = .TwoColumn
+    pub master_w: f32 = 300.0
+    pub inspector_w: f32 = 280.0
+    pub min_detail_w: f32 = 340.0
+}
+
+priv fn compute_tablet_split_with_min(
+    viewport_w: f32,
+    preferred_mode: TabletSplitMode,
+    master_w: f32,
+    inspector_w: f32,
+    min_detail_w: f32
+) -> (f32, f32, f32) {
+    if !viewport_w.is_finite() || viewport_w <= 0.0 { return (0.0, 0.0, 0.0) }
+    if preferred_mode == .Single || viewport_w < TABLET_MIN_SHORT_SIDE {
+        return (0.0, viewport_w, 0.0)
+    }
+    let min_side: f32 = 220.0
+    let min_detail = std.f32.clamp(if min_detail_w.is_finite() { min_detail_w } else { 340.0 }, 240.0, viewport_w)
+    let req_m = if master_w.is_finite() && master_w > 0.0 { master_w } else { 300.0 }
+    let req_i = if inspector_w.is_finite() && inspector_w > 0.0 { inspector_w } else { 280.0 }
+
+    if preferred_mode == .ThreeColumn && viewport_w >= TABLET_THREE_COL_MIN_W {
+        let max_m = std.f32.max(min_side, viewport_w * 0.35)
+        let max_i = std.f32.max(min_side, viewport_w * 0.30)
+        let mw = std.f32.clamp(req_m, min_side, max_m)
+        let iw = std.f32.clamp(req_i, min_side, max_i)
+        if mw + iw + min_detail <= viewport_w {
+            return (mw, viewport_w - mw - iw, iw)
+        }
+    }
+
+    let max_m_two = viewport_w - min_detail
+    if max_m_two < min_side {
+        return (0.0, viewport_w, 0.0)
+    }
+    let mw = std.f32.clamp(req_m, min_side, std.f32.min(max_m_two, viewport_w * 0.45))
+    (mw, viewport_w - mw, 0.0)
+}
+
+/// Compute exact (master_w, detail_w, inspector_w) widths that sum to viewport_w, gracefully degrading
+/// ThreeColumn -> TwoColumn -> Single as available width shrinks.
+pub fn compute_tablet_split(
+    viewport_w: f32,
+    preferred_mode: TabletSplitMode,
+    master_w: f32,
+    inspector_w: f32
+) -> (f32, f32, f32) {
+    compute_tablet_split_with_min(viewport_w, preferred_mode, master_w, inspector_w, 340.0)
+}
+
+/// Compute adaptive split column widths from a TabletSplitSpec.
+pub fn TabletSplitSpec.compute(spec: TabletSplitSpec, viewport_w: f32) -> (f32, f32, f32) {
+    compute_tablet_split_with_min(viewport_w, spec.preferred_mode, spec.master_w, spec.inspector_w, spec.min_detail_w)
+}
+
+/// Determine the effective active split mode given resolved column widths.
+pub fn effective_tablet_split_mode(viewport_w: f32, preferred_mode: TabletSplitMode, master_w: f32 = 300.0, inspector_w: f32 = 280.0) -> TabletSplitMode {
+    let (mw, _, iw) = compute_tablet_split(viewport_w, preferred_mode, master_w, inspector_w)
+    if mw > 0.0 && iw > 0.0 { .ThreeColumn }
+    else if mw > 0.0 { .TwoColumn }
+    else { .Single }
+}

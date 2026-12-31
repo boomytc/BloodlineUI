@@ -1,0 +1,274 @@
+namespace bloodlineui.core
+
+test "mobile viewports, form factors, safe areas and MobileEnv defaults" {
+    let ip = iphone_portrait()
+    let ap = android_phone_portrait()
+    let ipad_p = ipad_portrait()
+    let ipad_l = ipad_landscape()
+    let fold = foldable_unfolded()
+
+    assert ip.width == 390.0 && ip.height == 844.0 && ip.form_factor() == .Phone && !ip.is_landscape()
+    assert ap.width == 412.0 && ap.height == 915.0 && ap.form_factor() == .Phone && !ap.is_landscape()
+    assert ipad_p.width == 834.0 && ipad_p.height == 1194.0 && ipad_p.form_factor() == .Tablet && !ipad_p.is_landscape()
+    assert ipad_l.width == 1194.0 && ipad_l.height == 834.0 && ipad_l.form_factor() == .Tablet && ipad_l.is_landscape()
+    assert fold.width == 768.0 && fold.height == 920.0 && fold.form_factor() == .Tablet && !fold.is_landscape()
+
+    // Landscape phone keeps Phone form factor (shortest side < 600pt); 600x600 boundary is Tablet.
+    assert form_factor_for(844.0, 390.0) == .Phone
+    assert form_factor_for(599.9, 900.0) == .Phone
+    assert form_factor_for(600.0, 600.0) == .Tablet
+    let nan = 0.0 / 0.0
+    assert form_factor_for(nan, 844.0) == .Phone
+
+    // Safe area presets and sanitization.
+    let ios_sa = ios_phone_safe_area()
+    let and_sa = android_phone_safe_area()
+    let tab_sa = tablet_safe_area()
+    assert ios_sa.top > 0.0 && ios_sa.bottom > 0.0
+    assert and_sa.top > 0.0 && and_sa.bottom > 0.0
+    assert tab_sa.top > 0.0 && tab_sa.bottom > 0.0
+    assert safe_area_for(.Ios, .Phone) == ios_sa
+    assert safe_area_for(.Android, .Phone) == and_sa
+    assert safe_area_for(.Ios, .Tablet) == tab_sa
+    assert safe_area_for(.Android, .Tablet) == tab_sa
+    let dirty_sa = SafeAreaInsets { top: -10.0, bottom: nan, left: 12.0, right: -4.0 }.sanitized()
+    assert dirty_sa.top == 0.0 && dirty_sa.bottom == 0.0 && dirty_sa.left == 12.0 && dirty_sa.right == 0.0
+
+    // MobileEnv construction, IME, text scale, predictive back, and Copy semantics.
+    let env_ios = mobile_env(.Ios, ip)
+    assert env_ios.platform == .Ios && !env_ios.is_tablet() && !env_ios.is_ime_open()
+    assert env_ios.effective_bottom_inset() == ios_sa.bottom
+    let env_ime = env_ios.with_ime(336.0).with_text_scale(1.35).with_predictive_back(0.6)
+    assert env_ime.is_ime_open() && env_ime.effective_bottom_inset() == 336.0
+    assert env_ime.text_scale == 1.35 && env_ime.predictive_back == 0.6
+
+    // Clamping invalid inputs on MobileEnv helpers.
+    let env_clamped = env_ios.with_ime(-20.0).with_text_scale(9.0).with_predictive_back(2.5)
+    assert !env_clamped.is_ime_open() && env_clamped.ime_bottom == 0.0
+    assert env_clamped.text_scale == TEXT_SCALE_MAX
+    assert env_clamped.predictive_back == 1.0
+
+    let env_tab = mobile_env(.Android, ipad_l)
+    assert env_tab.platform == .Android && env_tab.is_tablet() && env_tab.safe_area == tab_sa
+}
+
+test "touch_metrics_for enforces >= 44pt iOS and >= 48dp Android invariants across all densities and sizes" {
+    let densities: [Density; 3] = [.Compact, .Default, .Comfortable]
+    let sizes: [ControlSize; 3] = [.Sm, .Md, .Lg]
+
+    for di in 0..3 {
+        let d = densities[di]
+        let ios_sm = touch_metrics_for(.Ios, .Sm, d)
+        let ios_md = touch_metrics_for(.Ios, .Md, d)
+        let ios_lg = touch_metrics_for(.Ios, .Lg, d)
+        assert ios_sm.control_h < ios_md.control_h && ios_md.control_h < ios_lg.control_h
+
+        let and_sm = touch_metrics_for(.Android, .Sm, d)
+        let and_md = touch_metrics_for(.Android, .Md, d)
+        let and_lg = touch_metrics_for(.Android, .Lg, d)
+        assert and_sm.control_h < and_md.control_h && and_md.control_h < and_lg.control_h
+
+        for si in 0..3 {
+            let s = sizes[si]
+            let m_ios = touch_metrics_for(.Ios, s, d)
+            assert m_ios.min_target == 44.0 && m_ios.control_h >= 44.0
+            assert m_ios.tab_bar_h >= 44.0 && m_ios.nav_bar_h >= 44.0 && m_ios.rail_w >= 64.0
+            assert m_ios.pad_x > 0.0 && m_ios.font_pt >= 14.0 && m_ios.icon_pt >= 18.0 && m_ios.radius > 0.0
+
+            let m_and = touch_metrics_for(.Android, s, d)
+            assert m_and.min_target == 48.0 && m_and.control_h >= 48.0
+            assert m_and.tab_bar_h >= 56.0 && m_and.nav_bar_h >= 52.0 && m_and.rail_w >= 72.0
+            assert m_and.control_h >= m_ios.control_h
+        }
+    }
+
+    // Scaled font bounds and non-finite handling.
+    let nan = 0.0 / 0.0
+    assert scaled_font_pt(16.0, 1.0) == 16.0
+    assert scaled_font_pt(16.0, 1.5) == 24.0
+    assert scaled_font_pt(16.0, 0.2) == 16.0 * TEXT_SCALE_MIN
+    assert scaled_font_pt(16.0, 5.0) == 16.0 * TEXT_SCALE_MAX
+    assert scaled_font_pt(8.0, 0.85) == SCALED_FONT_MIN
+    assert scaled_font_pt(40.0, 2.0) == SCALED_FONT_MAX
+    assert scaled_font_pt(nan, nan) == BODY_SIZE
+
+    // HapticIntent variants stay distinct.
+    assert HapticIntent.None != .Selection && HapticIntent.ImpactLight != .ImpactHeavy
+    assert HapticIntent.Success != .Warning && HapticIntent.Warning != .Error
+}
+
+test "NavStackState push, pop, pop_to_root, capacity protection and predictive back commit" {
+    assert std.mem.size_of<MobileEnv>() <= 64u64
+    assert std.mem.size_of<NavStackState>() <= 64u64
+    let s0 = nav_stack_root(10u64)
+    assert s0.depth() == 1u64 && !s0.can_pop() && s0.top_index() == 10u64 && s0.previous_index().is_none()
+
+    // Popping at root is a no-op.
+    assert s0.pop() == s0
+
+    let s1 = s0.push(20u64)
+    let s2 = s1.push(30u64)
+    assert s2.depth() == 3u64 && s2.can_pop() && s2.top_index() == 30u64
+    assert s2.previous_index() == .Some(20u64)
+
+    // Predictive back below threshold does not pop; at/above threshold pops once.
+    let kept = s2.predictive_back_commit(0.25)
+    assert kept.depth() == 3u64 && kept.top_index() == 30u64
+    let committed = s2.predictive_back_commit(0.40)
+    assert committed.depth() == 2u64 && committed.top_index() == 20u64
+
+    // Pop to root preserves root route index.
+    let root = s2.pop_to_root()
+    assert root.depth() == 1u64 && !root.can_pop() && root.top_index() == 10u64
+
+    // Pushing past capacity saturates cleanly without panicking.
+    let full = nav_stack_root(0u64)
+    for i in 1u64..25u64 {
+        full = full.push(i)
+    }
+    assert full.depth() == NAV_STACK_CAPACITY
+    assert full.top_index() == NAV_STACK_CAPACITY - 1u64
+}
+
+test "SheetDetentState fractions, drag snapping, velocity flick, cycling and dismissible guard" {
+    let s = SheetDetentState {}
+    assert !s.is_visible() && s.current_fraction() == 0.0
+    assert sheet_detent_fraction(.Peek) < sheet_detent_fraction(.Half)
+    assert sheet_detent_fraction(.Half) < sheet_detent_fraction(.Full)
+
+    // next_detent cycles Hidden -> Peek -> Half -> Full -> Peek.
+    let p = s.next_detent()
+    assert p.detent == .Peek && p.is_visible()
+    let h = p.next_detent()
+    assert h.detent == .Half
+    let f = h.next_detent()
+    assert f.detent == .Full
+    assert f.next_detent().detent == .Peek
+
+    // Drag up from Half snaps to Full; drag down moderately snaps to Peek; far down dismisses to Hidden.
+    assert h.snap_from_drag_y(-280.0, 844.0).detent == .Full
+    assert h.snap_from_drag_y(240.0, 844.0).detent == .Peek
+    assert h.snap_from_drag_y(430.0, 844.0).detent == .Hidden
+    assert h.snap_from_drag_y(25.0, 844.0).detent == .Half
+
+    // Non-dismissible sheet clamps both drag-down and dismiss() to Peek.
+    let locked = SheetDetentState { detent: .Half, dismissible: false }
+    assert locked.snap_from_drag_y(500.0, 844.0).detent == .Peek
+    assert locked.dismiss().detent == .Peek
+
+    // Dismissible sheet hides cleanly.
+    assert h.dismiss().detent == .Hidden
+}
+
+test "SwipeActionState leading/trailing snap, disabled edge and reset" {
+    let row = SwipeActionState {}
+    assert row.revealed_side() == .None && row.offset_x == 0.0
+
+    // Sub-threshold drag snaps back closed.
+    let small = row.snap_swipe(20.0)
+    assert small.revealed_side() == .None && small.offset_x == 0.0
+
+    // Right swipe reveals Leading; left swipe reveals Trailing.
+    let lead = row.snap_swipe(52.0)
+    assert lead.revealed_side() == .Leading && lead.offset_x == row.leading_width
+    let trail = row.snap_swipe(-96.0)
+    assert trail.revealed_side() == .Trailing && trail.offset_x == -row.trailing_width
+
+    // Reset returns cleanly to None.
+    let cleared = trail.reset()
+    assert cleared.revealed_side() == .None && cleared.offset_x == 0.0
+
+    // Disabled leading edge ignores positive swipes.
+    let trailing_only = SwipeActionState { leading_width: 0.0, trailing_width: 140.0 }
+    assert trailing_only.snap_swipe(80.0).revealed_side() == .None
+    assert trailing_only.snap_swipe(-80.0).revealed_side() == .Trailing
+}
+
+test "PullRefreshState lifecycle transitions, progress math and refreshing lock" {
+    let pr = PullRefreshState {}
+    assert pr.phase == .Idle && pr.progress() == 0.0
+
+    let pulling = pr.update_pull(36.0)
+    assert pulling.phase == .Pulling && std.f32.abs(pulling.progress() - 0.5) < 0.001
+    // Releasing before armed collapses back to Idle.
+    let aborted = pulling.release()
+    assert aborted.phase == .Idle && aborted.pull_distance == 0.0
+
+    let armed = pr.update_pull(90.0)
+    assert armed.phase == .Armed && armed.progress() == 1.0
+    let refreshing = armed.release()
+    assert refreshing.phase == .Refreshing && refreshing.progress() == 1.0
+    // Pull updates during Refreshing stay locked in Refreshing.
+    assert refreshing.update_pull(0.0).phase == .Refreshing
+
+    let done = refreshing.finish()
+    assert done.phase == .Idle && done.pull_distance == 0.0 && done.progress() == 0.0
+}
+
+test "PredictiveBackState and PinchZoomState transitions and geometry" {
+    let pb0 = PredictiveBackState {}
+    // Progress while inactive is ignored.
+    assert !pb0.progress(0.5).active && pb0.translate_x(412.0) == 0.0 && pb0.scale_factor() == 1.0
+
+    let pb_run = pb0.start(true).progress(0.5)
+    assert pb_run.active && pb_run.progress_ratio == 0.5
+    assert pb_run.translate_x(400.0, .Android) > 0.0 && pb_run.translate_x(400.0, .Android) < 40.0
+    assert std.f32.abs(pb_run.scale_factor(.Android) - 0.95) < 0.001
+    assert std.f32.abs(pb_run.translate_x(400.0, .Ios) - 200.0) < 0.001
+    assert pb_run.scale_factor(.Ios) == 1.0
+
+    // Right-edge predictive back shifts negatively.
+    let pb_right = pb0.start(false).progress(0.5)
+    assert pb_right.translate_x(400.0, .Android) < 0.0
+
+    // Commit above threshold vs below threshold vs explicit cancel.
+    let pb_ok = pb_run.commit(0.35)
+    assert !pb_ok.active && pb_ok.committed
+    let pb_short = pb0.start(true).progress(0.2).commit(0.35)
+    assert !pb_short.active && !pb_short.committed
+    let pb_cancel = pb_run.cancel()
+    assert !pb_cancel.active && !pb_cancel.committed && pb_cancel.progress_ratio == 0.0
+
+    // PinchZoomState clamping, relative pinch and double-tap toggle.
+    let pz = PinchZoomState {}
+    assert !pz.is_zoomed() && pz.scale == 1.0
+    let z1 = pz.apply_pinch(2.5)
+    assert z1.scale == 2.5 && z1.is_zoomed()
+    let z_max = z1.apply_pinch(10.0)
+    assert z_max.scale == 4.0
+    let z_min = z_max.apply_pinch(0.01)
+    assert z_min.scale == 1.0 && !z_min.is_zoomed()
+
+    let dt_in = pz.double_tap_toggle(2.25)
+    assert dt_in.scale == 2.25 && dt_in.is_zoomed()
+    let dt_out = dt_in.double_tap_toggle(2.25)
+    assert dt_out.scale == 1.0 && !dt_out.is_zoomed()
+}
+
+test "TabletSplitSpec and compute_tablet_split preserve exact width conservation and graceful degradation" {
+    // Phone viewport always collapses to Single.
+    let (m_ph, d_ph, i_ph) = compute_tablet_split(390.0, .ThreeColumn, 300.0, 280.0)
+    assert m_ph == 0.0 && d_ph == 390.0 && i_ph == 0.0
+    assert effective_tablet_split_mode(390.0, .ThreeColumn) == .Single
+
+    // Foldable unfolded (768pt) supports TwoColumn and degrades ThreeColumn -> TwoColumn.
+    let (m_f2, d_f2, i_f2) = compute_tablet_split(768.0, .TwoColumn, 300.0, 280.0)
+    assert m_f2 == 300.0 && d_f2 == 468.0 && i_f2 == 0.0
+    assert effective_tablet_split_mode(768.0, .ThreeColumn) == .TwoColumn
+
+    // iPad portrait (834pt) degrades ThreeColumn -> TwoColumn cleanly.
+    let (m_ip, d_ip, i_ip) = compute_tablet_split(834.0, .ThreeColumn, 300.0, 280.0)
+    assert m_ip > 0.0 && d_ip >= 340.0 && i_ip == 0.0
+    assert std.f32.abs(m_ip + d_ip + i_ip - 834.0) < 0.001
+
+    // iPad landscape (1194pt) opens full ThreeColumn with exact width sum.
+    let spec = TabletSplitSpec { preferred_mode: .ThreeColumn, master_w: 300.0, inspector_w: 280.0, min_detail_w: 340.0 }
+    let (m_il, d_il, i_il) = spec.compute(1194.0)
+    assert m_il == 300.0 && i_il == 280.0 && d_il == 614.0
+    assert std.f32.abs(m_il + d_il + i_il - 1194.0) < 0.001
+    assert effective_tablet_split_mode(1194.0, .ThreeColumn) == .ThreeColumn
+
+    // Explicit Single stays single even on large landscape tablet.
+    let (m_s, d_s, i_s) = compute_tablet_split(1194.0, .Single, 300.0, 280.0)
+    assert m_s == 0.0 && d_s == 1194.0 && i_s == 0.0
+}
