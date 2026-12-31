@@ -16,6 +16,7 @@ priv struct AndroidMobileState {
     shell: ui.FakeShell = ui.FakeShell {}
     density: f32 = 2.0
     dirty: bool = true
+    last_event_ns: u64 = 0u64
 }
 
 priv fn sanitize_dim(v: f32, fallback: f32) -> f32 {
@@ -233,6 +234,14 @@ pub fn bl_mobile_route_event(handle: u64, kind: u32, arg_a: u32, x: f32, y: f32,
         } else if kind == ui.android.EV_IME {
             let ime_h: f32 = if arg_a != 0u32 { sanitize_inset(y) } else { 0.0 }
             st.model.env = st.model.env.with_ime(ime_h)
+            let sa = st.model.env.safe_area
+            let edges = ui.android.Edges {
+                status: ui.android.Insets { left: 0.0, top: sa.top, right: 0.0, bottom: 0.0 },
+                navigation: ui.android.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: sa.bottom },
+                cutout: ui.android.Insets { left: sa.left, top: 0.0, right: sa.right, bottom: 0.0 },
+                ime: ui.android.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: ime_h }
+            }
+            let _ = st.surface.set_insets(edges.combined())
             st.surface.inner.window.invalidate()
             st.dirty = true
             handled = true
@@ -244,8 +253,15 @@ pub fn bl_mobile_route_event(handle: u64, kind: u32, arg_a: u32, x: f32, y: f32,
         } else if kind == ui.engine.EV_MOVE || kind == ui.engine.EV_DOWN || kind == ui.engine.EV_UP {
             let ax = if x.is_finite() { (x * 16.0).round().to_i32() } else { 0i32 }
             let by = if y.is_finite() { (y * 16.0).round().to_i32() } else { 0i32 }
+            let t_ns: u64 = if extra.is_finite() && extra > 0.0 {
+                let ns = (extra.to_f64() * 1_000_000.0).round().to_u64()
+                if ns > st.last_event_ns { st.last_event_ns = ns }
+                st.last_event_ns
+            } else {
+                st.last_event_ns
+            }
             // Keep mods == 0u32 (unmodified left touch) so ui.android's deferred touch-focus works cleanly.
-            let ev = ui.engine.HostEvent { kind, mods: 0u32, a: ax, b: by, t_ns: 0u64 }
+            let ev = ui.engine.HostEvent { kind, mods: 0u32, a: ax, b: by, t_ns }
             ui.android.route(mut st.surface.inner.window, mut st.model, ev)
             st.surface.inner.window.invalidate()
             st.dirty = true
@@ -286,10 +302,17 @@ pub fn bl_mobile_set_scene(handle: u64, scene_utf8: [u8]) -> u32 {
     let slug = decode_utf8_bytes(scene_utf8)
     let res = std.hot.try_with_box_mut<AndroidMobileState, u32>(handle) { mut st =>
         let cmds = ui.Cmds.new<studio_mobile.Msg>()
-        studio_mobile.on(mut st.model, .OpenScene(slug.clone()), mut cmds)
-        st.model.standalone = !slug.is_empty()
-        st.surface.inner.window.invalidate()
-        st.dirty = true
+        if slug.is_empty() {
+            studio_mobile.on(mut st.model, .OpenScene(""), mut cmds)
+            st.model.standalone = false
+            st.surface.inner.window.invalidate()
+            st.dirty = true
+        } else if studio_mobile.scene_index_of(slug) is .Some(_) {
+            studio_mobile.on(mut st.model, .OpenScene(slug.clone()), mut cmds)
+            st.model.standalone = true
+            st.surface.inner.window.invalidate()
+            st.dirty = true
+        }
         requests_mask(st)
     }
     res ?? 0u32

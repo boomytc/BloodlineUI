@@ -13,18 +13,15 @@ pub enum Msg {
     BackToCatalog
     ToggleDark
     ToggleHighContrast
-    ToggleRtl
-    ToggleReducedMotion
     ToggleLocale
     SetStyle(bloodlineui.core.StylePreset)
-    SetDensity(bloodlineui.core.Density)
     SetPlatform(bloodlineui.core.MobilePlatform)
     SetDevice(str)
     ToggleIme
     Reset
     Choose(u64)
     ChooseSecondary(u64)
-    ChooseTertiary(u64)
+    ChooseAndFlag(u64, u64, bool)
     ToggleFlag(u64)
     SetFlag(u64, bool)
     SelectAllFlags
@@ -44,8 +41,8 @@ pub enum Msg {
     SetSheetDetent(bloodlineui.core.SheetDetent)
     NextSheetDetent
     DismissSheet
-    SwipeSnap(f32)
     SwipeRow(u64, f32)
+    SwipeActionDone(u64, str)
     SwipeReset
     PullUpdate(f32)
     PullRelease
@@ -54,7 +51,6 @@ pub enum Msg {
     PinchDoubleTap
     PinchReset
     ReorderMove(u64, i64)
-    SetSplitMode(bloodlineui.core.TabletSplitMode)
     Action(str)
 }
 
@@ -67,7 +63,6 @@ pub struct Model {
     pub category: u64 = 0u64
     pub choice: u64 = 0u64
     pub secondary: u64 = 0u64
-    pub tertiary: u64 = 0u64
     pub flags: [bool; 16] = [false; 16]
     pub text: str = ""
     pub aux_text: str = ""
@@ -81,7 +76,6 @@ pub struct Model {
     pub swipe_state: bloodlineui.core.SwipeActionState = bloodlineui.core.SwipeActionState {}
     pub pull_refresh: bloodlineui.core.PullRefreshState = bloodlineui.core.PullRefreshState {}
     pub pinch_zoom: bloodlineui.core.PinchZoomState = bloodlineui.core.PinchZoomState {}
-    pub split_mode: bloodlineui.core.TabletSplitMode = .TwoColumn
     pub date: bloodlineui.core.CalendarDate = bloodlineui.core.CalendarDate { year: 2026u64, month: 4u64, day: 15u64 }
     pub order: [u64; 5] = [0u64, 1u64, 2u64, 3u64, 4u64]
 }
@@ -145,7 +139,6 @@ pub fn toggle_high_contrast_theme(t: bloodlineui.core.Theme) -> bloodlineui.core
 priv fn reset_scene_state(mut s: Model) {
     s.choice = 0u64
     s.secondary = 0u64
-    s.tertiary = 0u64
     s.flags = [false; 16]
     s.text = ""
     s.aux_text = ""
@@ -153,13 +146,16 @@ priv fn reset_scene_state(mut s: Model) {
     s.count = 2i64
     s.aux_count = 1i64
     s.last_event = ""
-    s.nav_stack = bloodlineui.core.nav_stack_root(0u64).push(1u64).push(2u64)
+    s.nav_stack = if s.scene.starts_with("mobile:nav-stack-") {
+        bloodlineui.core.nav_stack_root(0u64).push(1u64).push(2u64)
+    } else {
+        bloodlineui.core.nav_stack_root(0u64)
+    }
     s.predictive_back = bloodlineui.core.PredictiveBackState {}.start(true).progress(0.45)
     s.sheet_state = bloodlineui.core.SheetDetentState { detent: .Half }
     s.swipe_state = bloodlineui.core.SwipeActionState {}
     s.pull_refresh = bloodlineui.core.PullRefreshState {}
     s.pinch_zoom = bloodlineui.core.PinchZoomState {}
-    s.split_mode = .TwoColumn
     s.date = bloodlineui.core.CalendarDate { year: 2026u64, month: 4u64, day: 15u64 }
     s.order = [0u64, 1u64, 2u64, 3u64, 4u64]
 
@@ -225,7 +221,6 @@ priv fn reset_scene_state(mut s: Model) {
         s.flags[1] = true
     }
     if s.scene == "mobile:tab-three-column" || s.scene == "mobile:tab-inspector-split" {
-        s.split_mode = .ThreeColumn
         s.flags[0] = true
     }
     if s.scene == "mobile:tab-centered-sheet" || s.scene == "mobile:tab-anchored-popover" {
@@ -285,14 +280,11 @@ pub fn on(mut s: Model, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
         }
         .ToggleDark => { s.theme = toggle_dark_theme(s.theme) }
         .ToggleHighContrast => { s.theme = toggle_high_contrast_theme(s.theme) }
-        .ToggleRtl => { s.theme = s.theme.with_rtl(!s.theme.is_rtl()) }
-        .ToggleReducedMotion => { s.theme = s.theme.with_reduced_motion(!s.theme.is_reduced_motion()) }
         .ToggleLocale => {
             let next: bloodlineui.core.Locale = if s.theme.locale == .En { .Zh } else { .En }
             s.theme = s.theme.with_locale(next)
         }
         .SetStyle(preset) => { s.theme = s.theme.with_style(preset) }
-        .SetDensity(d) => { s.theme = s.theme.with_density(d) }
         .SetPlatform(p) => {
             let sa = s.env.safe_area
             let ime = s.env.ime_bottom
@@ -315,7 +307,11 @@ pub fn on(mut s: Model, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
         .Reset => { reset_scene_state(mut s) }
         .Choose(v) => { s.choice = v; s.last_event = "choose:$v" }
         .ChooseSecondary(v) => { s.secondary = v; s.last_event = "secondary:$v" }
-        .ChooseTertiary(v) => { s.tertiary = v; s.last_event = "tertiary:$v" }
+        .ChooseAndFlag(v, i, val) => {
+            s.choice = v
+            if i < 16u64 { s.flags[i] = val }
+            s.last_event = "choose:$v"
+        }
         .ToggleFlag(i) => {
             if i < 16u64 {
                 s.flags[i] = !s.flags[i]
@@ -367,11 +363,15 @@ pub fn on(mut s: Model, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
         .SetSheetDetent(d) => { s.sheet_state = s.sheet_state.open(d); s.last_event = "sheet_detent" }
         .NextSheetDetent => { s.sheet_state = s.sheet_state.next_detent(); s.last_event = "sheet_next" }
         .DismissSheet => { s.sheet_state = s.sheet_state.dismiss(); s.flags[0] = false; s.last_event = "sheet_dismiss" }
-        .SwipeSnap(dx) => { s.swipe_state = s.swipe_state.snap_swipe(dx); s.last_event = "swipe_snap" }
         .SwipeRow(row, dx) => {
             s.choice = row
             s.swipe_state = s.swipe_state.snap_swipe(dx)
             s.last_event = "swipe_row:$row"
+        }
+        .SwipeActionDone(flag_idx, lbl) => {
+            if flag_idx < 16u64 { s.flags[flag_idx] = true }
+            s.swipe_state = s.swipe_state.reset()
+            s.last_event = lbl.clone()
         }
         .SwipeReset => { s.swipe_state = s.swipe_state.reset(); s.last_event = "swipe_reset" }
         .PullUpdate(dist) => { s.pull_refresh = s.pull_refresh.update_pull(dist); s.last_event = "pull_update" }
@@ -382,7 +382,8 @@ pub fn on(mut s: Model, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
         .PinchReset => { s.pinch_zoom = bloodlineui.core.PinchZoomState {}; s.last_event = "pinch_reset" }
         .ReorderMove(idx, delta) => {
             let target = if delta < 0i64 {
-                if idx > 0u64 { idx - 1u64 } else { 0u64 }
+                let back = (-delta).to_u64()
+                if idx > back { idx - back } else { 0u64 }
             } else {
                 std.num.min(4u64, idx + delta.to_u64())
             }
@@ -394,7 +395,6 @@ pub fn on(mut s: Model, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
                 s.last_event = "reorder:$from->$to"
             }
         }
-        .SetSplitMode(m) => { s.split_mode = m; s.last_event = "split_mode" }
         .Action(lbl) => { s.last_event = lbl.clone() }
     }
 }

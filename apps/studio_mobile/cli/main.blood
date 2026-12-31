@@ -163,15 +163,27 @@ pub fn main() -> u8 {
                 } else { std.sys.Stdio.eprintln("Missing value for --lang"); return 2u8 }
                 "--scene" => if i + 1 < args.len() { i += 1; id = args[i].clone() } else { std.sys.Stdio.eprintln("Missing value for --scene"); return 2u8 }
                 "--snap" => if i + 1 < args.len() { i += 1; dest = args[i].clone() } else { std.sys.Stdio.eprintln("Missing value for --snap"); return 2u8 }
-                "--activate" => if i + 1 < args.len() { i += 1; target = args[i].clone() } else { std.sys.Stdio.eprintln("Missing value for --activate"); return 2u8 }
+                "--activate" => if i + 1 < args.len() { i += 1; target = args[i].clone(); pointer = false } else { std.sys.Stdio.eprintln("Missing value for --activate"); return 2u8 }
                 "--input" => if i + 1 < args.len() { i += 1; input = args[i].clone() } else { std.sys.Stdio.eprintln("Missing value for --input"); return 2u8 }
                 "--then" => if i + 1 < args.len() { i += 1; follow = args[i].clone() } else { std.sys.Stdio.eprintln("Missing value for --then"); return 2u8 }
                 "--click" => if i + 1 < args.len() { i += 1; target = args[i].clone(); pointer = true } else { std.sys.Stdio.eprintln("Missing value for --click"); return 2u8 }
-                "--width" => if i + 1 < args.len() { i += 1; custom_w = (std.num.parse_u64(args[i]) ?? 390u64).to_f32() } else { std.sys.Stdio.eprintln("Missing value for --width"); return 2u8 }
-                "--height" => if i + 1 < args.len() { i += 1; custom_h = (std.num.parse_u64(args[i]) ?? 844u64).to_f32() } else { std.sys.Stdio.eprintln("Missing value for --height"); return 2u8 }
+                "--width" => if i + 1 < args.len() {
+                    i += 1
+                    let v = std.num.parse_u64(args[i]) ?? 0u64
+                    if v > 0u64 { custom_w = v.to_f32() } else { std.sys.Stdio.eprintln("Invalid --width: ${args[i]}"); return 2u8 }
+                } else { std.sys.Stdio.eprintln("Missing value for --width"); return 2u8 }
+                "--height" => if i + 1 < args.len() {
+                    i += 1
+                    let v = std.num.parse_u64(args[i]) ?? 0u64
+                    if v > 0u64 { custom_h = v.to_f32() } else { std.sys.Stdio.eprintln("Invalid --height: ${args[i]}"); return 2u8 }
+                } else { std.sys.Stdio.eprintln("Missing value for --height"); return 2u8 }
                 _ => { std.sys.Stdio.eprintln("Unknown argument: ${args[i]}"); return 2u8 }
             }
             i += 1
+        }
+        if !input.is_empty() && target.is_empty() {
+            std.sys.Stdio.eprintln("--input requires --activate or --click")
+            return 2u8
         }
         let model = studio_mobile.studio_mobile_model(dark, id, locale, platform, device)
         if !id.is_empty() && model.scene != id {

@@ -334,15 +334,17 @@ priv fn draw_workflows_scene(s: Model, mut v: ui.View<Msg>) -> bool {
                 distance: "780m",
                 eta: bloodlineui.core.tr(t, "9 min walk", "步行 9 分钟"),
                 rating: "4.5",
-                address: bloodlineui.core.tr(t, "425 Mission St", "教会街 425 号")
+                address: bloodlineui.core.tr(t, "425 Mission St", "教会街 425 号"),
+                saved: s.flags[3]
             }
         ]
+        let sel_place = std.num.min(s.choice, 2u64)
         let sheet = bloodlineui.core.SheetDetentState { dismissible: false, ..s.sheet_state }
         bloodlineui.mobile.workflow_map_sheet(mut v, "wf-map-sheet", places, t, env,
             bloodlineui.mobile.WorkflowMapSheetSpec {
                 search_query: s.text.clone(),
                 sheet,
-                selected_place: s.choice,
+                selected_place: sel_place,
                 recentered: s.flags[0]
             },
             { move q => .SetText(move q) },
@@ -350,7 +352,7 @@ priv fn draw_workflows_scene(s: Model, mut v: ui.View<Msg>) -> bool {
             .NextSheetDetent,
             { i => .Choose(i) },
             .Action("directions"),
-            .ToggleFlag(1u64)
+            .ToggleFlag(sel_place + 1u64)
         )
         return true
     }
@@ -436,6 +438,13 @@ priv fn draw_workflows_scene(s: Model, mut v: ui.View<Msg>) -> bool {
     }
 
     if s.scene == "mobile:flow-checkout-sheet" {
+        if s.flags[0] {
+            overlay_reopen_card(s, mut v,
+                bloodlineui.core.tr(t, "Checkout Sheet Closed", "收银抽屉已关闭"),
+                bloodlineui.core.tr(t, "Reopen Checkout", "重新打开收银台"),
+                .SetFlag(0u64, false))
+            return true
+        }
         let lines: [bloodlineui.mobile.WorkflowCheckoutLine; 3] = [
             bloodlineui.mobile.WorkflowCheckoutLine {
                 label: bloodlineui.core.tr(t, "Studio Mechanical Stand", "工作室铝合金支架"),

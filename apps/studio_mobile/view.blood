@@ -196,7 +196,7 @@ pub fn draw(s: Model, mut v: ui.View<Msg>) {
                 bloodlineui.mobile.top_nav_standard(mut v, "nav", bloodlineui.mobile.TopNavSpec {
                     title: match scene_index_of(s.scene) { .Some(idx) => scene_title(t, idx), .None => s.scene.clone() },
                     show_back: true, back_label: bloodlineui.core.tr(t, "Catalog", "目录")
-                }, [], t, env, .Some(.BackToCatalog), { _ => .Reset })
+                }, [bloodlineui.mobile.TopNavAction { id: "reset", label: bloodlineui.core.tr(t, "Reset", "重置"), glyph: .Refresh }], t, env, .Some(.BackToCatalog), { _ => .Reset })
                 if scene_index_of(s.scene) is .Some(idx) { draw_scene_meta(s, mut v, idx) }
                 v.scroll("stage", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 0.0) }) { mut v =>
                     show_pattern(s, mut v, s.scene)

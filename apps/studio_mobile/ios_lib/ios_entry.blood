@@ -18,7 +18,7 @@ priv fn parse_bool(val: str) -> bool {
 
 priv fn parse_style(val: str) -> bloodlineui.core.StylePreset {
     match val.trim().lower() {
-        "glass" | "liquidglass" | "liquid_glass" => .LiquidGlass
+        "glass" | "liquid-glass" | "liquidglass" | "liquid_glass" => .LiquidGlass
         "editorial" => .Editorial
         "elevated" => .Elevated
         _ => .Standard
@@ -44,7 +44,13 @@ priv fn apply_launch_config(mut app: studio_mobile.Model, mut explicit_rm: bool,
     let hc_val = false
     let rtl_val = false
     let rm_val = false
+    let rm_set = false
+    let explicit_rm_val = false
+    let explicit_rm_set = false
+    let standalone_val = false
+    let standalone_set = false
     let lang_zh = false
+    let plat_val: bloodlineui.core.MobilePlatform = .Ios
     let style_val: bloodlineui.core.StylePreset = .Standard
     let style_set = false
     let density_val: bloodlineui.core.Density = .Default
@@ -62,14 +68,23 @@ priv fn apply_launch_config(mut app: studio_mobile.Model, mut explicit_rm: bool,
             dark_val = parse_bool(val)
             dark_set = true
         } else if parse_kv(trimmed, "BLOODLINE_LANG=") is .Some(val) {
-            lang_zh = val.lower() == "zh"
+            let lv = val.lower()
+            lang_zh = lv == "zh" || lv == "zh-cn" || lv == "zh-hans"
+        } else if parse_kv(trimmed, "BLOODLINE_PLATFORM=") is .Some(val) {
+            plat_val = if val.lower() == "android" { .Android } else { .Ios }
+        } else if parse_kv(trimmed, "BLOODLINE_STANDALONE=") is .Some(val) {
+            standalone_val = parse_bool(val)
+            standalone_set = true
+        } else if parse_kv(trimmed, "BLOODLINE_EXPLICIT_RM=") is .Some(val) {
+            explicit_rm_val = parse_bool(val)
+            explicit_rm_set = true
         } else if parse_kv(trimmed, "BLOODLINE_HC=") is .Some(val) {
             hc_val = parse_bool(val)
         } else if parse_kv(trimmed, "BLOODLINE_RTL=") is .Some(val) {
             rtl_val = parse_bool(val)
         } else if parse_kv(trimmed, "BLOODLINE_REDUCED_MOTION=") is .Some(val) {
             rm_val = parse_bool(val)
-            explicit_rm = true
+            rm_set = true
         } else if parse_kv(trimmed, "BLOODLINE_DENSITY=") is .Some(val) {
             density_val = parse_density(val)
         } else if parse_kv(trimmed, "BLOODLINE_IME=") is .Some(val) {
@@ -77,9 +92,13 @@ priv fn apply_launch_config(mut app: studio_mobile.Model, mut explicit_rm: bool,
         }
     }
 
+    explicit_rm = if explicit_rm_set { explicit_rm_val } else { rm_set }
     let loc: bloodlineui.core.Locale = if lang_zh { .Zh } else { .En }
     let use_dark = if dark_set { dark_val } else { false }
-    let next = studio_mobile.studio_mobile_model(use_dark, scene_val, loc, .Ios, "iphone")
+    let next = studio_mobile.studio_mobile_model(use_dark, scene_val, loc, plat_val, "iphone")
+    if standalone_set {
+        next.standalone = standalone_val && !next.scene.is_empty()
+    }
     let base = if hc_val {
         bloodlineui.core.theme_high_contrast(use_dark, loc)
     } else {
@@ -229,7 +248,7 @@ priv fn device_preset_for_size(w: f32, h: f32) -> str {
     }
 }
 
-priv fn encode_snapshot(app: studio_mobile.Model) -> str {
+priv fn encode_snapshot(app: studio_mobile.Model, explicit_rm: bool) -> str {
     let style_s = match app.theme.style_preset() {
         .LiquidGlass => "glass"
         .Editorial => "editorial"
@@ -238,16 +257,19 @@ priv fn encode_snapshot(app: studio_mobile.Model) -> str {
     }
     let dark_s = if app.theme.dark { "1" } else { "0" }
     let lang_s = if app.theme.locale == .Zh { "zh" } else { "en" }
+    let plat_s = if app.env.platform == .Android { "android" } else { "ios" }
+    let standalone_s = if app.standalone { "1" } else { "0" }
     let hc_s = if app.theme.is_high_contrast() { "1" } else { "0" }
     let rtl_s = if app.theme.is_rtl() { "1" } else { "0" }
     let rm_s = if app.theme.is_reduced_motion() { "1" } else { "0" }
+    let explicit_rm_s = if explicit_rm { "1" } else { "0" }
     let ime_s = if app.env.is_ime_open() { "1" } else { "0" }
     let dens_s = match app.theme.density {
         .Compact => "compact"
         .Comfortable => "comfortable"
         .Default => "default"
     }
-    "BLOODLINE_SCENE=${app.scene}\nBLOODLINE_STYLE=$style_s\nBLOODLINE_DARK=$dark_s\nBLOODLINE_LANG=$lang_s\nBLOODLINE_HC=$hc_s\nBLOODLINE_RTL=$rtl_s\nBLOODLINE_REDUCED_MOTION=$rm_s\nBLOODLINE_DENSITY=$dens_s\nBLOODLINE_IME=$ime_s\n"
+    "BLOODLINE_SCENE=${app.scene}\nBLOODLINE_STANDALONE=$standalone_s\nBLOODLINE_STYLE=$style_s\nBLOODLINE_DARK=$dark_s\nBLOODLINE_LANG=$lang_s\nBLOODLINE_PLATFORM=$plat_s\nBLOODLINE_HC=$hc_s\nBLOODLINE_RTL=$rtl_s\nBLOODLINE_REDUCED_MOTION=$rm_s\nBLOODLINE_EXPLICIT_RM=$explicit_rm_s\nBLOODLINE_DENSITY=$dens_s\nBLOODLINE_IME=$ime_s\n"
 }
 
 @export("blood_ios_open")
@@ -297,6 +319,7 @@ pub fn blood_ios_event(
     let prev_density = sess.app.theme.density
     let prev_rm = sess.app.theme.is_reduced_motion()
     let prev_ime = sess.app.env.is_ime_open()
+    let prev_platform = sess.app.env.platform
 
     sync_host_reduced_motion(mut sess, reduced_motion)
 
@@ -342,7 +365,7 @@ pub fn blood_ios_event(
         || sess.app.theme.flags != prev_flags
         || sess.app.theme.locale != prev_locale
         || sess.app.theme.density != prev_density
-    if sess.app.scene != prev_scene || theme_changed || sess.app.env.is_ime_open() != prev_ime {
+    if sess.app.scene != prev_scene || theme_changed || sess.app.env.is_ime_open() != prev_ime || sess.app.env.platform != prev_platform {
         if sess.app.theme.is_reduced_motion() != prev_rm {
             sess.surface.window.prefer(bloodlineui.mobile.mobile_motion_pref(sess.app.theme))
         }
@@ -364,7 +387,7 @@ pub fn blood_ios_event(
 pub fn blood_ios_snapshot(handle: u64, mut out: [u8]) -> u64 {
     if handle == 0u64 { return 0u64 }
     let .Some(sess) = std.hot.try_box_take<IosSession>(handle) else { return 0u64 }
-    let snap = encode_snapshot(sess.app)
+    let snap = encode_snapshot(sess.app, sess.explicit_reduced_motion)
     let bytes = std.bytes.of_str(snap)
     let n = bytes.len()
     if n <= out.len() {

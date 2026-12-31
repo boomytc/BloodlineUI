@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dual/Tri-track Mobile verification:
+"""Tri-track Mobile verification:
 - --headless:      89-scene macOS headless PNG matrix (Phone iOS/Android + Tablet + presets/AAA/RTL/ZH/IME)
 - --ios-sim:       Real iOS Simulator build + iPhone & iPad Metal screenshot smoke
 - --android-build: Real Android NDK android-arm64 cdylib + header + symbol + JNI clang check
@@ -9,14 +9,29 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
+import sys
+import tempfile
 import time
 import zlib
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
+
+
+def workspace_toolchain() -> str:
+    return subprocess.check_output(
+        [sys.executable, str(root / "scripts/manifest.py"), "--toolchain"],
+        text=True,
+    ).strip()
+
+
+def default_cache_dir(version: str) -> Path:
+    base = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
+    return base / f"bloodlineui-native-{version}/cache"
 
 REQUIRED_ANDROID_SYMBOLS = [
     "bl_mobile_create",
@@ -159,10 +174,12 @@ def run_ios_sim(out_dir: Path) -> bool:
     out_dir.mkdir(parents=True, exist_ok=True)
     for stale in out_dir.glob("*.png"):
         stale.unlink(missing_ok=True)
+    version = workspace_toolchain()
     build_script = root / "apps/studio_mobile/ios/build_sim.sh"
-    out_build = Path("/tmp/bloodlineui-ios-sim-build")
+    out_build = Path(os.environ.get("OUT_DIR") or (Path(tempfile.gettempdir()) / "bloodlineui-ios-sim-build"))
     env = os.environ.copy()
-    env.setdefault("BLOOD_BIN", str(root / ".blood/toolchains/0.0.26/blood"))
+    env.setdefault("BLOOD_BIN", str(root / f".blood/toolchains/{version}/blood"))
+    env.setdefault("BLOOD_CACHE_DIR", str(default_cache_dir(version)))
     env["OUT_DIR"] = str(out_build)
     subprocess.run([str(build_script)], env=env, check=True)
     app_bundle = out_build / "BloodlineMobileStudio.app"
@@ -188,13 +205,26 @@ def run_ios_sim(out_dir: Path) -> bool:
         for k, v in child_env.items():
             launch_env[f"SIMCTL_CHILD_{k}"] = v
         cp = subprocess.run(["xcrun", "simctl", "launch", udid, bundle_id], env=launch_env, text=True, capture_output=True, check=True, timeout=60)
-        print(f"  launched: {cp.stdout.strip()}", flush=True)
-        time.sleep(2.5)
+        launch_out = cp.stdout.strip()
+        print(f"  launched: {launch_out}", flush=True)
+        pid_match = re.search(r":\s*(\d+)\s*$", launch_out)
+        assert pid_match, f"unable to parse launched simulator PID from: {launch_out}"
+        pid = int(pid_match.group(1))
+        for _ in range(5):
+            time.sleep(0.5)
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError as exc:
+                raise RuntimeError(f"iOS Simulator app [{tag}] (pid {pid}) exited prematurely before capture") from exc
 
         shot = out_dir / f"{tag}_sim.png"
         subprocess.run(["xcrun", "simctl", "io", udid, "screenshot", str(shot)], check=True, timeout=30)
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError as exc:
+            raise RuntimeError(f"iOS Simulator app [{tag}] (pid {pid}) crashed during capture") from exc
         meta = verify_png(shot)
-        results.append({"tag": tag, "device": dev_name, "udid": udid, "file": str(shot.relative_to(out_dir)), "ok": True, **meta})
+        results.append({"tag": tag, "device": dev_name, "udid": udid, "pid": pid, "file": str(shot.relative_to(out_dir)), "ok": True, **meta})
         subprocess.run(["xcrun", "simctl", "terminate", udid, bundle_id], capture_output=True)
 
     (out_dir / "report.json").write_text(json.dumps({"simulators": results}, indent=2) + "\n")
@@ -207,24 +237,44 @@ def find_android_ndk() -> Path:
         val = os.environ.get(var)
         if val and Path(val).is_dir():
             return Path(val)
-    ndk_root = Path.home() / "Library/Android/sdk/ndk"
-    if ndk_root.is_dir():
-        versions = sorted(p for p in ndk_root.iterdir() if p.is_dir())
-        if versions:
-            return versions[-1]
-    raise RuntimeError("Android NDK not found under ~/Library/Android/sdk/ndk or ANDROID_NDK_HOME")
+    sdk_roots = []
+    for var in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        val = os.environ.get(var)
+        if val:
+            sdk_roots.append(Path(val) / "ndk")
+    sdk_roots.extend([
+        Path.home() / "Library/Android/sdk/ndk",
+        Path.home() / "Android/Sdk/ndk",
+    ])
+    for ndk_root in sdk_roots:
+        if ndk_root.is_dir():
+            versions = sorted(p for p in ndk_root.iterdir() if p.is_dir())
+            if versions:
+                return versions[-1]
+    raise RuntimeError("Android NDK not found (checked ANDROID_NDK_HOME, ANDROID_HOME/ndk, ~/Library/Android/sdk/ndk, ~/Android/Sdk/ndk)")
+
+
+def find_android_clang(prebuilt: Path) -> Path:
+    preferred = prebuilt / "bin/aarch64-linux-android28-clang"
+    if preferred.is_file():
+        return preferred
+    candidates = sorted((prebuilt / "bin").glob("aarch64-linux-android*-clang"))
+    if candidates:
+        return candidates[-1]
+    raise RuntimeError(f"missing NDK aarch64 clang under {prebuilt / 'bin'}")
 
 
 def run_android_build() -> bool:
-    blood = os.environ.get("BLOOD") or str(root / ".blood/toolchains/0.0.26/blood")
+    version = workspace_toolchain()
+    blood = os.environ.get("BLOOD") or str(root / f".blood/toolchains/{version}/blood")
     out_dir = root / "build/android"
     out_dir.mkdir(parents=True, exist_ok=True)
     so_path = out_dir / "libbloodlineui_mobile.so"
     hdr_path = out_dir / "bloodlineui_mobile_android.h"
 
     env = os.environ.copy()
-    env.setdefault("BLOOD_DB", "/tmp/blood-db-android-verify")
-    env.setdefault("BLOOD_CACHE", str(Path.home() / ".cache/bloodlineui-native-0.0.26/cache"))
+    env.setdefault("BLOOD_DB", str(Path(tempfile.gettempdir()) / "blood-db-android-verify"))
+    env.setdefault("BLOOD_CACHE_DIR", str(default_cache_dir(version)))
     env.setdefault("BLOOD_JOBS", "3")
     env.setdefault("BLOOD_THREADS", "3")
 
@@ -254,8 +304,7 @@ def run_android_build() -> bool:
     assert not missing, f"missing exported Android C ABI symbols: {missing}"
 
     # Compile-check Kotlin/JNI C bridge against BOTH the emitted C header and the #else fallback declarations.
-    clang = prebuilt / "bin/aarch64-linux-android28-clang"
-    assert clang.is_file(), f"missing NDK clang: {clang}"
+    clang = find_android_clang(prebuilt)
     jni_c = root / "apps/studio_mobile/android/jni/bloodlineui_jni.c"
     obj_out = out_dir / "bloodlineui_jni.o"
     subprocess.run([

@@ -35,7 +35,7 @@ case "${1:-}" in
       fi
     done
     app_bundle="${OUT_DIR:-/tmp/bloodlineui-ios-sim-build}/BloodlineMobileStudio.app"
-    booted_udid="$(xcrun simctl list devices booted -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next((dev["udid"] for devs in d.values() for dev in devs if dev.get("state")=="Booted"), ""))')"
+    booted_udid="$(xcrun simctl list devices booted -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next((dev["udid"] for rt, devs in d.items() if "iOS" in rt for dev in devs if dev.get("state")=="Booted"), ""))')"
     if [[ -z "$booted_udid" ]]; then
       echo "No booted iOS Simulator found. Boot one via Simulator.app or 'xcrun simctl boot <UDID>', then re-run." >&2
       exit 1

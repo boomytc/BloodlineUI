@@ -14,6 +14,18 @@ test "android C ABI exports manage handle lifecycle, 1/16 viewport, keyboard req
     assert vp0.w == 412.0 && vp0.h == 915.0
     let r0 = bl_mobile_requests(h)
     assert (r0 & ui.android.REQ_WANTS_FRAME) != 0u32
+    // Catalog root must NOT advertise REQ_BACK or consume back presses with hidden nav_stack depth.
+    assert (r0 & ui.android.REQ_BACK) == 0u32
+    let root_back = bl_mobile_route_event(h, ui.android.EV_BACK, ui.android.BACK_COMMIT, 1.0, 0.0, 0.0)
+    assert (root_back & ui.android.REQ_HANDLED) == 0u32
+
+    // Invalid scene slug must NOT flip standalone=true or clobber current scene.
+    let bad_slug = std.bytes.of_str("mobile:nonexistent-scene")
+    let _ = bl_mobile_set_scene(h, bad_slug.view_of())
+    let bad_ok = std.hot.try_with_box<AndroidMobileState, bool>(h) { st =>
+        st.model.scene.is_empty() && !st.model.standalone
+    } ?? false
+    assert bad_ok
 
     // 2. Step a frame, verify REQ_WANTS_FRAME clears, then verify state mutations invalidate and re-set REQ_WANTS_FRAME.
     let _ = bl_mobile_frame(h, 1u64)
@@ -34,7 +46,7 @@ test "android C ABI exports manage handle lifecycle, 1/16 viewport, keyboard req
     let _ = bl_mobile_frame(h, 1u64)
 
     // 3. Focusing an editable field in the form scene must advertise REQ_WANTS_KEYBOARD and a non-zero byte budget.
-    // Tap the draft field with a non-zero pointerId (arg_a = 3) to confirm pointerId does not corrupt HostEvent.mods.
+    // Tap the draft field with a non-zero pointerId (arg_a = 3) and real timestamp (extra = 120.0 ms).
     let field_rect = std.hot.try_with_box<AndroidMobileState, Option<ui.Rect>>(h) { st =>
         let fid = ui.key("studio")
             .child("stage")
@@ -51,16 +63,18 @@ test "android C ABI exports manage handle lifecycle, 1/16 viewport, keyboard req
     let .Some(fr) = field_rect else { assert false; return }
     let fx = fr.x + fr.w * 0.5
     let fy = fr.y + fr.h * 0.5
-    let td = bl_mobile_route_event(h, ui.engine.EV_DOWN, 3u32, fx, fy, 0.0)
+    let td = bl_mobile_route_event(h, ui.engine.EV_DOWN, 3u32, fx, fy, 120.0)
     assert (td & ui.android.REQ_HANDLED) != 0u32
-    let tu = bl_mobile_route_event(h, ui.engine.EV_UP, 3u32, fx, fy, 0.0)
+    let tu = bl_mobile_route_event(h, ui.engine.EV_UP, 3u32, fx, fy, 150.0)
     assert (tu & ui.android.REQ_HANDLED) != 0u32
+    let last_ns = std.hot.try_with_box<AndroidMobileState, u64>(h) { st => st.last_event_ns } ?? 0u64
+    assert last_ns == 150_000_000u64
     let _ = bl_mobile_frame(h, 1u64)
     let kb_req = bl_mobile_requests(h)
     assert (kb_req & ui.android.REQ_WANTS_KEYBOARD) != 0u32
     assert (kb_req >> 8) > 0u32
 
-    // 4. Right-edge predictive back preserves from_left_edge == false across BACK_PROGRESS.
+    // 4. Pinch, text scale, and EV_IME (which must also sync surface.insets.bottom).
     let slug_pinch = std.bytes.of_str("mobile:col-gallery-pinch-viewer")
     let _ = bl_mobile_set_scene(h, slug_pinch.view_of())
     let _ = bl_mobile_frame(h, 1u64)
@@ -68,9 +82,20 @@ test "android C ABI exports manage handle lifecycle, 1/16 viewport, keyboard req
     assert (pinch_r & ui.android.REQ_HANDLED) != 0u32
     let scale_r = bl_mobile_route_event(h, ui.android.EV_TEXT_SCALE, 0u32, 1.25, 0.0, 0.0)
     assert (scale_r & ui.android.REQ_HANDLED) != 0u32
-    let ime_r = bl_mobile_route_event(h, ui.android.EV_IME, 0u32, 0.0, 0.0, 0.0)
-    assert (ime_r & ui.android.REQ_HANDLED) != 0u32
+    let ime_open_r = bl_mobile_route_event(h, ui.android.EV_IME, 1u32, 0.0, 260.0, 0.0)
+    assert (ime_open_r & ui.android.REQ_HANDLED) != 0u32
+    let surf_ime_open = std.hot.try_with_box<AndroidMobileState, f32>(h) { st => st.surface.insets.bottom } ?? 0.0
+    assert surf_ime_open == 260.0
+    let ime_close_r = bl_mobile_route_event(h, ui.android.EV_IME, 0u32, 0.0, 0.0, 0.0)
+    assert (ime_close_r & ui.android.REQ_HANDLED) != 0u32
+    let surf_ime_closed = std.hot.try_with_box<AndroidMobileState, f32>(h) { st => st.surface.insets.bottom } ?? 999.0
+    assert surf_ime_closed < 260.0
 
+    // 5. Switch to nav-stack scene (depth 3): right-edge predictive back preserves from_left_edge == false,
+    //    and cancel-then-commit pops nav_stack cleanly instead of deadlocking.
+    let slug_nav = std.bytes.of_str("mobile:nav-stack-predictive-back")
+    let _ = bl_mobile_set_scene(h, slug_nav.view_of())
+    let _ = bl_mobile_frame(h, 1u64)
     let back_s = bl_mobile_route_event(h, ui.android.EV_BACK, ui.android.BACK_START, 0.1, 0.0, 0.0)
     assert (back_s & ui.android.REQ_HANDLED) != 0u32
     let back_p = bl_mobile_route_event(h, ui.android.EV_BACK, ui.android.BACK_PROGRESS, 0.5, 0.0, 0.0)
@@ -78,7 +103,6 @@ test "android C ABI exports manage handle lifecycle, 1/16 viewport, keyboard req
     let from_left = std.hot.try_with_box<AndroidMobileState, bool>(h) { st => st.model.predictive_back.from_left_edge } ?? true
     assert !from_left
 
-    // 5. Cancelling a gesture then committing back (e.g. 3-button back) must still pop nav_stack instead of deadlocking.
     let depth_before = std.hot.try_with_box<AndroidMobileState, u64>(h) { st => st.model.nav_stack.depth() } ?? 0u64
     assert depth_before == 3u64
     let back_cancel = bl_mobile_route_event(h, ui.android.EV_BACK, ui.android.BACK_CANCEL, 0.0, 0.0, 0.0)

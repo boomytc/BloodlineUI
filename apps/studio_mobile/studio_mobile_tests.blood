@@ -17,6 +17,10 @@ test "studio_mobile catalog covers all 89 slugs and reducer updates environment 
     assert m.env.platform == .Android
     on(mut m, .ToggleIme, mut cmds)
     assert m.env.is_ime_open() && m.env.ime_bottom == 260.0
+    // Non-nav-stack scenes start with depth 1 so Android Back does not consume hidden pops.
+    assert m.nav_stack.depth() == 1u64 && !m.nav_stack.can_pop()
+    on(mut m, .OpenScene("mobile:nav-stack-push"), mut cmds)
+    assert m.nav_stack.depth() == 3u64
     on(mut m, .NavPop, mut cmds)
     assert m.nav_stack.depth() == 2u64
     on(mut m, .NextSheetDetent, mut cmds)
@@ -25,6 +29,17 @@ test "studio_mobile catalog covers all 89 slugs and reducer updates environment 
     assert m.pinch_zoom.is_zoomed()
     on(mut m, .ReorderMove(0u64, 1i64), mut cmds)
     assert m.order[0] == 1u64 && m.order[1] == 0u64
+    // Negative delta magnitude > 1 moves back by |delta|.
+    on(mut m, .ReorderMove(3u64, -2i64), mut cmds)
+    assert m.order[1] == 3u64 && m.order[3] == 0u64
+    // ChooseAndFlag updates both choice and Phone detail-view flag cleanly.
+    on(mut m, .ChooseAndFlag(2u64, 0u64, true), mut cmds)
+    assert m.choice == 2u64 && m.flags[0]
+    // SwipeActionDone persists flag and closes swipe state.
+    on(mut m, .SwipeRow(0u64, -120.0), mut cmds)
+    assert m.swipe_state.revealed_side() == .Trailing
+    on(mut m, .SwipeActionDone(0u64, "archived:0"), mut cmds)
+    assert m.flags[0] && m.swipe_state.revealed_side() == .None && m.last_event == "archived:0"
 }
 
 test "studio_mobile renders browser shell on Phone and Tablet and steps every one of the 89 catalog scenes cleanly" {

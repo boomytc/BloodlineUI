@@ -12,7 +12,7 @@ fi
 BLOOD="${BLOOD:-$HOME/.local/share/blood-toolchains/$version/blood}"
 
 state="${XDG_CACHE_HOME:-$HOME/.cache}/bloodlineui-web-$version"
-export BLOOD_CACHE_DIR="$state/cache" BLOOD_DB="$state/store"
+export BLOOD_CACHE_DIR="${BLOOD_CACHE_DIR:-$state/cache}" BLOOD_DB="${BLOOD_DB:-$state/store}"
 export BLOOD_JOBS="${BLOOD_JOBS:-3}" BLOOD_THREADS="${BLOOD_THREADS:-3}"
 
 if [[ ! -x "$BLOOD" ]] || ! actual="$("$BLOOD" --version)" || [[ "$actual " != "blood $version "* ]]; then

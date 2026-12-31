@@ -91,9 +91,50 @@ test "iOS launch config, snapshot persistence, resize device_preset, and reduced
     assert blood_ios_close(h)
     assert !blood_ios_close(h)
 
+    // Launch config accepts hyphenated "liquid-glass" and BCP-47 "zh-CN".
+    let cfg_alias = "BLOODLINE_STYLE=liquid-glass\nBLOODLINE_LANG=zh-CN\nBLOODLINE_PLATFORM=android\n"
+    let alias_bytes = std.bytes.of_str(cfg_alias)
+    let h_alias = blood_ios_open(alias_bytes.view_of())
+    assert h_alias != 0u64
+    let alias_ok = std.hot.try_with_box<IosSession, bool>(h_alias) { sess =>
+        sess.app.theme.is_glass() && sess.app.theme.locale == .Zh && sess.app.env.platform == .Android && !sess.app.standalone
+    } ?? false
+    assert alias_ok
+    assert blood_ios_close(h_alias)
+
+    // Snapshot round-trip from interactive catalog browsing must preserve standalone=false,
+    // platform toggle, and explicit_reduced_motion=false so host Reduce Motion sync stays live.
+    let empty_cfg: [u8; 0] = []
+    let h_browse = blood_ios_open(empty_cfg)
+    assert h_browse != 0u64
+    let browse_mut_ok = std.hot.try_with_box_mut<IosSession, bool>(h_browse) { mut sess =>
+        let cmds = ui.Cmds.new<studio_mobile.Msg>()
+        studio_mobile.on(mut sess.app, .OpenScene("mobile:nav-tab-bar-standard"), mut cmds)
+        studio_mobile.on(mut sess.app, .SetPlatform(.Android), mut cmds)
+        !sess.app.standalone && sess.app.scene == "mobile:nav-tab-bar-standard" && !sess.explicit_reduced_motion
+    } ?? false
+    assert browse_mut_ok
+    let browse_buf: [u8; 512] = [0u8; 512]
+    let bn = blood_ios_snapshot(h_browse, mut browse_buf)
+    assert bn > 0u64 && bn <= 512u64
+    assert blood_ios_close(h_browse)
+
+    let h_restored = blood_ios_open(browse_buf[0u64..bn])
+    assert h_restored != 0u64
+    let restored_ok = std.hot.try_with_box_mut<IosSession, bool>(h_restored) { mut sess =>
+        assert !sess.app.standalone
+        assert sess.app.scene == "mobile:nav-tab-bar-standard"
+        assert sess.app.env.platform == .Android
+        assert !sess.explicit_reduced_motion
+        sync_host_reduced_motion(mut sess, true)
+        assert sess.app.theme.is_reduced_motion()
+        true
+    } ?? false
+    assert restored_ok
+    assert blood_ios_close(h_restored)
+
     // Without BLOODLINE_REDUCED_MOTION, an in-app toggle must survive repeated host events with unchanged reduced_motion,
     // while a genuine host accessibility transition still synchronizes.
-    let empty_cfg: [u8; 0] = []
     let h2 = blood_ios_open(empty_cfg)
     assert h2 != 0u64
     let ok_sync = std.hot.try_with_box_mut<IosSession, bool>(h2) { mut sess =>

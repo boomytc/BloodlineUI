@@ -2,6 +2,7 @@ package com.bloodlineui.mobile
 
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -28,9 +29,12 @@ class BloodlineMobileActivity : ComponentActivity(), SurfaceHolder.Callback, Cho
     private var surfaceReady: Boolean = false
     private var frameScheduled: Boolean = false
     private var imeVisible: Boolean = false
+    private var multiTouchSuppressed: Boolean = false
+    private var startUptimeMs: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        startUptimeMs = SystemClock.uptimeMillis()
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         val dm = resources.displayMetrics
@@ -68,22 +72,48 @@ class BloodlineMobileActivity : ComponentActivity(), SurfaceHolder.Callback, Cho
             override fun onTouchEvent(event: MotionEvent): Boolean {
                 scaleDetector.onTouchEvent(event)
                 if (nativeHandle == 0L) return false
+                val action = event.actionMasked
+                if (event.pointerCount > 1 || scaleDetector.isInProgress) {
+                    if (!multiTouchSuppressed) {
+                        multiTouchSuppressed = true
+                        BloodlineMobileBridge.routeTouch(
+                            nativeHandle,
+                            BloodlineMobileBridge.EV_POINTER_CANCEL,
+                            0,
+                            0f,
+                            0f
+                        )
+                        scheduleFrameIfNeeded()
+                    }
+                    if (action == MotionEvent.ACTION_CANCEL) {
+                        multiTouchSuppressed = false
+                    }
+                    return true
+                }
+                if (multiTouchSuppressed) {
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                        multiTouchSuppressed = false
+                    }
+                    return true
+                }
                 val d = resources.displayMetrics.density.coerceAtLeast(1f)
-                val kind = when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> BloodlineMobileBridge.EV_POINTER_DOWN
+                val kind = when (action) {
+                    MotionEvent.ACTION_DOWN -> BloodlineMobileBridge.EV_POINTER_DOWN
                     MotionEvent.ACTION_MOVE -> BloodlineMobileBridge.EV_POINTER_MOVE
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> BloodlineMobileBridge.EV_POINTER_UP
+                    MotionEvent.ACTION_UP -> BloodlineMobileBridge.EV_POINTER_UP
                     MotionEvent.ACTION_CANCEL -> BloodlineMobileBridge.EV_POINTER_CANCEL
                     else -> return super.onTouchEvent(event)
                 }
                 val idx = event.actionIndex
                 val ptrId = event.getPointerId(idx)
+                val eventTimeMs = (event.eventTime - startUptimeMs).coerceAtLeast(0L).toFloat()
                 BloodlineMobileBridge.routeTouch(
                     nativeHandle,
                     kind,
                     ptrId,
                     event.getX(idx) / d,
-                    event.getY(idx) / d
+                    event.getY(idx) / d,
+                    eventTimeMs
                 )
                 scheduleFrameIfNeeded()
                 return true
@@ -108,15 +138,16 @@ class BloodlineMobileActivity : ComponentActivity(), SurfaceHolder.Callback, Cho
                 )
                 val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
                 val imeOpen = insets.isVisible(WindowInsetsCompat.Type.ime()) && ime.bottom > 0
+                val imeBottomDp = if (imeOpen) ime.bottom / d else 0f
                 BloodlineMobileBridge.setEdges(
                     handle = nativeHandle,
                     topDp = bars.top / d,
                     bottomDp = bars.bottom / d,
                     leftDp = bars.left / d,
                     rightDp = bars.right / d,
-                    imeBottomDp = ime.bottom / d
+                    imeBottomDp = imeBottomDp
                 )
-                BloodlineMobileBridge.routeImeHeight(nativeHandle, ime.bottom / d, imeOpen)
+                BloodlineMobileBridge.routeImeHeight(nativeHandle, imeBottomDp, imeOpen)
                 imeVisible = imeOpen
                 scheduleFrameIfNeeded()
             }
@@ -193,7 +224,7 @@ class BloodlineMobileActivity : ComponentActivity(), SurfaceHolder.Callback, Cho
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         surfaceReady = true
-        scheduleFrameIfNeeded()
+        scheduleFrame()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -236,9 +267,9 @@ class BloodlineMobileActivity : ComponentActivity(), SurfaceHolder.Callback, Cho
     }
 
     private fun scheduleFrameIfNeeded() {
-        if (!surfaceReady || nativeHandle == 0L) return
+        if (!surfaceReady || nativeHandle == 0L || frameScheduled) return
         val req = BloodlineMobileBridge.requests(nativeHandle)
-        if ((req and BloodlineMobileBridge.REQ_WANTS_FRAME) != 0 || !frameScheduled) {
+        if ((req and BloodlineMobileBridge.REQ_WANTS_FRAME) != 0) {
             scheduleFrame()
         }
     }

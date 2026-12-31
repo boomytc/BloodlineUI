@@ -109,8 +109,14 @@ object BloodlineMobileBridge {
         imeBottomDp: Float
     ): Int = nativeSetEdges(handle, topDp, bottomDp, leftDp, rightDp, imeBottomDp)
 
-    fun routeTouch(handle: Long, kind: Int, pointerId: Int, xDp: Float, yDp: Float): Int =
-        nativeRouteEvent(handle, kind, pointerId, xDp, yDp, 0f)
+    fun routeTouch(
+        handle: Long,
+        kind: Int,
+        pointerId: Int,
+        xDp: Float,
+        yDp: Float,
+        eventTimeMs: Float = 0f
+    ): Int = nativeRouteEvent(handle, kind, pointerId, xDp, yDp, eventTimeMs)
 
     fun routePinch(handle: Long, scaleFactor: Float, focusXDp: Float, focusYDp: Float): Int =
         nativeRouteEvent(handle, EV_PINCH, 0, focusXDp, focusYDp, scaleFactor)

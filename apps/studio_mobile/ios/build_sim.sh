@@ -11,16 +11,17 @@ set -euo pipefail
 # Optional env vars:
 #   BLOOD_BIN       path to pinned Blood 0.0.26 binary
 #   BLOOD_DB        isolated Blood DB dir (default: /tmp/blood-db-ios-sim)
-#   BLOOD_CACHE     isolated Blood cache dir (default: $HOME/.cache/bloodlineui-ios-sim-0.0.26/cache)
+#   BLOOD_CACHE_DIR isolated Blood cache dir (default: ${XDG_CACHE_HOME:-$HOME/.cache}/bloodlineui-ios-sim-<ver>/cache)
 #   BLOOD_UI_PKG    explicit path to cached Blood `ui` package directory containing ios/BloodViewController.m
 #   OUT_DIR         output build directory (default: /tmp/bloodlineui-ios-sim-build)
 #   IOS_MIN_VER     simulator deployment target (default: 17.4)
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-BLOOD_BIN="${BLOOD_BIN:-$ROOT_DIR/.blood/toolchains/0.0.26/blood}"
+TOOLCHAIN_VER="$(python3 "$ROOT_DIR/scripts/manifest.py" --toolchain)"
+BLOOD_BIN="${BLOOD_BIN:-$ROOT_DIR/.blood/toolchains/$TOOLCHAIN_VER/blood}"
 BLOOD_DB="${BLOOD_DB:-/tmp/blood-db-ios-sim}"
-BLOOD_CACHE="${BLOOD_CACHE:-$HOME/.cache/bloodlineui-ios-sim-0.0.26/cache}"
+BLOOD_CACHE_DIR="${BLOOD_CACHE_DIR:-${BLOOD_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/bloodlineui-ios-sim-$TOOLCHAIN_VER/cache}}"
 OUT_DIR="${OUT_DIR:-/tmp/bloodlineui-ios-sim-build}"
 IOS_MIN_VER="${IOS_MIN_VER:-17.4}"
 IOS_LIB_PKG="${IOS_LIB_PKG:-studio_mobile.ios}"
@@ -59,8 +60,8 @@ PY
     if [[ -n "$locked_hash" ]]; then
         local pinned="$pkg_cache/$locked_hash"
         if [[ ! -f "$pinned/ios/BloodViewController.m" && -x "$BLOOD_BIN" ]]; then
-            BLOOD_DB="$BLOOD_DB" BLOOD_CACHE="$BLOOD_CACHE" "$BLOOD_BIN" pkg fetch --offline >/dev/null 2>&1 || \
-                BLOOD_DB="$BLOOD_DB" BLOOD_CACHE="$BLOOD_CACHE" "$BLOOD_BIN" pkg fetch >/dev/null 2>&1 || true
+            (cd "$ROOT_DIR" && BLOOD_DB="$BLOOD_DB" BLOOD_CACHE_DIR="$BLOOD_CACHE_DIR" "$BLOOD_BIN" pkg fetch --offline >/dev/null 2>&1 || \
+                BLOOD_DB="$BLOOD_DB" BLOOD_CACHE_DIR="$BLOOD_CACHE_DIR" "$BLOOD_BIN" pkg fetch >/dev/null 2>&1 || true)
         fi
         if [[ -f "$pinned/ios/BloodViewController.m" ]]; then
             echo "$pinned"
@@ -126,13 +127,13 @@ else
         exit 1
     fi
     STATICLIB="$OUT_DIR/libstudio_mobile_ios.a"
-    BLOOD_DB="$BLOOD_DB" BLOOD_CACHE="$BLOOD_CACHE" BLOOD_JOBS="${BLOOD_JOBS:-3}" BLOOD_THREADS="${BLOOD_THREADS:-3}" \
+    (cd "$ROOT_DIR" && BLOOD_DB="$BLOOD_DB" BLOOD_CACHE_DIR="$BLOOD_CACHE_DIR" BLOOD_JOBS="${BLOOD_JOBS:-3}" BLOOD_THREADS="${BLOOD_THREADS:-3}" \
         BLOOD_IOS_SDK="$SDK_PATH" BLOOD_IOS_SIMULATOR_SDK="$SDK_PATH" \
         "$BLOOD_BIN" build "$IOS_LIB_PKG" \
         --target ios-sim-arm64 \
         --emit staticlib \
         --emit-header "$OUT_DIR/BloodApp.h" \
-        -o "$STATICLIB"
+        -o "$STATICLIB")
     LINK_INPUTS+=("$STATICLIB")
 fi
 

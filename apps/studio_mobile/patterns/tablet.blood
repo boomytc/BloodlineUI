@@ -142,7 +142,7 @@ priv fn draw_tablet_scene(s: Model, mut v: ui.View<Msg>) -> bool {
                 selected: sel,
                 showing_detail_on_phone: s.flags[0]
             },
-            { i => .Choose(i) },
+            { i => .ChooseAndFlag(i, 0u64, true) },
             .Some(.SetFlag(0u64, false))
         ) { mut v =>
             bloodlineui.mobile.mobile_card_surface(mut v, "doc-card", t, env, ui.Box { w: .Fill, h: .Fill }) { mut v =>
@@ -167,7 +167,7 @@ priv fn draw_tablet_scene(s: Model, mut v: ui.View<Msg>) -> bool {
                 timestamp: "10:15",
                 body: bloodlineui.core.tr(t, "All 89 mobile patterns across Navigation, Forms, Collections, Overlays, Workflows, and Tablet/Foldable passed zero-frost, zero-hover, and 44pt/48dp touch-target verification.", "覆盖导航、表单、集合、浮层、工作流与平板折叠屏的 89 个原生移动组件，已全部通过无霜、无悬停与 44pt/48dp 触控热区验收。"),
                 unread: true,
-                flagged: s.flags[0]
+                flagged: s.flags[3]
             },
             bloodlineui.mobile.TabletMailItem {
                 id: "ml1",
@@ -177,7 +177,7 @@ priv fn draw_tablet_scene(s: Model, mut v: ui.View<Msg>) -> bool {
                 timestamp: "08:40",
                 body: bloodlineui.core.tr(t, "Both ios-sim-arm64 and android-arm64 host templates compile with zero warnings.", "iOS 模拟器与 Android ARM64 原生宿主工程均已零告警编译通过。"),
                 unread: false,
-                flagged: s.flags[1]
+                flagged: s.flags[4]
             },
             bloodlineui.mobile.TabletMailItem {
                 id: "ml2",
@@ -185,18 +185,20 @@ priv fn draw_tablet_scene(s: Model, mut v: ui.View<Msg>) -> bool {
                 subject: bloodlineui.core.tr(t, "RTL & Dynamic Type Audit Notes", "RTL 与动态字号审计记录"),
                 snippet: bloodlineui.core.tr(t, "Mirrored icons and 2.0x text scaling verified.", "镜像图标与 2.0x 字号缩放均已确认无截断。"),
                 timestamp: bloodlineui.core.tr(t, "Yesterday", "昨天"),
-                body: bloodlineui.core.tr(t, "Directional chevrons, swipe drawers, and split dividers mirror cleanly under RightToLeft.", "所有方向箭头、滑动抽屉与分栏线均在 RTL 模式下正确镜像。")
+                body: bloodlineui.core.tr(t, "Directional chevrons, swipe drawers, and split dividers mirror cleanly under RightToLeft.", "所有方向箭头、滑动抽屉与分栏线均在 RTL 模式下正确镜像。"),
+                flagged: s.flags[5]
             }
         ]
+        let sel_mail = std.num.min(s.choice, 2u64)
         bloodlineui.mobile.tablet_mail_split(mut v, "tb-mail-split", mails, t, env,
             bloodlineui.mobile.TabletMailSplitSpec {
-                selected: s.choice,
+                selected: sel_mail,
                 showing_reader_on_phone: s.flags[2]
             },
-            { i => .Choose(i) },
+            { i => .ChooseAndFlag(i, 2u64, true) },
             .Action("reply"),
             .Action("archive"),
-            .ToggleFlag(0u64),
+            .ToggleFlag(sel_mail + 3u64),
             .Some(.SetFlag(2u64, false))
         )
         return true
@@ -353,6 +355,13 @@ priv fn draw_tablet_scene(s: Model, mut v: ui.View<Msg>) -> bool {
     }
 
     if s.scene == "mobile:tab-centered-sheet" {
+        if !s.flags[0] {
+            overlay_reopen_card(s, mut v,
+                bloodlineui.core.tr(t, "Workspace Sheet Closed", "工作区浮层已关闭"),
+                bloodlineui.core.tr(t, "Open Workspace Sheet", "重新打开工作区浮层"),
+                .SetFlag(0u64, true))
+            return true
+        }
         bloodlineui.mobile.tablet_centered_sheet(mut v, "tb-centered-sheet", t, env,
             bloodlineui.mobile.TabletCenteredSheetSpec {
                 title: bloodlineui.core.tr(t, "Create Shared Workspace", "新建协作工作区"),
@@ -378,6 +387,13 @@ priv fn draw_tablet_scene(s: Model, mut v: ui.View<Msg>) -> bool {
     }
 
     if s.scene == "mobile:tab-anchored-popover" {
+        if !s.flags[0] {
+            overlay_reopen_card(s, mut v,
+                bloodlineui.core.tr(t, "Popover Dismissed", "快捷菜单已关闭"),
+                bloodlineui.core.tr(t, "Open Document Actions", "重新打开文档操作"),
+                .SetFlag(0u64, true))
+            return true
+        }
         let actions: [bloodlineui.mobile.TabletPopoverAction; 4] = [
             bloodlineui.mobile.TabletPopoverAction {
                 id: "pa0",

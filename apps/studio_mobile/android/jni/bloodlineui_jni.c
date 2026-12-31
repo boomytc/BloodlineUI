@@ -36,7 +36,22 @@ extern uint32_t bl_mobile_frame(uint64_t handle, uint64_t surface_handle);
 extern uint32_t bl_mobile_requests(uint64_t handle);
 extern uint32_t bl_mobile_set_scene(uint64_t handle, const uint8_t *scene_utf8, size_t scene_utf8_len);
 extern uint32_t bl_mobile_set_theme(uint64_t handle, uint32_t style_id, uint32_t flags);
+extern int32_t blood_last_trap_code(void);
+extern const char *blood_last_trap_msg(void);
 #endif
+
+static void check_blood_trap(JNIEnv *env) {
+    int32_t code = blood_last_trap_code();
+    if (code == 0 || (*env)->ExceptionCheck(env)) {
+        return;
+    }
+    const char *msg = blood_last_trap_msg();
+    jclass ex = (*env)->FindClass(env, "java/lang/IllegalStateException");
+    if (ex != NULL) {
+        (*env)->ThrowNew(env, ex, (msg != NULL && msg[0] != '\0') ? msg : "Blood runtime trap");
+        (*env)->DeleteLocalRef(env, ex);
+    }
+}
 
 JNIEXPORT jlong JNICALL
 Java_com_bloodlineui_mobile_BloodlineMobileBridge_nativeCreate(
@@ -45,9 +60,10 @@ Java_com_bloodlineui_mobile_BloodlineMobileBridge_nativeCreate(
     jfloat width_dp,
     jfloat height_dp,
     jfloat density) {
-    (void)env;
     (void)clazz;
-    return (jlong)bl_mobile_create((float)width_dp, (float)height_dp, (float)density);
+    uint64_t h = bl_mobile_create((float)width_dp, (float)height_dp, (float)density);
+    check_blood_trap(env);
+    return (jlong)h;
 }
 
 JNIEXPORT void JNICALL
@@ -55,12 +71,12 @@ Java_com_bloodlineui_mobile_BloodlineMobileBridge_nativeDestroy(
     JNIEnv *env,
     jclass clazz,
     jlong handle) {
-    (void)env;
     (void)clazz;
     if (handle == 0) {
         return;
     }
     bl_mobile_destroy((uint64_t)handle);
+    check_blood_trap(env);
 }
 
 JNIEXPORT jint JNICALL
@@ -71,12 +87,13 @@ Java_com_bloodlineui_mobile_BloodlineMobileBridge_nativeResize(
     jfloat width_dp,
     jfloat height_dp,
     jfloat density) {
-    (void)env;
     (void)clazz;
     if (handle == 0) {
         return 0;
     }
-    return (jint)bl_mobile_resize((uint64_t)handle, (float)width_dp, (float)height_dp, (float)density);
+    uint32_t rc = bl_mobile_resize((uint64_t)handle, (float)width_dp, (float)height_dp, (float)density);
+    check_blood_trap(env);
+    return (jint)rc;
 }
 
 JNIEXPORT jint JNICALL
@@ -89,18 +106,19 @@ Java_com_bloodlineui_mobile_BloodlineMobileBridge_nativeSetEdges(
     jfloat left_dp,
     jfloat right_dp,
     jfloat ime_bottom_dp) {
-    (void)env;
     (void)clazz;
     if (handle == 0) {
         return 0;
     }
-    return (jint)bl_mobile_set_edges(
+    uint32_t rc = bl_mobile_set_edges(
         (uint64_t)handle,
         (float)top_dp,
         (float)bottom_dp,
         (float)left_dp,
         (float)right_dp,
         (float)ime_bottom_dp);
+    check_blood_trap(env);
+    return (jint)rc;
 }
 
 JNIEXPORT jint JNICALL
@@ -113,18 +131,19 @@ Java_com_bloodlineui_mobile_BloodlineMobileBridge_nativeRouteEvent(
     jfloat x,
     jfloat y,
     jfloat extra) {
-    (void)env;
     (void)clazz;
     if (handle == 0) {
         return 0;
     }
-    return (jint)bl_mobile_route_event(
+    uint32_t rc = bl_mobile_route_event(
         (uint64_t)handle,
         (uint32_t)kind,
         (uint32_t)arg_a,
         (float)x,
         (float)y,
         (float)extra);
+    check_blood_trap(env);
+    return (jint)rc;
 }
 
 JNIEXPORT jint JNICALL
@@ -133,12 +152,13 @@ Java_com_bloodlineui_mobile_BloodlineMobileBridge_nativeFrame(
     jclass clazz,
     jlong handle,
     jlong surface_handle) {
-    (void)env;
     (void)clazz;
     if (handle == 0) {
         return 0;
     }
-    return (jint)bl_mobile_frame((uint64_t)handle, (uint64_t)surface_handle);
+    uint32_t rc = bl_mobile_frame((uint64_t)handle, (uint64_t)surface_handle);
+    check_blood_trap(env);
+    return (jint)rc;
 }
 
 JNIEXPORT jint JNICALL
@@ -146,12 +166,13 @@ Java_com_bloodlineui_mobile_BloodlineMobileBridge_nativeRequests(
     JNIEnv *env,
     jclass clazz,
     jlong handle) {
-    (void)env;
     (void)clazz;
     if (handle == 0) {
         return 0;
     }
-    return (jint)bl_mobile_requests((uint64_t)handle);
+    uint32_t rc = bl_mobile_requests((uint64_t)handle);
+    check_blood_trap(env);
+    return (jint)rc;
 }
 
 JNIEXPORT jint JNICALL
@@ -172,6 +193,7 @@ Java_com_bloodlineui_mobile_BloodlineMobileBridge_nativeSetScene(
     size_t len = utf8_len > 0 ? (size_t)utf8_len : 0u;
     uint32_t rc = bl_mobile_set_scene((uint64_t)handle, (const uint8_t *)utf8, len);
     (*env)->ReleaseStringUTFChars(env, scene_slug, utf8);
+    check_blood_trap(env);
     return (jint)rc;
 }
 
@@ -182,10 +204,11 @@ Java_com_bloodlineui_mobile_BloodlineMobileBridge_nativeSetTheme(
     jlong handle,
     jint style_id,
     jint flags) {
-    (void)env;
     (void)clazz;
     if (handle == 0) {
         return 0;
     }
-    return (jint)bl_mobile_set_theme((uint64_t)handle, (uint32_t)style_id, (uint32_t)flags);
+    uint32_t rc = bl_mobile_set_theme((uint64_t)handle, (uint32_t)style_id, (uint32_t)flags);
+    check_blood_trap(env);
+    return (jint)rc;
 }

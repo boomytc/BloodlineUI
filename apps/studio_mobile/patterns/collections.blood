@@ -138,22 +138,22 @@ priv fn draw_collections_scene(s: Model, mut v: ui.View<Msg>) -> bool {
     }
 
     if s.scene == "mobile:col-list-swipe-archive-delete" {
-        let archived0 = s.last_event == "archived:0"
-        let archived1 = s.last_event == "archived:1"
-        let archived2 = s.last_event == "archived:2"
-        let deleted_any = s.last_event.starts_with("deleted:")
-        let closed_after_act = archived0 || archived1 || archived2 || deleted_any
-        let sw_state = if closed_after_act { bloodlineui.core.SwipeActionState {} } else { s.swipe_state }
+        let archived0 = s.flags[0]
+        let archived1 = s.flags[1]
+        let archived2 = s.flags[2]
+        let deleted0 = s.flags[3]
+        let deleted1 = s.flags[4]
+        let deleted2 = s.flags[5]
         let items: [bloodlineui.mobile.SwipeListItem; 3] = [
-            bloodlineui.mobile.SwipeListItem { id: 0u64, key: "ad0", title: bloodlineui.core.tr(t, "Weekly Telemetry Digest", "每周遥测摘要"), subtitle: bloodlineui.core.tr(t, "Zero frame drops on 120Hz display", "120Hz 高刷零掉帧"), meta: if archived0 { bloodlineui.core.tr(t, "Archived", "已归档") } else { "10:20" }, unread: !archived0 },
-            bloodlineui.mobile.SwipeListItem { id: 1u64, key: "ad1", title: bloodlineui.core.tr(t, "Travel Receipt #4091", "行程账单 #4091"), subtitle: bloodlineui.core.tr(t, "Kyoto Express · Confirmed", "已确认出票"), meta: if archived1 { bloodlineui.core.tr(t, "Archived", "已归档") } else { "07:50" } },
-            bloodlineui.mobile.SwipeListItem { id: 2u64, key: "ad2", title: bloodlineui.core.tr(t, "Draft Announcement", "公告草稿"), subtitle: bloodlineui.core.tr(t, "Waiting for final copy check", "待终稿确认"), meta: if archived2 { bloodlineui.core.tr(t, "Archived", "已归档") } else { "Tue" } }
+            bloodlineui.mobile.SwipeListItem { id: 0u64, key: "ad0", title: bloodlineui.core.tr(t, "Weekly Telemetry Digest", "每周遥测摘要"), subtitle: bloodlineui.core.tr(t, "Zero frame drops on 120Hz display", "120Hz 高刷零掉帧"), meta: if deleted0 { bloodlineui.core.tr(t, "Deleted", "已删除") } else if archived0 { bloodlineui.core.tr(t, "Archived", "已归档") } else { "10:20" }, unread: !archived0 && !deleted0 },
+            bloodlineui.mobile.SwipeListItem { id: 1u64, key: "ad1", title: bloodlineui.core.tr(t, "Travel Receipt #4091", "行程账单 #4091"), subtitle: bloodlineui.core.tr(t, "Kyoto Express · Confirmed", "已确认出票"), meta: if deleted1 { bloodlineui.core.tr(t, "Deleted", "已删除") } else if archived1 { bloodlineui.core.tr(t, "Archived", "已归档") } else { "07:50" } },
+            bloodlineui.mobile.SwipeListItem { id: 2u64, key: "ad2", title: bloodlineui.core.tr(t, "Draft Announcement", "公告草稿"), subtitle: bloodlineui.core.tr(t, "Waiting for final copy check", "待终稿确认"), meta: if deleted2 { bloodlineui.core.tr(t, "Deleted", "已删除") } else if archived2 { bloodlineui.core.tr(t, "Archived", "已归档") } else { "Tue" } }
         ]
-        bloodlineui.mobile.list_swipe_archive_delete(mut v, "scene", items, .Some(std.num.min(s.choice, 2u64)), sw_state, t, env,
+        bloodlineui.mobile.list_swipe_archive_delete(mut v, "scene", items, .Some(std.num.min(s.choice, 2u64)), s.swipe_state, t, env,
             { i => .Choose(i) },
-            { i => .SwipeRow(i, if s.choice == i && sw_state.revealed_side() == .Trailing { 0.0 } else { -120.0 }) },
-            { i => .Action("archived:$i") },
-            { i => .Action("deleted:$i") })
+            { i => .SwipeRow(i, if s.choice == i && s.swipe_state.revealed_side() == .Trailing { 0.0 } else { -120.0 }) },
+            { i => .SwipeActionDone(i, "archived:$i") },
+            { i => .SwipeActionDone(i + 3u64, "deleted:$i") })
         return true
     }
 
