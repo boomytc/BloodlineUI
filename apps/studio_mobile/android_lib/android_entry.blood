@@ -34,8 +34,16 @@ priv fn device_preset_for_size(w: f32, h: f32) -> str {
     }
 }
 
+priv fn focused_editor_budget(w: ui.Scene<studio_mobile.Msg>) -> u32 {
+    if w.eph.focus.is_none() { return 0u32 }
+    match ui.engine.current_field(w, w.eph.focus) {
+        .Some(f) => if (f.kind is .SingleLine) && !f.read_only { 1024u32 } else { 0u32 }
+        .None => 0u32
+    }
+}
+
 priv fn requests_mask(st: AndroidMobileState) -> u32 {
-    let base = st.surface.requests(0u32, st.dirty)
+    let base = st.surface.requests(focused_editor_budget(st.surface.inner.window), st.dirty)
     let can_back = st.model.nav_stack.can_pop() || (!st.model.scene.is_empty() && !st.model.standalone)
     if can_back {
         base | ui.android.REQ_BACK | ui.android.REQ_BACK_PREVIEW
@@ -79,8 +87,12 @@ pub fn bl_mobile_create(width_dp: f32, height_dp: f32, density: f32) -> u64 {
         viewport_h: h
     }
     let _ = surface.set_insets(ui.android.Insets { left: sa.left, top: sa.top, right: sa.right, bottom: sa.bottom })
-    let resize_ev = ui.engine.HostEvent { kind: ui.engine.EV_RESIZE, mods: 0u32, a: w.round().to_i32(), b: h.round().to_i32(), t_ns: 0u64 }
+    let resize_ev = ui.engine.HostEvent {
+        kind: ui.engine.EV_RESIZE, mods: 0u32,
+        a: (w * 16.0).round().to_i32(), b: (h * 16.0).round().to_i32(), t_ns: 0u64
+    }
     ui.android.route(mut surface.inner.window, mut model, resize_ev)
+    surface.inner.window.invalidate()
     let state = AndroidMobileState {
         surface: move surface,
         model: move model,
@@ -110,7 +122,10 @@ pub fn bl_mobile_resize(handle: u64, width_dp: f32, height_dp: f32, density: f32
     let res = std.hot.try_with_box_mut<AndroidMobileState, u32>(handle) { mut st =>
         st.density = d
         st.surface.inner.window.set_pixel_scale(d)
-        let resize_ev = ui.engine.HostEvent { kind: ui.engine.EV_RESIZE, mods: 0u32, a: w.round().to_i32(), b: h.round().to_i32(), t_ns: 0u64 }
+        let resize_ev = ui.engine.HostEvent {
+            kind: ui.engine.EV_RESIZE, mods: 0u32,
+            a: (w * 16.0).round().to_i32(), b: (h * 16.0).round().to_i32(), t_ns: 0u64
+        }
         ui.android.route(mut st.surface.inner.window, mut st.model, resize_ev)
         let ff = bloodlineui.core.form_factor_for(w, h)
         st.model.env = bloodlineui.core.MobileEnv {
@@ -120,6 +135,7 @@ pub fn bl_mobile_resize(handle: u64, width_dp: f32, height_dp: f32, density: f32
             ..st.model.env
         }
         st.model.device_preset = device_preset_for_size(w, h)
+        st.surface.inner.window.invalidate()
         st.dirty = true
         requests_mask(st)
     }
@@ -153,6 +169,7 @@ pub fn bl_mobile_set_edges(
         let _ = st.surface.set_insets(combined)
         let sa = bloodlineui.core.SafeAreaInsets { top, bottom, left, right }
         st.model.env = st.model.env.with_safe_area(sa).with_ime(ime_b)
+        st.surface.inner.window.invalidate()
         st.dirty = true
         requests_mask(st)
     }
@@ -171,50 +188,66 @@ pub fn bl_mobile_route_event(handle: u64, kind: u32, arg_a: u32, x: f32, y: f32,
                 let prog = if x.is_finite() { std.f32.clamp(x, 0.0, 1.0) } else { 0.0 }
                 st.model.predictive_back = bloodlineui.core.PredictiveBackState {}.start(y >= 0.5).progress(prog)
                 st.model.env = st.model.env.with_predictive_back(prog)
+                st.surface.inner.window.invalidate()
                 st.dirty = true
                 handled = true
             } else if arg_a == ui.android.BACK_PROGRESS {
                 let prog = if x.is_finite() { std.f32.clamp(x, 0.0, 1.0) } else { 0.0 }
+                if !st.model.predictive_back.active {
+                    st.model.predictive_back = bloodlineui.core.PredictiveBackState {}.start(y >= 0.5)
+                }
                 studio_mobile.on(mut st.model, .SetBackProgress(prog), mut cmds)
+                st.surface.inner.window.invalidate()
                 st.dirty = true
                 handled = true
             } else if arg_a == ui.android.BACK_COMMIT {
                 if st.model.nav_stack.can_pop() {
-                    studio_mobile.on(mut st.model, .CommitBack, mut cmds)
+                    studio_mobile.on(mut st.model, .NavPop, mut cmds)
                     handled = true
                 } else if !st.model.scene.is_empty() && !st.model.standalone {
                     studio_mobile.on(mut st.model, .BackToCatalog, mut cmds)
                     handled = true
                 }
+                st.model.predictive_back = st.model.predictive_back.commit()
+                st.model.progress = 0.0
+                st.model.env = st.model.env.with_predictive_back(0.0)
+                st.surface.inner.window.invalidate()
                 st.dirty = true
             } else if arg_a == ui.android.BACK_CANCEL {
                 studio_mobile.on(mut st.model, .CancelBack, mut cmds)
+                st.surface.inner.window.invalidate()
                 st.dirty = true
                 handled = true
             }
         } else if kind == ui.android.EV_PINCH {
             let factor = if extra.is_finite() && extra > 0.0 { extra } else { 1.0 }
             studio_mobile.on(mut st.model, .PinchApply(factor), mut cmds)
+            st.surface.inner.window.invalidate()
             st.dirty = true
             handled = true
         } else if kind == ui.android.EV_TEXT_SCALE {
             st.model.env = st.model.env.with_text_scale(x)
+            st.surface.inner.window.invalidate()
             st.dirty = true
             handled = true
         } else if kind == ui.android.EV_IME {
             let ime_h: f32 = if arg_a != 0u32 { sanitize_inset(y) } else { 0.0 }
             st.model.env = st.model.env.with_ime(ime_h)
+            st.surface.inner.window.invalidate()
             st.dirty = true
             handled = true
         } else if kind == EV_POINTER_CANCEL {
             ui.android.cancel(mut st.surface.inner.window)
+            st.surface.inner.window.invalidate()
             st.dirty = true
             handled = true
         } else if kind == ui.engine.EV_MOVE || kind == ui.engine.EV_DOWN || kind == ui.engine.EV_UP {
             let ax = if x.is_finite() { (x * 16.0).round().to_i32() } else { 0i32 }
             let by = if y.is_finite() { (y * 16.0).round().to_i32() } else { 0i32 }
-            let ev = ui.engine.HostEvent { kind, mods: arg_a, a: ax, b: by, t_ns: 0u64 }
+            // Keep mods == 0u32 (unmodified left touch) so ui.android's deferred touch-focus works cleanly.
+            let ev = ui.engine.HostEvent { kind, mods: 0u32, a: ax, b: by, t_ns: 0u64 }
             ui.android.route(mut st.surface.inner.window, mut st.model, ev)
+            st.surface.inner.window.invalidate()
             st.dirty = true
             handled = true
         }
@@ -255,6 +288,7 @@ pub fn bl_mobile_set_scene(handle: u64, scene_utf8: [u8]) -> u32 {
         let cmds = ui.Cmds.new<studio_mobile.Msg>()
         studio_mobile.on(mut st.model, .OpenScene(slug.clone()), mut cmds)
         st.model.standalone = !slug.is_empty()
+        st.surface.inner.window.invalidate()
         st.dirty = true
         requests_mask(st)
     }
@@ -284,6 +318,8 @@ pub fn bl_mobile_set_theme(handle: u64, style_id: u32, flags: u32) -> u32 {
             .with_rtl(rtl)
             .with_reduced_motion(reduced)
         st.model.theme = next
+        st.surface.inner.window.prefer(bloodlineui.mobile.mobile_motion_pref(next))
+        st.surface.inner.window.invalidate()
         st.dirty = true
         requests_mask(st)
     }

@@ -2,17 +2,17 @@ package com.bloodlineui.mobile
 
 /**
  * JNI bridge to BloodlineUI's `libbloodlineui_mobile.so` (`studio_mobile.android`) and `bloodlineui_jni.c`.
- * Event and request bit constants match Blood 0.0.26 `ui.android` exactly.
+ * Event and request bit constants match Blood 0.0.26 `ui.engine` and `ui.android` (invoke on UI thread only).
  */
 object BloodlineMobileBridge {
     // Pointer / touch event codes matching Blood ui.engine HostEvent.kind
     const val EV_POINTER_MOVE: Int = 3
     const val EV_POINTER_DOWN: Int = 4
     const val EV_POINTER_UP: Int = 5
+    // Local pointer-cancel discriminant routed to ui.android.cancel(...) in android_entry.blood
     const val EV_POINTER_CANCEL: Int = 258
 
-    // Android-specific event codes matching Blood 0.0.26 ui.android
-    const val EV_EDGES: Int = 257
+    // Android-specific event codes matching Blood 0.0.26 ui.android (insets use setEdges directly)
     const val EV_PINCH: Int = 259
     const val EV_TEXT_SCALE: Int = 266
     const val EV_BACK: Int = 267

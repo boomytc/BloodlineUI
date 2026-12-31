@@ -1,3 +1,11 @@
+/*
+ * JNI bridge for BloodlineUI Studio Mobile (`studio_mobile.android`).
+ *
+ * Threading contract: all JNI entry points MUST be invoked on the Android main / UI
+ * thread matching `ui.android.Surface`'s single-threaded contract. If a custom host ever
+ * invokes Blood cdylib exports from an attached native worker thread, register/unregister
+ * that thread with Blood's runtime (`blood_thread_enter` / `blood_thread_leave`) first.
+ */
 #include <jni.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -5,7 +13,8 @@
 #ifdef BLOODLINEUI_ANDROID_HEADER
 #include "bloodlineui_mobile_android.h"
 #else
-/* Exact C ABI contract exported by apps/studio_mobile/android_lib (studio_mobile.android). */
+/* Exact C ABI contract exported by apps/studio_mobile/android_lib (studio_mobile.android).
+ * Keep synchronized with `--emit-header build/android/bloodlineui_mobile_android.h`. */
 extern uint64_t bl_mobile_create(float width_dp, float height_dp, float density);
 extern void bl_mobile_destroy(uint64_t handle);
 extern uint32_t bl_mobile_resize(uint64_t handle, float width_dp, float height_dp, float density);

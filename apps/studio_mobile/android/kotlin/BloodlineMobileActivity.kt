@@ -212,7 +212,10 @@ class BloodlineMobileActivity : ComponentActivity(), SurfaceHolder.Callback, Cho
     override fun doFrame(frameTimeNanos: Long) {
         frameScheduled = false
         if (!surfaceReady || nativeHandle == 0L) return
-        val req = BloodlineMobileBridge.frame(nativeHandle, surfaceView.holder.surface.hashCode().toLong())
+        // Non-zero placeholder token for the headless stepping template; replace with an
+        // ANativeWindow* pointer when attaching a live Vulkan ui.WindowHost swapchain.
+        val surfaceToken = surfaceView.holder.surface.hashCode().toLong().let { if (it == 0L) 1L else it }
+        val req = BloodlineMobileBridge.frame(nativeHandle, surfaceToken)
         syncImeRequest(req)
         if ((req and BloodlineMobileBridge.REQ_WANTS_FRAME) != 0) {
             scheduleFrame()
