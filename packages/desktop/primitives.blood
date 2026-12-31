@@ -84,7 +84,7 @@ pub fn media_image<Msg>(mut v: ui.View<Msg>, key: str, image_id: u32, alt: str, 
 /// Square icon button sized by the shared ControlSize + Density scale, with mandatory accessible name.
 pub fn icon_button<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, label: str, t: bloodlineui.core.Theme, spec: Action, move msg: Msg) {
     let m = bloodlineui.core.control_metrics_for(spec.size, t.density)
-    let box_pt = if spec.height != bloodlineui.core.CONTROL_HEIGHT { spec.height } else { m.height }
+    let box_pt = action_height(spec, t.density)
     let (st, ink) = button_chrome_style(mut v, key, t, spec, true)
     v.row(key, ui.Box { w: .Fixed { pt: box_pt }, h: .Fixed { pt: box_pt }, align: .Center, justify: .Center, style: st }) { mut v =>
         icon(mut v, "glyph", glyph, m.icon_pt, ink)
@@ -174,8 +174,8 @@ pub fn avatar_group<Msg>(mut v: ui.View<Msg>, key: str, names: [str], max_visibl
 }
 
 /// Native GPU-animated indeterminate spinner using Blood's built-in canvas Spin drift.
-pub fn spinner<Msg>(mut v: ui.View<Msg>, key: str, size: f32, ink: u32) {
-    bloodlineui.ui_base.spinner(mut v, key, size, ink)
+pub fn spinner<Msg>(mut v: ui.View<Msg>, key: str, size: f32, ink: u32, reduced_motion: bool = false) {
+    bloodlineui.ui_base.spinner(mut v, key, size, ink, reduced_motion)
 }
 
 /// One option inside a unified toolbar toggle group.
@@ -861,10 +861,61 @@ pub fn alert_banner<Msg>(mut v: ui.View<Msg>, key: str, tone: AlertTone, title: 
     v.describe_live_polite()
 }
 
-/// Removable and/or selectable inline chip reusing BadgeTone semantics.
+/// Removable and/or selectable inline desktop chip reusing BadgeTone semantics.
 pub fn tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t: bloodlineui.core.Theme,
     selected: bool = false, move on_select: Option<Msg> = .None, move on_remove: Option<Msg> = .None) {
-    bloodlineui.ui_base.tag(mut v, key, label, to_ui_badge_tone(tone), t, selected, move on_select, move on_remove)
+    let (bg, ink) = bloodlineui.ui_base.badge_colors(to_ui_badge_tone(tone), t)
+    let use_glass = t.is_glass()
+    let edge = if selected { color(if tone == .Neutral { t.accent } else { ink }) }
+        else if use_glass { glass_rim_ink(t) }
+        else { color(t.border) }
+    let has_sel = on_select.is_some()
+    let has_rem = on_remove.is_some()
+    let corners: ui.CornerShape = if use_glass { .Capsule } else { preset_corners(t) }
+    let outer_r: f32 = if use_glass { 12.0 }
+        else if t.effective_style() == .Editorial { 2.0 }
+        else if t.effective_style() == .Elevated { 8.0 }
+        else { 6.0 }
+    let inner_r = bloodlineui.core.preset_inset_radius(t, outer_r, 2.0)
+    let lead_pad = bloodlineui.core.SPACE_SM
+    let trail_pad = if has_rem { 2.0 } else { bloodlineui.core.SPACE_SM }
+    // Blood's RTL layout reflection mirrors children within the full box width, automatically
+    // mirroring logical left/right insets without manually swapping pad.left and pad.right.
+    let pad = ui.Insets { left: lead_pad, top: 2.0, right: trail_pad, bottom: 2.0, specified: true }
+    let outer_hov = if use_glass {
+        color(bg).mix_srgb(color(ink), 0.10).with_alpha(if t.dark { 0.88 } else { 0.92 })
+    } else {
+        color(bg).mix_srgb(color(ink), 0.08)
+    }
+    v.row(key, ui.Box { w: .Hug, min_h: 24.0, align: .Center, gap: bloodlineui.core.SPACE_XS, pad,
+        style: v.style(ui.Style {
+            bg: .Some(if use_glass { color(bg).with_alpha(if t.dark { 0.78 } else { 0.84 }) } else { color(bg) }),
+            border: .Some(edge), border_w: 1.0,
+            corners, radius: if use_glass { 0.0 } else { outer_r },
+            glass: if use_glass { .Pill } else { .Flat },
+            glass_rim: if use_glass { .Some(glass_rim_for(t, true)) } else { .None },
+            hover_bg: if has_sel { .Some(outer_hov) } else { .None },
+            direction: theme_direction(t)
+        }) }) { mut v =>
+        if move on_select is .Some(sel_msg) {
+            v.row("select", ui.Box { w: .Hug, min_h: 20.0, align: .Center, pad: ui.Insets.xy(2.0, 0.0),
+                style: v.style(ui.Style {
+                    corners, radius: inner_r,
+                    focus_for: v.scope_id().child("select")
+                }) }) { mut v =>
+                text(mut v, "label", label, t, Text { size: 12.0, strong: true, ink: .Some(ink) })
+            }
+            v.on_click(move sel_msg)
+            v.describe(ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }), label)
+            v.describe_click_label(label)
+        } else {
+            text(mut v, "label", label, t, Text { size: 12.0, strong: true, ink: .Some(ink) })
+        }
+        if move on_remove is .Some(rem_msg) {
+            inset_icon_target(mut v, "remove", .Close, bloodlineui.core.tr(t, "Remove $label", "移除 $label"),
+                20.0, 10.0, inner_r, ink, true, false, t, move rem_msg)
+        }
+    }
 }
 
 /// Display and interaction options for an inline themed link.
@@ -1026,14 +1077,15 @@ pub fn status_bar_style<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme, spe
 
 priv fn status_line_segments<Msg>(mut v: ui.View<Msg>, leading: [str], trailing: [str], t: bloodlineui.core.Theme, width: f32) {
     let compact = width < 520.0
-    v.row("leading", ui.Box { w: if compact { .Fill } else { .Hug }, gap: bloodlineui.core.SPACE_SM, align: .Center }) { mut v =>
+    let dir_st = v.style(ui.Style { direction: theme_direction(t) })
+    v.row("leading", ui.Box { w: if compact { .Fill } else { .Hug }, gap: bloodlineui.core.SPACE_SM, align: .Center, style: dir_st }) { mut v =>
         for i in 0..leading.len() {
             if i > 0 { divider(mut v, "lsep-$i", t, true) }
             text(mut v, "l-$i", leading[i], t, Text { size: bloodlineui.core.META_SIZE, mono: i == 0, strong: i == 0, muted: i > 0 })
         }
     }
     if !compact { v.spacer("gap", .Fill, .Hug) }
-    v.row("trailing", ui.Box { w: if compact { .Fill } else { .Hug }, gap: bloodlineui.core.SPACE_SM, align: .Center }) { mut v =>
+    v.row("trailing", ui.Box { w: if compact { .Fill } else { .Hug }, gap: bloodlineui.core.SPACE_SM, align: .Center, style: dir_st }) { mut v =>
         for i in 0..trailing.len() {
             if i > 0 { divider(mut v, "tsep-$i", t, true) }
             text(mut v, "t-$i", trailing[i], t, Text { size: bloodlineui.core.META_SIZE, mono: true, muted: true })

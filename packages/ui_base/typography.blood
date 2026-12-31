@@ -96,7 +96,7 @@ pub fn progress<Msg>(mut v: ui.View<Msg>, key: str, fraction: f32, t: bloodlineu
     let f = if fraction.is_finite() { std.f32.max(0.0, std.f32.min(1.0, fraction)) } else { 0.0 }
     let fixed = width.is_finite() && width > 0.0
     let fill_rgb = progress_tone_rgb(t, tone)
-    let track_style = v.style(ui.Style { bg: .Some(color(t.border)), radius: 3.0, clip_children: true })
+    let track_style = v.style(ui.Style { bg: .Some(color(t.border)), radius: 3.0, clip_children: true, direction: theme_direction(t) })
     let fill_style = v.style(ui.Style { bg: .Some(color(fill_rgb)), radius: 3.0 })
     if fixed {
         v.row(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 6.0 }, style: track_style }) { mut v =>
@@ -125,7 +125,7 @@ pub fn progress<Msg>(mut v: ui.View<Msg>, key: str, fraction: f32, t: bloodlineu
 pub fn progress_indeterminate<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, tone: ProgressTone = .Accent, width: f32 = 0.0) {
     let fixed = width.is_finite() && width > 0.0
     let fill_rgb = progress_tone_rgb(t, tone)
-    let track_style = v.style(ui.Style { bg: .Some(color(t.border)), radius: 3.0, clip_children: true })
+    let track_style = v.style(ui.Style { bg: .Some(color(t.border)), radius: 3.0, clip_children: true, direction: theme_direction(t) })
     let track_w: ui.Sizing = if fixed { .Fixed { pt: width } } else { .Fill }
     if t.is_reduced_motion() {
         let cols: [ui.GridTrack; 3] = [.Fr { n: 0.3 }, .Fr { n: 0.4 }, .Fr { n: 0.3 }]

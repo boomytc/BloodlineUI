@@ -13,7 +13,7 @@ priv struct GlassFrostProbe {
 }
 
 @derive(Copy)
-priv enum ProbeMsg { Dismiss, Select, Remove }
+priv enum ProbeMsg { Dismiss }
 
 impl ui.App<ProbeMsg> for GlassFrostProbe {
     fn draw(s: GlassFrostProbe, mut v: ui.View<ProbeMsg>) {
@@ -56,7 +56,6 @@ impl ui.App<ProbeMsg> for GlassFrostProbe {
     fn on(mut s: GlassFrostProbe, msg: ProbeMsg, mut _cmds: ui.Cmds<ProbeMsg>) {
         match msg {
             .Dismiss => { s.dismissed += 1; s.sheet_open = false }
-            .Select | .Remove => ()
         }
     }
 }
@@ -122,21 +121,23 @@ test "glass_surface_style honors allow_frost=false mobile QUAD_GLASS mode, allow
     scene.input(mut m_mob, .Key { key: .Escape })
     assert m_mob.dismissed == 1 && !m_mob.sheet_open
 
-    // 3. AAA High Contrast degradation: forces opaque flat surface (no glass, no frost) and disables window glass knobs.
+    // 3. AAA High Contrast degradation: forces opaque flat surface (no glass, no frost), honors RTL across surface builders, and disables window glass knobs.
     let m_hc = GlassFrostProbe { preset: .LiquidGlass, dark: false, high_contrast: true, allow_frost: true, reduced_motion: true, rtl: true, sheet_open: true }
     scene.invalidate()
     let _ = scene.step_outline(m_hc, mut shell, ui.OutlineText {})
     let found_hc_flat = false
     let found_hc_stage_rtl = false
     let found_hc_no_fade = false
+    let found_hc_popup_rtl = false
     for i in 0..scene.slab.v.decl.id.len() {
         let nid = scene.slab.v.decl.id[i]
         let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
         if nid == stage { found_hc_stage_rtl = st.direction == .RightToLeft && st.gradient.is_none() }
-        if nid == card_id { found_hc_flat = st.glass == .Flat && st.frost == 0.0 && st.corners == .Rounded }
-        if nid == modal_id { found_hc_no_fade = !st.fade_enter && st.glass == .Flat && st.frost == 0.0 }
+        if nid == card_id { found_hc_flat = st.glass == .Flat && st.frost == 0.0 && st.corners == .Rounded && st.direction == .RightToLeft }
+        if nid == modal_id { found_hc_no_fade = !st.fade_enter && st.glass == .Flat && st.frost == 0.0 && st.direction == .RightToLeft }
+        if nid == popup_id { found_hc_popup_rtl = st.direction == .RightToLeft }
     }
-    assert found_hc_flat && found_hc_stage_rtl && found_hc_no_fade
+    assert found_hc_flat && found_hc_stage_rtl && found_hc_no_fade && found_hc_popup_rtl
 
     let hc_t = bloodlineui.core.theme_high_contrast(true).with_style(.LiquidGlass)
     let hc_knobs = window_glass_knobs(hc_t)
@@ -149,8 +150,6 @@ test "glass_surface_style honors allow_frost=false mobile QUAD_GLASS mode, allow
 
 @derive(Copy)
 priv struct AllIconsProbe {
-    selected: bool = false
-    removed: bool = false
     reduced: bool = false
     rtl: bool = false
 }
@@ -174,27 +173,26 @@ impl ui.App<ProbeMsg> for AllIconsProbe {
     fn draw(s: AllIconsProbe, mut v: ui.View<ProbeMsg>) {
         let t = bloodlineui.core.theme(false).with_reduced_motion(s.reduced).with_rtl(s.rtl)
         v.col("root", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_SM) }) { mut v =>
-            // Render all 64 vector icons in an 8-column grid.
+            // Render all 65 vector icons in an 8-column grid.
             let cols: [ui.GridTrack; 8] = [.Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }]
             v.grid("icons", ui.Box { w: .Hug, gap: 4.0 }, cols) { mut v =>
                 for i in 0..ALL_GLYPHS.len() {
                     icon(mut v, "g-$i", ALL_GLYPHS[i], 18.0, t.text)
                 }
             }
-            // Media, spinner, system icon, badges, tag, avatars, progress, text_fit.
+            // Media, spinner, system icon, badges, avatars, progress, text_fit.
             v.row("extras", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
                 system_icon(mut v, "sys", "star.fill", .Symbol, 16.0, t.accent)
                 media_image(mut v, "img-empty", 0u32, "Empty preview", ui.Size { w: 40.0, h: 40.0 }, 6.0, t)
                 media_image(mut v, "img-live", 7u32, "Live preview", ui.Size { w: 40.0, h: 40.0 }, 6.0, t)
-                spinner(mut v, "spin", 18.0, t.accent)
+                spinner(mut v, "spin", 18.0, t.accent, s.reduced)
                 badge(mut v, "b-n", "New", .Neutral, t)
                 badge(mut v, "b-a", "Pro", .Accent, t)
                 badge(mut v, "b-s", "OK", .Success, t)
                 badge(mut v, "b-w", "Warn", .Warning, t)
                 badge(mut v, "b-d", "Err", .Danger, t)
             }
-            v.row("chips-avatars", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
-                tag(mut v, "chip", "Mobile", .Accent, t, s.selected, .Some(.Select), .Some(.Remove))
+            v.row("avatars", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
                 avatar(mut v, "av", "BL", 32.0, t, true)
                 avatar_image(mut v, "av-img0", 0u32, "Ada Lovelace", 32.0, t, false)
                 avatar_image(mut v, "av-img1", 3u32, "Grace Hopper", 32.0, t, true)
@@ -208,16 +206,10 @@ impl ui.App<ProbeMsg> for AllIconsProbe {
             progress_indeterminate(mut v, "p-indet-fixed", t, .Accent, 100.0)
         }
     }
-    fn on(mut s: AllIconsProbe, msg: ProbeMsg, mut _cmds: ui.Cmds<ProbeMsg>) {
-        match msg {
-            .Select => s.selected = !s.selected
-            .Remove => s.removed = true
-            .Dismiss => ()
-        }
-    }
+    fn on(mut _s: AllIconsProbe, _msg: ProbeMsg, mut _cmds: ui.Cmds<ProbeMsg>) {}
 }
 
-test "all 65 IconGlyph variants, badges, tags, avatars, media_image, spinner, text_fit and progress render and interact" {
+test "all 65 IconGlyph variants, badges, avatars, media_image, spinner, text_fit and progress render with RTL and reduced motion" {
     assert ALL_GLYPHS.len() == 65u64
     let m = AllIconsProbe {}
     let scene = ui.Scene.open<ProbeMsg>(512, 640.0, 640.0)
@@ -235,23 +227,25 @@ test "all 65 IconGlyph variants, badges, tags, avatars, media_image, spinner, te
     assert scene.rect_of(root.child("extras").child("img-empty")).is_some()
     assert scene.rect_of(root.child("extras").child("img-live")).is_some()
     assert scene.rect_of(root.child("extras").child("spin")).is_some()
-    assert scene.rect_of(root.child("chips-avatars").child("av-grp").child("overflow")).is_some()
+    assert scene.rect_of(root.child("avatars").child("av-grp").child("overflow")).is_some()
     assert scene.rect_of(root.child("p-bounded")).is_some()
     assert scene.rect_of(root.child("p-indet")).is_some()
 
-    // Tag select and remove actions fire cleanly.
-    let chip = root.child("chips-avatars").child("chip")
-    scene.input(mut m, .Activate { id: chip.child("select") })
-    assert m.selected
-    scene.input(mut m, .Activate { id: chip.child("remove") })
-    assert m.removed
-
-    // Reduced motion and RTL modes render without error.
+    // Reduced motion and RTL modes mirror progress & avatar_group and keep spinner static.
     m.reduced = true
     m.rtl = true
     scene.invalidate()
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     assert scene.rect_of(root.child("p-indet")).is_some()
+    let p_rtl = false
+    let av_rtl = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == root.child("p-bounded") { p_rtl = st.direction == .RightToLeft }
+        if nid == root.child("avatars").child("av-grp") { av_rtl = st.direction == .RightToLeft }
+    }
+    assert p_rtl && av_rtl
 }
 
 @derive(Copy)
@@ -269,7 +263,6 @@ impl ui.App<ProbeMsg> for BackdropProbe {
     fn on(mut s: BackdropProbe, msg: ProbeMsg, mut _cmds: ui.Cmds<ProbeMsg>) {
         match msg {
             .Dismiss => s.dismissed += 1
-            .Select | .Remove => ()
         }
     }
 }

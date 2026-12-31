@@ -43,32 +43,20 @@ pub fn surface_style<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme, role: 
 @inline
 pub fn glass_surface<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, layout: ui.Box,
     spec: bloodlineui.core.GlassSurfaceSpec = bloodlineui.core.GlassSurfaceSpec {}, body: |mut ui.View<Msg>| -> ()) {
-    let st = bloodlineui.ui_base.glass_surface_style(mut v, t, spec, true)
-    let g: ui.Group = v.open_col(key, ui.Box { style: st, ..layout })
-    defer v.end(move g)
-    body(mut v)
+    bloodlineui.ui_base.glass_surface(mut v, key, t, layout, spec, true) { mut v => body(mut v) }
 }
 
 /// Product-ready Liquid Glass toolbar or navigation bar (frosted when mounted on the overlay layer).
 @inline
 pub fn glass_bar<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, layout: ui.Box,
     overlay: bool = false, body: |mut ui.View<Msg>| -> ()) {
-    let st = bloodlineui.ui_base.glass_surface_style(mut v, t, bloodlineui.core.GlassSurfaceSpec { overlay, blocks_input: true, frosted: overlay, radius: 14.0 }, true)
-    let align = if layout.align == .Start { ui.Align.Center } else { layout.align }
-    let gap = if layout.gap > 0.0 { layout.gap } else { bloodlineui.core.SPACE_SM }
-    let pad = if layout.pad.specified { layout.pad } else { ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS) }
-    let g: ui.Group = v.open_row(key, ui.Box { align, gap, pad, style: st, ..layout })
-    defer v.end(move g)
-    body(mut v)
+    bloodlineui.ui_base.glass_bar(mut v, key, t, layout, overlay, .Allow) { mut v => body(mut v) }
 }
 
 /// Product-ready specular Liquid Glass capsule pill container for floating switchers, badges and status clusters.
 @inline
 pub fn glass_pill<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, body: |mut ui.View<Msg>| -> ()) {
-    let st = bloodlineui.ui_base.glass_surface_style(mut v, t, bloodlineui.core.GlassSurfaceSpec { pill: true }, false)
-    let g: ui.Group = v.open_row(key, ui.Box { w: .Hug, min_h: 32.0, align: .Center, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.xy(bloodlineui.core.CONTROL_INSET, bloodlineui.core.SPACE_XS), style: st })
-    defer v.end(move g)
-    body(mut v)
+    bloodlineui.ui_base.glass_pill(mut v, key, t) { mut v => body(mut v) }
 }
 
 /// Shared outer drop-shadow wrapper style for Liquid Glass floating/modal overlays (since QUAD_GLASS
@@ -171,7 +159,11 @@ pub fn action_width<Msg>(mut v: ui.View<Msg>, label: str) -> f32 {
 }
 
 priv fn action_height(spec: Action, density: bloodlineui.core.Density) -> f32 {
-    if spec.height != bloodlineui.core.CONTROL_HEIGHT { spec.height } else { bloodlineui.core.control_metrics_for(spec.size, density).height }
+    if spec.height.is_finite() && spec.height > 0.0 && spec.height != bloodlineui.core.CONTROL_HEIGHT {
+        spec.height
+    } else {
+        bloodlineui.core.control_metrics_for(spec.size, density).height
+    }
 }
 
 priv fn button_chrome_style<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, spec: Action, is_icon: bool) -> (ui.StyleId, u32) {
@@ -321,10 +313,7 @@ pub fn overlay_backdrop<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, t: bloodl
 /// Non-blocking overlay container for floating toasts, status chips and tooltips.
 @inline
 pub fn overlay_floating<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, body: |mut ui.View<Msg>| -> ()) {
-    let g: ui.Group = v.open_col(key, ui.Box { w: .Hug, h: .Hug,
-        style: v.style(ui.Style { overlay: true, blocks_input: false, direction: theme_direction(t) }) })
-    defer v.end(move g)
-    body(mut v)
+    bloodlineui.ui_base.overlay_floating(mut v, key, t) { mut v => body(mut v) }
 }
 
 /// A single hairline used only for structural separation.
@@ -335,10 +324,7 @@ pub fn divider<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, ve
 /// A surface for an independent object, not a mandatory card around every section.
 @inline
 pub fn surface<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, layout: ui.Box, bordered: bool = false, body: |mut ui.View<Msg>| -> ()) {
-    let st = bloodlineui.ui_base.surface_style(mut v, t, .Panel, bordered, .Allow)
-    let g: ui.Group = v.open_col(key, ui.Box { style: st, ..layout })
-    defer v.end(move g)
-    body(mut v)
+    bloodlineui.ui_base.surface(mut v, key, t, layout, bordered, .Allow) { mut v => body(mut v) }
 }
 
 /// Density-scaled control height for inputs and dropdown triggers matching action buttons.
@@ -363,6 +349,7 @@ pub fn field_style_sized<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme, sp
     let m = bloodlineui.core.control_metrics_for(spec.size, t.density)
     let pad_y = std.f32.max(3.0, (m.height - m.font_pt - 6.0) * 0.5)
     let ink = if spec.empty { t.muted } else { t.text }
+    let dir = theme_direction(t)
     if spec.borderless {
         let hc = t.is_high_contrast()
         return v.style(ui.Style {
@@ -370,11 +357,13 @@ pub fn field_style_sized<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme, sp
             hover_bg: .Some(ui.Color.clear()),
             pressed_bg: .Some(ui.Color.clear()),
             color: .Some(color(ink)), caret_ink: .Some(color(edge)),
-            border: .None, hover_border: .None,
+            border: if hc { .Some(ui.Color.clear()) } else { .None },
+            hover_border: .None,
             pressed_border: if hc { .Some(color(edge)) } else { .None },
-            border_w: 0.0,
+            border_w: if hc { 1.0 } else { 0.0 },
             corners: preset_corners(t), radius: bloodlineui.core.preset_control_radius(t, m),
-            font: ui.Font { size_pt: m.font_pt }, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, pad_y)
+            font: ui.Font { size_pt: m.font_pt }, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, pad_y),
+            direction: dir
         })
     }
     let border = if spec.invalid { color(t.danger) }
@@ -385,7 +374,8 @@ pub fn field_style_sized<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme, sp
         hover_border: .Some(color(if spec.invalid { t.danger } else { t.muted })),
         pressed_border: .Some(color(edge)), border_w: 1.0,
         corners: preset_corners(t), radius: bloodlineui.core.preset_control_radius(t, m),
-        font: ui.Font { size_pt: m.font_pt }, pad: ui.Insets.xy(m.inset_x, pad_y)
+        font: ui.Font { size_pt: m.font_pt }, pad: ui.Insets.xy(m.inset_x, pad_y),
+        direction: dir
     })
 }
 

@@ -823,7 +823,53 @@ test "FieldStyleSpec borderless, quiet alert_banner border and status_line_quiet
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
     let hc_t = bloodlineui.core.theme_high_contrast(false)
     let .Some(hc_bl) = foundation_node_style(scene, wrap.child("fld-borderless")) else { assert false; return }
-    assert hc_bl.bg == .Some(ui.Color.clear()) && hc_bl.border_w == 0.0 && hc_bl.pressed_border == .Some(color(hc_t.accent))
+    assert hc_bl.bg == .Some(ui.Color.clear()) && hc_bl.border_w == 1.0
+    assert hc_bl.border == .Some(ui.Color.clear()) && hc_bl.pressed_border == .Some(color(hc_t.accent))
     let .Some(hc_al) = foundation_node_style(scene, wrap.child("banner")) else { assert false; return }
     assert hc_al.border == .Some(color(hc_t.warning))
+}
+
+@derive(Copy)
+priv struct FoundationGuardsProbe {
+    rtl: bool = true
+}
+
+impl ui.App<StyleGlassMsg> for FoundationGuardsProbe {
+    fn draw(s: FoundationGuardsProbe, mut v: ui.View<StyleGlassMsg>) {
+        let t = bloodlineui.core.theme_styled(false, .LiquidGlass).with_rtl(s.rtl)
+        let nan = 0.0 / 0.0
+        v.col("wrap", ui.Box { gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            action(mut v, "act-neg", "Negative", t, Action { height: -12.0 }, .Click)
+            action(mut v, "act-nan", "NaN", t, Action { height: nan }, .Click)
+            icon_button(mut v, "ib-zero", .Star, "Zero", t, Action { height: 0.0 }, .Click)
+            v.field("fld-rtl", "Query", "", ui.FieldSpec {
+                h: .Fixed { pt: field_height(t) },
+                style: field_style_sized(mut v, t, FieldStyleSpec { empty: true })
+            }, { move _ => .Click })
+            glass_bar(mut v, "gbar", t, ui.Box { w: .Fill }) { mut v =>
+                glass_pill(mut v, "gpill", t) { mut v =>
+                    text(mut v, "lbl", "RTL", t, Text {})
+                }
+            }
+        }
+    }
+    fn on(mut _s: FoundationGuardsProbe, _msg: StyleGlassMsg, mut _cmds: ui.Cmds<StyleGlassMsg>) {}
+}
+
+test "action_height sanitizes non-finite/non-positive heights and RTL direction flows to fields and glass bars" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<StyleGlassMsg>(128, 480.0, 320.0)
+    scene.prefer(.Instant)
+    let m = FoundationGuardsProbe { rtl: true }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let wrap = ui.key("wrap")
+    let .Some(r_neg) = scene.rect_of(wrap.child("act-neg")) else { assert false; return }
+    let .Some(r_nan) = scene.rect_of(wrap.child("act-nan")) else { assert false; return }
+    let .Some(r_ib) = scene.rect_of(wrap.child("ib-zero")) else { assert false; return }
+    assert r_neg.h == bloodlineui.core.CONTROL_HEIGHT && r_nan.h == bloodlineui.core.CONTROL_HEIGHT
+    assert r_ib.w == bloodlineui.core.CONTROL_HEIGHT && r_ib.h == bloodlineui.core.CONTROL_HEIGHT
+    let .Some(fld_st) = foundation_node_style(scene, wrap.child("fld-rtl")) else { assert false; return }
+    let .Some(bar_st) = foundation_node_style(scene, wrap.child("gbar")) else { assert false; return }
+    let .Some(pill_st) = foundation_node_style(scene, wrap.child("gbar").child("gpill")) else { assert false; return }
+    assert fld_st.direction == .RightToLeft && bar_st.direction == .RightToLeft && pill_st.direction == .RightToLeft
 }

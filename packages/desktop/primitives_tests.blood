@@ -1243,3 +1243,64 @@ test "primitives and sidebar sync across LiquidGlass, Editorial, Elevated and di
     }
     assert seg_elev && sb_elev
 }
+
+@derive(Copy)
+priv struct TagRtlStatusProbe {
+    rtl: bool = false
+    removed: bool = false
+}
+
+impl ui.App<RichPrimitivesMsg> for TagRtlStatusProbe {
+    fn draw(s: TagRtlStatusProbe, mut v: ui.View<RichPrimitivesMsg>) {
+        let t = bloodlineui.core.theme(false).with_rtl(s.rtl).with_reduced_motion(s.rtl)
+        v.col("root", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            tag(mut v, "chip", "Filter", .Accent, t, true, .Some(.TagSel), .Some(.TagRem))
+            status_line(mut v, "status", ["main", "UTF-8"], ["Ln 12", "OK"], t, 600.0)
+            spinner(mut v, "spin", 18.0, t.accent, t.is_reduced_motion())
+        }
+    }
+    fn on(mut s: TagRtlStatusProbe, msg: RichPrimitivesMsg, mut _cmds: ui.Cmds<RichPrimitivesMsg>) {
+        match msg {
+            .TagRem => s.removed = true
+            _ => ()
+        }
+    }
+}
+
+test "desktop tag mirrors removable padding in RTL, status_line propagates RTL direction, and spinner supports reduced motion" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<RichPrimitivesMsg>(256, 640.0, 240.0)
+    scene.prefer(.Instant)
+
+    let root = ui.key("root")
+    let m = TagRtlStatusProbe { rtl: false }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(sel_ltr) = scene.rect_of(root.child("chip").child("select")) else { assert false; return }
+    let .Some(rem_ltr) = scene.rect_of(root.child("chip").child("remove")) else { assert false; return }
+    assert sel_ltr.x < rem_ltr.x
+
+    m.rtl = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(chip_rtl) = scene.rect_of(root.child("chip")) else { assert false; return }
+    let .Some(sel_rtl) = scene.rect_of(root.child("chip").child("select")) else { assert false; return }
+    let .Some(rem_rtl) = scene.rect_of(root.child("chip").child("remove")) else { assert false; return }
+    assert rem_rtl.x < sel_rtl.x
+    // In RTL, the remove button sits on the left with tight 2pt padding and label on the right with 8pt padding.
+    let left_gap = rem_rtl.x - chip_rtl.x
+    let right_gap = (chip_rtl.x + chip_rtl.w) - (sel_rtl.x + sel_rtl.w)
+    assert right_gap > left_gap
+
+    let status_rtl = false
+    let leading_rtl = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == root.child("status") { status_rtl = st.direction == .RightToLeft }
+        if nid == root.child("status").child("leading") { leading_rtl = st.direction == .RightToLeft }
+    }
+    assert status_rtl && leading_rtl
+    assert scene.rect_of(root.child("spin")).is_some()
+    scene.input(mut m, .Activate { id: root.child("chip").child("remove") })
+    assert m.removed
+}

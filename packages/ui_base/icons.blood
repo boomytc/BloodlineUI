@@ -525,14 +525,19 @@ pub fn media_image<Msg>(mut v: ui.View<Msg>, key: str, image_id: u32, alt: str, 
 }
 
 /// Native GPU-animated indeterminate spinner using Blood's built-in canvas Spin drift.
-pub fn spinner<Msg>(mut v: ui.View<Msg>, key: str, size: f32, ink: u32) {
+/// Pass `reduced_motion: true` to render a calm static arc without continuous rotation.
+pub fn spinner<Msg>(mut v: ui.View<Msg>, key: str, size: f32, ink: u32, reduced_motion: bool = false) {
     let s = if size.is_finite() && size >= 12.0 { size } else { 16.0 }
     let r = s * 0.36
     let c = ui.canvas.Pt.new(s * 0.5, s * 0.5)
     let w = std.f32.max(1.5, s * 0.12)
     v.canvas(key, ui.Size { w: s, h: s }) { mut ctx, _ =>
         let track = ui.canvas.StrokeStyle { width: w, ink: color(ink).with_alpha(0.22), caps: ui.CAP_ROUND }
-        let sweep = ui.canvas.StrokeStyle { width: w, ink: color(ink), caps: ui.CAP_ROUND, drift: .Spin { rad_per_s: 5.2 } }
+        let sweep = if reduced_motion {
+            ui.canvas.StrokeStyle { width: w, ink: color(ink), caps: ui.CAP_ROUND }
+        } else {
+            ui.canvas.StrokeStyle { width: w, ink: color(ink), caps: ui.CAP_ROUND, drift: .Spin { rad_per_s: 5.2 } }
+        }
         ctx.arc(c, r, 0.0, 6.2832, track)
         ctx.arc(c, r, 0.0, 1.85, sweep)
     }
@@ -570,74 +575,6 @@ pub fn badge<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t:
     }
 }
 
-/// Removable and/or selectable inline chip reusing BadgeTone semantics.
-pub fn tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: BadgeTone, t: bloodlineui.core.Theme,
-    selected: bool = false, move on_select: Option<Msg> = .None, move on_remove: Option<Msg> = .None) {
-    let (bg, ink) = badge_colors(tone, t)
-    let use_glass = t.is_glass()
-    let edge = if selected { color(if tone == .Neutral { t.accent } else { ink }) }
-        else if use_glass { glass_rim_ink(t) }
-        else { color(t.border) }
-    let has_sel = on_select.is_some()
-    let has_rem = on_remove.is_some()
-    let corners: ui.CornerShape = if use_glass { .Capsule } else { preset_corners(t) }
-    let outer_r: f32 = if use_glass { 12.0 }
-        else if t.effective_style() == .Editorial { 2.0 }
-        else if t.effective_style() == .Elevated { 8.0 }
-        else { 6.0 }
-    let inner_r = bloodlineui.core.preset_inset_radius(t, outer_r, 2.0)
-    let lead_pad = bloodlineui.core.SPACE_SM
-    let trail_pad = if has_rem { 2.0 } else { bloodlineui.core.SPACE_SM }
-    let pad = ui.Insets { left: lead_pad, top: 2.0, right: trail_pad, bottom: 2.0, specified: true }
-    let outer_hov = if use_glass {
-        color(bg).mix_srgb(color(ink), 0.10).with_alpha(if t.dark { 0.88 } else { 0.92 })
-    } else {
-        color(bg).mix_srgb(color(ink), 0.08)
-    }
-    v.row(key, ui.Box { w: .Hug, min_h: 24.0, align: .Center, gap: bloodlineui.core.SPACE_XS, pad,
-        style: v.style(ui.Style {
-            bg: .Some(if use_glass { color(bg).with_alpha(if t.dark { 0.78 } else { 0.84 }) } else { color(bg) }),
-            border: .Some(edge), border_w: 1.0,
-            corners, radius: if use_glass { 0.0 } else { outer_r },
-            glass: if use_glass { .Pill } else { .Flat },
-            glass_rim: if use_glass { .Some(glass_rim_for(t, true)) } else { .None },
-            hover_bg: if has_sel { .Some(outer_hov) } else { .None },
-            direction: theme_direction(t)
-        }) }) { mut v =>
-        if move on_select is .Some(sel_msg) {
-            v.row("select", ui.Box { w: .Hug, min_h: 20.0, align: .Center, pad: ui.Insets.xy(2.0, 0.0),
-                style: v.style(ui.Style {
-                    corners, radius: inner_r,
-                    focus_for: v.scope_id().child("select")
-                }) }) { mut v =>
-                text(mut v, "label", label, t, Text { size: 12.0, strong: true, ink: .Some(ink) })
-            }
-            v.on_click(move sel_msg)
-            v.describe(ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }), label)
-            v.describe_click_label(label)
-        } else {
-            text(mut v, "label", label, t, Text { size: 12.0, strong: true, ink: .Some(ink) })
-        }
-        if move on_remove is .Some(rem_msg) {
-            let rem_label = bloodlineui.core.tr(t, "Remove $label", "移除 $label")
-            let rem_st = v.style(ui.Style {
-                bg: .Some(ui.Color.clear()),
-                corners: preset_corners(t),
-                radius: inner_r,
-                hover_bg: .Some(color(ink).with_alpha(0.12)),
-                pressed_bg: .Some(color(ink).with_alpha(0.20)),
-                focus_for: v.scope_id().child("remove")
-            })
-            v.row("remove", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center, style: rem_st }) { mut v =>
-                icon(mut v, "glyph", .Close, 10.0, ink)
-            }
-            v.on_click(move rem_msg)
-            v.describe(0u8, rem_label)
-            v.describe_click_label(rem_label)
-        }
-    }
-}
-
 /// Initials avatar rendered in a consistent circle or rounded square from theme tokens.
 pub fn avatar<Msg>(mut v: ui.View<Msg>, key: str, initials: str, size: f32, t: bloodlineui.core.Theme, accent: bool = false) {
     let s = if size.is_finite() && size >= 20.0 { size } else { 32.0 }
@@ -666,7 +603,8 @@ pub fn avatar_image<Msg>(mut v: ui.View<Msg>, key: str, image_id: u32, name: str
 pub fn avatar_group<Msg>(mut v: ui.View<Msg>, key: str, names: [str], max_visible: u64, size: f32, t: bloodlineui.core.Theme) {
     let shown = std.num.min(names.len(), std.num.max(1u64, max_visible))
     let rest = if names.len() > shown { names.len() - shown } else { 0u64 }
-    v.row(key, ui.Box { w: .Hug, align: .Center, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+    v.row(key, ui.Box { w: .Hug, align: .Center, gap: bloodlineui.core.SPACE_XS,
+        style: v.style(ui.Style { direction: theme_direction(t) }) }) { mut v =>
         for i in 0..shown {
             avatar(mut v, "member-$i", bloodlineui.core.avatar_initials(names[i]), size, t, i == 0)
         }
