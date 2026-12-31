@@ -105,7 +105,7 @@ uint64_t blood_ios_open(const void *p, uint64_t n);
 bool blood_ios_close(uint64_t h);
 uint32_t blood_ios_event(uint64_t h, uint32_t k, uint32_t m, int32_t a, int32_t b, uint64_t now, bool r, const void *t, uint64_t tn);
 uint64_t blood_ios_snapshot(uint64_t h, void *out, uint64_t cap);
-uint64_t blood_last_trap_code(void);
+int32_t blood_last_trap_code(void);
 const char *blood_last_trap_msg(void);
 EOF
     cat > "$OUT_DIR/stub_blood_app.c" <<'EOF'
@@ -116,7 +116,7 @@ uint32_t blood_ios_event(uint64_t h, uint32_t k, uint32_t m, int32_t a, int32_t 
     (void)h; (void)k; (void)m; (void)a; (void)b; (void)now; (void)r; (void)t; (void)tn; return 0;
 }
 uint64_t blood_ios_snapshot(uint64_t h, void *out, uint64_t cap) { (void)h; (void)out; (void)cap; return 0; }
-uint64_t blood_last_trap_code(void) { return 0; }
+int32_t blood_last_trap_code(void) { return 0; }
 const char *blood_last_trap_msg(void) { return ""; }
 EOF
     LINK_INPUTS+=("$OUT_DIR/stub_blood_app.c")

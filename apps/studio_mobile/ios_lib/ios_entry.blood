@@ -8,6 +8,7 @@ priv struct IosSession {
     app: studio_mobile.Model
     dirty: bool = false
     explicit_reduced_motion: bool = false
+    last_host_reduced_motion: Option<bool> = .None
 }
 
 priv fn parse_bool(val: str) -> bool {
@@ -101,8 +102,130 @@ priv fn decode_utf8(bytes: [u8]) -> Option<str> {
 priv fn focused_editor_budget(w: ui.Scene<studio_mobile.Msg>) -> u32 {
     if w.eph.focus.is_none() { return 0u32 }
     match ui.engine.current_field(w, w.eph.focus) {
-        .Some(f) => if !f.read_only { 1024u32 } else { 0u32 }
+        .Some(f) => if (f.kind is .SingleLine) && !f.read_only { 1024u32 } else { 0u32 }
         .None => 0u32
+    }
+}
+
+priv fn focused_field_state(w: ui.Scene<studio_mobile.Msg>) -> Option<(str, u64, u64)> {
+    let .Some(f) = ui.engine.current_field(w, w.eph.focus) else { return .None }
+    if !(f.kind is .SingleLine) || f.read_only { return .None }
+    let .Some(span) = ui.engine.current_span(w, f.id) else { return .None }
+    let bytes: [u8] = if w.staged { w.draft.decl.bytes.view_of() } else { w.slab.v.decl.bytes.view_of() }
+    let at = span.0.to_u64()
+    let len = span.1.to_u64()
+    let txt = if at > bytes.len() || len > bytes.len() - at {
+        ""
+    } else {
+        std.text.from_utf8_lossy(bytes[at..at + len])
+    }
+    let sel = ui.engine.input_selection(w, f.id, f)
+    let lo = std.num.min<u64>(sel.anchor, sel.caret)
+    let hi = std.num.max<u64>(sel.anchor, sel.caret)
+    .Some((move txt, lo, hi))
+}
+
+priv fn is_utf8_boundary(bytes: [u8], pos: u64) -> bool {
+    pos == 0u64 || pos >= bytes.len() || (bytes[pos] & 0xC0u8) != 0x80u8
+}
+
+priv fn bytes_slice_eq(a: [u8], a_off: u64, b: [u8], b_off: u64, n: u64) -> bool {
+    for i in 0..n {
+        if a[a_off + i] != b[b_off + i] { return false }
+    }
+    true
+}
+
+priv fn extract_preedit_delta(cur: str, full: str) -> str {
+    let cb = std.bytes.of_str(cur)
+    let fb = std.bytes.of_str(full)
+    let min_len = std.num.min(cb.len(), fb.len())
+    let pre = 0u64
+    while pre < min_len && cb[pre] == fb[pre] {
+        pre += 1u64
+    }
+    while pre > 0u64 && (!is_utf8_boundary(cb.view_of(), pre) || !is_utf8_boundary(fb.view_of(), pre)) {
+        pre -= 1u64
+    }
+    let max_suf = min_len - pre
+    let suf = 0u64
+    while suf < max_suf && cb[cb.len() - 1u64 - suf] == fb[fb.len() - 1u64 - suf] {
+        suf += 1u64
+    }
+    while suf > 0u64 && (!is_utf8_boundary(cb.view_of(), cb.len() - suf) || !is_utf8_boundary(fb.view_of(), fb.len() - suf)) {
+        suf -= 1u64
+    }
+    let end = fb.len() - suf
+    if end <= pre { return "" }
+    std.text.from_utf8_lossy(fb[pre..end])
+}
+
+/// Extract marked IME text relative to the active selection `[sel_lo, sel_hi]` in `cur`,
+/// avoiding suffix collisions when replacing a selected range with overlapping characters.
+priv fn extract_preedit_for_selection(cur: str, sel_lo: u64, sel_hi: u64, full: str) -> str {
+    let cb = std.bytes.of_str(cur)
+    let fb = std.bytes.of_str(full)
+    let c_len = cb.len()
+    let f_len = fb.len()
+    if sel_lo <= sel_hi && sel_hi <= c_len
+        && is_utf8_boundary(cb.view_of(), sel_lo)
+        && is_utf8_boundary(cb.view_of(), sel_hi)
+    {
+        let tail_len = c_len - sel_hi
+        if sel_lo + tail_len <= f_len {
+            let f_end = f_len - tail_len
+            if is_utf8_boundary(fb.view_of(), sel_lo)
+                && is_utf8_boundary(fb.view_of(), f_end)
+                && bytes_slice_eq(cb.view_of(), 0u64, fb.view_of(), 0u64, sel_lo)
+                && bytes_slice_eq(cb.view_of(), sel_hi, fb.view_of(), f_end, tail_len)
+            {
+                if f_end <= sel_lo { return "" }
+                return std.text.from_utf8_lossy(fb[sel_lo..f_end])
+            }
+        }
+    }
+    extract_preedit_delta(cur, full)
+}
+
+/// BloodViewController.m sends the full hidden UITextField buffer on EV_COMMIT.
+/// Replace the entire focused field value (including delete-to-empty `""`).
+priv fn apply_ios_full_commit(mut w: ui.Scene<studio_mobile.Msg>, mut app: studio_mobile.Model, full_text: str) -> bool {
+    if focused_editor_budget(w) == 0u32 { return false }
+    let clean = ui.field_single_line(full_text)
+    w.input(mut app, .Preedit { text: "" })
+    w.input(mut app, .Key { key: .Char { ch: 'a' }, mods: ui.Mods { cmd: true } })
+    if clean.is_empty() {
+        w.input(mut app, .Key { key: .Backspace })
+    } else {
+        w.input(mut app, .Commit { text: move clean, composed: false })
+    }
+    true
+}
+
+/// BloodViewController.m sends the full UITextField text (committed + marked) on EV_PREEDIT.
+/// Extract only the newly marked delta so committed text is never duplicated in Blood's field.
+priv fn apply_ios_full_preedit(mut w: ui.Scene<studio_mobile.Msg>, mut app: studio_mobile.Model, full_text: str) {
+    let .Some((cur, sel_lo, sel_hi)) = focused_field_state(w) else { return }
+    let delta = extract_preedit_for_selection(cur, sel_lo, sel_hi, full_text)
+    w.input(mut app, .Preedit { text: move delta })
+}
+
+priv fn sync_host_reduced_motion(mut sess: IosSession, reduced_motion: bool) {
+    let host_rm_changed = sess.last_host_reduced_motion != .Some(reduced_motion)
+    sess.last_host_reduced_motion = .Some(reduced_motion)
+    if !sess.explicit_reduced_motion && host_rm_changed && sess.app.theme.is_reduced_motion() != reduced_motion {
+        sess.app.theme = sess.app.theme.with_reduced_motion(reduced_motion)
+        sess.surface.window.prefer(bloodlineui.mobile.mobile_motion_pref(sess.app.theme))
+        sess.surface.window.invalidate()
+        sess.dirty = true
+    }
+}
+
+priv fn device_preset_for_size(w: f32, h: f32) -> str {
+    if bloodlineui.core.form_factor_for(w, h) == .Tablet {
+        if w > h { "ipad-landscape" } else { "ipad" }
+    } else {
+        "iphone"
     }
 }
 
@@ -117,12 +240,14 @@ priv fn encode_snapshot(app: studio_mobile.Model) -> str {
     let lang_s = if app.theme.locale == .Zh { "zh" } else { "en" }
     let hc_s = if app.theme.is_high_contrast() { "1" } else { "0" }
     let rtl_s = if app.theme.is_rtl() { "1" } else { "0" }
+    let rm_s = if app.theme.is_reduced_motion() { "1" } else { "0" }
+    let ime_s = if app.env.is_ime_open() { "1" } else { "0" }
     let dens_s = match app.theme.density {
         .Compact => "compact"
         .Comfortable => "comfortable"
         .Default => "default"
     }
-    "BLOODLINE_SCENE=${app.scene}\nBLOODLINE_STYLE=$style_s\nBLOODLINE_DARK=$dark_s\nBLOODLINE_LANG=$lang_s\nBLOODLINE_HC=$hc_s\nBLOODLINE_RTL=$rtl_s\nBLOODLINE_DENSITY=$dens_s\n"
+    "BLOODLINE_SCENE=${app.scene}\nBLOODLINE_STYLE=$style_s\nBLOODLINE_DARK=$dark_s\nBLOODLINE_LANG=$lang_s\nBLOODLINE_HC=$hc_s\nBLOODLINE_RTL=$rtl_s\nBLOODLINE_REDUCED_MOTION=$rm_s\nBLOODLINE_DENSITY=$dens_s\nBLOODLINE_IME=$ime_s\n"
 }
 
 @export("blood_ios_open")
@@ -137,6 +262,7 @@ pub fn blood_ios_open(data: [u8]) -> u64 {
     }
     let ui_theme: ui.tokens.Theme = if app.theme.dark { .Dark } else { .Light }
     let surface = ui.ios.Surface.new<studio_mobile.Msg>(2048u64, ui_theme)
+    surface.window.prefer(bloodlineui.mobile.mobile_motion_pref(app.theme))
     let session = IosSession { surface: move surface, app: move app, dirty: false, explicit_reduced_motion: explicit_rm }
     match std.hot.try_box_new<IosSession>(move session) {
         .Ok(h) => h
@@ -164,10 +290,15 @@ pub fn blood_ios_event(
     if handle == 0u64 { return 0u32 }
     let .Some(sess) = std.hot.try_box_take<IosSession>(handle) else { return 0u32 }
 
-    if !sess.explicit_reduced_motion && sess.app.theme.is_reduced_motion() != reduced_motion {
-        sess.app.theme = sess.app.theme.with_reduced_motion(reduced_motion)
-        sess.surface.window.invalidate()
-    }
+    let prev_scene = sess.app.scene.clone()
+    let prev_dark = sess.app.theme.dark
+    let prev_flags = sess.app.theme.flags
+    let prev_locale = sess.app.theme.locale
+    let prev_density = sess.app.theme.density
+    let prev_rm = sess.app.theme.is_reduced_motion()
+    let prev_ime = sess.app.env.is_ime_open()
+
+    sync_host_reduced_motion(mut sess, reduced_motion)
 
     if kind == ui.engine.EV_RESIZE {
         let w = a.to_f32() / 16.0
@@ -176,8 +307,10 @@ pub fn blood_ios_event(
             let ff = bloodlineui.core.form_factor_for(w, h)
             let ime = sess.app.env.ime_bottom
             let scale = sess.app.env.text_scale
+            let plat = sess.app.env.platform
+            sess.app.device_preset = device_preset_for_size(w, h)
             sess.app.env = bloodlineui.core.MobileEnv {
-                platform: .Ios,
+                platform: plat,
                 form_factor: ff,
                 safe_area: bloodlineui.core.SafeAreaInsets {},
                 ime_bottom: ime,
@@ -191,15 +324,29 @@ pub fn blood_ios_event(
     }
 
     if kind == ui.engine.EV_COMMIT {
+        if now_ns > sess.surface.window.now_ns { sess.surface.window.now_ns = now_ns }
         let s_txt = match decode_utf8(text) { .Some(v) => v, .None => "" }
-        sess.surface.window.input(mut sess.app, .Commit { text: s_txt, composed: false })
-        sess.dirty = true
+        if apply_ios_full_commit(mut sess.surface.window, mut sess.app, s_txt) {
+            sess.dirty = true
+        }
     } else if kind == ui.engine.EV_PREEDIT {
+        if now_ns > sess.surface.window.now_ns { sess.surface.window.now_ns = now_ns }
         let s_txt = match decode_utf8(text) { .Some(v) => v, .None => "" }
-        sess.surface.window.input(mut sess.app, .Preedit { text: s_txt })
+        apply_ios_full_preedit(mut sess.surface.window, mut sess.app, s_txt)
     } else {
         let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
         ui.ios.route(mut sess.surface.window, mut sess.app, ev)
+    }
+
+    let theme_changed = sess.app.theme.dark != prev_dark
+        || sess.app.theme.flags != prev_flags
+        || sess.app.theme.locale != prev_locale
+        || sess.app.theme.density != prev_density
+    if sess.app.scene != prev_scene || theme_changed || sess.app.env.is_ime_open() != prev_ime {
+        if sess.app.theme.is_reduced_motion() != prev_rm {
+            sess.surface.window.prefer(bloodlineui.mobile.mobile_motion_pref(sess.app.theme))
+        }
+        sess.dirty = true
     }
 
     provide { ui.WindowHost } {

@@ -15,6 +15,7 @@ static NSURL *bloodlineSnapshotURL(void) {
         @"BLOODLINE_LANG",
         @"BLOODLINE_HC",
         @"BLOODLINE_RTL",
+        @"BLOODLINE_REDUCED_MOTION",
         @"BLOODLINE_DENSITY",
         @"BLOODLINE_IME",
     ];

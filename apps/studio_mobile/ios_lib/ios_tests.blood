@@ -1,0 +1,116 @@
+namespace studio_mobile.ios
+
+test "iOS full-text EV_COMMIT and EV_PREEDIT handle incremental typing, backspace, delete-to-empty, and IME composition" {
+    let app = studio_mobile.studio_mobile_model(false, "mobile:form-ime-chat", .En, .Ios, "iphone")
+    app.env = app.env.with_safe_area(bloodlineui.core.SafeAreaInsets {})
+    app.text = ""
+    let scene = ui.Scene.open<studio_mobile.Msg>(2048u64, 390.0, 844.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(app, mut shell, ui.OutlineText {})
+
+    let field_id = ui.key("studio")
+        .child("stage")
+        .child("scene")
+        .child("ime-chat")
+        .child("dock")
+        .child("row")
+        .child("input-wrap")
+        .child("draft")
+        .child("box")
+        .child("input")
+    assert scene.rect_of(field_id).is_some()
+    scene.input(mut app, .Focus { id: field_id })
+    let _ = scene.step_outline(app, mut shell, ui.OutlineText {})
+    assert focused_editor_budget(scene) > 0u32
+
+    // Typing "a" -> "ab" via BloodViewController's full-text EV_COMMIT payload.
+    assert apply_ios_full_commit(mut scene, mut app, "a")
+    let _ = scene.step_outline(app, mut shell, ui.OutlineText {})
+    assert app.text == "a"
+
+    assert apply_ios_full_commit(mut scene, mut app, "ab")
+    let _ = scene.step_outline(app, mut shell, ui.OutlineText {})
+    assert app.text == "ab"
+
+    // Backspacing "ab" -> "a" replaces instead of appending "aba".
+    assert apply_ios_full_commit(mut scene, mut app, "a")
+    let _ = scene.step_outline(app, mut shell, ui.OutlineText {})
+    assert app.text == "a"
+
+    // Deleting to empty "" clears the field completely.
+    assert apply_ios_full_commit(mut scene, mut app, "")
+    let _ = scene.step_outline(app, mut shell, ui.OutlineText {})
+    assert app.text == ""
+
+    // Control-only replacement normalizes to empty and clears the field instead of no-oping.
+    assert apply_ios_full_commit(mut scene, mut app, "abc")
+    let _ = scene.step_outline(app, mut shell, ui.OutlineText {})
+    assert app.text == "abc"
+    assert apply_ios_full_commit(mut scene, mut app, "\u{0001}")
+    let _ = scene.step_outline(app, mut shell, ui.OutlineText {})
+    assert app.text == ""
+
+    // IME preedit delta extracts only newly marked text without duplicating committed text,
+    // including replacing a selected range whose trailing bytes overlap the marked text.
+    assert apply_ios_full_commit(mut scene, mut app, "a")
+    let _ = scene.step_outline(app, mut shell, ui.OutlineText {})
+    assert extract_preedit_delta("a", "aに") == "に"
+    assert extract_preedit_delta("World", "Woにrld") == "に"
+    assert extract_preedit_delta("a", "a") == ""
+    assert extract_preedit_for_selection("Hello world", 6u64, 11u64, "Hello d") == "d"
+    assert extract_preedit_for_selection("Hello world", 6u64, 11u64, "Hello ld") == "ld"
+    assert extract_preedit_for_selection("Hello world", 5u64, 5u64, "Helloに world") == "に"
+    apply_ios_full_preedit(mut scene, mut app, "aに")
+    let _ = scene.step_outline(app, mut shell, ui.OutlineText {})
+    assert app.text == "a"
+    assert apply_ios_full_commit(mut scene, mut app, "a你")
+    let _ = scene.step_outline(app, mut shell, ui.OutlineText {})
+    assert app.text == "a你"
+}
+
+test "iOS launch config, snapshot persistence, resize device_preset, and reduced-motion host sync stay accurate" {
+    let cfg = "BLOODLINE_SCENE=mobile:tab-three-column\nBLOODLINE_STYLE=glass\nBLOODLINE_DARK=1\nBLOODLINE_LANG=zh\nBLOODLINE_REDUCED_MOTION=1\nBLOODLINE_IME=1\n"
+    let cfg_bytes = std.bytes.of_str(cfg)
+    let h = blood_ios_open(cfg_bytes.view_of())
+    assert h != 0u64
+
+    let buf: [u8; 512] = [0u8; 512]
+    let n = blood_ios_snapshot(h, mut buf)
+    assert n > 0u64 && n <= 512u64
+    let snap = std.text.from_utf8_lossy(buf[0u64..n])
+    assert snap.contains("BLOODLINE_SCENE=mobile:tab-three-column")
+    assert snap.contains("BLOODLINE_REDUCED_MOTION=1")
+    assert snap.contains("BLOODLINE_IME=1")
+
+    // Verify device_preset_for_size transitions cleanly across phone, tablet portrait, and landscape.
+    assert device_preset_for_size(390.0, 844.0) == "iphone"
+    assert device_preset_for_size(834.0, 1194.0) == "ipad"
+    assert device_preset_for_size(1194.0, 834.0) == "ipad-landscape"
+
+    assert blood_ios_close(h)
+    assert !blood_ios_close(h)
+
+    // Without BLOODLINE_REDUCED_MOTION, an in-app toggle must survive repeated host events with unchanged reduced_motion,
+    // while a genuine host accessibility transition still synchronizes.
+    let empty_cfg: [u8; 0] = []
+    let h2 = blood_ios_open(empty_cfg)
+    assert h2 != 0u64
+    let ok_sync = std.hot.try_with_box_mut<IosSession, bool>(h2) { mut sess =>
+        sync_host_reduced_motion(mut sess, false)
+        assert !sess.app.theme.is_reduced_motion()
+        // Simulate user toggling Reduced Motion inside Studio.
+        sess.app.theme = sess.app.theme.with_reduced_motion(true)
+        // Repeated host events with unchanged reduced_motion=false must NOT revert the in-app toggle.
+        sync_host_reduced_motion(mut sess, false)
+        assert sess.app.theme.is_reduced_motion()
+        // A genuine host accessibility change (false -> true -> false) still synchronizes.
+        sync_host_reduced_motion(mut sess, true)
+        assert sess.app.theme.is_reduced_motion()
+        sync_host_reduced_motion(mut sess, false)
+        assert !sess.app.theme.is_reduced_motion()
+        true
+    } ?? false
+    assert ok_sync
+    assert blood_ios_close(h2)
+}
