@@ -1,0 +1,289 @@
+namespace bloodlineui.ui_base
+
+@derive(Copy)
+priv struct GlassFrostProbe {
+    preset: bloodlineui.core.StylePreset = .LiquidGlass
+    dark: bool = false
+    high_contrast: bool = false
+    allow_frost: bool = true
+    reduced_motion: bool = false
+    rtl: bool = false
+    sheet_open: bool = true
+    dismissed: u64 = 0
+}
+
+@derive(Copy)
+priv enum ProbeMsg { Dismiss, Select, Remove }
+
+impl ui.App<ProbeMsg> for GlassFrostProbe {
+    fn draw(s: GlassFrostProbe, mut v: ui.View<ProbeMsg>) {
+        let base = if s.high_contrast { bloodlineui.core.theme_high_contrast(s.dark) } else { bloodlineui.core.theme(s.dark) }
+        let t = base.with_style(s.preset).with_reduced_motion(s.reduced_motion).with_rtl(s.rtl)
+        let frost: FrostPolicy = if s.allow_frost { .Allow } else { .Disable }
+        v.stack("stage", ui.Box { w: .Fill, h: .Fill, style: page_backdrop_style(mut v, t) }) { mut v =>
+            v.col("content", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+                glass_bar(mut v, "bar", t, ui.Box { w: .Fill }, true, frost) { mut v =>
+                    glass_pill(mut v, "pill", t) { mut v =>
+                        text(mut v, "pill-lbl", "Pill", t, Text { strong: true })
+                    }
+                }
+                glass_surface(mut v, "card", t, ui.Box { w: .Fill, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) },
+                    bloodlineui.core.GlassSurfaceSpec { overlay: true, blocks_input: false, frosted: true, radius: 16.0 }, s.allow_frost) { mut v =>
+                    text(mut v, "card-lbl", "Glass card", t)
+                }
+                surface(mut v, "surf", t, ui.Box { w: .Fill, pad: ui.Insets.all(bloodlineui.core.SPACE_SM) }, true, frost) { mut v =>
+                    heading(mut v, "hd", "Heading", t, bloodlineui.core.SECTION_SIZE)
+                    divider(mut v, "div-h", t, false)
+                    number(mut v, "num", "42", bloodlineui.core.BODY_SIZE, t.text, .Fixed { pt: 48.0 })
+                }
+                v.col("modal-surf", ui.Box { w: .Fixed { pt: 120.0 }, h: .Fixed { pt: 40.0 },
+                    style: surface_style(mut v, t, .Modal, true, frost) }) { mut _v => () }
+                v.col("unfrosted-surf", ui.Box { w: .Fixed { pt: 120.0 }, h: .Fixed { pt: 40.0 },
+                    style: overlay_surface_unfrosted_style(mut v, t, false) }) { mut _v => () }
+                v.col("popup-surf", ui.Box { w: .Fixed { pt: 120.0 }, h: .Fixed { pt: 40.0 },
+                    style: popup_surface_style(mut v, t, true, frost) }) { mut _v => () }
+                overlay_floating(mut v, "float", t) { mut v =>
+                    text(mut v, "flt-txt", "Floating", t, Text { muted: true })
+                }
+            }
+            if s.sheet_open {
+                glass_sheet(mut v, "sheet", t, .Dismiss, s.allow_frost) { mut v =>
+                    text(mut v, "sheet-txt", "Sheet body", t)
+                }
+            }
+        }
+    }
+    fn on(mut s: GlassFrostProbe, msg: ProbeMsg, mut _cmds: ui.Cmds<ProbeMsg>) {
+        match msg {
+            .Dismiss => { s.dismissed += 1; s.sheet_open = false }
+            .Select | .Remove => ()
+        }
+    }
+}
+
+test "glass_surface_style honors allow_frost=false mobile QUAD_GLASS mode, allow_frost=true desktop frost, and AAA degradation" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<ProbeMsg>(256, 480.0, 640.0)
+    scene.prefer(.Instant)
+
+    // 1. Desktop mode (allow_frost = true): frosted LiquidGlass overlays emit frost > 0 and prism == 0.
+    let m_desk = GlassFrostProbe { preset: .LiquidGlass, allow_frost: true, sheet_open: true }
+    let _ = scene.step_outline(m_desk, mut shell, ui.OutlineText {})
+    let stage = ui.key("stage")
+    let modal_id = stage.child("content").child("modal-surf")
+    let unfrosted_id = stage.child("content").child("unfrosted-surf")
+    let sheet_id = stage.child("sheet").child("center").child("shadow").child("sheet")
+    let found_desk_frost = false
+    let found_desk_unfrosted = false
+    let found_desk_sheet = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == modal_id {
+            let rim_zero_prism = match st.glass_rim { .Some(r) => r.prism == 0.0, .None => false }
+            found_desk_frost = st.glass == .Surface && st.frost > 0.0 && rim_zero_prism && st.overlay && st.blocks_input
+        }
+        if nid == unfrosted_id {
+            let rim_has_prism = match st.glass_rim { .Some(r) => r.prism > 0.0, .None => false }
+            found_desk_unfrosted = st.glass == .Surface && st.frost == 0.0 && rim_has_prism && st.overlay && !st.blocks_input
+        }
+        if nid == sheet_id {
+            found_desk_sheet = st.glass == .Surface && st.frost > 0.0
+        }
+    }
+    assert found_desk_frost && found_desk_unfrosted && found_desk_sheet
+
+    // 2. Mobile mode (allow_frost = false): disables macOS-only frost across surface_style, popup_surface_style,
+    //    glass_surface, glass_bar, and glass_sheet while preserving QUAD_GLASS specular rim lighting (prism > 0).
+    let m_mob = GlassFrostProbe { preset: .LiquidGlass, dark: true, allow_frost: false, sheet_open: true }
+    scene.invalidate()
+    let _ = scene.step_outline(m_mob, mut shell, ui.OutlineText {})
+    let card_id = stage.child("content").child("card")
+    let bar_id = stage.child("content").child("bar")
+    let popup_id = stage.child("content").child("popup-surf")
+    let found_mob_modal = false
+    let found_mob_card = false
+    let found_mob_bar = false
+    let found_mob_popup = false
+    let found_mob_sheet = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        let rim_has_prism = match st.glass_rim { .Some(r) => r.prism > 0.0, .None => false }
+        if nid == modal_id { found_mob_modal = st.glass == .Surface && st.frost == 0.0 && rim_has_prism }
+        if nid == card_id { found_mob_card = st.glass == .Surface && st.frost == 0.0 && rim_has_prism }
+        if nid == bar_id { found_mob_bar = st.glass == .Surface && st.frost == 0.0 && rim_has_prism }
+        if nid == popup_id { found_mob_popup = st.glass == .Surface && st.frost == 0.0 && rim_has_prism }
+        if nid == sheet_id { found_mob_sheet = st.glass == .Surface && st.frost == 0.0 && rim_has_prism }
+    }
+    assert found_mob_modal && found_mob_card && found_mob_bar && found_mob_popup && found_mob_sheet
+
+    // Escape dismisses glass_sheet cleanly.
+    scene.input(mut m_mob, .Key { key: .Escape })
+    assert m_mob.dismissed == 1 && !m_mob.sheet_open
+
+    // 3. AAA High Contrast degradation: forces opaque flat surface (no glass, no frost) and disables window glass knobs.
+    let m_hc = GlassFrostProbe { preset: .LiquidGlass, dark: false, high_contrast: true, allow_frost: true, reduced_motion: true, rtl: true, sheet_open: true }
+    scene.invalidate()
+    let _ = scene.step_outline(m_hc, mut shell, ui.OutlineText {})
+    let found_hc_flat = false
+    let found_hc_stage_rtl = false
+    let found_hc_no_fade = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == stage { found_hc_stage_rtl = st.direction == .RightToLeft && st.gradient.is_none() }
+        if nid == card_id { found_hc_flat = st.glass == .Flat && st.frost == 0.0 && st.corners == .Rounded }
+        if nid == modal_id { found_hc_no_fade = !st.fade_enter && st.glass == .Flat && st.frost == 0.0 }
+    }
+    assert found_hc_flat && found_hc_stage_rtl && found_hc_no_fade
+
+    let hc_t = bloodlineui.core.theme_high_contrast(true).with_style(.LiquidGlass)
+    let hc_knobs = window_glass_knobs(hc_t)
+    assert hc_knobs.glass_opacity == 0.0 && hc_knobs.frost_opacity == 0.0
+    assert theme_direction(hc_t.with_rtl(true)) == .RightToLeft
+    assert theme_direction(hc_t.with_rtl(false)) == .LeftToRight
+    assert motion_pref(hc_t.with_reduced_motion(true)) == .Reduced
+    assert motion_pref(hc_t.with_reduced_motion(false)) == .Full
+}
+
+@derive(Copy)
+priv struct AllIconsProbe {
+    selected: bool = false
+    removed: bool = false
+    reduced: bool = false
+    rtl: bool = false
+}
+
+priv const ALL_GLYPHS: [IconGlyph; 64] = [
+    .ChevronRight, .ChevronDown, .ChevronLeft, .ChevronUp,
+    .Check, .Minus, .Plus, .Close,
+    .Search, .SortAsc, .SortDesc,
+    .Info, .Warning, .Error, .Success,
+    .Command, .Calendar, .Keyboard, .Split, .More, .Refresh, .Lock, .Menu,
+    .Copy, .Trash, .Edit, .Eye, .EyeOff, .Filter, .Download, .Upload,
+    .Folder, .File, .Link, .ExternalLink, .Settings, .Star, .Bell,
+    .Home, .Terminal, .Code, .Layers, .Columns, .GripVertical,
+    .Maximize, .Minimize,
+    .Compass, .Heart, .Share, .Camera, .Phone, .MapPin, .CreditCard, .Sliders,
+    .Grid, .List, .Bookmark, .Send, .Mic, .Back, .MoreVert, .Fingerprint,
+    .User, .Clock
+]
+
+impl ui.App<ProbeMsg> for AllIconsProbe {
+    fn draw(s: AllIconsProbe, mut v: ui.View<ProbeMsg>) {
+        let t = bloodlineui.core.theme(false).with_reduced_motion(s.reduced).with_rtl(s.rtl)
+        v.col("root", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_SM) }) { mut v =>
+            // Render all 64 vector icons in an 8-column grid.
+            let cols: [ui.GridTrack; 8] = [.Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }, .Fixed { pt: 24.0 }]
+            v.grid("icons", ui.Box { w: .Hug, gap: 4.0 }, cols) { mut v =>
+                for i in 0..ALL_GLYPHS.len() {
+                    icon(mut v, "g-$i", ALL_GLYPHS[i], 18.0, t.text)
+                }
+            }
+            // Media, spinner, system icon, badges, tag, avatars, progress, text_fit.
+            v.row("extras", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                system_icon(mut v, "sys", "star.fill", .Symbol, 16.0, t.accent)
+                media_image(mut v, "img-empty", 0u32, "Empty preview", ui.Size { w: 40.0, h: 40.0 }, 6.0, t)
+                media_image(mut v, "img-live", 7u32, "Live preview", ui.Size { w: 40.0, h: 40.0 }, 6.0, t)
+                spinner(mut v, "spin", 18.0, t.accent)
+                badge(mut v, "b-n", "New", .Neutral, t)
+                badge(mut v, "b-a", "Pro", .Accent, t)
+                badge(mut v, "b-s", "OK", .Success, t)
+                badge(mut v, "b-w", "Warn", .Warning, t)
+                badge(mut v, "b-d", "Err", .Danger, t)
+            }
+            v.row("chips-avatars", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                tag(mut v, "chip", "Mobile", .Accent, t, s.selected, .Some(.Select), .Some(.Remove))
+                avatar(mut v, "av", "BL", 32.0, t, true)
+                avatar_image(mut v, "av-img0", 0u32, "Ada Lovelace", 32.0, t, false)
+                avatar_image(mut v, "av-img1", 3u32, "Grace Hopper", 32.0, t, true)
+                avatar_group(mut v, "av-grp", ["Ada Lovelace", "Grace Hopper", "Alan Turing", "Linus Torvalds"], 2, 28.0, t)
+            }
+            let fitted = text_fit(mut v, "A very long mobile navigation title that must truncate cleanly", 96.0, CONTROL_FONT)
+            text(mut v, "fitted", fitted, t, Text { muted: true })
+            progress(mut v, "p-bounded", 0.65, t, 0.0, .Success)
+            progress(mut v, "p-fixed", 0.4, t, 120.0, .Warning)
+            progress_indeterminate(mut v, "p-indet", t, .Danger, 0.0)
+            progress_indeterminate(mut v, "p-indet-fixed", t, .Accent, 100.0)
+        }
+    }
+    fn on(mut s: AllIconsProbe, msg: ProbeMsg, mut _cmds: ui.Cmds<ProbeMsg>) {
+        match msg {
+            .Select => s.selected = !s.selected
+            .Remove => s.removed = true
+            .Dismiss => ()
+        }
+    }
+}
+
+test "all 64 IconGlyph variants, badges, tags, avatars, media_image, spinner, text_fit and progress render and interact" {
+    assert ALL_GLYPHS.len() == 64u64
+    let m = AllIconsProbe {}
+    let scene = ui.Scene.open<ProbeMsg>(512, 640.0, 640.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let root = ui.key("root")
+    let icons_id = root.child("icons")
+    for i in 0..64u64 {
+        let .Some(r) = scene.rect_of(icons_id.child("g-$i")) else { assert false; return }
+        assert r.w == 18.0 && r.h == 18.0
+    }
+    assert scene.rect_of(root.child("extras").child("sys")).is_some()
+    assert scene.rect_of(root.child("extras").child("img-empty")).is_some()
+    assert scene.rect_of(root.child("extras").child("img-live")).is_some()
+    assert scene.rect_of(root.child("extras").child("spin")).is_some()
+    assert scene.rect_of(root.child("chips-avatars").child("av-grp").child("overflow")).is_some()
+    assert scene.rect_of(root.child("p-bounded")).is_some()
+    assert scene.rect_of(root.child("p-indet")).is_some()
+
+    // Tag select and remove actions fire cleanly.
+    let chip = root.child("chips-avatars").child("chip")
+    scene.input(mut m, .Activate { id: chip.child("select") })
+    assert m.selected
+    scene.input(mut m, .Activate { id: chip.child("remove") })
+    assert m.removed
+
+    // Reduced motion and RTL modes render without error.
+    m.reduced = true
+    m.rtl = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(root.child("p-indet")).is_some()
+}
+
+@derive(Copy)
+priv struct BackdropProbe {
+    dismissed: u64 = 0
+}
+
+impl ui.App<ProbeMsg> for BackdropProbe {
+    fn draw(_s: BackdropProbe, mut v: ui.View<ProbeMsg>) {
+        let t = bloodlineui.core.theme(false).with_rtl(true)
+        overlay_backdrop(mut v, "modal", t, .Dismiss) { mut v =>
+            text(mut v, "body", "Inside backdrop", t)
+        }
+    }
+    fn on(mut s: BackdropProbe, msg: ProbeMsg, mut _cmds: ui.Cmds<ProbeMsg>) {
+        match msg {
+            .Dismiss => s.dismissed += 1
+            .Select | .Remove => ()
+        }
+    }
+}
+
+test "overlay_backdrop dismisses on scrim click and Escape while respecting RTL" {
+    let m = BackdropProbe {}
+    let scene = ui.Scene.open<ProbeMsg>(128, 400.0, 300.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let scrim = ui.key("modal").child("scrim")
+    assert scene.rect_of(scrim).is_some()
+    scene.input(mut m, .Activate { id: scrim })
+    assert m.dismissed == 1
+    scene.input(mut m, .Key { key: .Escape })
+    assert m.dismissed == 2
+}

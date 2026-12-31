@@ -1,0 +1,168 @@
+namespace bloodlineui.ui_base
+
+/// Shared control font for single-line native controls.
+pub const CONTROL_FONT: ui.Font = ui.Font { size_pt: bloodlineui.core.BODY_SIZE, face: ui.FACE_MEDIUM }
+
+/// Text typography and wrapping; secondary text remains a legible foreground.
+@derive(Copy)
+pub struct Text {
+    pub size: f32 = bloodlineui.core.BODY_SIZE
+    pub muted: bool = false
+    pub strong: bool = false
+    pub mono: bool = false
+    pub fill: bool = false
+    pub ink: Option<u32> = .None
+}
+
+pub fn text<Msg>(mut v: ui.View<Msg>, key: str, value: str, t: bloodlineui.core.Theme, style: Text = Text {}) {
+    let rgb = style.ink ?? (if style.muted { t.muted } else { t.text })
+    let face = if style.mono { ui.FACE_MONO } else if style.strong { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }
+    v.text_box(key, value, if style.fill { .Fill } else { .Hug }, .Hug,
+        v.style(ui.Style { color: .Some(color(rgb)), font: ui.Font { size_pt: style.size, face } }))
+}
+
+/// Grapheme-safe truncation to fit a proportional font within max_width logical points.
+pub fn text_fit<Msg>(mut v: ui.View<Msg>, text: str, max_width: f32, font: ui.Font) -> str {
+    if !max_width.is_finite() || max_width <= 0.0 || text.is_empty() { return "" }
+    if v.measure_text(text, font) <= max_width { return text.clone() }
+    let ellipsis = "…"
+    if v.measure_text(ellipsis, font) > max_width { return "" }
+    let bounds: Vec<u64> = [0u64]
+    let pos = 0u64
+    let n = text.len()
+    while pos < n {
+        let next = std.text.next_grapheme(text, pos)
+        if next <= pos { break }
+        bounds.push(next)
+        pos = next
+    }
+    let lo = 0u64
+    let hi = bounds.len() - 1
+    while lo < hi {
+        let mid = lo + (hi - lo + 1) / 2
+        let b = std.text.Builder.with_capacity(bounds[mid] + ellipsis.len())
+        b.push_str_range(text, 0, bounds[mid])
+        b.push_str(ellipsis)
+        let candidate = b.finish()
+        if v.measure_text(candidate, font) <= max_width {
+            lo = mid
+        } else {
+            hi = mid - 1
+        }
+    }
+    let out = std.text.Builder.with_capacity(bounds[lo] + ellipsis.len())
+    out.push_str_range(text, 0, bounds[lo])
+    out.push_str(ellipsis)
+    out.finish()
+}
+
+/// A numeric column keeps the units in the same position as its values change.
+pub fn number<Msg>(mut v: ui.View<Msg>, key: str, value: str, size: f32, ink: u32, width: ui.Sizing) {
+    v.text_box(key, value, width, .Hug, v.style(ui.Style {
+        color: .Some(color(ink)), text_align: .Some(.Right),
+        font: ui.Font { size_pt: if size > 0.0 { size } else { bloodlineui.core.BODY_SIZE }, face: ui.FACE_MONO }
+    }))
+}
+
+/// Heading levels are semantic rather than decorative eyebrow text.
+pub fn heading<Msg>(mut v: ui.View<Msg>, key: str, value: str, t: bloodlineui.core.Theme, size: f32) {
+    text(mut v, key, value, t, Text { size, strong: true, fill: true })
+    v.describe_heading()
+}
+
+/// A single hairline used only for structural separation.
+pub fn divider<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, vertical: bool) {
+    v.rect(key, ui.Box { w: if vertical { .Fixed { pt: 1.0 } } else { .Fill },
+        h: if vertical { .Fill } else { .Fixed { pt: 1.0 } }, style: v.style(ui.Style { bg: .Some(color(t.border)) }) })
+    v.decorative()
+}
+
+/// Semantic fill tone for bounded and indeterminate progress bars.
+@derive(Copy, Eq)
+pub enum ProgressTone { Accent, Success, Warning, Danger }
+
+priv fn progress_tone_rgb(t: bloodlineui.core.Theme, tone: ProgressTone) -> u32 {
+    match tone {
+        .Accent => t.accent
+        .Success => t.success
+        .Warning => t.warning
+        .Danger => t.danger
+    }
+}
+
+/// Directly observed bounded progress; callers supply a real fraction, never a made-up percentage.
+/// Pass width <= 0.0 (the default) to fill the container width responsively.
+pub fn progress<Msg>(mut v: ui.View<Msg>, key: str, fraction: f32, t: bloodlineui.core.Theme, width: f32 = 0.0, tone: ProgressTone = .Accent) {
+    let f = if fraction.is_finite() { std.f32.max(0.0, std.f32.min(1.0, fraction)) } else { 0.0 }
+    let fixed = width.is_finite() && width > 0.0
+    let fill_rgb = progress_tone_rgb(t, tone)
+    let track_style = v.style(ui.Style { bg: .Some(color(t.border)), radius: 3.0, clip_children: true })
+    let fill_style = v.style(ui.Style { bg: .Some(color(fill_rgb)), radius: 3.0 })
+    if fixed {
+        v.row(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 6.0 }, style: track_style }) { mut v =>
+            v.rect("completed", ui.Box { w: .Fixed { pt: width * f }, h: .Fill, style: fill_style })
+        }
+    } else if f <= 0.0 {
+        v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: 6.0 }, style: track_style }) { mut v =>
+            v.rect("completed", ui.Box { w: .Fixed { pt: 0.0 }, h: .Fill, style: fill_style })
+        }
+    } else if f >= 1.0 {
+        v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: 6.0 }, style: track_style }) { mut v =>
+            v.rect("completed", ui.Box { w: .Fill, h: .Fill, style: fill_style })
+        }
+    } else {
+        let cols: [ui.GridTrack; 2] = [.Fr { n: f }, .Fr { n: 1.0 - f }]
+        v.grid(key, ui.Box { w: .Fill, h: .Fixed { pt: 6.0 }, style: track_style }, cols) { mut v =>
+            v.rect("completed", ui.Box { w: .Fill, h: .Fill, style: fill_style })
+        }
+    }
+    v.describe(0, "${(f * 100.0).round().to_u64()}%")
+    v.describe_range(f, 0.0, 1.0)
+}
+
+/// Indeterminate progress bar using GPU Drift.Slide (fixed width) or Drift.Breathe (.Fill width),
+/// falling back to a calm static bar under reduced motion; never fabricates a percentage.
+pub fn progress_indeterminate<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, tone: ProgressTone = .Accent, width: f32 = 0.0) {
+    let fixed = width.is_finite() && width > 0.0
+    let fill_rgb = progress_tone_rgb(t, tone)
+    let track_style = v.style(ui.Style { bg: .Some(color(t.border)), radius: 3.0, clip_children: true })
+    let track_w: ui.Sizing = if fixed { .Fixed { pt: width } } else { .Fill }
+    if t.is_reduced_motion() {
+        let cols: [ui.GridTrack; 3] = [.Fr { n: 0.3 }, .Fr { n: 0.4 }, .Fr { n: 0.3 }]
+        let fill_style = v.style(ui.Style { bg: .Some(color(fill_rgb)), radius: 3.0 })
+        v.grid(key, ui.Box { w: track_w, h: .Fixed { pt: 6.0 }, style: track_style }, cols) { mut v =>
+            v.spacer("lead", .Fill, .Fill)
+            v.rect("bar", ui.Box { w: .Fill, h: .Fill, style: fill_style })
+            v.spacer("tail", .Fill, .Fill)
+        }
+    } else if fixed {
+        let ink = color(fill_rgb)
+        v.stack(key, ui.Box { w: track_w, h: .Fixed { pt: 6.0 }, style: track_style }) { mut v =>
+            v.canvas("bar", ui.Size { w: width, h: 6.0 }) { mut ctx, _ =>
+                let w = ctx.bounds.w
+                let y = ctx.bounds.h * 0.5
+                let inset = std.f32.min(3.0, w * 0.25)
+                let slide = ui.canvas.StrokeStyle {
+                    width: 6.0, ink, s0: 0.0, s1: 0.35, caps: ui.CAP_ROUND,
+                    drift: .Slide { period_ns: 1_400_000_000u64 }
+                }
+                ctx.line(ui.canvas.Pt.new(inset, y), ui.canvas.Pt.new(std.f32.max(inset, w - inset), y), slide)
+            }
+        }
+    } else {
+        let span = std.f32.max(48.0, v.vp().w)
+        let ink = color(fill_rgb)
+        v.stack(key, ui.Box { w: .Fill, h: .Fixed { pt: 6.0 }, style: track_style }) { mut v =>
+            v.canvas("bar", ui.Size { w: span, h: 6.0 }) { mut ctx, _ =>
+                let y = ctx.bounds.h * 0.5
+                let pulse = ui.canvas.StrokeStyle {
+                    width: 6.0, ink, s0: 0.0, s1: 1.0, caps: ui.CAP_ROUND,
+                    drift: .Breathe { period_ns: 1_500_000_000u64, low: 0.32 }
+                }
+                ctx.line(ui.canvas.Pt.new(0.0, y), ui.canvas.Pt.new(ctx.bounds.w, y), pulse)
+            }
+        }
+    }
+    v.describe(0, bloodlineui.core.tr(t, "In progress", "进行中"))
+    v.describe_live_polite()
+}
