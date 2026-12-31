@@ -1,0 +1,456 @@
+namespace studio_mobile
+
+// Showcase scenes for all 12 Tablet & Foldable Adaptive Layouts designs
+// matching docs/mobile_patterns/tablet.json.
+
+priv fn sm_tb_nav_items(t: bloodlineui.core.Theme) -> [bloodlineui.mobile.TabletNavItem; 4] {
+    [
+        bloodlineui.mobile.TabletNavItem { id: "nav-home", label: bloodlineui.core.tr(t, "Home", "首页"), icon: .Home },
+        bloodlineui.mobile.TabletNavItem { id: "nav-inbox", label: bloodlineui.core.tr(t, "Inbox", "收件箱"), icon: .Send, badge: "4" },
+        bloodlineui.mobile.TabletNavItem { id: "nav-explore", label: bloodlineui.core.tr(t, "Explore", "发现"), icon: .Compass },
+        bloodlineui.mobile.TabletNavItem { id: "nav-settings", label: bloodlineui.core.tr(t, "Settings", "设置"), icon: .Settings }
+    ]
+}
+
+priv fn sm_tb_dock_from_u64(i: u64) -> bloodlineui.mobile.TabletDockPosition {
+    let m = i % 4u64
+    if m == 1u64 { .Leading }
+    else if m == 2u64 { .Top }
+    else if m == 3u64 { .Trailing }
+    else { .Bottom }
+}
+
+priv fn sm_tb_posture_from_u64(i: u64) -> bloodlineui.mobile.FoldablePosture {
+    let m = i % 3u64
+    if m == 1u64 { .Tabletop }
+    else if m == 2u64 { .Flat }
+    else { .Book }
+}
+
+priv fn draw_tablet_scene(s: Model, mut v: ui.View<Msg>) -> bool {
+    let t = s.theme
+    let env = s.env
+    let nav_items = sm_tb_nav_items(t)
+
+    if s.scene == "mobile:tab-nav-rail" {
+        let active_lbl = nav_items[std.num.min(s.choice, 3u64)].label.clone()
+        bloodlineui.mobile.tablet_nav_rail(mut v, "tb-nav-rail", nav_items, t, env,
+            bloodlineui.mobile.TabletNavRailSpec {
+                selected: s.choice,
+                fab_label: bloodlineui.core.tr(t, "Compose", "新建"),
+                fab_icon: .Some(.Edit)
+            },
+            { i => .Choose(i) },
+            .Some(.Action("rail-fab"))
+        ) { mut v =>
+            bloodlineui.mobile.mobile_card_surface(mut v, "body", t, env, ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                bloodlineui.mobile.mobile_heading(mut v, "hd", active_lbl, t, env, bloodlineui.core.TITLE_SIZE)
+                bloodlineui.mobile.mobile_caption(mut v, "cap",
+                    bloodlineui.core.tr(t, "Leading >=72pt tablet navigation rail with top FAB slot; degrades automatically to bottom tab bar on Phone.", "平板端左侧 >=72pt 紧凑图标导航轨，顶部预留主创作按钮；手机端自动降级为底栏。"),
+                    t, env, true)
+                bloodlineui.mobile.status_pill(mut v, "ff",
+                    if env.is_tablet() { bloodlineui.core.tr(t, "Tablet Rail Active", "平板侧轨生效") } else { bloodlineui.core.tr(t, "Phone Bottom Bar Fallback", "手机底栏回退") },
+                    .Accent, t, env, .Some(.Columns))
+            }
+        }
+        return true
+    }
+
+    if s.scene == "mobile:tab-nav-rail-extended" {
+        let active_lbl = nav_items[std.num.min(s.choice, 3u64)].label.clone()
+        bloodlineui.mobile.tablet_nav_rail_extended(mut v, "tb-nav-rail-ext", nav_items, t, env,
+            bloodlineui.mobile.TabletNavRailExtendedSpec {
+                title: bloodlineui.core.tr(t, "Workspace", "工作区"),
+                selected: s.choice,
+                expanded: !s.flags[0],
+                fab_label: bloodlineui.core.tr(t, "New Note", "新建笔记"),
+                fab_icon: .Some(.Plus)
+            },
+            { i => .Choose(i) },
+            .ToggleFlag(0u64),
+            .Some(.Action("ext-fab"))
+        ) { mut v =>
+            bloodlineui.mobile.mobile_card_surface(mut v, "body", t, env, ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                bloodlineui.mobile.mobile_heading(mut v, "hd", active_lbl, t, env, bloodlineui.core.TITLE_SIZE)
+                bloodlineui.mobile.mobile_caption(mut v, "cap",
+                    bloodlineui.core.tr(t, "Tap the top-left rail toggle to expand or collapse destination labels and unread counts.", "点击左上角按钮可在紧凑图标轨与展开文字标签态之间平滑切换。"),
+                    t, env, true)
+            }
+        }
+        return true
+    }
+
+    if s.scene == "mobile:tab-floating-tab-bar" {
+        let active_lbl = nav_items[std.num.min(s.choice, 3u64)].label.clone()
+        bloodlineui.mobile.tablet_floating_tab_bar(mut v, "tb-floating-tab", nav_items, t, env,
+            bloodlineui.mobile.TabletFloatingTabSpec {
+                selected: s.choice,
+                sidebar_morphed: s.flags[0],
+                show_morph_toggle: true
+            },
+            { i => .Choose(i) },
+            .ToggleFlag(0u64)
+        ) { mut v =>
+            bloodlineui.mobile.mobile_card_surface(mut v, "reading", t, env, ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                bloodlineui.mobile.mobile_heading(mut v, "hd", active_lbl, t, env, bloodlineui.core.TITLE_SIZE)
+                bloodlineui.mobile.mobile_caption(mut v, "cap",
+                    bloodlineui.core.tr(t, "iPadOS-style centered floating pill strip preserving full-width reading, with one-tap morph into a sidebar.", "平板顶部居中悬浮胶囊栏兼顾全幅阅读，支持一键切换为常驻侧边栏。"),
+                    t, env, true)
+            }
+        }
+        return true
+    }
+
+    if s.scene == "mobile:tab-master-detail" {
+        let items: [bloodlineui.mobile.TabletMasterItem; 4] = [
+            bloodlineui.mobile.TabletMasterItem {
+                id: "mi0",
+                title: bloodlineui.core.tr(t, "Q3 Mobile Architecture", "Q3 移动端架构方案"),
+                subtitle: bloodlineui.core.tr(t, "Updated 2h ago · 12 pages", "2 小时前更新 · 12 页"),
+                meta: "14:10",
+                badge: "3",
+                icon: .Some(.File)
+            },
+            bloodlineui.mobile.TabletMasterItem {
+                id: "mi1",
+                title: bloodlineui.core.tr(t, "WCAG AAA Contrast Matrix", "WCAG AAA 对比度矩阵"),
+                subtitle: bloodlineui.core.tr(t, "Verified 330 color pairs", "已验证 330 组色彩对比"),
+                meta: "11:40",
+                icon: .Some(.Layers)
+            },
+            bloodlineui.mobile.TabletMasterItem {
+                id: "mi2",
+                title: bloodlineui.core.tr(t, "Touch Ergonomics Guide", "触控人体工学规范"),
+                subtitle: bloodlineui.core.tr(t, "44pt iOS / 48dp Android", "iOS 44pt / Android 48dp"),
+                meta: "09:15",
+                icon: .Some(.Sliders)
+            },
+            bloodlineui.mobile.TabletMasterItem {
+                id: "mi3",
+                title: bloodlineui.core.tr(t, "Foldable Posture Spec", "折叠屏多形态规范"),
+                subtitle: bloodlineui.core.tr(t, "Book, Tabletop & Flat", "书本、桌面与展开态"),
+                meta: bloodlineui.core.tr(t, "Mon", "周一"),
+                icon: .Some(.Split)
+            }
+        ]
+        let sel = std.num.min(s.choice, 3u64)
+        let active_title = items[sel].title.clone()
+        let active_sub = items[sel].subtitle.clone()
+        bloodlineui.mobile.tablet_master_detail(mut v, "tb-master-detail", items, t, env,
+            bloodlineui.mobile.TabletMasterDetailSpec {
+                master_title: bloodlineui.core.tr(t, "Documents", "文档列表"),
+                selected: sel,
+                showing_detail_on_phone: s.flags[0]
+            },
+            { i => .Choose(i) },
+            .Some(.SetFlag(0u64, false))
+        ) { mut v =>
+            bloodlineui.mobile.mobile_card_surface(mut v, "doc-card", t, env, ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                bloodlineui.mobile.mobile_heading(mut v, "title", active_title, t, env, bloodlineui.core.TITLE_SIZE)
+                bloodlineui.mobile.mobile_caption(mut v, "sub", active_sub, t, env, true)
+                bloodlineui.mobile.mobile_divider(mut v, "div", t)
+                bloodlineui.mobile.mobile_text(mut v, "body",
+                    bloodlineui.core.tr(t, "Driven by compute_tablet_split: renders two side-by-side panes on Tablet and collapses cleanly to single-column navigation on Phone.", "由 compute_tablet_split 驱动：平板端双栏并列展示，手机端自动退化为单栏列表/详情推入浏览。"),
+                    t, env, bloodlineui.mobile.MobileTextSpec { fill: true })
+            }
+        }
+        return true
+    }
+
+    if s.scene == "mobile:tab-mail-split" {
+        let mails: [bloodlineui.mobile.TabletMailItem; 3] = [
+            bloodlineui.mobile.TabletMailItem {
+                id: "ml0",
+                sender: bloodlineui.core.tr(t, "Elena Rostova", "艾琳娜"),
+                subject: bloodlineui.core.tr(t, "BloodlineUI Mobile 0.1 Sign-off", "BloodlineUI 移动版 0.1 验收确认"),
+                snippet: bloodlineui.core.tr(t, "All 89 mobile patterns pass native Metal & AAA checks.", "全部 89 个移动场景组件已通过原生 Metal 与 AAA 校验。"),
+                timestamp: "10:15",
+                body: bloodlineui.core.tr(t, "All 89 mobile patterns across Navigation, Forms, Collections, Overlays, Workflows, and Tablet/Foldable passed zero-frost, zero-hover, and 44pt/48dp touch-target verification.", "覆盖导航、表单、集合、浮层、工作流与平板折叠屏的 89 个原生移动组件，已全部通过无霜、无悬停与 44pt/48dp 触控热区验收。"),
+                unread: true,
+                flagged: s.flags[0]
+            },
+            bloodlineui.mobile.TabletMailItem {
+                id: "ml1",
+                sender: bloodlineui.core.tr(t, "Release Pipeline", "发布流水线"),
+                subject: bloodlineui.core.tr(t, "iOS Simulator & Android NDK ABI Ready", "iOS 模拟器与 Android NDK 桥接就绪"),
+                snippet: bloodlineui.core.tr(t, "Staticlib & JNI headers verified cleanly.", "静态库与 JNI 头文件已通过校验。"),
+                timestamp: "08:40",
+                body: bloodlineui.core.tr(t, "Both ios-sim-arm64 and android-arm64 host templates compile with zero warnings.", "iOS 模拟器与 Android ARM64 原生宿主工程均已零告警编译通过。"),
+                unread: false,
+                flagged: s.flags[1]
+            },
+            bloodlineui.mobile.TabletMailItem {
+                id: "ml2",
+                sender: bloodlineui.core.tr(t, "Maya Lin", "林妙"),
+                subject: bloodlineui.core.tr(t, "RTL & Dynamic Type Audit Notes", "RTL 与动态字号审计记录"),
+                snippet: bloodlineui.core.tr(t, "Mirrored icons and 2.0x text scaling verified.", "镜像图标与 2.0x 字号缩放均已确认无截断。"),
+                timestamp: bloodlineui.core.tr(t, "Yesterday", "昨天"),
+                body: bloodlineui.core.tr(t, "Directional chevrons, swipe drawers, and split dividers mirror cleanly under RightToLeft.", "所有方向箭头、滑动抽屉与分栏线均在 RTL 模式下正确镜像。")
+            }
+        ]
+        bloodlineui.mobile.tablet_mail_split(mut v, "tb-mail-split", mails, t, env,
+            bloodlineui.mobile.TabletMailSplitSpec {
+                selected: s.choice,
+                showing_reader_on_phone: s.flags[2]
+            },
+            { i => .Choose(i) },
+            .Action("reply"),
+            .Action("archive"),
+            .ToggleFlag(0u64),
+            .Some(.SetFlag(2u64, false))
+        )
+        return true
+    }
+
+    if s.scene == "mobile:tab-settings-split" {
+        let cats: [bloodlineui.mobile.TabletSettingsCategory; 3] = [
+            bloodlineui.mobile.TabletSettingsCategory { id: "sc0", title: bloodlineui.core.tr(t, "Display", "显示与亮度"), subtitle: bloodlineui.core.tr(t, "Theme & scale", "主题与缩放"), icon: .Eye },
+            bloodlineui.mobile.TabletSettingsCategory { id: "sc1", title: bloodlineui.core.tr(t, "Privacy", "隐私与安全"), subtitle: bloodlineui.core.tr(t, "Biometrics", "生物识别"), icon: .Lock },
+            bloodlineui.mobile.TabletSettingsCategory { id: "sc2", title: bloodlineui.core.tr(t, "Notifications", "通知提醒"), subtitle: bloodlineui.core.tr(t, "Alerts & badges", "横幅与角标"), icon: .Bell }
+        ]
+        let rows: [bloodlineui.mobile.TabletSettingsRow; 3] = [
+            bloodlineui.mobile.TabletSettingsRow {
+                id: "sr0",
+                title: bloodlineui.core.tr(t, "Adaptive True Tone", "自适应原彩显示"),
+                subtitle: bloodlineui.core.tr(t, "Match ambient lighting automatically", "根据环境光线自动微调色温"),
+                checked: !s.flags[0],
+                kind: .Toggle
+            },
+            bloodlineui.mobile.TabletSettingsRow {
+                id: "sr1",
+                title: bloodlineui.core.tr(t, "Dynamic Text Size", "动态字体大小"),
+                subtitle: bloodlineui.core.tr(t, "Applies to all mobile surfaces", "全局生效于所有移动端文本"),
+                value: "100%",
+                kind: .Value
+            },
+            bloodlineui.mobile.TabletSettingsRow {
+                id: "sr2",
+                title: bloodlineui.core.tr(t, "Reset Display Preferences", "恢复默认显示设置"),
+                kind: .Action
+            }
+        ]
+        bloodlineui.mobile.tablet_settings_split(mut v, "tb-settings-split", cats, rows, t, env,
+            bloodlineui.mobile.TabletSettingsSplitSpec {
+                selected_category: s.choice
+            },
+            { i => .Choose(i) },
+            { i => if i == 0u64 { .ToggleFlag(0u64) } else { .Action("pref:$i") } }
+        )
+        return true
+    }
+
+    if s.scene == "mobile:tab-three-column" {
+        bloodlineui.mobile.tablet_three_column(mut v, "tb-three-col", t, env,
+            bloodlineui.mobile.TabletThreeColSpec {
+                sidebar_title: bloodlineui.core.tr(t, "Folders", "文件夹"),
+                list_title: bloodlineui.core.tr(t, "Notes", "笔记列表"),
+                detail_title: bloodlineui.core.tr(t, "Inspector", "详情预览"),
+                show_sidebar_on_phone: !s.flags[0]
+            },
+            { mut v =>
+                bloodlineui.mobile.list_row(mut v, "f0", t, env, bloodlineui.mobile.ListRowSpec {
+                    title: bloodlineui.core.tr(t, "All Notes", "全部笔记"),
+                    badge_label: "24", badge_tone: .Accent, leading_icon: .Some(.Folder), selected: s.choice == 0u64
+                }, .Some(.Choose(0u64)))
+                bloodlineui.mobile.list_row(mut v, "f1", t, env, bloodlineui.mobile.ListRowSpec {
+                    title: bloodlineui.core.tr(t, "Pinned", "已置顶"),
+                    badge_label: "5", leading_icon: .Some(.Star), selected: s.choice == 1u64
+                }, .Some(.Choose(1u64)))
+            },
+            { mut v =>
+                bloodlineui.mobile.list_row(mut v, "n0", t, env, bloodlineui.mobile.ListRowSpec {
+                    title: bloodlineui.core.tr(t, "Release Checklist", "发布检查清单"),
+                    subtitle: bloodlineui.core.tr(t, "Updated 10m ago", "10 分钟前更新"),
+                    selected: s.secondary == 0u64
+                }, .Some(.ChooseSecondary(0u64)))
+                bloodlineui.mobile.list_row(mut v, "n1", t, env, bloodlineui.mobile.ListRowSpec {
+                    title: bloodlineui.core.tr(t, "Tablet Split Metrics", "平板分栏指标"),
+                    subtitle: bloodlineui.core.tr(t, "960pt 3-col / 600pt 2-col", "960pt 三栏 / 600pt 两栏"),
+                    selected: s.secondary == 1u64
+                }, .Some(.ChooseSecondary(1u64)))
+            },
+            { mut v =>
+                bloodlineui.mobile.mobile_card_surface(mut v, "det", t, env, ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                    bloodlineui.mobile.mobile_heading(mut v, "hd", bloodlineui.core.tr(t, "Three-Column Workspace", "三栏自适应工作区"), t, env)
+                    bloodlineui.mobile.mobile_caption(mut v, "cap",
+                        bloodlineui.core.tr(t, "Expands to 3 columns >= 960pt (iPad landscape), degrades gracefully to 2 columns in portrait, and 1 column on Phone.", "横屏 >=960pt 自动展开三栏，竖屏平板优雅退化为两栏，手机端单栏呈现。"),
+                        t, env, true)
+                }
+            }
+        )
+        return true
+    }
+
+    if s.scene == "mobile:tab-inspector-split" {
+        let props: [bloodlineui.mobile.TabletInspectorProp; 3] = [
+            bloodlineui.mobile.TabletInspectorProp {
+                id: "ip0",
+                label: bloodlineui.core.tr(t, "Snap to Grid", "吸附网格"),
+                toggled: !s.flags[1],
+                is_toggle: true
+            },
+            bloodlineui.mobile.TabletInspectorProp {
+                id: "ip1",
+                label: bloodlineui.core.tr(t, "Corner Radius", "圆角半径"),
+                value: "14 pt"
+            },
+            bloodlineui.mobile.TabletInspectorProp {
+                id: "ip2",
+                label: bloodlineui.core.tr(t, "Surface Optics", "表面材质"),
+                value: bloodlineui.core.tr(t, "QUAD_GLASS", "无霜玻璃")
+            }
+        ]
+        bloodlineui.mobile.tablet_inspector_split(mut v, "tb-inspector-split", props, t, env,
+            bloodlineui.mobile.TabletInspectorSplitSpec {
+                document_title: bloodlineui.core.tr(t, "Poster_Layout.blood", "海报布局.blood"),
+                inspector_open: s.flags[0]
+            },
+            .ToggleFlag(0u64),
+            { i => if i == 0u64 { .ToggleFlag(1u64) } else { .Action("prop:$i") } }
+        ) { mut v =>
+            bloodlineui.mobile.mobile_card_surface(mut v, "canvas", t, env, ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                bloodlineui.mobile.mobile_heading(mut v, "hd", bloodlineui.core.tr(t, "Primary Document Canvas", "主文档编辑画布"), t, env)
+                bloodlineui.mobile.mobile_caption(mut v, "cap",
+                    bloodlineui.core.tr(t, "Tap the top-right sliders icon to collapse or reveal the trailing property inspector.", "点击右上角属性图标可随时折叠或展开右侧检查器面板。"),
+                    t, env, true)
+            }
+        }
+        return true
+    }
+
+    if s.scene == "mobile:tab-canvas-toolbar" {
+        let tools: [bloodlineui.mobile.TabletCanvasTool; 4] = [
+            bloodlineui.mobile.TabletCanvasTool { id: "ct0", label: bloodlineui.core.tr(t, "Pen", "画笔"), icon: .Edit },
+            bloodlineui.mobile.TabletCanvasTool { id: "ct1", label: bloodlineui.core.tr(t, "Layers", "图层"), icon: .Layers },
+            bloodlineui.mobile.TabletCanvasTool { id: "ct2", label: bloodlineui.core.tr(t, "Adjust", "调色"), icon: .Sliders },
+            bloodlineui.mobile.TabletCanvasTool { id: "ct3", label: bloodlineui.core.tr(t, "Grid", "网格"), icon: .Grid }
+        ]
+        let zoom_pct = std.num.max(50u64, std.num.min(200u64, (100i64 + (s.count - 2i64) * 25i64).to_u64()))
+        bloodlineui.mobile.tablet_canvas_toolbar(mut v, "tb-canvas-toolbar", tools, t, env,
+            bloodlineui.mobile.TabletCanvasToolbarSpec {
+                active_tool: s.choice,
+                dock: sm_tb_dock_from_u64(s.secondary),
+                zoom_percent: zoom_pct,
+                can_undo: true,
+                can_redo: s.flags[0]
+            },
+            { i => .Choose(i) },
+            .ToggleFlag(0u64),
+            .ToggleFlag(0u64),
+            .SetCount(2i64),
+            .ChooseSecondary((s.secondary + 1u64) % 4u64)
+        ) { mut v =>
+            bloodlineui.mobile.mobile_card_surface(mut v, "artboard", t, env, ui.Box {
+                w: .Fill, h: .Fill, align: .Center, justify: .Center
+            }) { mut v =>
+                bloodlineui.mobile.mobile_heading(mut v, "hd", bloodlineui.core.tr(t, "Full-Bleed Annotation Canvas", "全画幅创作与标注画布"), t, env)
+                bloodlineui.mobile.mobile_caption(mut v, "cap",
+                    bloodlineui.core.tr(t, "Repositionable QUAD_GLASS floating tool dock with zoom reset and undo/redo pills.", "支持四边停靠切换的无霜玻璃悬浮工具坞，配缩放重置与撤销/重做胶囊。"),
+                    t, env, true)
+            }
+        }
+        return true
+    }
+
+    if s.scene == "mobile:tab-centered-sheet" {
+        bloodlineui.mobile.tablet_centered_sheet(mut v, "tb-centered-sheet", t, env,
+            bloodlineui.mobile.TabletCenteredSheetSpec {
+                title: bloodlineui.core.tr(t, "Create Shared Workspace", "新建协作工作区"),
+                subtitle: bloodlineui.core.tr(t, "Promotes from Phone bottom sheet to bounded centered modal card on Tablet.", "手机端底部抽屉在平板宽屏自动升格为限宽居中卡片浮层。"),
+                open: s.flags[0],
+                primary_label: bloodlineui.core.tr(t, "Create", "创建")
+            },
+            .ToggleFlag(0u64),
+            .Some(.Action("create-workspace"))
+        ) { mut v =>
+            bloodlineui.mobile.touch_field_box(mut v, "ws-name", s.text.clone(), t, env,
+                bloodlineui.mobile.TouchFieldSpec {
+                    label: bloodlineui.core.tr(t, "Workspace name", "工作区名称"),
+                    placeholder: bloodlineui.core.tr(t, "e.g. Mobile Design System", "例如：移动端设计系统")
+                },
+                { move q => .SetText(move q) }
+            )
+            bloodlineui.mobile.touch_switch(mut v, "ws-sync",
+                bloodlineui.core.tr(t, "Enable offline sync", "开启离线自动同步"),
+                !s.flags[1], t, env, .ToggleFlag(1u64))
+        }
+        return true
+    }
+
+    if s.scene == "mobile:tab-anchored-popover" {
+        let actions: [bloodlineui.mobile.TabletPopoverAction; 4] = [
+            bloodlineui.mobile.TabletPopoverAction {
+                id: "pa0",
+                label: bloodlineui.core.tr(t, "Share Link", "分享链接"),
+                detail: bloodlineui.core.tr(t, "Anyone with link can view", "持链接可查看"),
+                icon: .Some(.Share),
+                selected: s.choice == 0u64
+            },
+            bloodlineui.mobile.TabletPopoverAction {
+                id: "pa1",
+                label: bloodlineui.core.tr(t, "Duplicate Page", "创建副本"),
+                icon: .Some(.Copy),
+                selected: s.choice == 1u64
+            },
+            bloodlineui.mobile.TabletPopoverAction {
+                id: "pa2",
+                label: bloodlineui.core.tr(t, "Export PDF", "导出 PDF"),
+                icon: .Some(.Download),
+                selected: s.choice == 2u64
+            },
+            bloodlineui.mobile.TabletPopoverAction {
+                id: "pa3",
+                label: bloodlineui.core.tr(t, "Move to Trash", "移到废纸篓"),
+                icon: .Some(.Trash),
+                destructive: true
+            }
+        ]
+        bloodlineui.mobile.tablet_anchored_popover(mut v, "tb-anchored-popover", actions, t, env,
+            bloodlineui.mobile.TabletAnchoredPopoverSpec {
+                title: bloodlineui.core.tr(t, "Document Actions", "文档快捷操作"),
+                open: s.flags[0],
+                anchor: .TopEnd
+            },
+            { i => .Choose(i) },
+            .ToggleFlag(0u64)
+        )
+        return true
+    }
+
+    if s.scene == "mobile:tab-foldable-hinge-split" {
+        let posture = sm_tb_posture_from_u64(s.choice)
+        let posture_lbl = match posture {
+            .Book => bloodlineui.core.tr(t, "Book Posture", "书本分屏态")
+            .Tabletop => bloodlineui.core.tr(t, "Tabletop Posture", "桌面弯折态")
+            .Flat => bloodlineui.core.tr(t, "Flat Unfolded", "完全展开态")
+        }
+        bloodlineui.mobile.foldable_hinge_split(mut v, "tb-foldable-hinge", t, env,
+            bloodlineui.mobile.FoldableHingeSplitSpec {
+                hinge_width: 24.0,
+                posture,
+                show_hinge_guide: true,
+                leading_label: bloodlineui.core.tr(t, "Preview Viewport", "内容预览区"),
+                trailing_label: bloodlineui.core.tr(t, "Touch Controls", "触控操控区")
+            },
+            { mut v =>
+                bloodlineui.mobile.status_pill(mut v, "posture-pill", posture_lbl, .Accent, t, env, .Some(.Split))
+                bloodlineui.mobile.mobile_heading(mut v, "media-hd", bloodlineui.core.tr(t, "Hinge-Safe Media Pane", "折痕避让媒体画布"), t, env)
+                bloodlineui.mobile.mobile_caption(mut v, "media-cap",
+                    bloodlineui.core.tr(t, "No interactive control ever crosses the 24dp center hinge seam.", "所有交互控件严格分布在中央 24dp 折痕带两侧，杜绝跨折痕误触。"),
+                    t, env, true)
+            },
+            { mut v =>
+                bloodlineui.mobile.touch_button(mut v, "cycle-posture",
+                    bloodlineui.core.tr(t, "Cycle Posture (Book / Tabletop / Flat)", "切换折叠形态（书本 / 桌面 / 展开）"),
+                    t, env, bloodlineui.mobile.TouchButtonSpec { kind: .Primary, size: .Md, full: true, leading_icon: .Some(.Split) },
+                    .Choose((s.choice + 1u64) % 3u64))
+                bloodlineui.mobile.touch_switch(mut v, "hinge-lock",
+                    bloodlineui.core.tr(t, "Keep controls clear of hinge", "锁定控件避让中轴折痕"),
+                    !s.flags[0], t, env, .ToggleFlag(0u64))
+            }
+        )
+        return true
+    }
+
+    false
+}

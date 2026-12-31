@@ -1,0 +1,268 @@
+namespace studio_mobile
+
+// Interactive Studio Mobile scenes for Category 4: Overlays (14 designs).
+
+priv fn overlay_reopen_card(s: Model, mut v: ui.View<Msg>, title: str, btn: str, move msg: Msg) {
+    let t = s.theme
+    let env = s.env
+    bloodlineui.mobile.empty_card(mut v, "reopen", .Layers, title,
+        bloodlineui.core.tr(t, "Overlay dismissed. Tap below to present it again.", "浮层已收起，点击下方按钮可再次弹出。"),
+        t, env, btn, .Some(move msg))
+}
+
+priv fn draw_overlays_scene(s: Model, mut v: ui.View<Msg>) -> bool {
+    let t = s.theme
+    let env = s.env
+
+    if s.scene == "mobile:ovl-sheet-half-full" {
+        if !s.sheet_state.is_visible() {
+            overlay_reopen_card(s, mut v, bloodlineui.core.tr(t, "Bottom Sheet Closed", "底部抽屉已收起"), bloodlineui.core.tr(t, "Open Half Sheet", "重新打开抽屉"), .SetSheetDetent(.Half))
+            return true
+        }
+        bloodlineui.mobile.sheet_detent_half_full(mut v, "scene",
+            bloodlineui.core.tr(t, "Route Summary", "行程概览"),
+            bloodlineui.core.tr(t, "3 stops · 24 min · Tap handle to cycle detent", "3 站 · 24 分钟 · 点击顶部拖柄切换档位"),
+            s.sheet_state, t, env, .NextSheetDetent, { d => .SetSheetDetent(d) }, .DismissSheet)
+        return true
+    }
+
+    if s.scene == "mobile:ovl-sheet-scrollable" {
+        if !s.sheet_state.is_visible() {
+            overlay_reopen_card(s, mut v, bloodlineui.core.tr(t, "Scrollable Sheet Closed", "滚动抽屉已关闭"), bloodlineui.core.tr(t, "Open Workspace Picker", "打开工作区抽屉"), .SetSheetDetent(.Half))
+            return true
+        }
+        let items: [bloodlineui.mobile.SheetScrollItem; 5] = [
+            bloodlineui.mobile.SheetScrollItem { id: "w0", title: bloodlineui.core.tr(t, "BloodlineUI Core", "BloodlineUI 核心库"), detail: bloodlineui.core.tr(t, "Tokens & state machines", "设计令牌与状态机"), badge: bloodlineui.core.tr(t, "Active", "当前") },
+            bloodlineui.mobile.SheetScrollItem { id: "w1", title: bloodlineui.core.tr(t, "Mobile Primitives", "移动触控原语"), detail: bloodlineui.core.tr(t, "iOS 44pt / Android 48dp", "双端触控热区规范") },
+            bloodlineui.mobile.SheetScrollItem { id: "w2", title: bloodlineui.core.tr(t, "Tablet Workspaces", "平板多栏工作区"), detail: bloodlineui.core.tr(t, "2 & 3 column splits", "两栏与三栏自适应") },
+            bloodlineui.mobile.SheetScrollItem { id: "w3", title: bloodlineui.core.tr(t, "iOS Simulator Host", "iOS 模拟器宿主"), detail: "Metal + BloodViewController" },
+            bloodlineui.mobile.SheetScrollItem { id: "w4", title: bloodlineui.core.tr(t, "Android NDK Bridge", "Android NDK 桥接"), detail: "arm64-v8a cdylib + JNI" }
+        ]
+        bloodlineui.mobile.sheet_detent_scrollable(mut v, "scene",
+            bloodlineui.core.tr(t, "Switch Workspace", "切换工作区"),
+            items, std.num.min(s.choice, 4u64), s.sheet_state,
+            bloodlineui.core.tr(t, "Open Selected", "打开选中工作区"),
+            t, env, { i => .Choose(i) }, .Action("workspace_confirm"), .DismissSheet)
+        return true
+    }
+
+    if s.scene == "mobile:ovl-sheet-filter" {
+        if !s.flags[0] {
+            overlay_reopen_card(s, mut v, bloodlineui.core.tr(t, "Filter Sheet Closed", "筛选抽屉已关闭"), bloodlineui.core.tr(t, "Open Filters", "打开筛选条件"), .SetFlag(0u64, true))
+            return true
+        }
+        let sort_opts: [str; 3] = [
+            bloodlineui.core.tr(t, "Popular", "热门"),
+            bloodlineui.core.tr(t, "Newest", "最新"),
+            bloodlineui.core.tr(t, "Price", "价格")
+        ]
+        let tags: [bloodlineui.mobile.SheetFilterOption; 3] = [
+            bloodlineui.mobile.SheetFilterOption { id: "ft0", label: bloodlineui.core.tr(t, "In Stock", "现货") },
+            bloodlineui.mobile.SheetFilterOption { id: "ft1", label: bloodlineui.core.tr(t, "Express", "次日达") },
+            bloodlineui.mobile.SheetFilterOption { id: "ft2", label: bloodlineui.core.tr(t, "Top Rated", "高评分") }
+        ]
+        let sel_tags: [bool; 3] = [s.flags[1], s.flags[2], s.flags[3]]
+        let price = if s.progress >= 20.0 { s.progress } else { 180.0 }
+        let active_tags = (if s.flags[1] { 1u64 } else { 0u64 }) + (if s.flags[2] { 1u64 } else { 0u64 }) + (if s.flags[3] { 1u64 } else { 0u64 })
+        let matches = 54u64 - active_tags * 11u64
+        bloodlineui.mobile.sheet_detent_filter(mut v, "scene", sort_opts, std.num.min(s.choice, 2u64),
+            tags, sel_tags, price, matches, t, env,
+            { i => .Choose(i) }, { i => .ToggleFlag(i + 1u64) }, { val => .SetProgress(val) },
+            .Reset, .Action("apply_filters"), .SetFlag(0u64, false))
+        return true
+    }
+
+    if s.scene == "mobile:ovl-sheet-share" {
+        if !s.flags[0] {
+            overlay_reopen_card(s, mut v, bloodlineui.core.tr(t, "Share Sheet Closed", "分享抽屉已关闭"), bloodlineui.core.tr(t, "Open Share Sheet", "重新打开分享"), .SetFlag(0u64, true))
+            return true
+        }
+        let contacts: [bloodlineui.mobile.SheetShareContact; 4] = [
+            bloodlineui.mobile.SheetShareContact { id: "sc0", name: "Ada" },
+            bloodlineui.mobile.SheetShareContact { id: "sc1", name: "Maya" },
+            bloodlineui.mobile.SheetShareContact { id: "sc2", name: "Kenji" },
+            bloodlineui.mobile.SheetShareContact { id: "sc3", name: "Nora" }
+        ]
+        let actions: [bloodlineui.mobile.SheetShareAction; 3] = [
+            bloodlineui.mobile.SheetShareAction { id: "sa0", label: bloodlineui.core.tr(t, "Save to Files", "存储到文件"), icon: .Download },
+            bloodlineui.mobile.SheetShareAction { id: "sa1", label: bloodlineui.core.tr(t, "Send via Nearby", "隔空投送 / 附近分享"), icon: .Send },
+            bloodlineui.mobile.SheetShareAction { id: "sa2", label: bloodlineui.core.tr(t, "Export PDF", "导出 PDF"), icon: .File }
+        ]
+        bloodlineui.mobile.sheet_detent_share(mut v, "scene",
+            bloodlineui.core.tr(t, "BloodlineUI Mobile Spec", "BloodlineUI 移动组件规范"),
+            "https://bloodline.ui/mobile/catalog",
+            contacts, actions, s.flags[2], t, env,
+            { i => .Action("share_contact:$i") }, { i => .Action("share_action:$i") },
+            .ToggleFlag(2u64), .SetFlag(0u64, false))
+        return true
+    }
+
+    if s.scene == "mobile:ovl-action-sheet" {
+        if !s.flags[0] {
+            overlay_reopen_card(s, mut v, bloodlineui.core.tr(t, "Action Sheet Dismissed", "操作表已取消"), bloodlineui.core.tr(t, "Show Action Sheet", "弹出操作表"), .SetFlag(0u64, true))
+            return true
+        }
+        let opts: [bloodlineui.mobile.ActionSheetOption; 3] = [
+            bloodlineui.mobile.ActionSheetOption { id: "ao0", label: bloodlineui.core.tr(t, "Duplicate Album", "创建副本"), icon: .Some(.Copy) },
+            bloodlineui.mobile.ActionSheetOption { id: "ao1", label: bloodlineui.core.tr(t, "Share Link", "分享链接"), icon: .Some(.Share) },
+            bloodlineui.mobile.ActionSheetOption { id: "ao2", label: bloodlineui.core.tr(t, "Delete Album", "删除相册"), icon: .Some(.Trash), destructive: true }
+        ]
+        bloodlineui.mobile.action_sheet_ios_android(mut v, "scene",
+            bloodlineui.core.tr(t, "Album Actions", "相册操作"),
+            bloodlineui.core.tr(t, "Adapts between iOS detached Cancel card and Android M3 bottom list.", "自动适配 iOS 分离取消卡与 Android Material 底部列表。"),
+            opts, t, env, { i => .Choose(i) }, .SetFlag(0u64, false))
+        return true
+    }
+
+    if s.scene == "mobile:ovl-alert-destructive" {
+        if !s.flags[0] {
+            overlay_reopen_card(s, mut v, bloodlineui.core.tr(t, "Confirmation Closed", "确认弹窗已关闭"), bloodlineui.core.tr(t, "Show Destructive Alert", "弹出删除确认"), .SetFlag(0u64, true))
+            return true
+        }
+        bloodlineui.mobile.alert_confirm_destructive(mut v, "scene",
+            bloodlineui.mobile.MobileAlertConfirmSpec {
+                title: bloodlineui.core.tr(t, "Delete Local Drafts?", "删除全部本地草稿？"),
+                impact_body: bloodlineui.core.tr(t, "12 unsynced drafts will be permanently removed from this device and cannot be recovered.", "本机尚未同步的 12 份草稿将被永久清除且无法找回。"),
+                confirm_label: bloodlineui.core.tr(t, "Delete All", "永久删除"),
+                cancel_label: bloodlineui.core.tr(t, "Keep Drafts", "保留草稿")
+            }, t, env, .Action("confirmed_delete"), .SetFlag(0u64, false))
+        return true
+    }
+
+    if s.scene == "mobile:ovl-alert-permission" {
+        if !s.flags[0] {
+            overlay_reopen_card(s, mut v, bloodlineui.core.tr(t, "Permission Prompt Closed", "权限说明已关闭"), bloodlineui.core.tr(t, "Show Permission Prompt", "重新展示权限引导"), .SetFlag(0u64, true))
+            return true
+        }
+        let kind: bloodlineui.mobile.MobileAlertPermissionKind = match s.choice % 4u64 {
+            1u64 => .Camera
+            2u64 => .Notifications
+            3u64 => .Microphone
+            _ => .Location
+        }
+        bloodlineui.mobile.alert_permission_prompt(mut v, "scene", kind,
+            bloodlineui.core.tr(t, "Share Location for Live ETA", "开启定位以获取实时到达时间"),
+            bloodlineui.core.tr(t, "Your coordinates stay on-device and are used only while an active trip is open.", "位置仅在行程开启期间用于计算路程，不会在后台上传。"),
+            t, env, .Action("allow_once"), .Action("allow_while_using"), .SetFlag(0u64, false))
+        return true
+    }
+
+    if s.scene == "mobile:ovl-alert-biometric" {
+        if !s.flags[0] {
+            overlay_reopen_card(s, mut v, bloodlineui.core.tr(t, "Biometric Prompt Closed", "生物识别浮层已关闭"), bloodlineui.core.tr(t, "Show Biometric Prompt", "重新拉起生物识别"), .SetFlag(0u64, true))
+            return true
+        }
+        let status: bloodlineui.mobile.MobileAlertBiometricStatus = match s.choice % 4u64 {
+            1u64 => .Verifying
+            2u64 => .Failed
+            3u64 => .Verified
+            _ => .Ready
+        }
+        bloodlineui.mobile.alert_biometric_prompt(mut v, "scene",
+            bloodlineui.core.tr(t, "Approve Payment", "确认支付授权"),
+            bloodlineui.core.tr(t, "$240.00 to Bloodline Studio", "向 Bloodline Studio 支付 ¥240.00"),
+            status, t, env, .Choose((s.choice + 1u64) % 4u64), .Action("use_passcode"), .SetFlag(0u64, false))
+        return true
+    }
+
+    if s.scene == "mobile:ovl-snackbar-undo" {
+        v.col("scene", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+            bloodlineui.mobile.mobile_card_surface(mut v, "ctx", t, env) { mut v =>
+                bloodlineui.mobile.mobile_heading(mut v, "h", bloodlineui.core.tr(t, "Reading stays uninterrupted", "阅读体验不被打断"), t, env)
+                bloodlineui.mobile.mobile_caption(mut v, "c", bloodlineui.core.tr(t, "Non-blocking snackbar docks cleanly above safe area with an immediate Undo target.", "非阻塞提示条悬浮于底部安全区上方，提供即时撤销按钮。"), t, env, true)
+                if !s.flags[0] {
+                    bloodlineui.mobile.touch_button(mut v, "show", bloodlineui.core.tr(t, "Trigger Archive Snackbar", "再次触发归档提示"), t, env,
+                        bloodlineui.mobile.TouchButtonSpec { kind: .Secondary, size: .Md }, .SetFlag(0u64, true))
+                }
+            }
+            if s.flags[0] {
+                bloodlineui.mobile.snackbar_undo(mut v, "snack",
+                    bloodlineui.core.tr(t, "Archived 2 conversations", "已归档 2 个会话"),
+                    bloodlineui.core.tr(t, "Undo", "撤销"), .Neutral, t, env,
+                    .Action("undo_archive"), .Some(.SetFlag(0u64, false)))
+            }
+        }
+        return true
+    }
+
+    if s.scene == "mobile:ovl-banner-offline" {
+        let sync_state: bloodlineui.mobile.MobileBannerSyncState = match s.choice % 3u64 {
+            1u64 => .Syncing
+            2u64 => .Failed
+            _ => .Offline
+        }
+        v.col("scene", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+            if s.flags[0] {
+                bloodlineui.mobile.banner_offline_sync(mut v, "banner", sync_state, 3u64, t, env,
+                    .Choose((s.choice + 1u64) % 3u64), .Some(.SetFlag(0u64, false)))
+            } else {
+                bloodlineui.mobile.touch_button(mut v, "restore", bloodlineui.core.tr(t, "Show Offline Banner", "恢复离线横幅"), t, env,
+                    bloodlineui.mobile.TouchButtonSpec { kind: .Secondary, size: .Md }, .SetFlag(0u64, true))
+            }
+            bloodlineui.mobile.mobile_card_surface(mut v, "doc", t, env) { mut v =>
+                bloodlineui.mobile.mobile_heading(mut v, "t", bloodlineui.core.tr(t, "Field Notes (Cached)", "离线缓存笔记"), t, env)
+                bloodlineui.mobile.mobile_caption(mut v, "b", bloodlineui.core.tr(t, "Edits continue smoothly offline and queue for background upload.", "离线状态下仍可顺畅编辑，联网后自动排队上传。"), t, env, true)
+            }
+        }
+        return true
+    }
+
+    if s.scene == "mobile:ovl-toast-pill-hud" {
+        let hud_label = match s.choice % 3u64 {
+            1u64 => bloodlineui.core.tr(t, "Saved to bookmarks", "已加入收藏夹")
+            2u64 => bloodlineui.core.tr(t, "Notifications muted", "已静音通知")
+            _ => bloodlineui.core.tr(t, "Link copied", "链接已复制")
+        }
+        let hud_glyph: bloodlineui.ui_base.IconGlyph = match s.choice % 3u64 {
+            1u64 => .Bookmark
+            2u64 => .Bell
+            _ => .Check
+        }
+        let hud_tone: bloodlineui.ui_base.BadgeTone = match s.choice % 3u64 {
+            1u64 => .Accent
+            2u64 => .Warning
+            _ => .Success
+        }
+        v.col("scene", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+            bloodlineui.mobile.toast_pill_hud(mut v, "hud", hud_label, hud_glyph, hud_tone, t, env)
+            bloodlineui.mobile.mobile_card_surface(mut v, "ctrl", t, env) { mut v =>
+                bloodlineui.mobile.touch_button(mut v, "cycle", bloodlineui.core.tr(t, "Cycle HUD Message", "切换轻浮窗状态"),
+                    t, env, bloodlineui.mobile.TouchButtonSpec { kind: .Secondary, size: .Md, full: true },
+                    .Choose((s.choice + 1u64) % 3u64))
+            }
+        }
+        return true
+    }
+
+    if s.scene == "mobile:ovl-empty-cta" {
+        bloodlineui.mobile.mobile_empty_cta(mut v, "scene",
+            bloodlineui.mobile.MobileStateEmptySpec {
+                icon: .Bookmark,
+                title: bloodlineui.core.tr(t, "No Saved Collections Yet", "暂无收藏集合"),
+                body: bloodlineui.core.tr(t, "Save routes, articles, or media cards to access them offline across Phone and Tablet.", "收藏行程、文章或媒体卡片，随时在手机与平板离线查阅。"),
+                primary_label: bloodlineui.core.tr(t, "Create Collection", "新建收藏集"),
+                secondary_label: bloodlineui.core.tr(t, "Import from Library", "从资料库导入")
+            }, t, env, .Action("create_collection"), .Some(.Action("import_library")))
+        return true
+    }
+
+    if s.scene == "mobile:ovl-skeleton-feed" {
+        bloodlineui.mobile.mobile_skeleton_feed(mut v, "scene", 4u64, t, env)
+        return true
+    }
+
+    if s.scene == "mobile:ovl-error-retry" {
+        bloodlineui.mobile.mobile_error_retry(mut v, "scene",
+            bloodlineui.mobile.MobileStateErrorSpec {
+                title: bloodlineui.core.tr(t, "Unable to Reach Sync Server", "无法连接同步服务器"),
+                message: bloodlineui.core.tr(t, "Your local edits are safely persisted. Retry now or continue with the cached snapshot.", "本地修改已安全落盘，可立即重试或继续查看缓存快照。"),
+                error_code: "ERR_NET_503",
+                last_synced: bloodlineui.core.tr(t, "Last synced 14m ago", "上次同步 14 分钟前"),
+                retry_label: bloodlineui.core.tr(t, "Retry Connection", "重试连接"),
+                offline_label: bloodlineui.core.tr(t, "Open Cached Snapshot", "打开离线快照")
+            }, t, env, .Action("retry_sync"), .Some(.Action("open_cache")))
+        return true
+    }
+
+    false
+}

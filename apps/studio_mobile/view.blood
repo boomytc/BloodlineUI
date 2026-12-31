@@ -1,0 +1,179 @@
+namespace studio_mobile
+
+// Shared Studio Mobile view entrypoint used by macOS headless CLI, iOS Simulator,
+// and Android NDK surfaces. Bridges generated `catalog.blood` pattern_* dispatchers
+// to the 6 modular `draw_*_scene` implementations.
+
+priv fn pattern_navigation(s: Model, mut v: ui.View<Msg>, _id: str) { let _ = draw_navigation_scene(s, mut v) }
+priv fn pattern_forms(s: Model, mut v: ui.View<Msg>, _id: str) { let _ = draw_forms_scene(s, mut v) }
+priv fn pattern_collections(s: Model, mut v: ui.View<Msg>, _id: str) { let _ = draw_collections_scene(s, mut v) }
+priv fn pattern_overlays(s: Model, mut v: ui.View<Msg>, _id: str) { let _ = draw_overlays_scene(s, mut v) }
+priv fn pattern_workflows(s: Model, mut v: ui.View<Msg>, _id: str) { let _ = draw_workflows_scene(s, mut v) }
+priv fn pattern_tablet(s: Model, mut v: ui.View<Msg>, _id: str) { let _ = draw_tablet_scene(s, mut v) }
+
+priv fn category_label(t: bloodlineui.core.Theme, idx: u64) -> str {
+    match idx {
+        0u64 => bloodlineui.core.tr(t, "Navigation", "移动导航")
+        1u64 => bloodlineui.core.tr(t, "Forms", "触控表单")
+        2u64 => bloodlineui.core.tr(t, "Collections", "列表媒体")
+        3u64 => bloodlineui.core.tr(t, "Overlays", "手势浮层")
+        4u64 => bloodlineui.core.tr(t, "Workflows", "移动工作流")
+        _ => bloodlineui.core.tr(t, "Tablet", "平板折叠")
+    }
+}
+
+priv fn style_label(t: bloodlineui.core.Theme) -> str {
+    match t.style_preset() {
+        .Standard => bloodlineui.core.tr(t, "Standard", "标准")
+        .LiquidGlass => bloodlineui.core.tr(t, "Glass", "玻璃")
+        .Editorial => bloodlineui.core.tr(t, "Editorial", "刊物")
+        .Elevated => bloodlineui.core.tr(t, "Elevated", "浮层")
+    }
+}
+
+priv fn next_style(preset: bloodlineui.core.StylePreset) -> bloodlineui.core.StylePreset {
+    match preset {
+        .Standard => .LiquidGlass
+        .LiquidGlass => .Editorial
+        .Editorial => .Elevated
+        .Elevated => .Standard
+    }
+}
+
+priv fn scene_title(t: bloodlineui.core.Theme, idx: u64) -> str {
+    if t.locale == .Zh { TITLES_ZH[idx] } else { TITLES_EN[idx] }
+}
+
+priv fn scene_family(t: bloodlineui.core.Theme, idx: u64) -> str {
+    if t.locale == .Zh { FAMILIES_ZH[idx] } else { FAMILIES[idx] }
+}
+
+priv fn scene_summary(t: bloodlineui.core.Theme, idx: u64) -> str {
+    if t.locale == .Zh { SUMMARIES_ZH[idx] } else { SUMMARIES_EN[idx] }
+}
+
+priv fn draw_toolbar(s: Model, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let env = s.env
+    let plat_lbl = if bloodlineui.mobile.is_ios(env) { "iOS" } else { "Android" }
+    let next_plat: bloodlineui.core.MobilePlatform = if bloodlineui.mobile.is_ios(env) { .Android } else { .Ios }
+    v.row("toolbar", ui.Box {
+        w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_XS,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 4.0),
+        style: v.style(ui.Style { direction: bloodlineui.mobile.mobile_direction(t) })
+    }) { mut v =>
+        bloodlineui.mobile.pill_chip(mut v, "style", style_label(t), t, env,
+            .SetStyle(next_style(t.style_preset())), bloodlineui.mobile.ChipSpec { selected: t.is_glass(), tone: .Accent })
+        bloodlineui.mobile.pill_chip(mut v, "dark",
+            if t.dark { bloodlineui.core.tr(t, "Dark", "深色") } else { bloodlineui.core.tr(t, "Light", "浅色") },
+            t, env, .ToggleDark, bloodlineui.mobile.ChipSpec { selected: t.dark })
+        bloodlineui.mobile.pill_chip(mut v, "platform", plat_lbl, t, env,
+            .SetPlatform(next_plat), bloodlineui.mobile.ChipSpec { selected: true })
+        bloodlineui.mobile.pill_chip(mut v, "lang", if t.locale == .Zh { "中文" } else { "EN" },
+            t, env, .ToggleLocale)
+    }
+}
+
+priv fn draw_scene_meta(s: Model, mut v: ui.View<Msg>, idx: u64) {
+    let t = s.theme
+    let env = s.env
+    let ff_tag = if SUPPORTS_PHONE[idx] && SUPPORTS_TABLET[idx] {
+        bloodlineui.core.tr(t, "Phone + Tablet", "手机 + 平板")
+    } else if SUPPORTS_TABLET[idx] {
+        bloodlineui.core.tr(t, "Tablet", "平板专项")
+    } else {
+        bloodlineui.core.tr(t, "Phone", "手机专项")
+    }
+    v.col("scene-meta", ui.Box { w: .Fill, gap: 4.0, pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, 4.0) }) { mut v =>
+        v.row("tags", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+            bloodlineui.mobile.status_pill(mut v, "ff", ff_tag, .Accent, t, env)
+            bloodlineui.mobile.status_pill(mut v, "probe", PROBE_KINDS[idx], .Neutral, t, env)
+        }
+        bloodlineui.mobile.mobile_heading(mut v, "title", scene_title(t, idx), t, env, bloodlineui.core.SECTION_SIZE + 2.0)
+        bloodlineui.mobile.mobile_caption(mut v, "summary", scene_summary(t, idx), t, env, true)
+    }
+}
+
+priv fn draw_catalog_list(s: Model, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let env = s.env
+    let cat_key = CATEGORY_KEYS[if s.category < 6u64 { s.category } else { 0u64 }]
+    let cat_tabs = [
+        bloodlineui.mobile.TopTabsItem { id: "c0", label: category_label(t, 0u64) },
+        bloodlineui.mobile.TopTabsItem { id: "c1", label: category_label(t, 1u64) },
+        bloodlineui.mobile.TopTabsItem { id: "c2", label: category_label(t, 2u64) },
+        bloodlineui.mobile.TopTabsItem { id: "c3", label: category_label(t, 3u64) },
+        bloodlineui.mobile.TopTabsItem { id: "c4", label: category_label(t, 4u64) },
+        bloodlineui.mobile.TopTabsItem { id: "c5", label: category_label(t, 5u64) }
+    ]
+    v.col("catalog", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+        bloodlineui.mobile.top_tabs_pills(mut v, "cat-tabs", cat_tabs, s.category, t, env, { i => .SelectCategory(i) })
+        v.scroll("list-scroll", ui.Box { w: .Fill, h: .Fill, gap: 2.0, pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 4.0) }) { mut v =>
+            for i in 0..SLUGS.len() {
+                if CATEGORIES[i] == cat_key {
+                    let badge = if SUPPORTS_PHONE[i] && SUPPORTS_TABLET[i] { "P+T" } else if SUPPORTS_TABLET[i] { "Tab" } else { "Ph" }
+                    bloodlineui.mobile.list_row(mut v, "item-$i", t, env, bloodlineui.mobile.ListRowSpec {
+                        title: scene_title(t, i),
+                        subtitle: scene_family(t, i),
+                        badge_label: badge,
+                        badge_tone: if s.scene == SLUGS[i] { .Accent } else { .Neutral },
+                        show_chevron: true,
+                        selected: s.scene == SLUGS[i]
+                    }, .Some(.OpenScene(SLUGS[i].clone())))
+                }
+            }
+        }
+    }
+}
+
+/// Root Studio Mobile draw entrypoint shared across macOS headless, iOS, and Android hosts.
+pub fn draw(s: Model, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let env = s.env
+    bloodlineui.mobile.mobile_page(mut v, "studio", t, env) { mut v =>
+        if s.standalone && !s.scene.is_empty() {
+            v.col("stage", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_SM) }) { mut v =>
+                show_pattern(s, mut v, s.scene)
+            }
+            return
+        }
+        draw_toolbar(s, mut v)
+        if bloodlineui.mobile.is_tablet(env) {
+            let (master_w, _, _) = bloodlineui.core.compute_tablet_split(env.viewport_w, .TwoColumn, 320.0, 0.0)
+            v.row("split", ui.Box { w: .Fill, h: .Fill, gap: 0.0, style: v.style(ui.Style { direction: bloodlineui.mobile.mobile_direction(t) }) }) { mut v =>
+                v.col("master", ui.Box { w: .Fixed { pt: if master_w > 0.0 { master_w } else { 300.0 } }, h: .Fill }) { mut v =>
+                    draw_catalog_list(s, mut v)
+                }
+                bloodlineui.mobile.mobile_divider(mut v, "split-rule", t, true)
+                v.col("detail", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+                    if !s.scene.is_empty() {
+                        if scene_index_of(s.scene) is .Some(idx) { draw_scene_meta(s, mut v, idx) }
+                        show_pattern(s, mut v, s.scene)
+                    } else {
+                        bloodlineui.mobile.empty_card(mut v, "welcome", .Layers,
+                            bloodlineui.core.tr(t, "BloodlineUI Mobile Studio", "BloodlineUI 移动端工作台"),
+                            bloodlineui.core.tr(t, "Select any of the 89 mobile patterns on the left.", "请在左侧选择任意 89 种移动端组件设计预览。"), t, env)
+                    }
+                }
+            }
+        } else if !s.scene.is_empty() {
+            v.col("detail-page", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                bloodlineui.mobile.top_nav_standard(mut v, "nav", bloodlineui.mobile.TopNavSpec {
+                    title: match scene_index_of(s.scene) { .Some(idx) => scene_title(t, idx), .None => s.scene.clone() },
+                    show_back: true, back_label: bloodlineui.core.tr(t, "Catalog", "目录")
+                }, [], t, env, .Some(.BackToCatalog), { _ => .Reset })
+                if scene_index_of(s.scene) is .Some(idx) { draw_scene_meta(s, mut v, idx) }
+                v.col("stage", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 0.0) }) { mut v =>
+                    show_pattern(s, mut v, s.scene)
+                }
+            }
+        } else {
+            draw_catalog_list(s, mut v)
+        }
+    }
+}
+
+impl ui.App<Msg> for Model {
+    fn draw(s: Model, mut v: ui.View<Msg>) { studio_mobile.draw(s, mut v) }
+    fn on(mut s: Model, msg: Msg, mut cmds: ui.Cmds<Msg>) { studio_mobile.on(mut s, msg.clone(), mut cmds) }
+}

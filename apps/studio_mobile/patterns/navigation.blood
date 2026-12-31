@@ -1,0 +1,167 @@
+namespace studio_mobile
+
+// Interactive demonstrations for all 15 Mobile Navigation & Chrome designs.
+
+priv fn draw_navigation_scene(s: Model, mut v: ui.View<Msg>) -> bool {
+    let t = s.theme
+    let env = s.env
+    let tabs = [
+        bloodlineui.mobile.TabBarItem { id: "home", label: bloodlineui.core.tr(t, "Home", "首页"), icon: .Home },
+        bloodlineui.mobile.TabBarItem { id: "explore", label: bloodlineui.core.tr(t, "Explore", "发现"), icon: .Compass, badge_dot: true },
+        bloodlineui.mobile.TabBarItem { id: "inbox", label: bloodlineui.core.tr(t, "Inbox", "消息"), icon: .Bell, badge_count: 12u64 },
+        bloodlineui.mobile.TabBarItem { id: "profile", label: bloodlineui.core.tr(t, "Profile", "我的"), icon: .User }
+    ]
+    let top_actions = [
+        bloodlineui.mobile.TopNavAction { id: "search", label: bloodlineui.core.tr(t, "Search", "搜索"), glyph: .Search },
+        bloodlineui.mobile.TopNavAction { id: "more", label: bloodlineui.core.tr(t, "More", "更多"), glyph: .MoreVert }
+    ]
+    let segs = [
+        bloodlineui.mobile.SegmentedPillItem { key: "day", label: bloodlineui.core.tr(t, "Day", "日") },
+        bloodlineui.mobile.SegmentedPillItem { key: "week", label: bloodlineui.core.tr(t, "Week", "周") },
+        bloodlineui.mobile.SegmentedPillItem { key: "month", label: bloodlineui.core.tr(t, "Month", "月") }
+    ]
+    let screens = [
+        bloodlineui.mobile.NavStackScreen { title: bloodlineui.core.tr(t, "Library", "资料库"), subtitle: bloodlineui.core.tr(t, "Root destination", "根页面"), summary: bloodlineui.core.tr(t, "Browse design systems and tokens.", "浏览设计系统与令牌规范。") },
+        bloodlineui.mobile.NavStackScreen { title: bloodlineui.core.tr(t, "Mobile Kit", "移动组件库"), subtitle: bloodlineui.core.tr(t, "6 categories", "6 大类"), summary: bloodlineui.core.tr(t, "Touch-first iOS and Android components.", "触控优先的 iOS 与 Android 组件。") },
+        bloodlineui.mobile.NavStackScreen { title: bloodlineui.core.tr(t, "Navigation", "导航规范"), subtitle: bloodlineui.core.tr(t, "Detail screen", "详情页"), summary: bloodlineui.core.tr(t, "Adaptive title alignment and back gestures.", "自适应标题对齐与返回手势。") }
+    ]
+    let top_tabs = [
+        bloodlineui.mobile.TopTabsItem { id: "all", label: bloodlineui.core.tr(t, "For You", "推荐"), icon: .Home, count: 6u64 },
+        bloodlineui.mobile.TopTabsItem { id: "saved", label: bloodlineui.core.tr(t, "Saved", "收藏"), icon: .Bookmark, count: 2u64 },
+        bloodlineui.mobile.TopTabsItem { id: "nearby", label: bloodlineui.core.tr(t, "Nearby", "附近"), icon: .MapPin },
+        bloodlineui.mobile.TopTabsItem { id: "alerts", label: bloodlineui.core.tr(t, "Alerts", "动态"), icon: .Bell }
+    ]
+
+    match s.scene {
+        "mobile:nav-tab-bar-standard" => {
+            v.col("scene", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+                bloodlineui.mobile.mobile_card_surface(mut v, "content", t, env) { mut v =>
+                    bloodlineui.mobile.mobile_heading(mut v, "hd", bloodlineui.core.tr(t, "Active Tab #${s.choice + 1}", "当前标签页 #${s.choice + 1}"), t, env)
+                    bloodlineui.mobile.mobile_caption(mut v, "cap", bloodlineui.core.tr(t, "Full-width bottom bar honoring home-indicator safe area.", "贴合底部安全区的全宽导航标签栏。"), t, env, true)
+                }
+                v.spacer("push", .Fill, .Fill)
+                bloodlineui.mobile.tab_bar_standard(mut v, "tab-bar", tabs, s.choice, t, env, { i => .Choose(i) })
+            }
+            true
+        }
+        "mobile:nav-tab-bar-glass-pill" => {
+            v.col("scene", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+                bloodlineui.mobile.mobile_card_surface(mut v, "content", t, env) { mut v =>
+                    bloodlineui.mobile.mobile_heading(mut v, "hd", bloodlineui.core.tr(t, "Floating Pill Dock", "悬浮胶囊标签坞"), t, env)
+                    bloodlineui.mobile.mobile_caption(mut v, "cap", bloodlineui.core.tr(t, "Uses frost-free QUAD_GLASS optics and degrades cleanly to opaque solid in AAA.", "采用移动端无霜 QUAD_GLASS 光学，AAA 下自动降级为实体面。"), t, env, true)
+                }
+                v.spacer("push", .Fill, .Fill)
+                bloodlineui.mobile.tab_bar_glass_pill(mut v, "tab-bar", tabs, s.choice, t, env, { i => .Choose(i) })
+            }
+            true
+        }
+        "mobile:nav-tab-bar-badged" => {
+            v.col("scene", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+                bloodlineui.mobile.mobile_card_surface(mut v, "content", t, env) { mut v =>
+                    bloodlineui.mobile.mobile_heading(mut v, "hd", bloodlineui.core.tr(t, "Badged Destinations", "徽标计数目的地"), t, env)
+                    bloodlineui.mobile.mobile_caption(mut v, "cap", bloodlineui.core.tr(t, "Numeric counters and status dots align cleanly without shifting icons.", "数字计数与状态红点稳定排布，不偏移图标基线。"), t, env, true)
+                }
+                v.spacer("push", .Fill, .Fill)
+                bloodlineui.mobile.tab_bar_badged(mut v, "tab-bar", tabs, s.choice, t, env, { i => .Choose(i) })
+            }
+            true
+        }
+        "mobile:nav-tab-bar-center-action" => {
+            v.col("scene", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+                bloodlineui.mobile.mobile_card_surface(mut v, "content", t, env) { mut v =>
+                    bloodlineui.mobile.mobile_heading(mut v, "hd", bloodlineui.core.tr(t, "Center Creation Action", "居中主创作入口"), t, env)
+                    bloodlineui.mobile.mobile_caption(mut v, "cap", bloodlineui.core.tr(t, "Last event: ${s.last_event}", "最近操作：${s.last_event}"), t, env, true)
+                }
+                v.spacer("push", .Fill, .Fill)
+                bloodlineui.mobile.tab_bar_center_action(mut v, "tab-bar", tabs, s.choice, .Plus,
+                    bloodlineui.core.tr(t, "Create", "新建"), t, env, { i => .Choose(i) }, .Action("create"))
+            }
+            true
+        }
+        "mobile:nav-top-standard" => {
+            v.col("scene", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+                bloodlineui.mobile.top_nav_standard(mut v, "top-nav", bloodlineui.mobile.TopNavSpec {
+                    title: bloodlineui.core.tr(t, "Messages", "消息"),
+                    subtitle: bloodlineui.core.tr(t, "12 unread", "12 条未读"),
+                    show_back: true,
+                    back_label: bloodlineui.core.tr(t, "Home", "首页")
+                }, top_actions, t, env, .Some(.Action("back")), { i => .Choose(i) })
+                bloodlineui.mobile.mobile_card_surface(mut v, "body", t, env) { mut v =>
+                    bloodlineui.mobile.mobile_caption(mut v, "info", bloodlineui.core.tr(t, "iOS centers titles with chevron back; Android aligns titles to start with back arrow.", "iOS 居中标题配尖括号返回；Android 起始对齐标题配返回箭头。"), t, env, true)
+                }
+            }
+            true
+        }
+        "mobile:nav-top-large-title" => {
+            v.col("scene", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+                bloodlineui.mobile.top_nav_large_title(mut v, "top-nav", bloodlineui.mobile.TopNavLargeSpec {
+                    title: bloodlineui.core.tr(t, "Discover", "探索"),
+                    eyebrow: bloodlineui.core.tr(t, "WEDNESDAY", "今日精选"),
+                    collapsed: s.flags[0],
+                    show_back: false
+                }, top_actions, t, env, .None, { i => .Choose(i) })
+                bloodlineui.mobile.touch_button(mut v, "toggle-collapse",
+                    if s.flags[0] { bloodlineui.core.tr(t, "Expand Large Title", "展开大标题") } else { bloodlineui.core.tr(t, "Collapse to Pinned Bar", "折叠为吸顶栏") },
+                    t, env, bloodlineui.mobile.TouchButtonSpec { kind: .Outline, full: true }, .ToggleFlag(0u64))
+            }
+            true
+        }
+        "mobile:nav-top-search" => {
+            v.col("scene", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+                bloodlineui.mobile.top_nav_search(mut v, "top-nav", bloodlineui.mobile.TopNavSearchSpec {
+                    title: bloodlineui.core.tr(t, "Catalog", "组件目录"),
+                    query: s.text.clone(),
+                    placeholder: bloodlineui.core.tr(t, "Search mobile patterns...", "搜索移动组件...")
+                }, t, env, { move q => .SetText(move q) }, .Some(.ClearText), .Some(.ToggleFlag(0u64)))
+            }
+            true
+        }
+        "mobile:nav-top-segmented" => {
+            v.col("scene", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+                bloodlineui.mobile.top_nav_segmented(mut v, "top-nav", bloodlineui.core.tr(t, "Activity", "活动记录"),
+                    segs, s.choice, t, env, { i => .Choose(i) }, .Some(.Action("filter")))
+            }
+            true
+        }
+        "mobile:nav-stack-push" => {
+            bloodlineui.mobile.nav_stack_push(mut v, "nav-stack", s.nav_stack, screens, t, env,
+                .NavPop, .NavPopRoot, { i => .NavPush(i) })
+            true
+        }
+        "mobile:nav-stack-swipe-back" => {
+            bloodlineui.mobile.nav_stack_swipe_back(mut v, "nav-swipe", s.nav_stack, screens, s.predictive_back, t, env,
+                .NavPop, { p => .SetBackProgress(p) })
+            true
+        }
+        "mobile:nav-stack-predictive-back" => {
+            bloodlineui.mobile.nav_stack_predictive_back(mut v, "nav-pred", s.nav_stack, screens, s.predictive_back, t, env,
+                .CommitBack, .CancelBack)
+            true
+        }
+        "mobile:nav-stack-nested-flow" => {
+            let steps = [
+                bloodlineui.mobile.NavStackFlowStep { title: bloodlineui.core.tr(t, "Select Workspace", "选择工作区"), detail: bloodlineui.core.tr(t, "Pick the destination team.", "选择要迁移的目标团队。") },
+                bloodlineui.mobile.NavStackFlowStep { title: bloodlineui.core.tr(t, "Verify Access", "校验权限"), detail: bloodlineui.core.tr(t, "Confirm member permissions.", "核对成员读写权限。") },
+                bloodlineui.mobile.NavStackFlowStep { title: bloodlineui.core.tr(t, "Confirm Transfer", "确认迁移"), detail: bloodlineui.core.tr(t, "Ready to complete sub-flow.", "确认无误后完成独立子流程。") }
+            ]
+            let prev_step = if s.choice > 0u64 { s.choice - 1u64 } else { 0u64 }
+            let next_step = if s.choice + 1u64 < 3u64 { s.choice + 1u64 } else { 2u64 }
+            bloodlineui.mobile.nav_stack_nested_flow(mut v, "nav-flow", bloodlineui.core.tr(t, "Workspace Transfer", "工作区迁移"),
+                steps, s.choice, t, env, .Choose(prev_step), .Choose(next_step), .Action("cancel-flow"))
+            true
+        }
+        "mobile:nav-top-tabs-underline" => {
+            bloodlineui.mobile.top_tabs_underline(mut v, "top-tabs", top_tabs, s.choice, t, env, { i => .Choose(i) })
+            true
+        }
+        "mobile:nav-top-tabs-pills" => {
+            bloodlineui.mobile.top_tabs_pills(mut v, "top-tabs", top_tabs, s.choice, t, env, { i => .Choose(i) })
+            true
+        }
+        "mobile:nav-top-tabs-icon-strip" => {
+            bloodlineui.mobile.top_tabs_icon_strip(mut v, "top-tabs", top_tabs, s.choice, t, env, { i => .Choose(i) })
+            true
+        }
+        _ => false
+    }
+}

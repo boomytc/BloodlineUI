@@ -1,0 +1,324 @@
+namespace studio_mobile
+
+// Interactive Studio Mobile scenes for Category 3: Collections (17 designs).
+
+priv fn draw_collections_scene(s: Model, mut v: ui.View<Msg>) -> bool {
+    let t = s.theme
+    let env = s.env
+    if s.scene == "mobile:col-list-inset-grouped" {
+        let conn: [bloodlineui.mobile.MobileListRowItem; 3] = [
+            bloodlineui.mobile.MobileListRowItem {
+                id: "wifi", title: bloodlineui.core.tr(t, "Wi-Fi", "无线局域网"),
+                value: if s.choice == 0u64 { "Studio 6E" } else { "Office 5G" },
+                icon: .Some(.Compass)
+            },
+            bloodlineui.mobile.MobileListRowItem {
+                id: "bt", title: bloodlineui.core.tr(t, "Bluetooth", "蓝牙"),
+                value: bloodlineui.core.tr(t, "2 devices", "2 台设备"),
+                icon: .Some(.Phone)
+            },
+            bloodlineui.mobile.MobileListRowItem {
+                id: "vpn", title: bloodlineui.core.tr(t, "Private Relay", "隐私中继"),
+                badge: bloodlineui.core.tr(t, "Active", "已开启"), badge_tone: .Success,
+                icon: .Some(.Lock)
+            }
+        ]
+        let prefs: [bloodlineui.mobile.MobileListRowItem; 2] = [
+            bloodlineui.mobile.MobileListRowItem {
+                id: "notif", title: bloodlineui.core.tr(t, "Notifications", "通知提醒"),
+                subtitle: bloodlineui.core.tr(t, "Scheduled summary at 20:00", "每日 20:00 定时汇总"),
+                icon: .Some(.Bell)
+            },
+            bloodlineui.mobile.MobileListRowItem {
+                id: "reset", title: bloodlineui.core.tr(t, "Reset Network Settings", "还原网络设置"),
+                icon: .Some(.Trash), show_chevron: false, destructive: true
+            }
+        ]
+        let sections: [bloodlineui.mobile.MobileListSection; 2] = [
+            bloodlineui.mobile.MobileListSection {
+                id: "sec-conn", title: bloodlineui.core.tr(t, "Connectivity", "连接与网络"),
+                footer: bloodlineui.core.tr(t, "Synced across signed-in devices.", "已同步至所有已登录设备。"),
+                items: conn
+            },
+            bloodlineui.mobile.MobileListSection {
+                id: "sec-prefs", title: bloodlineui.core.tr(t, "Preferences", "偏好设置"),
+                items: prefs
+            }
+        ]
+        bloodlineui.mobile.list_inset_grouped(mut v, "scene", sections, t, env, { si, ri => .Choose(si * 10u64 + ri) })
+        return true
+    }
+
+    if s.scene == "mobile:col-list-icon-metadata" {
+        let items: [bloodlineui.mobile.MobileListMetaItem; 4] = [
+            bloodlineui.mobile.MobileListMetaItem {
+                id: "m0", title: bloodlineui.core.tr(t, "iOS Simulator Build", "iOS 模拟器构建"),
+                detail: bloodlineui.core.tr(t, "iPhone 18 Pro Max + iPad Pro 11\"", "覆盖 iPhone 与 iPad 真机模拟器"),
+                timestamp: "2m", status: bloodlineui.core.tr(t, "Passed", "已通过"),
+                tone: .Success, icon: .Check, selected: s.choice == 0u64
+            },
+            bloodlineui.mobile.MobileListMetaItem {
+                id: "m1", title: bloodlineui.core.tr(t, "Android NDK cdylib", "Android NDK 动态库"),
+                detail: bloodlineui.core.tr(t, "arm64-v8a JNI bridge + C ABI header", "arm64-v8a JNI 桥接与 C ABI 头文件"),
+                timestamp: "14m", status: bloodlineui.core.tr(t, "Review", "待评审"),
+                tone: .Accent, icon: .Code, selected: s.choice == 1u64
+            },
+            bloodlineui.mobile.MobileListMetaItem {
+                id: "m2", title: bloodlineui.core.tr(t, "Touch Target Audit", "触控热区审计"),
+                detail: bloodlineui.core.tr(t, "All rows >= 44pt iOS / 48dp Android", "全量控件满足 >= 44pt / 48dp"),
+                timestamp: "1h", status: bloodlineui.core.tr(t, "Verified", "已验证"),
+                tone: .Warning, icon: .Sliders, selected: s.choice == 2u64
+            },
+            bloodlineui.mobile.MobileListMetaItem {
+                id: "m3", title: bloodlineui.core.tr(t, "Contrast Matrix", "对比度矩阵"),
+                detail: bloodlineui.core.tr(t, "330 foreground/surface color pairs", "330 组前景与背景色彩对"),
+                timestamp: "3h", status: "AAA", tone: .Neutral, icon: .Eye, selected: s.choice == 3u64
+            }
+        ]
+        bloodlineui.mobile.list_icon_metadata(mut v, "scene", items, t, env, { i => .Choose(i) })
+        return true
+    }
+
+    if s.scene == "mobile:col-list-expandable-sections" {
+        let open_ids: Vec<u64> = []
+        if s.flags[0] { open_ids.push(0u64) }
+        if s.flags[1] { open_ids.push(1u64) }
+        if s.flags[2] { open_ids.push(2u64) }
+        let sec0_rows: [bloodlineui.mobile.MobileListRowItem; 2] = [
+            bloodlineui.mobile.MobileListRowItem { id: "p0", title: bloodlineui.core.tr(t, "Camera", "相机"), value: bloodlineui.core.tr(t, "While Using", "使用时"), icon: .Some(.Camera) },
+            bloodlineui.mobile.MobileListRowItem { id: "p1", title: bloodlineui.core.tr(t, "Location", "定位"), value: bloodlineui.core.tr(t, "Precise", "精确定位"), icon: .Some(.MapPin) }
+        ]
+        let sec1_rows: [bloodlineui.mobile.MobileListRowItem; 2] = [
+            bloodlineui.mobile.MobileListRowItem { id: "b0", title: bloodlineui.core.tr(t, "Monthly Plan", "月度方案"), value: "$18.00", icon: .Some(.CreditCard) },
+            bloodlineui.mobile.MobileListRowItem { id: "b1", title: bloodlineui.core.tr(t, "Invoices", "账单发票"), badge: "3", badge_tone: .Neutral, icon: .Some(.File) }
+        ]
+        let sec2_rows: [bloodlineui.mobile.MobileListRowItem; 2] = [
+            bloodlineui.mobile.MobileListRowItem { id: "s0", title: bloodlineui.core.tr(t, "Offline Cache", "离线缓存"), value: "42 MB", icon: .Some(.Folder) },
+            bloodlineui.mobile.MobileListRowItem { id: "s1", title: bloodlineui.core.tr(t, "Export Diagnostics", "导出诊断日志"), icon: .Some(.Download) }
+        ]
+        let sections: [bloodlineui.mobile.MobileListExpandSection; 3] = [
+            bloodlineui.mobile.MobileListExpandSection { id: 0u64, key: "exp-0", title: bloodlineui.core.tr(t, "Permissions", "系统权限"), subtitle: bloodlineui.core.tr(t, "Hardware access", "硬件访问"), items: sec0_rows },
+            bloodlineui.mobile.MobileListExpandSection { id: 1u64, key: "exp-1", title: bloodlineui.core.tr(t, "Billing & Plan", "计费与方案"), subtitle: bloodlineui.core.tr(t, "Renews May 1", "5 月 1 日续费"), items: sec1_rows },
+            bloodlineui.mobile.MobileListExpandSection { id: 2u64, key: "exp-2", title: bloodlineui.core.tr(t, "Storage", "本地存储"), subtitle: "42 MB", items: sec2_rows }
+        ]
+        bloodlineui.mobile.list_expandable_sections(mut v, "scene", sections, open_ids.view_of(), t, env,
+            { id => .ToggleFlag(id) }, { si, ri => .Choose(si * 10u64 + ri) })
+        return true
+    }
+
+    if s.scene == "mobile:col-list-indexed-contacts" {
+        let letters: [str; 4] = ["A", "G", "L", "M"]
+        let active_letter = letters[std.num.min(s.secondary, 3u64)]
+        let contacts: [bloodlineui.mobile.MobileListContact; 5] = [
+            bloodlineui.mobile.MobileListContact { id: "c0", name: "Ada Lovelace", role: bloodlineui.core.tr(t, "Architecture", "架构师"), section_letter: "A", selected: s.choice == 0u64 },
+            bloodlineui.mobile.MobileListContact { id: "c1", name: "Alan Turing", role: bloodlineui.core.tr(t, "Verification", "验证负责人"), section_letter: "A", selected: s.choice == 1u64 },
+            bloodlineui.mobile.MobileListContact { id: "c2", name: "Grace Hopper", role: bloodlineui.core.tr(t, "Compiler Lead", "编译器负责人"), section_letter: "G", selected: s.choice == 2u64 },
+            bloodlineui.mobile.MobileListContact { id: "c3", name: "Lin Huiyin", role: bloodlineui.core.tr(t, "Design Systems", "设计系统"), section_letter: "L", selected: s.choice == 3u64 },
+            bloodlineui.mobile.MobileListContact { id: "c4", name: "Maya Lin", role: bloodlineui.core.tr(t, "Spatial UI", "空间界面"), section_letter: "M", selected: s.choice == 4u64 }
+        ]
+        bloodlineui.mobile.list_indexed_contacts(mut v, "scene", contacts, active_letter, letters, t, env,
+            { i => .Choose(i) }, { li => .ChooseSecondary(li) })
+        return true
+    }
+
+    if s.scene == "mobile:col-list-swipe-actions" {
+        let items: [bloodlineui.mobile.SwipeListItem; 3] = [
+            bloodlineui.mobile.SwipeListItem { id: 0u64, key: "sw0", title: bloodlineui.core.tr(t, "Design Review Notes", "设计评审纪要"), subtitle: bloodlineui.core.tr(t, "Updated mobile navigation specs", "已更新移动端导航规范"), meta: "09:42", pinned: s.flags[0], unread: true, flagged: s.flags[3] },
+            bloodlineui.mobile.SwipeListItem { id: 1u64, key: "sw1", title: bloodlineui.core.tr(t, "Release Checklist", "发版核对清单"), subtitle: bloodlineui.core.tr(t, "iOS & Android matrix green", "双端验证矩阵全部通过"), meta: "08:15", pinned: s.flags[1], unread: false, flagged: s.flags[4] },
+            bloodlineui.mobile.SwipeListItem { id: 2u64, key: "sw2", title: bloodlineui.core.tr(t, "Accessibility Audit", "无障碍审计报告"), subtitle: bloodlineui.core.tr(t, "WCAG AAA solid fallback verified", "AAA 实体面降级已核验"), meta: "Yesterday", pinned: s.flags[2], unread: false, flagged: s.flags[5] }
+        ]
+        bloodlineui.mobile.list_swipe_actions(mut v, "scene", items, .Some(std.num.min(s.choice, 2u64)), s.swipe_state, t, env,
+            { i => .Choose(i) },
+            { _ => .SwipeSnap(80.0) },
+            { _ => .SwipeSnap(-120.0) },
+            { i => .ToggleFlag(i) },
+            { i => .ToggleFlag(i + 3u64) },
+            .SwipeReset)
+        return true
+    }
+
+    if s.scene == "mobile:col-list-swipe-archive-delete" {
+        let items: [bloodlineui.mobile.SwipeListItem; 3] = [
+            bloodlineui.mobile.SwipeListItem { id: 0u64, key: "ad0", title: bloodlineui.core.tr(t, "Weekly Telemetry Digest", "每周遥测摘要"), subtitle: bloodlineui.core.tr(t, "Zero frame drops on 120Hz display", "120Hz 高刷零掉帧"), meta: "10:20", unread: true },
+            bloodlineui.mobile.SwipeListItem { id: 1u64, key: "ad1", title: bloodlineui.core.tr(t, "Travel Receipt #4091", "行程账单 #4091"), subtitle: bloodlineui.core.tr(t, "Kyoto Express · Confirmed", "已确认出票"), meta: "07:50" },
+            bloodlineui.mobile.SwipeListItem { id: 2u64, key: "ad2", title: bloodlineui.core.tr(t, "Draft Announcement", "公告草稿"), subtitle: bloodlineui.core.tr(t, "Waiting for final copy check", "待终稿确认"), meta: "Tue" }
+        ]
+        bloodlineui.mobile.list_swipe_archive_delete(mut v, "scene", items, .Some(std.num.min(s.choice, 2u64)), s.swipe_state, t, env,
+            { i => .Choose(i) },
+            { _ => .SwipeSnap(if s.swipe_state.revealed_side() == .Trailing { 0.0 } else { -120.0 }) },
+            { i => .Action("archived:$i") },
+            { i => .Action("deleted:$i") })
+        return true
+    }
+
+    if s.scene == "mobile:col-list-multi-select-toolbar" {
+        let editing = s.flags[0]
+        let sel: Vec<u64> = []
+        for idx in 1u64..5u64 {
+            if s.flags[idx] { sel.push(idx) }
+        }
+        let items: [bloodlineui.mobile.SwipeListItem; 4] = [
+            bloodlineui.mobile.SwipeListItem { id: 1u64, key: "ms1", title: bloodlineui.core.tr(t, "Q2 Roadmap", "Q2 路线图"), subtitle: bloodlineui.core.tr(t, "Product Strategy", "产品规划"), meta: "12m" },
+            bloodlineui.mobile.SwipeListItem { id: 2u64, key: "ms2", title: bloodlineui.core.tr(t, "Mobile Tokens", "移动设计令牌"), subtitle: bloodlineui.core.tr(t, "Core Package", "核心包"), meta: "1h" },
+            bloodlineui.mobile.SwipeListItem { id: 3u64, key: "ms3", title: bloodlineui.core.tr(t, "Icon Inventory", "图标资产清单"), subtitle: bloodlineui.core.tr(t, "64 vector glyphs", "64 枚矢量图标"), meta: "3h" },
+            bloodlineui.mobile.SwipeListItem { id: 4u64, key: "ms4", title: bloodlineui.core.tr(t, "QA Screenshots", "验收截图集"), subtitle: bloodlineui.core.tr(t, "Phone + Tablet", "手机与平板"), meta: "Yesterday" }
+        ]
+        bloodlineui.mobile.list_multi_select_toolbar(mut v, "scene", items, sel.view_of(), editing, t, env,
+            .ToggleFlag(0u64), { id => .ToggleFlag(id) }, .SetFlag(2u64, true),
+            .Action("batch_archive"), .Action("batch_share"), .Action("batch_delete"))
+        return true
+    }
+
+    if s.scene == "mobile:col-list-reorder-handles" {
+        let labels_en: [str; 5] = ["Touch Primitives", "Navigation Stack", "Detent Sheets", "Tablet Split", "Biometric Pay"]
+        let labels_zh: [str; 5] = ["触控基础原语", "推入导航栈", "多档底部抽屉", "平板分栏工作区", "生物识别支付"]
+        let details_en: [str; 5] = ["44pt / 48dp floor", "Predictive back", "Peek / Half / Full", "2 & 3 columns", "Host intent bridge"]
+        let details_zh: [str; 5] = ["44pt / 48dp 热区", "预测性返回", "三档高度吸附", "两栏与三栏切换", "宿主意图桥接"]
+        let items: Vec<bloodlineui.mobile.SwipeListReorderItem> = []
+        for i in 0u64..5u64 {
+            let slot = std.num.min(s.order[i], 4u64)
+            items.push(bloodlineui.mobile.SwipeListReorderItem {
+                id: "ro-$slot",
+                title: bloodlineui.core.tr(t, labels_en[slot], labels_zh[slot]),
+                detail: bloodlineui.core.tr(t, details_en[slot], details_zh[slot])
+            })
+        }
+        bloodlineui.mobile.list_reorder_handles(mut v, "scene", items.view_of(), t, env,
+            { i => .ReorderMove(i, -1i64) }, { i => .ReorderMove(i, 1i64) })
+        return true
+    }
+
+    if s.scene == "mobile:col-feed-pull-refresh" {
+        let items: [bloodlineui.mobile.FeedEntry; 3] = [
+            bloodlineui.mobile.FeedEntry { id: "fr0", author: "Ada Lovelace", title: bloodlineui.core.tr(t, "Core Mobile State Machines", "移动核心状态机"), body: bloodlineui.core.tr(t, "PullRefreshState & SheetDetentState verified with 0 lint findings.", "下拉刷新与抽屉状态机零告警通过验证。"), timestamp: "2m", tag: "Core" },
+            bloodlineui.mobile.FeedEntry { id: "fr1", author: "Lin Huiyin", title: bloodlineui.core.tr(t, "LiquidGlass Optics", "液态玻璃光学"), body: bloodlineui.core.tr(t, "QUAD_GLASS rim reflections render cleanly without macOS frost.", "无霜 QUAD_GLASS 高光边缘渲染通透。"), timestamp: "18m", tag: "Visual" },
+            bloodlineui.mobile.FeedEntry { id: "fr2", author: "Grace Hopper", title: bloodlineui.core.tr(t, "Native Build Speed", "原生构建提速"), body: bloodlineui.core.tr(t, "Incremental check completes under 2 seconds.", "增量类型检查在 2 秒内完成。"), timestamp: "1h", tag: "Build" }
+        ]
+        let trigger_msg: Msg = match s.pull_refresh.phase {
+            .Idle => .PullUpdate(84.0)
+            .Pulling => .PullUpdate(84.0)
+            .Armed => .PullRelease
+            .Refreshing => .PullFinish
+        }
+        bloodlineui.mobile.feed_pull_refresh(mut v, "scene", s.pull_refresh, items, t, env, move trigger_msg, { i => .Choose(i) })
+        return true
+    }
+
+    if s.scene == "mobile:col-feed-load-more" {
+        let items: [bloodlineui.mobile.FeedEntry; 3] = [
+            bloodlineui.mobile.FeedEntry { id: "lm0", author: "Kenji Sato", title: bloodlineui.core.tr(t, "Haptic Feedback Map", "触觉反馈映射"), body: bloodlineui.core.tr(t, "Selection, Impact, Success and Warning intents.", "覆盖选择、轻重按压与成功告警意图。"), timestamp: "10m", tag: "Haptics" },
+            bloodlineui.mobile.FeedEntry { id: "lm1", author: "Nora Chen", title: bloodlineui.core.tr(t, "RTL Mirror Audit", "RTL 镜像审查"), body: bloodlineui.core.tr(t, "Chevrons and swipe trails mirror cleanly.", "箭头与滑动方向完整镜像。"), timestamp: "45m", tag: "i18n" },
+            bloodlineui.mobile.FeedEntry { id: "lm2", author: "Sam Rivera", title: bloodlineui.core.tr(t, "Tablet Split Spec", "平板分栏规范"), body: bloodlineui.core.tr(t, "Exact width conservation across 600–1194pt.", "600–1194pt 宽度精确守恒。"), timestamp: "2h", tag: "Tablet" }
+        ]
+        let phase: bloodlineui.mobile.FeedLoadPhase = match s.choice % 4u64 {
+            1u64 => .Loading
+            2u64 => .Error
+            3u64 => .EndReached
+            _ => .Ready
+        }
+        bloodlineui.mobile.feed_load_more(mut v, "scene", items, phase, 12u64, t, env, .Choose((s.choice + 1u64) % 4u64), { i => .ChooseSecondary(i) })
+        return true
+    }
+
+    if s.scene == "mobile:col-feed-sticky-headers" {
+        let today: [bloodlineui.mobile.FeedEntry; 2] = [
+            bloodlineui.mobile.FeedEntry { id: "st0", author: "Ada Lovelace", title: bloodlineui.core.tr(t, "Merged Collections PR", "合并列表与媒体模块"), body: bloodlineui.core.tr(t, "17 mobile collection variants ready.", "17 种移动列表与媒体变体就绪。"), timestamp: "11:30" },
+            bloodlineui.mobile.FeedEntry { id: "st1", author: "Maya Lin", title: bloodlineui.core.tr(t, "Updated Safe Areas", "更新安全区预设"), body: bloodlineui.core.tr(t, "Dynamic Island & gesture bar insets.", "适配灵动岛与底部手势条。"), timestamp: "09:15" }
+        ]
+        let yest: [bloodlineui.mobile.FeedEntry; 2] = [
+            bloodlineui.mobile.FeedEntry { id: "st2", author: "Alan Turing", title: bloodlineui.core.tr(t, "Core Unit Tests", "核心单元测试"), body: bloodlineui.core.tr(t, "All 264 native tests green.", "全部 264 项原生测试通过。"), timestamp: "17:40" },
+            bloodlineui.mobile.FeedEntry { id: "st3", author: "Lin Huiyin", title: bloodlineui.core.tr(t, "Editorial Palette", "书刊风格色板"), body: bloodlineui.core.tr(t, "Warm archival paper tokens.", "暖纸张与浓缩咖啡对比色。"), timestamp: "14:05" }
+        ]
+        let groups: [bloodlineui.mobile.FeedDayGroup; 2] = [
+            bloodlineui.mobile.FeedDayGroup { id: "day-0", day_label: bloodlineui.core.tr(t, "Today", "今天"), entries: today },
+            bloodlineui.mobile.FeedDayGroup { id: "day-1", day_label: bloodlineui.core.tr(t, "Yesterday", "昨天"), entries: yest }
+        ]
+        bloodlineui.mobile.feed_sticky_headers(mut v, "scene", groups, std.num.min(s.choice, 1u64), t, env,
+            { gi => .Choose(gi) }, { gi, ei => .ChooseSecondary(gi * 10u64 + ei) })
+        return true
+    }
+
+    if s.scene == "mobile:col-cards-horizontal-carousel" {
+        let items: [bloodlineui.mobile.CardsItem; 3] = [
+            bloodlineui.mobile.CardsItem { id: "hc0", title: bloodlineui.core.tr(t, "Kyoto Morning Walk", "京都晨间漫步"), subtitle: bloodlineui.core.tr(t, "Temples, moss gardens & tea stops", "古寺、苔庭与茶室路线"), category: bloodlineui.core.tr(t, "Guide", "指南"), price_or_meta: "14 stops", bookmarked: s.flags[0] },
+            bloodlineui.mobile.CardsItem { id: "hc1", title: bloodlineui.core.tr(t, "Nordic Cabin Map", "北欧木屋地图"), subtitle: bloodlineui.core.tr(t, "Off-grid fjord architecture", "峡湾极简建筑精选"), category: bloodlineui.core.tr(t, "Design", "建筑"), price_or_meta: "9 stays", bookmarked: s.flags[1] },
+            bloodlineui.mobile.CardsItem { id: "hc2", title: bloodlineui.core.tr(t, "Artisan Roast Index", "手冲烘焙索引"), subtitle: bloodlineui.core.tr(t, "Small-batch neighborhood bars", "城市独立精品咖啡馆"), category: bloodlineui.core.tr(t, "Coffee", "咖啡"), price_or_meta: "22 spots", bookmarked: s.flags[2] }
+        ]
+        bloodlineui.mobile.cards_horizontal_carousel(mut v, "scene", items, s.choice, t, env,
+            { i => .Action("open_card:$i") }, { i => .ToggleFlag(i) }, { i => .Choose(i) })
+        return true
+    }
+
+    if s.scene == "mobile:col-cards-two-column-grid" {
+        let items: [bloodlineui.mobile.CardsItem; 4] = [
+            bloodlineui.mobile.CardsItem { id: "g0", title: bloodlineui.core.tr(t, "Pour-Over Kettle", "手冲细口壶"), subtitle: bloodlineui.core.tr(t, "Matte steel · 600ml", "哑光钢 · 600ml"), category: bloodlineui.core.tr(t, "Kitchen", "厨具"), price_or_meta: "$84", bookmarked: s.flags[0] },
+            bloodlineui.mobile.CardsItem { id: "g1", title: bloodlineui.core.tr(t, "Linen Field Tote", "亚麻通勤托特"), subtitle: bloodlineui.core.tr(t, "Heavyweight weave", "重磅织物"), category: bloodlineui.core.tr(t, "Carry", "箱包"), price_or_meta: "$112", bookmarked: s.flags[1] },
+            bloodlineui.mobile.CardsItem { id: "g2", title: bloodlineui.core.tr(t, "Desk Lamp Mini", "桌面柔光台灯"), subtitle: bloodlineui.core.tr(t, "Warm 2700K LED", "2700K 暖光"), category: bloodlineui.core.tr(t, "Lighting", "照明"), price_or_meta: "$68", bookmarked: s.flags[2] },
+            bloodlineui.mobile.CardsItem { id: "g3", title: bloodlineui.core.tr(t, "Stoneware Mug", "粗陶手捏杯"), subtitle: bloodlineui.core.tr(t, "Kiln glazed · 320ml", "窑变釉 · 320ml"), category: bloodlineui.core.tr(t, "Craft", "器物"), price_or_meta: "$36", bookmarked: s.flags[3] }
+        ]
+        bloodlineui.mobile.cards_two_column_grid(mut v, "scene", items, t, env, { i => .Choose(i) }, { i => .ToggleFlag(i) })
+        return true
+    }
+
+    if s.scene == "mobile:col-cards-featured-hero" {
+        let hero = bloodlineui.mobile.CardsHeroItem {
+            category: bloodlineui.core.tr(t, "Cover Story", "封面特稿"),
+            title: bloodlineui.core.tr(t, "Calm Geometry for Native Mobile", "原生移动端的克制几何美学"),
+            summary: bloodlineui.core.tr(t, "Consistent touch targets, honest contrast, and adaptive tablet panes without visual clutter.", "统一触控热区、真实对比度与平板自适应分栏，拒绝冗余装饰。"),
+            meta: bloodlineui.core.tr(t, "6 min read", "预计阅读 6 分钟"),
+            cta_label: bloodlineui.core.tr(t, "Read Story", "阅读全文")
+        }
+        let stories: [bloodlineui.mobile.CardsItem; 3] = [
+            bloodlineui.mobile.CardsItem { id: "st0", title: bloodlineui.core.tr(t, "Predictive Back Transitions", "预测性返回动效"), subtitle: bloodlineui.core.tr(t, "Android 14+ scale & edge translation", "Android 14+ 缩放与边缘位移"), category: "Android", price_or_meta: "4m" },
+            bloodlineui.mobile.CardsItem { id: "st1", title: bloodlineui.core.tr(t, "Dynamic Type Clamping", "动态字号安全上限"), subtitle: bloodlineui.core.tr(t, "Legible chrome at 200% scale", "200% 缩放下保持清晰不破版"), category: "iOS", price_or_meta: "3m" },
+            bloodlineui.mobile.CardsItem { id: "st2", title: bloodlineui.core.tr(t, "Foldable Hinge Awareness", "折叠屏折痕避让"), subtitle: bloodlineui.core.tr(t, "Split content cleanly across the crease", "在展开态中轴两侧自然分区"), category: "Tablet", price_or_meta: "5m" }
+        ]
+        bloodlineui.mobile.cards_featured_hero(mut v, "scene", hero, stories, t, env, .Action("open_hero"), { i => .Choose(i) })
+        return true
+    }
+
+    if s.scene == "mobile:col-gallery-photo-grid" {
+        let sel: Vec<u64> = []
+        for idx in 0u64..6u64 {
+            if s.flags[idx] { sel.push(idx) }
+        }
+        let photos: [bloodlineui.mobile.GalleryPhotoItem; 6] = [
+            bloodlineui.mobile.GalleryPhotoItem { id: 0u64, key: "ph0", label: "IMG_102", duration: "0:42" },
+            bloodlineui.mobile.GalleryPhotoItem { id: 1u64, key: "ph1", label: "IMG_103" },
+            bloodlineui.mobile.GalleryPhotoItem { id: 2u64, key: "ph2", label: "IMG_104" },
+            bloodlineui.mobile.GalleryPhotoItem { id: 3u64, key: "ph3", label: "IMG_105", duration: "1:18" },
+            bloodlineui.mobile.GalleryPhotoItem { id: 4u64, key: "ph4", label: "IMG_106" },
+            bloodlineui.mobile.GalleryPhotoItem { id: 5u64, key: "ph5", label: "IMG_107" }
+        ]
+        bloodlineui.mobile.gallery_photo_grid(mut v, "scene", photos, sel.view_of(), t, env, { id => .ToggleFlag(id) })
+        return true
+    }
+
+    if s.scene == "mobile:col-gallery-pinch-viewer" {
+        bloodlineui.mobile.gallery_pinch_viewer(mut v, "scene",
+            bloodlineui.core.tr(t, "Alpine Ridge · RAW", "高山脊线 · RAW"),
+            "4032 x 3024 · f/2.0 · ISO 100",
+            s.pinch_zoom, t, env,
+            .PinchApply(1.25), .PinchApply(0.8), .PinchDoubleTap, .Action("share_photo"), .PinchReset)
+        return true
+    }
+
+    if s.scene == "mobile:col-gallery-video-reel" {
+        let reel = bloodlineui.mobile.GalleryReelItem {
+            author: "Bloodline Studio",
+            caption: bloodlineui.core.tr(t, "120Hz native Metal & Vulkan glass rim specular lighting demo.", "120Hz 原生 Metal / Vulkan 玻璃边缘高光实机演示。"),
+            likes_label: if s.flags[0] { "2.5k" } else { "2.4k" },
+            comments_label: "148",
+            duration_label: "0:28"
+        }
+        let playback = bloodlineui.mobile.GalleryReelPlayback {
+            liked: s.flags[0], bookmarked: s.flags[1], muted: s.flags[2], playing: !s.flags[3], progress: 0.48
+        }
+        bloodlineui.mobile.gallery_video_reel(mut v, "scene", reel, playback, t, env,
+            .ToggleFlag(3u64), .ToggleFlag(0u64), .Action("open_comments"),
+            .ToggleFlag(1u64), .Action("share_reel"), .ToggleFlag(2u64))
+        return true
+    }
+
+    false
+}

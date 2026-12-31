@@ -1,0 +1,583 @@
+namespace studio_mobile
+
+// Showcase scenes for all 12 Workflows / End-to-End Mobile Flows designs
+// matching docs/mobile_patterns/workflows.json.
+
+priv fn sm_wf_chat_filter_from_u64(i: u64) -> bloodlineui.mobile.WorkflowChatFilter {
+    if i == 1u64 { .Unread }
+    else if i == 2u64 { .Pinned }
+    else if i == 3u64 { .Muted }
+    else { .All }
+}
+
+priv fn sm_wf_chat_filter_to_u64(f: bloodlineui.mobile.WorkflowChatFilter) -> u64 {
+    match f { .All => 0u64, .Unread => 1u64, .Pinned => 2u64, .Muted => 3u64 }
+}
+
+priv fn sm_wf_att_from_u64(i: u64) -> Option<bloodlineui.mobile.WorkflowAttachmentKind> {
+    if i == 1u64 { .Some(.Camera) }
+    else if i == 2u64 { .Some(.PhotoLibrary) }
+    else if i == 3u64 { .Some(.File) }
+    else if i == 4u64 { .Some(.Location) }
+    else if i == 5u64 { .Some(.VoiceNote) }
+    else { .None }
+}
+
+priv fn sm_wf_att_to_u64(k: bloodlineui.mobile.WorkflowAttachmentKind) -> u64 {
+    match k { .Camera => 1u64, .PhotoLibrary => 2u64, .File => 3u64, .Location => 4u64, .VoiceNote => 5u64 }
+}
+
+priv fn sm_wf_sort_from_u64(i: u64) -> bloodlineui.mobile.WorkflowReplySort {
+    if i == 1u64 { .Latest } else if i == 2u64 { .Author } else { .Top }
+}
+
+priv fn sm_wf_sort_to_u64(so: bloodlineui.mobile.WorkflowReplySort) -> u64 {
+    match so { .Top => 0u64, .Latest => 1u64, .Author => 2u64 }
+}
+
+priv fn sm_wf_aud_from_u64(i: u64) -> bloodlineui.mobile.WorkflowAudience {
+    if i == 1u64 { .Followers } else if i == 2u64 { .CloseFriends } else { .Everyone }
+}
+
+priv fn sm_wf_aud_to_u64(a: bloodlineui.mobile.WorkflowAudience) -> u64 {
+    match a { .Everyone => 0u64, .Followers => 1u64, .CloseFriends => 2u64 }
+}
+
+priv fn draw_workflows_scene(s: Model, mut v: ui.View<Msg>) -> bool {
+    let t = s.theme
+    let env = s.env
+
+    if s.scene == "mobile:flow-chat-thread" {
+        let msgs: [bloodlineui.mobile.WorkflowChatMessage; 3] = [
+            bloodlineui.mobile.WorkflowChatMessage {
+                id: "m0",
+                sender: bloodlineui.core.tr(t, "Maya Lin", "林妙"),
+                body: bloodlineui.core.tr(t, "Just checked the mobile glass rim tokens on iPhone 18.", "刚在真机上看了移动端玻璃高光令牌效果。"),
+                timestamp: "14:18",
+                reaction: "👍",
+                reaction_count: if s.flags[0] { 3u64 } else { 2u64 },
+                reacted: s.flags[0]
+            },
+            bloodlineui.mobile.WorkflowChatMessage {
+                id: "m1",
+                sender: bloodlineui.core.tr(t, "You", "我"),
+                body: bloodlineui.core.tr(t, "Looks super crisp! Pushing the final IME inset fix now.", "效果非常清晰！我这就把软键盘安全区微调发出来。"),
+                timestamp: "14:20",
+                outgoing: true,
+                receipt: .Read
+            },
+            bloodlineui.mobile.WorkflowChatMessage {
+                id: "m2",
+                sender: bloodlineui.core.tr(t, "Maya Lin", "林妙"),
+                body: bloodlineui.core.tr(t, "Awesome — ready for Simulator capture whenever you are.", "太棒了，随时可以跑模拟器截图验收。"),
+                timestamp: "14:21",
+                reaction: "🔥",
+                reaction_count: if s.flags[2] { 2u64 } else { 1u64 },
+                reacted: s.flags[2]
+            }
+        ]
+        bloodlineui.mobile.workflow_chat_thread(mut v, "wf-chat-thread", msgs, t, env,
+            bloodlineui.mobile.WorkflowChatThreadSpec {
+                title: bloodlineui.core.tr(t, "Maya Lin", "林妙"),
+                subtitle: bloodlineui.core.tr(t, "Online · Design Systems", "在线 · 设计系统"),
+                draft: s.text.clone(),
+                typing_label: bloodlineui.core.tr(t, "Maya is typing…", "对方正在输入…")
+            },
+            { move q => .SetText(move q) },
+            .ClearText,
+            { i => .ToggleFlag(i) },
+            .Some(.ToggleIme),
+            .Some(.Action("back"))
+        )
+        return true
+    }
+
+    if s.scene == "mobile:flow-chat-inbox" {
+        let sw = if s.flags[1] {
+            bloodlineui.core.SwipeActionState {}
+        } else {
+            bloodlineui.core.SwipeActionState { offset_x: -160.0, revealed: .Trailing }
+        }
+        let items: [bloodlineui.mobile.WorkflowChatInboxItem; 4] = [
+            bloodlineui.mobile.WorkflowChatInboxItem {
+                id: "c0",
+                name: bloodlineui.core.tr(t, "Design Guild", "设计系统小组"),
+                preview: bloodlineui.core.tr(t, "Updated QUAD_GLASS tokens for iOS & Android", "已同步 iOS 与 Android 无霜玻璃令牌"),
+                timestamp: "14:22",
+                unread_count: 3u64,
+                online: true,
+                pinned: true,
+                muted: s.flags[2],
+                swipe: sw
+            },
+            bloodlineui.mobile.WorkflowChatInboxItem {
+                id: "c1",
+                name: bloodlineui.core.tr(t, "Maya Lin", "林妙"),
+                preview: bloodlineui.core.tr(t, "Simulator captures look great!", "模拟器截图效果很赞！"),
+                timestamp: "13:45",
+                unread_count: 1u64,
+                online: true,
+                pinned: true
+            },
+            bloodlineui.mobile.WorkflowChatInboxItem {
+                id: "c2",
+                name: bloodlineui.core.tr(t, "Alex Rivera", "亚历克斯"),
+                preview: bloodlineui.core.tr(t, "Let's review the checkout sheet spacing.", "我们一起看下收银抽屉的间距。"),
+                timestamp: "11:10",
+                unread_count: 0u64,
+                online: false
+            },
+            bloodlineui.mobile.WorkflowChatInboxItem {
+                id: "c3",
+                name: bloodlineui.core.tr(t, "Release Bot", "发布机器人"),
+                preview: bloodlineui.core.tr(t, "Nightly build 0.0.26 green (264/264)", "夜间构建 0.0.26 全部通过"),
+                timestamp: "09:00",
+                unread_count: 0u64,
+                muted: true
+            }
+        ]
+        bloodlineui.mobile.workflow_chat_inbox(mut v, "wf-chat-inbox", items, t, env,
+            bloodlineui.mobile.WorkflowChatInboxSpec {
+                query: s.text.clone(),
+                active_filter: sm_wf_chat_filter_from_u64(s.secondary),
+                selected_index: .Some(s.choice)
+            },
+            { move q => .SetText(move q) },
+            { f => .ChooseSecondary(sm_wf_chat_filter_to_u64(f)) },
+            { i => .Choose(i) },
+            { _ => .ToggleFlag(2u64) },
+            { _ => .ToggleFlag(1u64) },
+            .Some(.Action("compose"))
+        )
+        return true
+    }
+
+    if s.scene == "mobile:flow-chat-attachments" {
+        bloodlineui.mobile.workflow_chat_attachments(mut v, "wf-chat-attachments", t, env,
+            bloodlineui.mobile.WorkflowChatAttachmentsSpec {
+                draft: s.text.clone(),
+                tray_open: !s.flags[0],
+                recording_voice: s.flags[1],
+                voice_duration: "0:18",
+                selected_kind: sm_wf_att_from_u64(s.choice),
+                queued_count: if s.choice > 0u64 { 2u64 } else { 1u64 }
+            },
+            { move q => .SetText(move q) },
+            .ToggleFlag(0u64),
+            { k => .Choose(sm_wf_att_to_u64(k)) },
+            .ToggleFlag(1u64),
+            .ClearText
+        )
+        return true
+    }
+
+    if s.scene == "mobile:flow-social-stream" {
+        let posts: [bloodlineui.mobile.WorkflowSocialPost; 2] = [
+            bloodlineui.mobile.WorkflowSocialPost {
+                id: "p0",
+                author: bloodlineui.core.tr(t, "Hana Sato", "佐藤花"),
+                handle: "@hanasato",
+                timestamp: bloodlineui.core.tr(t, "12m", "12 分钟前"),
+                caption: bloodlineui.core.tr(t, "Morning mist along the harbor promenade — testing dynamic type and tactile touch targets.", "清晨港湾步道的薄雾——顺便验证动态字号与触控热区。"),
+                media_alt: bloodlineui.core.tr(t, "Harbor sunrise promenade", "港湾日出步道"),
+                tag: bloodlineui.core.tr(t, "Photography", "摄影"),
+                likes: if s.flags[0] { 129u64 } else { 128u64 },
+                comments: 14u64,
+                liked: s.flags[0],
+                bookmarked: s.flags[1]
+            },
+            bloodlineui.mobile.WorkflowSocialPost {
+                id: "p1",
+                author: bloodlineui.core.tr(t, "Liam Chen", "陈立"),
+                handle: "@liamc",
+                timestamp: bloodlineui.core.tr(t, "1h", "1 小时前"),
+                caption: bloodlineui.core.tr(t, "Zero hover states, 44pt iOS / 48dp Android hit targets, and frost-free QUAD_GLASS everywhere.", "全面取消悬停态，严守 44pt/48dp 触控热区与无霜玻璃光学。"),
+                tag: bloodlineui.core.tr(t, "Design", "设计"),
+                likes: if s.flags[2] { 59u64 } else { 58u64 },
+                comments: 9u64,
+                liked: s.flags[2],
+                bookmarked: s.flags[3]
+            }
+        ]
+        bloodlineui.mobile.workflow_social_stream(mut v, "wf-social-stream", posts, t, env,
+            bloodlineui.mobile.WorkflowSocialStreamSpec {},
+            { i => .ToggleFlag(i * 2u64) },
+            { i => .Action("comment:$i") },
+            { i => .ToggleFlag(i * 2u64 + 1u64) },
+            { i => .Action("share:$i") },
+            { i => .Choose(i) }
+        )
+        return true
+    }
+
+    if s.scene == "mobile:flow-social-post-detail" {
+        let post = bloodlineui.mobile.WorkflowSocialPost {
+            id: "p0",
+            author: bloodlineui.core.tr(t, "Hana Sato", "佐藤花"),
+            handle: "@hanasato",
+            timestamp: bloodlineui.core.tr(t, "24m", "24 分钟前"),
+            caption: bloodlineui.core.tr(t, "Adaptive split layouts feel completely natural when Phone collapses cleanly and Foldable honors the center hinge.", "手机自动单栏退化、折叠屏严格避让中轴折痕，自适应布局的体验非常顺滑。"),
+            media_alt: bloodlineui.core.tr(t, "Adaptive layout diagram", "自适应布局示意图"),
+            likes: if s.flags[0] { 95u64 } else { 94u64 },
+            comments: 12u64,
+            liked: s.flags[0]
+        }
+        let replies: [bloodlineui.mobile.WorkflowSocialReply; 3] = [
+            bloodlineui.mobile.WorkflowSocialReply {
+                id: "r0",
+                author: bloodlineui.core.tr(t, "Noah Park", "朴诺亚"),
+                timestamp: bloodlineui.core.tr(t, "18m", "18 分钟前"),
+                body: bloodlineui.core.tr(t, "The book-posture hinge separation makes dual-hand controls effortless.", "书本模式折痕分区让双手操控非常省力。"),
+                likes: if s.flags[1] { 7u64 } else { 6u64 },
+                liked: s.flags[1],
+                depth: 0u64
+            },
+            bloodlineui.mobile.WorkflowSocialReply {
+                id: "r1",
+                author: bloodlineui.core.tr(t, "Hana Sato", "佐藤花"),
+                timestamp: bloodlineui.core.tr(t, "11m", "11 分钟前"),
+                body: bloodlineui.core.tr(t, "Agreed! And AAA high contrast automatically locks to solid surfaces.", "没错！高对比度模式下还会自动回退为高可读不透明表面。"),
+                likes: if s.flags[2] { 5u64 } else { 4u64 },
+                liked: s.flags[2],
+                depth: 1u64
+            },
+            bloodlineui.mobile.WorkflowSocialReply {
+                id: "r2",
+                author: bloodlineui.core.tr(t, "Elena Rostova", "艾琳娜"),
+                timestamp: bloodlineui.core.tr(t, "5m", "5 分钟前"),
+                body: bloodlineui.core.tr(t, "Love the pinned IME-aware reply bar at the bottom.", "底部随软键盘顶起的评论输入条也很顺手。"),
+                likes: if s.flags[3] { 3u64 } else { 2u64 },
+                liked: s.flags[3],
+                depth: 0u64
+            }
+        ]
+        bloodlineui.mobile.workflow_social_post_detail(mut v, "wf-social-detail", replies, t, env,
+            bloodlineui.mobile.WorkflowSocialDetailSpec {
+                post,
+                sort: sm_wf_sort_from_u64(s.choice),
+                comment_draft: s.text.clone(),
+                replying_to: if s.aux_text.is_empty() { "noah" } else { s.aux_text.clone() }
+            },
+            .Action("back"),
+            .ToggleFlag(0u64),
+            { so => .Choose(sm_wf_sort_to_u64(so)) },
+            { i => .ToggleFlag(i + 1u64) },
+            { i => .SetAuxText(if i == 1u64 { "hanasato" } else { "noah" }) },
+            { move q => .SetText(move q) },
+            .ClearText
+        )
+        return true
+    }
+
+    if s.scene == "mobile:flow-social-composer" {
+        let media: [bloodlineui.mobile.WorkflowComposerMedia; 2] = [
+            bloodlineui.mobile.WorkflowComposerMedia { id: "img0", label: bloodlineui.core.tr(t, "Harbor", "港湾") },
+            bloodlineui.mobile.WorkflowComposerMedia { id: "img1", label: bloodlineui.core.tr(t, "Studio", "工作室") }
+        ]
+        let tags: [bloodlineui.mobile.FilterChipItem; 4] = [
+            bloodlineui.mobile.FilterChipItem { id: "tg0", label: bloodlineui.core.tr(t, "Design", "设计") },
+            bloodlineui.mobile.FilterChipItem { id: "tg1", label: bloodlineui.core.tr(t, "Mobile", "移动端") },
+            bloodlineui.mobile.FilterChipItem { id: "tg2", label: bloodlineui.core.tr(t, "Glass", "液态玻璃") },
+            bloodlineui.mobile.FilterChipItem { id: "tg3", label: bloodlineui.core.tr(t, "Blood", "Blood 语言") }
+        ]
+        let tag_flags: [bool; 4] = [!s.flags[0], s.flags[1], s.flags[2], s.flags[3]]
+        let draft = if s.text.is_empty() {
+            bloodlineui.core.tr(t, "Shipping 89 original mobile patterns across iOS, Android, Tablet & Foldable!", "正式交付 89 套原创原生移动场景组件，覆盖 iOS、Android、平板与折叠屏！")
+        } else {
+            s.text.clone()
+        }
+        bloodlineui.mobile.workflow_social_composer(mut v, "wf-social-composer", media, tags, tag_flags, t, env,
+            bloodlineui.mobile.WorkflowSocialComposerSpec {
+                author: bloodlineui.core.tr(t, "Hana Sato", "佐藤花"),
+                draft,
+                audience: sm_wf_aud_from_u64(s.choice)
+            },
+            .Action("cancel"),
+            .Action("publish"),
+            { move q => .SetText(move q) },
+            { a => .Choose(sm_wf_aud_to_u64(a)) },
+            { i => .Action("remove-media:$i") },
+            .Action("add-media"),
+            { i => .ToggleFlag(i) }
+        )
+        return true
+    }
+
+    if s.scene == "mobile:flow-map-sheet" {
+        let places: [bloodlineui.mobile.WorkflowMapPlace; 3] = [
+            bloodlineui.mobile.WorkflowMapPlace {
+                id: "pl0",
+                name: bloodlineui.core.tr(t, "Ferry Building Roasters", "渡轮大厦烘焙咖啡"),
+                category: bloodlineui.core.tr(t, "Coffee & Bakery", "精品咖啡"),
+                distance: "320m",
+                eta: bloodlineui.core.tr(t, "4 min walk", "步行 4 分钟"),
+                rating: "4.8",
+                address: bloodlineui.core.tr(t, "1 Ferry Building, Embarcadero", "海滨大道 1 号渡轮大厦"),
+                open_status: bloodlineui.core.tr(t, "Open until 19:30", "营业至 19:30"),
+                saved: s.flags[1]
+            },
+            bloodlineui.mobile.WorkflowMapPlace {
+                id: "pl1",
+                name: bloodlineui.core.tr(t, "Waterfront Design Lab", "海滨设计实验室"),
+                category: bloodlineui.core.tr(t, "Gallery", "展馆"),
+                distance: "540m",
+                eta: bloodlineui.core.tr(t, "7 min walk", "步行 7 分钟"),
+                rating: "4.7",
+                address: bloodlineui.core.tr(t, "140 Pier Plaza", "码头广场 140 号"),
+                open_status: bloodlineui.core.tr(t, "Open now", "营业中"),
+                saved: s.flags[2]
+            },
+            bloodlineui.mobile.WorkflowMapPlace {
+                id: "pl2",
+                name: bloodlineui.core.tr(t, "Central Transit Hub", "中央换乘枢纽"),
+                category: bloodlineui.core.tr(t, "Transit", "交通枢纽"),
+                distance: "780m",
+                eta: bloodlineui.core.tr(t, "9 min walk", "步行 9 分钟"),
+                rating: "4.5",
+                address: bloodlineui.core.tr(t, "425 Mission St", "教会街 425 号")
+            }
+        ]
+        let sheet = bloodlineui.core.SheetDetentState { dismissible: false, ..s.sheet_state }
+        bloodlineui.mobile.workflow_map_sheet(mut v, "wf-map-sheet", places, t, env,
+            bloodlineui.mobile.WorkflowMapSheetSpec {
+                search_query: s.text.clone(),
+                sheet,
+                selected_place: s.choice,
+                recentered: s.flags[0]
+            },
+            { move q => .SetText(move q) },
+            .ToggleFlag(0u64),
+            .NextSheetDetent,
+            { i => .Choose(i) },
+            .Action("directions"),
+            .ToggleFlag(1u64)
+        )
+        return true
+    }
+
+    if s.scene == "mobile:flow-trip-itinerary" {
+        let legs: [bloodlineui.mobile.WorkflowTripLeg; 3] = [
+            bloodlineui.mobile.WorkflowTripLeg {
+                id: "l0",
+                title: bloodlineui.core.tr(t, "Airport Express Train", "机场快线列车"),
+                subtitle: bloodlineui.core.tr(t, "Terminal 2 → Central Station", "2 号航站楼 → 中央车站"),
+                depart_time: "15:10",
+                arrive_time: "15:34",
+                eta_badge: bloodlineui.core.tr(t, "On time", "准点"),
+                gate_or_platform: bloodlineui.core.tr(t, "Platform 3", "3 号站台"),
+                status: .OnTime
+            },
+            bloodlineui.mobile.WorkflowTripLeg {
+                id: "l1",
+                title: bloodlineui.core.tr(t, "Harbor Metro Line 4", "海港地铁 4 号线"),
+                subtitle: bloodlineui.core.tr(t, "Central Station → Pier Ferry", "中央车站 → 渡轮码头"),
+                depart_time: "15:40",
+                arrive_time: "15:52",
+                eta_badge: bloodlineui.core.tr(t, "6 min transfer", "换乘 6 分钟"),
+                gate_or_platform: bloodlineui.core.tr(t, "Track B · Car 2", "B 轨道 · 2 号车厢"),
+                warning: bloodlineui.core.tr(t, "Tight 6-minute transfer via South Concourse.", "南大厅换乘仅余 6 分钟，请提前移步车门。"),
+                status: .TransferWarning
+            },
+            bloodlineui.mobile.WorkflowTripLeg {
+                id: "l2",
+                title: bloodlineui.core.tr(t, "Walk to Harbor House", "步行至海湾酒店"),
+                subtitle: bloodlineui.core.tr(t, "Pier Ferry → Main Entrance", "渡轮码头 → 酒店正门"),
+                depart_time: "15:52",
+                arrive_time: "15:58",
+                eta_badge: bloodlineui.core.tr(t, "6 min", "6 分钟"),
+                status: .Completed
+            }
+        ]
+        bloodlineui.mobile.workflow_trip_itinerary(mut v, "wf-trip-itinerary", legs, t, env,
+            bloodlineui.mobile.WorkflowTripItinerarySpec {
+                trip_title: bloodlineui.core.tr(t, "Airport to Harbor House", "机场至海湾酒店行程"),
+                summary_eta: bloodlineui.core.tr(t, "48 min", "48 分钟"),
+                live_label: bloodlineui.core.tr(t, "Live GPS", "实时定位"),
+                selected_leg: s.choice
+            },
+            { i => .Choose(i) },
+            .Action("share-trip"),
+            .Some(.Action("refresh-eta"))
+        )
+        return true
+    }
+
+    if s.scene == "mobile:flow-booking-confirm" {
+        let dates: [str; 3] = [
+            bloodlineui.core.tr(t, "May 14", "5月14日"),
+            bloodlineui.core.tr(t, "May 15", "5月15日"),
+            bloodlineui.core.tr(t, "May 16", "5月16日")
+        ]
+        let times: [str; 3] = ["14:00", "15:00", "16:30"]
+        let guests = std.num.max(1i64, std.num.min(8i64, s.count))
+        let total = 240i64 + guests * 40i64
+        bloodlineui.mobile.workflow_booking_confirm(mut v, "wf-booking-confirm", t, env,
+            bloodlineui.mobile.WorkflowBookingSpec {
+                venue_title: bloodlineui.core.tr(t, "Harbor House Hotel", "海湾行馆酒店"),
+                room_or_service: bloodlineui.core.tr(t, "Bay View Suite · King Bed · Breakfast included", "海景套房 · 大床 · 含双早"),
+                date_slots: dates,
+                selected_date: s.choice,
+                time_slots: times,
+                selected_time: s.secondary,
+                guests,
+                min_guests: 1i64,
+                max_guests: 8i64,
+                total_price: if t.locale == .Zh { "¥${total * 7i64}" } else { "$$total" },
+                price_caption: bloodlineui.core.tr(t, "Includes taxes & service fees", "已含税费与服务费"),
+                can_reserve: true
+            },
+            { i => .Choose(i) },
+            { i => .ChooseSecondary(i) },
+            { g => .SetCount(g) },
+            .Action("reserve"),
+            .Some(.Action("policy-detail"))
+        )
+        return true
+    }
+
+    if s.scene == "mobile:flow-checkout-sheet" {
+        let lines: [bloodlineui.mobile.WorkflowCheckoutLine; 3] = [
+            bloodlineui.mobile.WorkflowCheckoutLine {
+                label: bloodlineui.core.tr(t, "Studio Mechanical Stand", "工作室铝合金支架"),
+                amount: if t.locale == .Zh { "¥580.00" } else { "$84.00" }
+            },
+            bloodlineui.mobile.WorkflowCheckoutLine {
+                label: bloodlineui.core.tr(t, "Express Courier", "次日达快递"),
+                amount: if t.locale == .Zh { "¥20.00" } else { "$6.00" }
+            },
+            bloodlineui.mobile.WorkflowCheckoutLine {
+                label: bloodlineui.core.tr(t, "Estimated Tax", "预估税费"),
+                amount: if t.locale == .Zh { "¥0.00" } else { "$7.20" }
+            }
+        ]
+        bloodlineui.mobile.workflow_checkout_sheet(mut v, "wf-checkout-sheet", lines, t, env,
+            bloodlineui.mobile.WorkflowCheckoutSheetSpec {
+                merchant: bloodlineui.core.tr(t, "Bloodline Supply Co.", "Bloodline 严选商店"),
+                shipping_title: bloodlineui.core.tr(t, "Home · San Francisco", "家 · 上海市静安区"),
+                shipping_detail: bloodlineui.core.tr(t, "742 Evergreen Terrace, Apt 4B", "南京西路 742 号 4B 室"),
+                card_label: bloodlineui.core.tr(t, "Titanium Card", "钛金信用卡"),
+                card_last4: "4242",
+                total_amount: if t.locale == .Zh { "¥600.00" } else { "$97.20" },
+                processing: s.flags[1],
+                open: !s.flags[0]
+            },
+            .ToggleFlag(0u64),
+            .Action("change-address"),
+            .Action("change-card"),
+            .ToggleFlag(1u64)
+        )
+        return true
+    }
+
+    if s.scene == "mobile:flow-wallet-cards" {
+        let is_def0 = !s.flags[0]
+        let cards: [bloodlineui.mobile.WorkflowWalletCard; 2] = [
+            bloodlineui.mobile.WorkflowWalletCard {
+                id: "wc0",
+                brand: "BloodPay",
+                label: bloodlineui.core.tr(t, "Titanium", "钛金卡"),
+                last4: "4242",
+                balance: if t.locale == .Zh { "¥18,420.50" } else { "$2,480.50" },
+                is_default: is_def0
+            },
+            bloodlineui.mobile.WorkflowWalletCard {
+                id: "wc1",
+                brand: bloodlineui.core.tr(t, "Transit", "交通联合"),
+                label: bloodlineui.core.tr(t, "City Pass", "都市通行卡"),
+                last4: "8819",
+                balance: if t.locale == .Zh { "¥328.00" } else { "$48.00" },
+                is_default: !is_def0
+            }
+        ]
+        let txs: [bloodlineui.mobile.WorkflowWalletTx; 3] = [
+            bloodlineui.mobile.WorkflowWalletTx {
+                id: "tx0",
+                merchant: bloodlineui.core.tr(t, "Ferry Building Roasters", "渡轮烘焙咖啡"),
+                category: bloodlineui.core.tr(t, "Dining", "餐饮"),
+                timestamp: bloodlineui.core.tr(t, "Today 09:14", "今天 09:14"),
+                amount: if t.locale == .Zh { "-¥38.00" } else { "-$6.50" }
+            },
+            bloodlineui.mobile.WorkflowWalletTx {
+                id: "tx1",
+                merchant: bloodlineui.core.tr(t, "Metro Express", "城市轨道交通"),
+                category: bloodlineui.core.tr(t, "Transit", "出行"),
+                timestamp: bloodlineui.core.tr(t, "Yesterday", "昨天"),
+                amount: if t.locale == .Zh { "-¥6.00" } else { "-$2.75" }
+            },
+            bloodlineui.mobile.WorkflowWalletTx {
+                id: "tx2",
+                merchant: bloodlineui.core.tr(t, "Monthly Cashback", "月度消费返现"),
+                category: bloodlineui.core.tr(t, "Reward", "返现"),
+                timestamp: bloodlineui.core.tr(t, "May 10", "5月10日"),
+                amount: if t.locale == .Zh { "+¥85.00" } else { "+$12.00" },
+                positive: true
+            }
+        ]
+        bloodlineui.mobile.workflow_wallet_cards(mut v, "wf-wallet-cards", cards, txs, t, env,
+            bloodlineui.mobile.WorkflowWalletCardsSpec {
+                selected_card: s.choice
+            },
+            { i => .Choose(i) },
+            .ToggleFlag(0u64),
+            { i => .Action("tx:$i") },
+            .Some(.Action("add-card"))
+        )
+        return true
+    }
+
+    if s.scene == "mobile:flow-order-tracking" {
+        let steps: [bloodlineui.mobile.WorkflowOrderStep; 4] = [
+            bloodlineui.mobile.WorkflowOrderStep {
+                label: bloodlineui.core.tr(t, "Placed", "已下单"),
+                timestamp: "11:02",
+                completed: true
+            },
+            bloodlineui.mobile.WorkflowOrderStep {
+                label: bloodlineui.core.tr(t, "Preparing", "备餐中"),
+                timestamp: "11:10",
+                completed: true
+            },
+            bloodlineui.mobile.WorkflowOrderStep {
+                label: bloodlineui.core.tr(t, "On the way", "配送中"),
+                timestamp: "11:24",
+                current: true
+            },
+            bloodlineui.mobile.WorkflowOrderStep {
+                label: bloodlineui.core.tr(t, "Delivered", "已送达")
+            }
+        ]
+        let rlines: [bloodlineui.mobile.WorkflowCheckoutLine; 3] = [
+            bloodlineui.mobile.WorkflowCheckoutLine {
+                label: bloodlineui.core.tr(t, "Oat Matcha Latte × 2", "燕麦抹茶拿铁 × 2"),
+                amount: if t.locale == .Zh { "¥64.00" } else { "$11.00" }
+            },
+            bloodlineui.mobile.WorkflowCheckoutLine {
+                label: bloodlineui.core.tr(t, "Cardamom Croissant", "小豆蔻可颂"),
+                amount: if t.locale == .Zh { "¥28.00" } else { "$4.75" }
+            },
+            bloodlineui.mobile.WorkflowCheckoutLine {
+                label: bloodlineui.core.tr(t, "Delivery & Service", "配送与服务费"),
+                amount: if t.locale == .Zh { "¥8.00" } else { "$2.50" }
+            }
+        ]
+        bloodlineui.mobile.workflow_order_tracking(mut v, "wf-order-tracking", steps, rlines, t, env,
+            bloodlineui.mobile.WorkflowOrderTrackingSpec {
+                order_id: bloodlineui.core.tr(t, "Order #BL-4092", "订单号 #BL-4092"),
+                status_headline: bloodlineui.core.tr(t, "Arriving in 8 min", "预计 8 分钟送达"),
+                eta_label: "11:36",
+                progress: 0.72,
+                courier_name: bloodlineui.core.tr(t, "Marco Polo", "周明"),
+                courier_detail: bloodlineui.core.tr(t, "Electric bike · 4.9★ · 420m away", "电动单车 · 4.9★ · 距您 420 米"),
+                receipt_expanded: s.flags[0],
+                receipt_total: if t.locale == .Zh { "¥100.00" } else { "$18.25" }
+            },
+            .Action("call-courier"),
+            .Action("message-courier"),
+            .ToggleFlag(0u64),
+            .Action("order-help")
+        )
+        return true
+    }
+
+    false
+}

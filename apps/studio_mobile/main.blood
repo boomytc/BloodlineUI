@@ -1,0 +1,194 @@
+namespace studio_mobile
+
+// Headless macOS deterministic CLI capture, probe harness, and interactive desktop-hosted
+// mobile preview runner for BloodlineUI Mobile Studio.
+
+priv fn path_id(path: str) -> ui.Id {
+    let parts = path.split("/")
+    let id = if parts[0] == "studio" { ui.key("studio") } else { ui.key("studio").child(parts[0]) }
+    for i in 1..parts.len() {
+        let part = parts[i]
+        if part.starts_with("#") && part.len() > 1 {
+            id = id.index(std.num.parse_u64(part[1..part.len()]) ?? 0u64)
+        } else { id = id.child(part) }
+    }
+    id
+}
+
+priv fn theme_mode(dark: bool) -> ui.tokens.Theme {
+    if dark { .Dark } else { .Light }
+}
+
+priv struct CaptureOptions {
+    width: f32
+    height: f32
+    dest: str
+    target: str
+    input: str
+    follow: str
+    pointer: bool
+}
+
+priv fn capture(mut s: Model, opts: CaptureOptions) -> u8 needs { ui.WindowHost, std.sys.Stdio } {
+    let w = ui.Window.open(opts.width, opts.height, "BloodlineUI Mobile Studio", theme_mode(s.theme.dark), .Headless { scale: .Scale1x })
+    if !w.is_open() { return 3u8 }
+    defer w.close()
+    let scene = ui.Scene.open<Msg>(4096, opts.width, opts.height)
+    scene.prefer(if s.theme.is_reduced_motion() { bloodlineui.mobile.mobile_motion_pref(s.theme) } else { .Instant })
+    let kind = scene.step_host(s, mut w)
+    let _ = w.present_offscreen(mut scene, kind, true)
+    if !opts.target.is_empty() {
+        let id = path_id(opts.target)
+        let .Some(rect) = scene.rect_of(id) else {
+            std.sys.Stdio.eprintln("Action target not found: ${opts.target}")
+            return 4u8
+        }
+        if opts.pointer {
+            let x = rect.x + rect.w * 0.5
+            let y = rect.y + rect.h * 0.5
+            scene.input(mut s, .Move { x, y })
+            scene.input(mut s, .Down { x, y })
+            scene.input(mut s, .Up { x, y })
+        } else {
+            scene.input(mut s, .Activate { id })
+        }
+        let kind2 = scene.step_host(s, mut w)
+        let _ = w.present_offscreen(mut scene, kind2, true)
+        if !opts.input.is_empty() {
+            if !opts.pointer { scene.input(mut s, .Focus { id }) }
+            scene.input(mut s, .Commit { text: opts.input.clone(), composed: false })
+            let kind3 = scene.step_host(s, mut w)
+            let _ = w.present_offscreen(mut scene, kind3, true)
+        }
+    }
+    if !opts.follow.is_empty() {
+        let id = path_id(opts.follow)
+        if scene.rect_of(id).is_none() {
+            std.sys.Stdio.eprintln("Follow-up target not found: ${opts.follow}")
+            return 4u8
+        }
+        scene.input(mut s, .Activate { id })
+        let kind4 = scene.step_host(s, mut w)
+        let _ = w.present_offscreen(mut scene, kind4, true)
+    }
+    if !w.screenshot(opts.dest) { return 5u8 }
+    let lang = if s.theme.locale == .Zh { "zh" } else { "en" }
+    let plat = if s.env.platform == .Ios { "ios" } else { "android" }
+    let ff = if s.env.is_tablet() { "tablet" } else { "phone" }
+    let dens = match s.theme.density { .Compact => "compact", .Default => "default", .Comfortable => "comfortable" }
+    let sty = match s.theme.effective_style() { .Standard => "standard", .LiquidGlass => "glass", .Editorial => "editorial", .Elevated => "elevated" }
+    let line = "rendered nodes=${scene.node_count()} scene=${s.scene} platform=$plat form_factor=$ff device=${s.device_preset} style=$sty dark=${s.theme.dark} hc=${s.theme.is_high_contrast()} density=$dens rtl=${s.theme.is_rtl()} lang=$lang ime=${s.env.ime_bottom} choice=${s.choice} secondary=${s.secondary} count=${s.count} flag0=${s.flags[0]} text=${s.text} last=${s.last_event}\n"
+    std.sys.Stdio.write_out(line) catch { _ => { std.sys.Stdio.eprintln("Unable to write capture report"); return 6u8 } }
+    0u8
+}
+
+/// Live native mobile studio or deterministic headless GPU capture & probe CLI.
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, ui.WindowHost } {
+        let args = std.os.args()
+        let dark = false
+        let high_contrast = false
+        let rtl = false
+        let reduced_motion = false
+        let ime_open = false
+        let density: bloodlineui.core.Density = .Default
+        let style_preset: bloodlineui.core.StylePreset = .Standard
+        let locale: bloodlineui.core.Locale = .En
+        let platform: bloodlineui.core.MobilePlatform = .Ios
+        let device = "iphone"
+        let id = ""
+        let dest = ""
+        let target = ""
+        let input = ""
+        let follow = ""
+        let pointer = false
+        let custom_w = 0.0
+        let custom_h = 0.0
+        let i = 0u64
+        while i < args.len() {
+            match args[i] {
+                "--list-scenes" => {
+                    for name in SLUGS {
+                        std.sys.Stdio.write_out("$name\n") catch { _ => { std.sys.Stdio.eprintln("Unable to list scenes"); return 2u8 } }
+                    }
+                    return 0u8
+                }
+                "--dark" => dark = true
+                "--high-contrast" => high_contrast = true
+                "--rtl" => rtl = true
+                "--reduced-motion" => reduced_motion = true
+                "--ime" => ime_open = true
+                "--platform" => if i + 1 < args.len() {
+                    i += 1
+                    match args[i] {
+                        "ios" => platform = .Ios
+                        "android" => platform = .Android
+                        _ => { std.sys.Stdio.eprintln("Unsupported platform: ${args[i]} (use ios or android)"); return 2u8 }
+                    }
+                }
+                "--device" => if i + 1 < args.len() {
+                    i += 1
+                    match args[i] {
+                        "iphone" | "android" | "ipad" | "ipad-landscape" | "foldable" => device = args[i].clone()
+                        _ => { std.sys.Stdio.eprintln("Unsupported device: ${args[i]} (use iphone, android, ipad, ipad-landscape, or foldable)"); return 2u8 }
+                    }
+                }
+                "--density" => if i + 1 < args.len() {
+                    i += 1
+                    match args[i] {
+                        "compact" => density = .Compact
+                        "default" => density = .Default
+                        "comfortable" => density = .Comfortable
+                        _ => { std.sys.Stdio.eprintln("Unsupported density: ${args[i]}"); return 2u8 }
+                    }
+                }
+                "--style" => if i + 1 < args.len() {
+                    i += 1
+                    match args[i] {
+                        "standard" => style_preset = .Standard
+                        "glass" | "liquid-glass" | "liquidglass" => style_preset = .LiquidGlass
+                        "editorial" => style_preset = .Editorial
+                        "elevated" => style_preset = .Elevated
+                        _ => { std.sys.Stdio.eprintln("Unsupported style: ${args[i]}"); return 2u8 }
+                    }
+                }
+                "--lang" => if i + 1 < args.len() {
+                    i += 1
+                    match args[i] {
+                        "zh" | "zh-CN" | "zh-Hans" => locale = .Zh
+                        "en" | "en-US" => locale = .En
+                        _ => { std.sys.Stdio.eprintln("Unsupported language: ${args[i]}"); return 2u8 }
+                    }
+                }
+                "--scene" => if i + 1 < args.len() { i += 1; id = args[i].clone() }
+                "--snap" => if i + 1 < args.len() { i += 1; dest = args[i].clone() }
+                "--activate" => if i + 1 < args.len() { i += 1; target = args[i].clone() }
+                "--input" => if i + 1 < args.len() { i += 1; input = args[i].clone() }
+                "--then" => if i + 1 < args.len() { i += 1; follow = args[i].clone() }
+                "--click" => if i + 1 < args.len() { i += 1; target = args[i].clone(); pointer = true }
+                "--width" => if i + 1 < args.len() { i += 1; custom_w = (std.num.parse_u64(args[i]) ?? 390u64).to_f32() }
+                "--height" => if i + 1 < args.len() { i += 1; custom_h = (std.num.parse_u64(args[i]) ?? 844u64).to_f32() }
+                _ => { std.sys.Stdio.eprintln("Unknown argument: ${args[i]}"); return 2u8 }
+            }
+            i += 1
+        }
+        let model = studio_mobile_model(dark, id, locale, platform, device)
+        if !id.is_empty() && model.scene != id {
+            std.sys.Stdio.eprintln("Unknown scene: $id")
+            return 2u8
+        }
+        if high_contrast { model.theme = toggle_high_contrast_theme(model.theme) }
+        model.theme = model.theme.with_density(density).with_style(style_preset).with_rtl(rtl).with_reduced_motion(reduced_motion)
+        let width = if custom_w > 0.0 { custom_w } else { model.env.viewport_w }
+        let height = if custom_h > 0.0 { custom_h } else { model.env.viewport_h }
+        model.env = bloodlineui.core.mobile_env(platform, bloodlineui.core.DeviceViewport { width, height })
+        if ime_open { model.env = model.env.with_ime(260.0) }
+        if !dest.is_empty() {
+            return capture(mut model, CaptureOptions {
+                width, height, dest: dest.clone(), target: target.clone(),
+                input: input.clone(), follow: follow.clone(), pointer
+            })
+        }
+        ui.app.run("BloodlineUI Mobile Studio", width, height, move model, draw, on)
+    }
+}

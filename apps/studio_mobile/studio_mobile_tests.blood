@@ -1,0 +1,66 @@
+namespace studio_mobile
+
+test "studio_mobile catalog covers all 89 slugs and reducer updates environment and state machines" {
+    assert SLUGS.len() == 89u64
+    let m = studio_mobile_model(false, "mobile:nav-tab-bar-glass-pill", .En, .Ios, "iphone")
+    assert m.standalone && m.scene == "mobile:nav-tab-bar-glass-pill"
+    assert !m.env.is_tablet() && m.env.viewport_w == 390.0 && m.env.viewport_h == 844.0
+
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut m, .SetStyle(.LiquidGlass), mut cmds)
+    assert m.theme.is_glass()
+    on(mut m, .ToggleHighContrast, mut cmds)
+    assert m.theme.is_high_contrast() && !m.theme.is_glass()
+    on(mut m, .SetDevice("ipad-landscape"), mut cmds)
+    assert m.env.is_tablet() && m.env.viewport_w == 1194.0 && m.env.viewport_h == 834.0
+    on(mut m, .SetPlatform(.Android), mut cmds)
+    assert m.env.platform == .Android
+    on(mut m, .ToggleIme, mut cmds)
+    assert m.env.is_ime_open() && m.env.ime_bottom == 260.0
+    on(mut m, .NavPop, mut cmds)
+    assert m.nav_stack.depth() == 2u64
+    on(mut m, .NextSheetDetent, mut cmds)
+    assert m.sheet_state.detent == .Full
+    on(mut m, .PinchDoubleTap, mut cmds)
+    assert m.pinch_zoom.is_zoomed()
+    on(mut m, .ReorderMove(0u64, 1i64), mut cmds)
+    assert m.order[0] == 1u64 && m.order[1] == 0u64
+}
+
+test "studio_mobile renders browser shell on Phone and Tablet and steps every one of the 89 catalog scenes cleanly" {
+    let shell = ui.FakeShell {}
+    let phone_scene = ui.Scene.open<Msg>(4096, 390.0, 844.0)
+    phone_scene.prefer(.Instant)
+
+    // 1. Phone catalog browser shell + interactive open.
+    let m_phone = studio_mobile_model(false, "", .En, .Ios, "iphone")
+    let _ = phone_scene.step_outline(m_phone, mut shell, ui.OutlineText {})
+    assert phone_scene.rect_of(ui.key("studio").child("catalog")).is_some()
+
+    // 2. Tablet two-column split browser shell.
+    let tab_scene = ui.Scene.open<Msg>(4096, 1194.0, 834.0)
+    tab_scene.prefer(.Instant)
+    let m_tab = studio_mobile_model(true, "mobile:tab-three-column", .Zh, .Android, "ipad-landscape")
+    m_tab.standalone = false
+    let _ = tab_scene.step_outline(m_tab, mut shell, ui.OutlineText {})
+    assert tab_scene.rect_of(ui.key("studio").child("split")).is_some()
+
+    // 3. Step every single one of the 89 standalone catalog scenes on its appropriate form factor.
+    for i in 0..SLUGS.len() {
+        let slug = SLUGS[i]
+        let is_tab = !SUPPORTS_PHONE[i]
+        let dev = if is_tab { "ipad-landscape" } else { "iphone" }
+        let plat: bloodlineui.core.MobilePlatform = if i % 2u64 == 0u64 { .Ios } else { .Android }
+        let ms = studio_mobile_model(i % 3u64 == 0u64, slug, if i % 4u64 == 0u64 { .Zh } else { .En }, plat, dev)
+        if i % 5u64 == 0u64 { ms.theme = ms.theme.with_style(.LiquidGlass) }
+        if is_tab {
+            tab_scene.invalidate()
+            let _ = tab_scene.step_outline(ms, mut shell, ui.OutlineText {})
+            assert tab_scene.rect_of(ui.key("studio").child("stage")).is_some()
+        } else {
+            phone_scene.invalidate()
+            let _ = phone_scene.step_outline(ms, mut shell, ui.OutlineText {})
+            assert phone_scene.rect_of(ui.key("studio").child("stage")).is_some()
+        }
+    }
+}

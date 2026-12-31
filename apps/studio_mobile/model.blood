@@ -1,0 +1,371 @@
+namespace studio_mobile
+
+// Shared Studio Mobile application state and reducer used by macOS headless CLI,
+// iOS Simulator host (`studio_mobile.ios`), and Android NDK host (`studio_mobile.android`).
+
+pub const CATEGORY_KEYS: [str; 6] = [
+    "navigation", "forms", "collections", "overlays", "workflows", "tablet"
+]
+
+pub enum Msg {
+    OpenScene(str)
+    SelectCategory(u64)
+    BackToCatalog
+    ToggleDark
+    ToggleHighContrast
+    ToggleRtl
+    ToggleReducedMotion
+    ToggleLocale
+    SetStyle(bloodlineui.core.StylePreset)
+    SetDensity(bloodlineui.core.Density)
+    SetPlatform(bloodlineui.core.MobilePlatform)
+    SetDevice(str)
+    ToggleIme
+    Reset
+    Choose(u64)
+    ChooseSecondary(u64)
+    ChooseTertiary(u64)
+    ToggleFlag(u64)
+    SetFlag(u64, bool)
+    SetText(str)
+    SetAuxText(str)
+    ClearText
+    SetProgress(f32)
+    SetCount(i64)
+    SetAuxCount(i64)
+    SetDate(bloodlineui.core.CalendarDate)
+    NavPush(u64)
+    NavPop
+    NavPopRoot
+    SetBackProgress(f32)
+    CommitBack
+    CancelBack
+    SetSheetDetent(bloodlineui.core.SheetDetent)
+    NextSheetDetent
+    DismissSheet
+    SwipeSnap(f32)
+    SwipeReset
+    PullUpdate(f32)
+    PullRelease
+    PullFinish
+    PinchApply(f32)
+    PinchDoubleTap
+    PinchReset
+    ReorderMove(u64, i64)
+    SetSplitMode(bloodlineui.core.TabletSplitMode)
+    Action(str)
+}
+
+pub struct Model {
+    pub theme: bloodlineui.core.Theme
+    pub env: bloodlineui.core.MobileEnv
+    pub scene: str = ""
+    pub standalone: bool = false
+    pub device_preset: str = "iphone"
+    pub category: u64 = 0u64
+    pub choice: u64 = 0u64
+    pub secondary: u64 = 0u64
+    pub tertiary: u64 = 0u64
+    pub flags: [bool; 16] = [false; 16]
+    pub text: str = ""
+    pub aux_text: str = ""
+    pub progress: f32 = 0.0
+    pub count: i64 = 2i64
+    pub aux_count: i64 = 1i64
+    pub last_event: str = ""
+    pub nav_stack: bloodlineui.core.NavStackState = bloodlineui.core.NavStackState {}
+    pub predictive_back: bloodlineui.core.PredictiveBackState = bloodlineui.core.PredictiveBackState {}
+    pub sheet_state: bloodlineui.core.SheetDetentState = bloodlineui.core.SheetDetentState {}
+    pub swipe_state: bloodlineui.core.SwipeActionState = bloodlineui.core.SwipeActionState {}
+    pub pull_refresh: bloodlineui.core.PullRefreshState = bloodlineui.core.PullRefreshState {}
+    pub pinch_zoom: bloodlineui.core.PinchZoomState = bloodlineui.core.PinchZoomState {}
+    pub split_mode: bloodlineui.core.TabletSplitMode = .TwoColumn
+    pub date: bloodlineui.core.CalendarDate = bloodlineui.core.CalendarDate { year: 2026u64, month: 4u64, day: 15u64 }
+    pub order: [u64; 5] = [0u64, 1u64, 2u64, 3u64, 4u64]
+}
+
+/// Resolve a named device preset into logical viewport dimensions.
+pub fn device_viewport_for(device: str) -> bloodlineui.core.DeviceViewport {
+    match device {
+        "android" | "android-phone" => bloodlineui.core.android_phone_portrait()
+        "ipad" | "ipad-portrait" | "tablet" => bloodlineui.core.ipad_portrait()
+        "ipad-landscape" | "tablet-landscape" => bloodlineui.core.ipad_landscape()
+        "foldable" => bloodlineui.core.foldable_unfolded()
+        _ => bloodlineui.core.iphone_portrait()
+    }
+}
+
+/// Look up a scene slug's index inside the generated 89-design mobile catalog.
+pub fn scene_index_of(id: str) -> Option<u64> {
+    for i in 0..SLUGS.len() {
+        if SLUGS[i] == id { return .Some(i) }
+    }
+    .None
+}
+
+/// Resolve category index (0..5) for a catalog entry index.
+pub fn category_for_scene(idx: u64) -> u64 {
+    if idx >= CATEGORIES.len() { return 0u64 }
+    for c in 0..CATEGORY_KEYS.len() {
+        if CATEGORY_KEYS[c] == CATEGORIES[idx] { return c }
+    }
+    0u64
+}
+
+/// Toggle light/dark while preserving high-contrast, density, preset, RTL, reduced motion and locale.
+pub fn toggle_dark_theme(t: bloodlineui.core.Theme) -> bloodlineui.core.Theme {
+    let base = if t.is_high_contrast() {
+        bloodlineui.core.theme_high_contrast(!t.dark, t.locale)
+    } else {
+        bloodlineui.core.theme(!t.dark, t.locale)
+    }
+    base.with_density(t.density).with_style(t.style_preset()).with_rtl(t.is_rtl()).with_reduced_motion(t.is_reduced_motion())
+}
+
+/// Toggle WCAG AAA high contrast while preserving dark, density, preset, RTL, reduced motion and locale.
+pub fn toggle_high_contrast_theme(t: bloodlineui.core.Theme) -> bloodlineui.core.Theme {
+    let base = if t.is_high_contrast() {
+        bloodlineui.core.theme(t.dark, t.locale)
+    } else {
+        bloodlineui.core.theme_high_contrast(t.dark, t.locale)
+    }
+    base.with_density(t.density).with_style(t.style_preset()).with_rtl(t.is_rtl()).with_reduced_motion(t.is_reduced_motion())
+}
+
+priv fn reset_scene_state(mut s: Model) {
+    s.choice = 0u64
+    s.secondary = 0u64
+    s.tertiary = 0u64
+    s.flags = [false; 16]
+    s.text = ""
+    s.aux_text = ""
+    s.progress = 0.0
+    s.count = 2i64
+    s.aux_count = 1i64
+    s.last_event = ""
+    s.nav_stack = bloodlineui.core.nav_stack_root(0u64).push(1u64).push(2u64)
+    s.predictive_back = bloodlineui.core.PredictiveBackState {}.start(true).progress(0.45)
+    s.sheet_state = bloodlineui.core.SheetDetentState { detent: .Half }
+    s.swipe_state = bloodlineui.core.SwipeActionState {}
+    s.pull_refresh = bloodlineui.core.PullRefreshState {}
+    s.pinch_zoom = bloodlineui.core.PinchZoomState {}
+    s.split_mode = .TwoColumn
+    s.date = bloodlineui.core.CalendarDate { year: 2026u64, month: 4u64, day: 15u64 }
+    s.order = [0u64, 1u64, 2u64, 3u64, 4u64]
+
+    // Seed meaningful initial defaults per scene family so captures and probes start rich.
+    if s.scene == "mobile:nav-stack-swipe-back" || s.scene == "mobile:nav-stack-predictive-back" {
+        s.progress = 0.45
+    }
+    if s.scene == "mobile:form-touch-switches" || s.scene == "mobile:form-touch-radios" || s.scene == "mobile:form-touch-chips" {
+        s.flags[0] = true
+        s.flags[2] = true
+    }
+    if s.scene == "mobile:form-touch-sliders" {
+        s.progress = 65.0
+    }
+    if s.scene == "mobile:form-inline-errors" {
+        s.text = "invalid-email@"
+        s.aux_text = "94107"
+    }
+    if s.scene == "mobile:form-profile-edit" {
+        s.text = "Ada Lovelace"
+        s.aux_text = "Designing cross-platform BloodlineUI components."
+        s.flags[0] = true
+        s.flags[1] = true
+    }
+    if s.scene == "mobile:form-ime-chat" || s.scene == "mobile:flow-chat-thread" {
+        s.text = "On my way to the studio!"
+    }
+    if s.scene == "mobile:form-ime-comment" {
+        s.text = "Clean liquid glass edge contrast."
+        s.aux_text = "@mina"
+    }
+    if s.scene == "mobile:form-ime-quick-note" {
+        s.text = "Review mobile catalog verification"
+        s.flags[0] = true
+        s.secondary = 1u64
+    }
+    if s.scene == "mobile:form-ime-otp-code" {
+        s.text = "4829"
+    }
+    if s.scene == "mobile:form-search-suggestions" || s.scene == "mobile:form-search-filter-chips" || s.scene == "mobile:form-search-scoped-results" {
+        s.text = "glass"
+        s.flags[0] = true
+    }
+    if s.scene == "mobile:col-list-expandable-sections" || s.scene == "mobile:col-list-multi-select-toolbar" {
+        s.flags[0] = true
+        s.flags[1] = true
+    }
+    if s.scene == "mobile:col-list-swipe-actions" || s.scene == "mobile:col-list-swipe-archive-delete" {
+        s.swipe_state = bloodlineui.core.SwipeActionState {}.snap_swipe(-120.0)
+    }
+    if s.scene == "mobile:col-feed-pull-refresh" {
+        s.pull_refresh = bloodlineui.core.PullRefreshState {}.update_pull(54.0)
+    }
+    if s.scene == "mobile:col-gallery-pinch-viewer" {
+        s.pinch_zoom = bloodlineui.core.PinchZoomState {}.apply_pinch(1.6)
+    }
+    if s.scene.starts_with("mobile:ovl-") {
+        s.flags[0] = true
+        s.flags[1] = true
+    }
+    if s.scene == "mobile:tab-three-column" || s.scene == "mobile:tab-inspector-split" {
+        s.split_mode = .ThreeColumn
+        s.flags[0] = true
+    }
+    if s.scene == "mobile:tab-centered-sheet" || s.scene == "mobile:tab-anchored-popover" {
+        s.flags[0] = true
+    }
+}
+
+/// Construct a Studio Mobile model ready for standalone scene rendering or interactive browsing.
+pub fn studio_mobile_model(
+    dark: bool,
+    scene: str,
+    locale: bloodlineui.core.Locale = .En,
+    platform: bloodlineui.core.MobilePlatform = .Ios,
+    device: str = "iphone"
+) -> Model {
+    let vp = device_viewport_for(device)
+    let env = bloodlineui.core.mobile_env(platform, vp)
+    let m = Model {
+        theme: bloodlineui.core.theme(dark, locale),
+        env,
+        scene: "",
+        standalone: !scene.is_empty(),
+        device_preset: device.clone()
+    }
+    if !scene.is_empty() {
+        let cmds = ui.Cmds.new<Msg>()
+        on(mut m, .OpenScene(scene.clone()), mut cmds)
+    } else {
+        reset_scene_state(mut m)
+    }
+    move m
+}
+
+/// Pure state reducer for Studio Mobile interactions across all 6 categories.
+pub fn on(mut s: Model, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .OpenScene(id) => {
+            if id.is_empty() {
+                s.scene = ""
+                s.standalone = false
+                reset_scene_state(mut s)
+                return
+            }
+            if scene_index_of(id) is .Some(idx) {
+                s.scene = SLUGS[idx].clone()
+                s.category = category_for_scene(idx)
+                reset_scene_state(mut s)
+            }
+        }
+        .SelectCategory(c) => {
+            if c < CATEGORY_KEYS.len() { s.category = c }
+        }
+        .BackToCatalog => {
+            s.scene = ""
+            s.standalone = false
+            reset_scene_state(mut s)
+        }
+        .ToggleDark => { s.theme = toggle_dark_theme(s.theme) }
+        .ToggleHighContrast => { s.theme = toggle_high_contrast_theme(s.theme) }
+        .ToggleRtl => { s.theme = s.theme.with_rtl(!s.theme.is_rtl()) }
+        .ToggleReducedMotion => { s.theme = s.theme.with_reduced_motion(!s.theme.is_reduced_motion()) }
+        .ToggleLocale => {
+            let next: bloodlineui.core.Locale = if s.theme.locale == .En { .Zh } else { .En }
+            s.theme = s.theme.with_locale(next)
+        }
+        .SetStyle(preset) => { s.theme = s.theme.with_style(preset) }
+        .SetDensity(d) => { s.theme = s.theme.with_density(d) }
+        .SetPlatform(p) => {
+            let ime = s.env.ime_bottom
+            let scale = s.env.text_scale
+            let vp = bloodlineui.core.DeviceViewport { width: s.env.viewport_w, height: s.env.viewport_h }
+            s.env = bloodlineui.core.mobile_env(p, vp).with_ime(ime).with_text_scale(scale)
+        }
+        .SetDevice(dev) => {
+            let ime = s.env.ime_bottom
+            let scale = s.env.text_scale
+            let vp = device_viewport_for(dev)
+            s.device_preset = dev.clone()
+            s.env = bloodlineui.core.mobile_env(s.env.platform, vp).with_ime(ime).with_text_scale(scale)
+        }
+        .ToggleIme => {
+            let next_ime: f32 = if s.env.is_ime_open() { 0.0 } else { 260.0 }
+            s.env = s.env.with_ime(next_ime)
+        }
+        .Reset => { reset_scene_state(mut s) }
+        .Choose(v) => { s.choice = v; s.last_event = "choose:$v" }
+        .ChooseSecondary(v) => { s.secondary = v; s.last_event = "secondary:$v" }
+        .ChooseTertiary(v) => { s.tertiary = v; s.last_event = "tertiary:$v" }
+        .ToggleFlag(i) => {
+            if i < 16u64 {
+                s.flags[i] = !s.flags[i]
+                s.last_event = "flag:$i=${s.flags[i]}"
+            }
+        }
+        .SetFlag(i, val) => {
+            if i < 16u64 {
+                s.flags[i] = val
+                s.last_event = "flag:$i=$val"
+            }
+        }
+        .SetText(txt) => { s.text = txt.clone(); s.last_event = "text" }
+        .SetAuxText(txt) => { s.aux_text = txt.clone(); s.last_event = "aux_text" }
+        .ClearText => { s.text = ""; s.last_event = "clear" }
+        .SetProgress(p) => { s.progress = p; s.last_event = "progress" }
+        .SetCount(n) => { s.count = n; s.last_event = "count:$n" }
+        .SetAuxCount(n) => { s.aux_count = n; s.last_event = "aux_count:$n" }
+        .SetDate(d) => { s.date = d; s.last_event = bloodlineui.core.calendar_format_iso(d) }
+        .NavPush(idx) => { s.nav_stack = s.nav_stack.push(idx); s.last_event = "push:$idx" }
+        .NavPop => { s.nav_stack = s.nav_stack.pop(); s.last_event = "pop" }
+        .NavPopRoot => { s.nav_stack = s.nav_stack.pop_to_root(); s.last_event = "pop_root" }
+        .SetBackProgress(p) => {
+            s.progress = p
+            s.predictive_back = bloodlineui.core.PredictiveBackState {}.start(true).progress(p)
+            s.env = s.env.with_predictive_back(p)
+            s.last_event = "back_progress"
+        }
+        .CommitBack => {
+            s.nav_stack = s.nav_stack.predictive_back_commit(s.predictive_back.progress_ratio)
+            s.predictive_back = s.predictive_back.commit()
+            s.env = s.env.with_predictive_back(0.0)
+            s.last_event = "back_commit"
+        }
+        .CancelBack => {
+            s.predictive_back = s.predictive_back.cancel()
+            s.progress = 0.0
+            s.env = s.env.with_predictive_back(0.0)
+            s.last_event = "back_cancel"
+        }
+        .SetSheetDetent(d) => { s.sheet_state = s.sheet_state.open(d); s.last_event = "sheet_detent" }
+        .NextSheetDetent => { s.sheet_state = s.sheet_state.next_detent(); s.last_event = "sheet_next" }
+        .DismissSheet => { s.sheet_state = s.sheet_state.dismiss(); s.flags[0] = false; s.last_event = "sheet_dismiss" }
+        .SwipeSnap(dx) => { s.swipe_state = s.swipe_state.snap_swipe(dx); s.last_event = "swipe_snap" }
+        .SwipeReset => { s.swipe_state = s.swipe_state.reset(); s.last_event = "swipe_reset" }
+        .PullUpdate(dist) => { s.pull_refresh = s.pull_refresh.update_pull(dist); s.last_event = "pull_update" }
+        .PullRelease => { s.pull_refresh = s.pull_refresh.release(); s.last_event = "pull_release" }
+        .PullFinish => { s.pull_refresh = s.pull_refresh.finish(); s.last_event = "pull_finish" }
+        .PinchApply(factor) => { s.pinch_zoom = s.pinch_zoom.apply_pinch(factor); s.last_event = "pinch" }
+        .PinchDoubleTap => { s.pinch_zoom = s.pinch_zoom.double_tap_toggle(); s.last_event = "pinch_toggle" }
+        .PinchReset => { s.pinch_zoom = bloodlineui.core.PinchZoomState {}; s.last_event = "pinch_reset" }
+        .ReorderMove(idx, delta) => {
+            let target = if delta < 0i64 {
+                if idx > 0u64 { idx - 1u64 } else { 0u64 }
+            } else {
+                std.num.min(4u64, idx + delta.to_u64())
+            }
+            let (from, to) = bloodlineui.core.reorder_move_index(5u64, idx, target)
+            if from < 5u64 && to < 5u64 && from != to {
+                let tmp = s.order[from]
+                s.order[from] = s.order[to]
+                s.order[to] = tmp
+                s.last_event = "reorder:$from->$to"
+            }
+        }
+        .SetSplitMode(m) => { s.split_mode = m; s.last_event = "split_mode" }
+        .Action(lbl) => { s.last_event = lbl.clone() }
+    }
+}

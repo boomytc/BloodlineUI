@@ -1,0 +1,206 @@
+namespace studio_mobile
+
+// Interactive demonstrations for all 19 Touch Forms & IME Input designs.
+
+priv fn draw_forms_scene(s: Model, mut v: ui.View<Msg>) -> bool {
+    let t = s.theme
+    let env = s.env
+    let chips = [
+        bloodlineui.mobile.FilterChipItem { id: "c0", label: bloodlineui.core.tr(t, "Design", "设计") },
+        bloodlineui.mobile.FilterChipItem { id: "c1", label: bloodlineui.core.tr(t, "Nearby", "附近"), icon: .Some(.MapPin) },
+        bloodlineui.mobile.FilterChipItem { id: "c2", label: bloodlineui.core.tr(t, "Open Now", "营业中") },
+        bloodlineui.mobile.FilterChipItem { id: "c3", label: bloodlineui.core.tr(t, "Top Rated", "高评分"), icon: .Some(.Star) }
+    ]
+    let chip_flags: [bool; 4] = [s.flags[0], s.flags[1], s.flags[2], s.flags[3]]
+    let form_fields = [
+        bloodlineui.mobile.MobileFormField { id: "name", label: bloodlineui.core.tr(t, "Full Name", "姓名"), value: if s.text.is_empty() { "Ada Lovelace" } else { s.text.clone() }, icon: .Some(.User) },
+        bloodlineui.mobile.MobileFormField { id: "phone", label: bloodlineui.core.tr(t, "Phone", "电话"), value: if s.aux_text.is_empty() { "+1 555-0199" } else { s.aux_text.clone() }, icon: .Some(.Phone) }
+    ]
+
+    match s.scene {
+        "mobile:form-touch-switches" => {
+            let items = [
+                bloodlineui.mobile.TouchControlsToggleItem { id: "push", label: bloodlineui.core.tr(t, "Push Notifications", "推送通知"), subtitle: bloodlineui.core.tr(t, "Real-time order and reply alerts", "实时订单与消息提醒"), checked: s.flags[0] },
+                bloodlineui.mobile.TouchControlsToggleItem { id: "haptics", label: bloodlineui.core.tr(t, "Haptic Feedback", "触觉反馈"), subtitle: bloodlineui.core.tr(t, "Tactile taps on key controls", "关键控件触发轻微震动"), checked: s.flags[1] },
+                bloodlineui.mobile.TouchControlsToggleItem { id: "sync", label: bloodlineui.core.tr(t, "Background Sync", "后台同步"), checked: s.flags[2] }
+            ]
+            bloodlineui.mobile.touch_controls_switches(mut v, "switches", bloodlineui.core.tr(t, "Notification Settings", "通知偏好"), items, t, env, { i => .ToggleFlag(i) })
+            true
+        }
+        "mobile:form-touch-radios" => {
+            let radios = [
+                bloodlineui.mobile.TouchRadioOption { key: "std", label: bloodlineui.core.tr(t, "Standard Shipping", "标准配送"), detail: bloodlineui.core.tr(t, "3–5 business days", "3–5 个工作日送达") },
+                bloodlineui.mobile.TouchRadioOption { key: "exp", label: bloodlineui.core.tr(t, "Express Delivery", "次日达"), detail: bloodlineui.core.tr(t, "Arrives tomorrow by 18:00", "明日 18:00 前送达") }
+            ]
+            let checks = [
+                bloodlineui.mobile.TouchControlsCheckItem { id: "sms", label: bloodlineui.core.tr(t, "SMS tracking updates", "短信物流通知"), checked: s.flags[0] },
+                bloodlineui.mobile.TouchControlsCheckItem { id: "leave", label: bloodlineui.core.tr(t, "Leave at front desk", "无接触放前台"), checked: s.flags[1] }
+            ]
+            bloodlineui.mobile.touch_controls_radios(mut v, "radios", bloodlineui.core.tr(t, "Delivery Options", "配送方式"),
+                radios, s.choice, checks, t, env, { i => .Choose(i) }, { i => .ToggleFlag(i) })
+            true
+        }
+        "mobile:form-touch-sliders" => {
+            let items = [
+                bloodlineui.mobile.TouchControlsSliderItem { id: "media", label: bloodlineui.core.tr(t, "Media Volume", "媒体音量"), value: s.progress, min_v: 0.0, max_v: 100.0, step: 5.0, unit: "%" }
+            ]
+            bloodlineui.mobile.touch_controls_sliders(mut v, "sliders", bloodlineui.core.tr(t, "Audio & Display", "声音与显示"),
+                items, t, env, { _, val => .SetProgress(val) })
+            true
+        }
+        "mobile:form-touch-chips" => {
+            bloodlineui.mobile.touch_controls_chips(mut v, "chips", bloodlineui.core.tr(t, "Interests", "偏好标签"),
+                chips, chip_flags, t, env, { i => .ToggleFlag(i) }, .Some(.Reset))
+            true
+        }
+        "mobile:form-grouped" => {
+            bloodlineui.mobile.mobile_form_grouped(mut v, "grouped", bloodlineui.core.tr(t, "Contact Details", "联系信息"),
+                form_fields, bloodlineui.core.tr(t, "Save Details", "保存信息"), t, env,
+                { i, move txt => if i == 0u64 { .SetText(move txt) } else { .SetAuxText(move txt) } },
+                { _ => .ClearText }, .Action("submit-grouped"))
+            true
+        }
+        "mobile:form-inline-errors" => {
+            let bad_email = !s.text.contains("@") || s.text.ends_with("@")
+            let err_fields = [
+                bloodlineui.mobile.MobileFormField {
+                    id: "email", label: bloodlineui.core.tr(t, "Work Email", "工作邮箱"), value: s.text.clone(),
+                    error: if bad_email { bloodlineui.core.tr(t, "Enter a complete email address", "请输入完整的电子邮箱地址") } else { "" }
+                },
+                bloodlineui.mobile.MobileFormField { id: "zip", label: bloodlineui.core.tr(t, "Postal Code", "邮政编码"), value: s.aux_text.clone(), helper: bloodlineui.core.tr(t, "5-digit code", "5 位数字编码") }
+            ]
+            bloodlineui.mobile.mobile_form_inline_errors(mut v, "inline-err", bloodlineui.core.tr(t, "Create Account", "注册账号"),
+                err_fields, bloodlineui.core.tr(t, "Continue", "继续"), t, env,
+                { i, move txt => if i == 0u64 { .SetText(move txt) } else { .SetAuxText(move txt) } },
+                { _ => .ClearText }, .Action("submit-validated"))
+            true
+        }
+        "mobile:form-wizard-steps" => {
+            let prev_s = if s.choice > 0u64 { s.choice - 1u64 } else { 0u64 }
+            let next_s = if s.choice + 1u64 < 3u64 { s.choice + 1u64 } else { 2u64 }
+            bloodlineui.mobile.mobile_form_wizard_steps(mut v, "wizard", bloodlineui.mobile.MobileFormWizardSpec {
+                title: bloodlineui.core.tr(t, "Onboarding", "快速引导"),
+                step: s.choice, total_steps: 3u64,
+                step_title: bloodlineui.core.tr(t, "Profile Basics", "基础信息"),
+                step_hint: bloodlineui.core.tr(t, "You can update these settings anytime.", "之后可随时在设置中修改。")
+            }, form_fields, t, env,
+                { i, move txt => if i == 0u64 { .SetText(move txt) } else { .SetAuxText(move txt) } },
+                { _ => .ClearText }, .Choose(prev_s), .Choose(next_s))
+            true
+        }
+        "mobile:form-profile-edit" => {
+            bloodlineui.mobile.mobile_form_profile_edit(mut v, "profile", bloodlineui.mobile.MobileFormProfileSpec {
+                name: s.text.clone(), handle: "@ada.lovelace", bio: s.aux_text.clone(),
+                public_profile: s.flags[0], dirty: s.flags[1]
+            }, t, env, .Action("pick-photo"), { move txt => .SetText(move txt) }, { move txt => .SetAuxText(move txt) },
+                .ToggleFlag(0u64), .SetFlag(1u64, false))
+            true
+        }
+        "mobile:form-ime-chat" => {
+            v.col("scene", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                bloodlineui.mobile.mobile_card_surface(mut v, "thread", t, env) { mut v =>
+                    bloodlineui.mobile.mobile_caption(mut v, "msg", bloodlineui.core.tr(t, "Mina: Meet at the lobby in 5 mins?", "米娜：5 分钟后大堂见？"), t, env, true)
+                }
+                v.spacer("push", .Fill, .Fill)
+                bloodlineui.mobile.ime_bar_chat(mut v, "ime-chat", bloodlineui.mobile.ImeBarChatSpec { draft: s.text.clone() },
+                    t, env, { move txt => .SetText(move txt) }, .Action("attach"), .Action("voice"), .ClearText)
+            }
+            true
+        }
+        "mobile:form-ime-comment" => {
+            v.col("scene", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                v.spacer("push", .Fill, .Fill)
+                bloodlineui.mobile.ime_bar_comment(mut v, "ime-comment", bloodlineui.mobile.ImeBarCommentSpec {
+                    draft: s.text.clone(), reply_to: s.aux_text.clone()
+                }, t, env, { move txt => .SetText(move txt) }, .SetAuxText(""), .Action("mention"), .ClearText)
+            }
+            true
+        }
+        "mobile:form-ime-quick-note" => {
+            v.col("scene", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                v.spacer("push", .Fill, .Fill)
+                let next_p = (s.secondary + 1u64) % 3u64
+                bloodlineui.mobile.ime_bar_quick_note(mut v, "ime-note", bloodlineui.mobile.ImeBarQuickNoteSpec {
+                    draft: s.text.clone(), checklist_on: s.flags[0], priority: s.secondary, tag_label: bloodlineui.core.tr(t, "Mobile", "移动端")
+                }, t, env, { move txt => .SetText(move txt) }, .ToggleFlag(0u64), .ChooseSecondary(next_p), .Action("save-note"))
+            }
+            true
+        }
+        "mobile:form-ime-otp-code" => {
+            bloodlineui.mobile.ime_bar_otp_code(mut v, "ime-otp", bloodlineui.mobile.ImeBarOtpSpec {
+                code: s.text.clone(), resend_seconds: if s.flags[0] { 0u64 } else { 24u64 }
+            }, t, env, { move txt => .SetText(move txt) }, .ToggleFlag(0u64), .Action("verify-otp"))
+            true
+        }
+        "mobile:form-picker-wheel-date" => {
+            bloodlineui.mobile.picker_wheel_date(mut v, "date-wheel", s.date, t, env,
+                { d => .SetDate(d) }, .SetDate(bloodlineui.core.CalendarDate { year: 2026u64, month: 4u64, day: 15u64 }))
+            true
+        }
+        "mobile:form-picker-time-slots" => {
+            let slots = [
+                bloodlineui.mobile.PickerTimeSlot { id: "s0", label: "09:00", period: 0u64 },
+                bloodlineui.mobile.PickerTimeSlot { id: "s1", label: "10:30", period: 0u64, sold_out: true },
+                bloodlineui.mobile.PickerTimeSlot { id: "s2", label: "11:15", period: 0u64 },
+                bloodlineui.mobile.PickerTimeSlot { id: "s3", label: "14:00", period: 1u64 },
+                bloodlineui.mobile.PickerTimeSlot { id: "s4", label: "15:30", period: 1u64 },
+                bloodlineui.mobile.PickerTimeSlot { id: "s5", label: "19:00", period: 2u64 }
+            ]
+            bloodlineui.mobile.picker_time_slots(mut v, "time-slots", slots, s.choice, t, env, { i => .Choose(i) })
+            true
+        }
+        "mobile:form-picker-stepper-cart" => {
+            let lines = [
+                bloodlineui.mobile.PickerCartLine { id: "l0", title: bloodlineui.core.tr(t, "Oat Flat White", "燕麦澳白"), unit_price_cents: 525i64, qty: s.count },
+                bloodlineui.mobile.PickerCartLine { id: "l1", title: bloodlineui.core.tr(t, "Almond Croissant", "杏仁可颂"), unit_price_cents: 450i64, qty: s.aux_count }
+            ]
+            bloodlineui.mobile.picker_stepper_cart(mut v, "cart-stepper", bloodlineui.core.tr(t, "Your Order", "当前订单"),
+                lines, t, env, { i, q => if i == 0u64 { .SetCount(q) } else { .SetAuxCount(q) } })
+            true
+        }
+        "mobile:form-picker-color-swatches" => {
+            let swatches = [
+                bloodlineui.mobile.PickerColorSwatch { name: bloodlineui.core.tr(t, "Cobalt", "钴蓝"), rgb: 0x0f5cc0u32, hex: "#0F5CC0" },
+                bloodlineui.mobile.PickerColorSwatch { name: bloodlineui.core.tr(t, "Emerald", "翠绿"), rgb: 0x166534u32, hex: "#166534" },
+                bloodlineui.mobile.PickerColorSwatch { name: bloodlineui.core.tr(t, "Terracotta", "陶红"), rgb: 0x9c3419u32, hex: "#9C3419" },
+                bloodlineui.mobile.PickerColorSwatch { name: bloodlineui.core.tr(t, "Indigo", "靛蓝"), rgb: 0x4942c4u32, hex: "#4942C4" }
+            ]
+            bloodlineui.mobile.picker_color_swatches(mut v, "swatches", bloodlineui.core.tr(t, "Accent Color", "强调色卡"),
+                swatches, s.choice, t, env, { i => .Choose(i) })
+            true
+        }
+        "mobile:form-search-suggestions" => {
+            let recent: Vec<str> = if s.flags[4] { [] } else { [bloodlineui.core.tr(t, "Liquid Glass", "液态玻璃"), bloodlineui.core.tr(t, "Tablet Split", "平板分栏")] }
+            let sugs = [
+                bloodlineui.core.tr(t, "Bottom sheet detents", "多档位底部抽屉"),
+                bloodlineui.core.tr(t, "Predictive back gesture", "预测性返回手势"),
+                bloodlineui.core.tr(t, "IME composer docking", "软键盘联动输入栏")
+            ]
+            bloodlineui.mobile.mobile_search_suggestions(mut v, "search-sug", s.text.clone(), recent.view_of(), sugs,
+                t, env, { move q => .SetText(move q) }, .ClearText, .Action("cancel-search"), .SetFlag(4u64, true),
+                { i => .Choose(i) }, { i => .ChooseSecondary(i) })
+            true
+        }
+        "mobile:form-search-filter-chips" => {
+            bloodlineui.mobile.mobile_search_filter_chips(mut v, "search-flt", s.text.clone(), chips, chip_flags,
+                t, env, { move q => .SetText(move q) }, .ClearText, { i => .ToggleFlag(i) }, .Reset)
+            true
+        }
+        "mobile:form-search-scoped-results" => {
+            let scopes = [
+                bloodlineui.mobile.SegmentedPillItem { key: "all", label: bloodlineui.core.tr(t, "All", "全部") },
+                bloodlineui.mobile.SegmentedPillItem { key: "people", label: bloodlineui.core.tr(t, "People", "联系人") },
+                bloodlineui.mobile.SegmentedPillItem { key: "files", label: bloodlineui.core.tr(t, "Files", "文件") }
+            ]
+            let results = [
+                bloodlineui.mobile.MobileSearchResult { id: "r0", title: "Ada Lovelace", subtitle: bloodlineui.core.tr(t, "Design Systems", "设计系统"), scope: 1u64, icon: .User },
+                bloodlineui.mobile.MobileSearchResult { id: "r1", title: "MobileTokens.blood", subtitle: "18 KB", scope: 2u64, icon: .File },
+                bloodlineui.mobile.MobileSearchResult { id: "r2", title: "Mina Park", subtitle: bloodlineui.core.tr(t, "iOS Lead", "iOS 负责人"), scope: 1u64, icon: .User }
+            ]
+            bloodlineui.mobile.mobile_search_scoped_results(mut v, "search-scp", s.text.clone(), scopes, s.choice, results,
+                t, env, { move q => .SetText(move q) }, .ClearText, { i => .Choose(i) }, { i => .ChooseSecondary(i) })
+            true
+        }
+        _ => false
+    }
+}

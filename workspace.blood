@@ -12,6 +12,7 @@ Workspace {
         "packages/web_runtime/build",
         "packages/web",
         "apps/studio_desktop",
+        "apps/studio_mobile",
         "apps/studio_web",
         "apps/studio_web/wasm",
         "apps/studio_web/build",
