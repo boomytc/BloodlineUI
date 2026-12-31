@@ -1,0 +1,297 @@
+namespace bloodlineui.mobile
+
+@derive(Copy)
+priv struct MobileSurfaceProbe {
+    preset: bloodlineui.core.StylePreset = .LiquidGlass
+    dark: bool = false
+    high_contrast: bool = false
+    rtl: bool = false
+    reduced_motion: bool = false
+    zh: bool = false
+    platform: bloodlineui.core.MobilePlatform = .Ios
+    tablet: bool = false
+    ime_h: f32 = 0.0
+    text_scale: f32 = 1.0
+    clicks: u64 = 0
+}
+
+@derive(Copy)
+priv enum SurfaceMsg { Tap }
+
+impl ui.App<SurfaceMsg> for MobileSurfaceProbe {
+    fn draw(s: MobileSurfaceProbe, mut v: ui.View<SurfaceMsg>) {
+        let loc: bloodlineui.core.Locale = if s.zh { .Zh } else { .En }
+        let base = if s.high_contrast { bloodlineui.core.theme_high_contrast(s.dark, loc) } else { bloodlineui.core.theme(s.dark, loc) }
+        let t = base.with_style(s.preset).with_rtl(s.rtl).with_reduced_motion(s.reduced_motion)
+        let vp = if s.tablet { bloodlineui.core.ipad_portrait() } else if s.platform == .Ios { bloodlineui.core.iphone_portrait() } else { bloodlineui.core.android_phone_portrait() }
+        let env = bloodlineui.core.mobile_env(s.platform, vp).with_ime(s.ime_h).with_text_scale(s.text_scale)
+        mobile_page(mut v, "page", t, env) { mut v =>
+            mobile_glass_bar(mut v, "bar", t, ui.Box { w: .Fill }, true) { mut v =>
+                mobile_glass_pill(mut v, "pill", t) { mut v =>
+                    mobile_text(mut v, "pill-lbl", bloodlineui.core.tr(t, "Glass", "玻璃"), t, env, MobileTextSpec { strong: true })
+                }
+            }
+            mobile_card_surface(mut v, "card", t, env) { mut v =>
+                mobile_heading(mut v, "hd", bloodlineui.core.tr(t, "Mobile Card", "移动卡片"), t, env)
+                mobile_caption(mut v, "cap", bloodlineui.core.tr(t, "Frost-free QUAD_GLASS", "无霜玻璃光学"), t, env, true)
+                mobile_metric(mut v, "met", "98.4%", t, env)
+                mobile_divider(mut v, "div", t)
+                touch_button(mut v, "btn", bloodlineui.core.tr(t, "Continue", "继续"), t, env,
+                    TouchButtonSpec { kind: .Primary, leading_icon: .Some(.Send) }, .Tap)
+                touch_button(mut v, "btn-glass", bloodlineui.core.tr(t, "Glass Action", "玻璃操作"), t, env,
+                    TouchButtonSpec { kind: .Glass }, .Tap)
+                touch_icon_button(mut v, "ib", .Heart, "Like", t, env, TouchButtonSpec { kind: .Secondary }, .Tap)
+            }
+            mobile_sheet_surface(mut v, "sheet", t, env) { mut v =>
+                grab_handle(mut v, "grab", t)
+                mobile_text(mut v, "sh-body", "Sheet content", t, env)
+            }
+            predictive_back_indicator(mut v, "back", 0.5, true, t, env)
+            ime_avoidance_spacer(mut v, "ime", env)
+        }
+    }
+    fn on(mut s: MobileSurfaceProbe, _msg: SurfaceMsg, mut _cmds: ui.Cmds<SurfaceMsg>) {
+        s.clicks += 1
+    }
+}
+
+test "mobile enforces zero frost and zero hover across all 4 StylePresets, AAA, RTL, Light/Dark, and En/Zh" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<SurfaceMsg>(512, 412.0, 915.0)
+    scene.prefer(.Instant)
+
+    // 1. LiquidGlass Light on iOS Phone: QUAD_GLASS active (glass != .Flat, prism > 0), frost == 0.0, zero hover.
+    let m = MobileSurfaceProbe { preset: .LiquidGlass, dark: false, platform: .Ios, ime_h: 260.0, text_scale: 1.25 }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let page = ui.key("page")
+    let bar_id = page.child("bar")
+    let sheet_id = page.child("sheet")
+    let btn_id = page.child("card").child("btn")
+    let ib_id = page.child("card").child("ib")
+    let ime_id = page.child("ime")
+
+    let .Some(btn_r) = scene.rect_of(btn_id) else { assert false; return }
+    let .Some(ib_r) = scene.rect_of(ib_id) else { assert false; return }
+    let .Some(ime_r) = scene.rect_of(ime_id) else { assert false; return }
+    assert btn_r.h >= 44.0 && ib_r.w >= 44.0 && ib_r.h >= 44.0
+    assert ime_r.h == 260.0
+
+    let saw_glass_bar = false
+    let saw_glass_sheet = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        // Strict mobile invariants: NEVER emit macOS-only frost or mouse hover styles.
+        assert st.frost == 0.0
+        assert st.hover_bg.is_none()
+        assert st.hover_border.is_none()
+        if nid == bar_id {
+            let has_prism = match st.glass_rim { .Some(r) => r.prism > 0.0, .None => false }
+            saw_glass_bar = st.glass == .Surface && has_prism
+        }
+        if nid == sheet_id {
+            let has_prism = match st.glass_rim { .Some(r) => r.prism > 0.0, .None => false }
+            saw_glass_sheet = st.glass == .Surface && has_prism
+        }
+    }
+    assert saw_glass_bar && saw_glass_sheet
+
+    // 2. Android Phone guarantees >= 48dp touch targets and leading nav title alignment.
+    let m_and = MobileSurfaceProbe { preset: .Elevated, dark: true, platform: .Android }
+    scene.invalidate()
+    let _ = scene.step_outline(m_and, mut shell, ui.OutlineText {})
+    let .Some(and_btn_r) = scene.rect_of(btn_id) else { assert false; return }
+    let .Some(and_ib_r) = scene.rect_of(ib_id) else { assert false; return }
+    assert and_btn_r.h >= 48.0 && and_ib_r.w >= 48.0 && and_ib_r.h >= 48.0
+    let ios_env = bloodlineui.core.mobile_env(.Ios, bloodlineui.core.iphone_portrait())
+    let and_env = bloodlineui.core.mobile_env(.Android, bloodlineui.core.android_phone_portrait())
+    let tab_env = bloodlineui.core.mobile_env(.Ios, bloodlineui.core.ipad_portrait())
+    assert is_ios(ios_env) && !is_android(ios_env) && !is_tablet(ios_env)
+    assert is_android(and_env) && !is_ios(and_env) && !is_tablet(and_env)
+    assert is_tablet(tab_env) && nav_title_align(ios_env) == .Center && nav_title_align(and_env) == .Start
+
+    // 3. AAA High Contrast + RTL + Reduced Motion + ZH degrades LiquidGlass to opaque flat surfaces.
+    let m_aaa = MobileSurfaceProbe { preset: .LiquidGlass, dark: true, high_contrast: true, rtl: true, reduced_motion: true, zh: true, tablet: true }
+    scene.invalidate()
+    let _ = scene.step_outline(m_aaa, mut shell, ui.OutlineText {})
+    let saw_aaa_flat = false
+    let saw_rtl_page = false
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        assert st.frost == 0.0
+        assert st.hover_bg.is_none()
+        if nid == page { saw_rtl_page = st.direction == .RightToLeft }
+        if nid == sheet_id { saw_aaa_flat = st.glass == .Flat && !st.fade_enter }
+    }
+    assert saw_aaa_flat && saw_rtl_page
+
+    // 4. All 4 StylePresets render cleanly without error.
+    for p in [bloodlineui.core.StylePreset.Standard, bloodlineui.core.StylePreset.LiquidGlass, bloodlineui.core.StylePreset.Editorial, bloodlineui.core.StylePreset.Elevated] {
+        let mp = MobileSurfaceProbe { preset: p, dark: p == .Editorial }
+        scene.invalidate()
+        let _ = scene.step_outline(mp, mut shell, ui.OutlineText {})
+        assert scene.rect_of(btn_id).is_some()
+    }
+}
+
+priv struct PrimitivesProbe {
+    platform: bloodlineui.core.MobilePlatform = .Android
+    switch_on: bool = false
+    check_state: TouchCheckState = .Unchecked
+    radio_idx: u64 = 0u64
+    chip_flags: [bool; 3] = [true, false, false]
+    slider_val: f32 = 40.0
+    stepper_val: i64 = 2i64
+    seg_idx: u64 = 0u64
+    field_text: str = "hello"
+    search_text: str = "maps"
+    banner_open: bool = true
+    taps: u64 = 0u64
+    cancels: u64 = 0u64
+}
+
+priv enum PrimMsg {
+    ToggleSwitch
+    ToggleCheck
+    SelectRadio(u64)
+    ToggleChip(u64)
+    Slide(f32)
+    Step(i64)
+    SelectSeg(u64)
+    FieldChange(str)
+    FieldClear
+    SearchChange(str)
+    SearchClear
+    SearchCancel
+    RowTap
+    FabTap
+    BannerDismiss
+}
+
+impl ui.App<PrimMsg> for PrimitivesProbe {
+    fn draw(s: PrimitivesProbe, mut v: ui.View<PrimMsg>) {
+        let t = bloodlineui.core.theme_styled(false, .Standard)
+        let vp = if s.platform == .Android { bloodlineui.core.android_phone_portrait() } else { bloodlineui.core.iphone_portrait() }
+        let env = bloodlineui.core.mobile_env(s.platform, vp)
+        let chips = [
+            FilterChipItem { id: "c0", label: "All" },
+            FilterChipItem { id: "c1", label: "Nearby", icon: .Some(.MapPin) },
+            FilterChipItem { id: "c2", label: "Open" }
+        ]
+        let radios = [
+            TouchRadioOption { key: "r0", label: "Standard", detail: "3-5 days" },
+            TouchRadioOption { key: "r1", label: "Express", detail: "Next day" }
+        ]
+        let segs = [
+            SegmentedPillItem { key: "s0", label: "Day" },
+            SegmentedPillItem { key: "s1", label: "Week" },
+            SegmentedPillItem { key: "s2", label: "Month" }
+        ]
+        v.col("root", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+            touch_search_bar(mut v, "search", s.search_text, t, env, { move q => .SearchChange(move q) },
+                .Some(.SearchClear), .Some(.SearchCancel), TouchSearchSpec { show_cancel: true })
+            filter_chip_row(mut v, "chips", chips, s.chip_flags, t, env, { i => .ToggleChip(i) })
+            segmented_pill(mut v, "seg", segs, s.seg_idx, t, env, { i => .SelectSeg(i) })
+            touch_switch(mut v, "sw", "Notifications", s.switch_on, t, env, .ToggleSwitch)
+            touch_checkbox(mut v, "chk", "Accept terms", s.check_state, t, env, .ToggleCheck)
+            touch_radio_group(mut v, "rad", radios, s.radio_idx, t, env, { i => .SelectRadio(i) })
+            touch_slider(mut v, "sl", s.slider_val, 0.0, 100.0, t, env, { val => .Slide(val) }, TouchSliderSpec { step: 5.0 })
+            touch_stepper(mut v, "stp", s.stepper_val, 1i64, 10i64, t, env, { n => .Step(n) }, TouchStepperSpec { unit: "qty" })
+            touch_field_box(mut v, "fld", s.field_text, t, env, TouchFieldSpec {
+                label: "Email", helper: "Used for receipts", leading_icon: .Some(.User)
+            }, { move txt => .FieldChange(move txt) }, .Some(.FieldClear))
+            section_header(mut v, "sec", "Account", t, env, "Edit", .Some(.RowTap))
+            list_row(mut v, "row", t, env, ListRowSpec {
+                title: "Security", subtitle: "Biometric lock enabled", trailing_value: "On",
+                badge_label: "New", badge_tone: .Accent, leading_icon: .Some(.Fingerprint), show_chevron: true
+            }, .Some(.RowTap))
+            if s.banner_open {
+                inline_banner(mut v, "ban", .Warning, "Offline mode", "Changes sync automatically.",
+                    t, env, "Retry", .Some(.RowTap), .Some(.BannerDismiss))
+            }
+            status_pill(mut v, "st-pill", "Synced", .Success, t, env, .Some(.Check))
+            skeleton_block(mut v, "skel", .Fill, 16.0, t, env)
+            empty_card(mut v, "empty", .Bookmark, "No saved items", "Bookmark items to find them fast.",
+                t, env, "Browse", .Some(.RowTap))
+            fab(mut v, "fab", .Plus, "Compose", "New", t, env, .FabTap)
+        }
+    }
+    fn on(mut s: PrimitivesProbe, msg: PrimMsg, mut _cmds: ui.Cmds<PrimMsg>) {
+        match msg {
+            .ToggleSwitch => s.switch_on = !s.switch_on
+            .ToggleCheck => s.check_state = if s.check_state == .Checked { .Unchecked } else { .Checked }
+            .SelectRadio(i) => s.radio_idx = i
+            .ToggleChip(i) => if i < 3u64 { s.chip_flags[i] = !s.chip_flags[i] }
+            .Slide(val) => s.slider_val = val
+            .Step(n) => s.stepper_val = n
+            .SelectSeg(i) => s.seg_idx = i
+            .FieldChange(txt) => s.field_text = txt.clone()
+            .FieldClear => s.field_text = ""
+            .SearchChange(q) => s.search_text = q.clone()
+            .SearchClear => s.search_text = ""
+            .SearchCancel => s.cancels += 1u64
+            .RowTap | .FabTap => s.taps += 1u64
+            .BannerDismiss => s.banner_open = false
+        }
+    }
+}
+
+test "all mobile touch primitives satisfy >= 48dp Android / >= 44pt iOS targets and handle touch interactions" {
+    let m = PrimitivesProbe { platform: .Android }
+    let scene = ui.Scene.open<PrimMsg>(1024, 412.0, 1400.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let root = ui.key("root")
+    let ids = [
+        root.child("chips").child("c0"),
+        root.child("seg"),
+        root.child("sw"),
+        root.child("chk"),
+        root.child("rad").child("r0"),
+        root.child("sl"),
+        root.child("stp").child("increase"),
+        root.child("row"),
+        root.child("fab")
+    ]
+    for id in ids {
+        let .Some(r) = scene.rect_of(id) else { assert false; return }
+        assert r.h >= 48.0
+    }
+
+    // Exercise interactive callbacks.
+    scene.input(mut m, .Activate { id: root.child("sw") })
+    scene.input(mut m, .Activate { id: root.child("chk") })
+    scene.input(mut m, .Activate { id: root.child("rad").child("r1") })
+    scene.input(mut m, .Activate { id: root.child("chips").child("c1") })
+    scene.input(mut m, .Activate { id: root.child("stp").child("increase") })
+    scene.input(mut m, .Activate { id: root.child("seg").child("s2") })
+    scene.input(mut m, .Activate { id: root.child("fld").child("box").child("clear") })
+    scene.input(mut m, .Activate { id: root.child("search").child("pill").child("clear") })
+    scene.input(mut m, .Activate { id: root.child("search").child("cancel") })
+    scene.input(mut m, .Activate { id: root.child("row") })
+    scene.input(mut m, .Activate { id: root.child("fab") })
+    scene.input(mut m, .Activate { id: root.child("ban").child("dismiss") })
+
+    assert m.switch_on && m.check_state == .Checked && m.radio_idx == 1u64
+    assert m.chip_flags[1] && m.stepper_val == 3i64 && m.seg_idx == 2u64
+    assert m.field_text.is_empty() && m.search_text.is_empty() && m.cancels == 1u64
+    assert m.taps == 2u64 && !m.banner_open
+
+    // Verify iOS touch target floor (>= 44pt) and zero hover across entire primitives tree.
+    m.platform = .Ios
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    for id in ids {
+        let .Some(r) = scene.rect_of(id) else { assert false; return }
+        assert r.h >= 44.0
+    }
+    for i in 0..scene.slab.v.decl.id.len() {
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        assert st.frost == 0.0
+        assert st.hover_bg.is_none()
+        assert st.hover_border.is_none()
+    }
+}

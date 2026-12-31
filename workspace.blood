@@ -4,6 +4,7 @@ Workspace {
         "packages/core",
         "packages/ui_base",
         "packages/desktop",
+        "packages/mobile",
         "packages/web_runtime",
         "packages/web_runtime/slots",
         "packages/web_runtime/http",

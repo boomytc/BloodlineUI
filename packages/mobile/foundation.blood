@@ -1,0 +1,411 @@
+namespace bloodlineui.mobile
+
+// Mobile foundation: theme -> ui.Style mapping with macOS-only frost ALWAYS disabled
+// (full QUAD_GLASS specular optics + AAA opaque degradation), safe-area & IME helpers,
+// zero-hover touch styling contract, scaled typography, and platform-adaptive helpers.
+
+/// Return true when targeting iOS conventions.
+pub fn is_ios(env: bloodlineui.core.MobileEnv) -> bool {
+    env.platform == .Ios
+}
+
+/// Return true when targeting Android conventions.
+pub fn is_android(env: bloodlineui.core.MobileEnv) -> bool {
+    env.platform == .Android
+}
+
+/// Return true when the active viewport is in Tablet / unfolded Foldable form factor.
+pub fn is_tablet(env: bloodlineui.core.MobileEnv) -> bool {
+    env.is_tablet()
+}
+
+/// Platform-adaptive navigation title alignment (centered on iOS, leading/start on Android).
+pub fn nav_title_align(env: bloodlineui.core.MobileEnv) -> ui.Align {
+    if is_ios(env) { .Center } else { .Start }
+}
+
+/// Resolve preset- and platform-adapted corner radius without breaking Editorial crispness.
+pub fn platform_radius(t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, base: f32) -> f32 {
+    let r = if base.is_finite() && base >= 0.0 { base } else { 12.0 }
+    match t.effective_style() {
+        .Editorial => std.f32.min(r, 2.0)
+        .LiquidGlass => r + 2.0
+        .Elevated => if is_android(env) { r + 2.0 } else { r }
+        .Standard => if is_android(env) { r + 2.0 } else { r }
+    }
+}
+
+/// Resolve platform- and density-aware touch target metrics (>= 44pt iOS / >= 48dp Android).
+pub fn mobile_metrics(t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    size: bloodlineui.core.ControlSize = .Md) -> bloodlineui.core.TouchMetrics {
+    bloodlineui.core.touch_metrics_for(env.platform, size, t.density)
+}
+
+/// Convert encoded sRGB into native renderer color.
+pub fn mobile_color(rgb: u32) -> ui.Color {
+    bloodlineui.ui_base.color(rgb)
+}
+
+/// Map theme RTL preference to native layout direction.
+pub fn mobile_direction(t: bloodlineui.core.Theme) -> ui.Direction {
+    bloodlineui.ui_base.theme_direction(t)
+}
+
+/// Map theme reduced-motion preference to native motion preference.
+pub fn mobile_motion_pref(t: bloodlineui.core.Theme) -> ui.MotionPref {
+    bloodlineui.ui_base.motion_pref(t)
+}
+
+/// Corner shape for the active style preset (Squircle for LiquidGlass/Elevated, Rounded otherwise).
+pub fn mobile_corners(t: bloodlineui.core.Theme) -> ui.CornerShape {
+    bloodlineui.ui_base.preset_corners(t)
+}
+
+/// Atmospheric mobile page backdrop style (gradient in LiquidGlass, flat in Standard/Editorial/Elevated/AAA).
+pub fn mobile_page_style<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme) -> ui.StyleId {
+    bloodlineui.ui_base.page_backdrop_style(mut v, t)
+}
+
+/// Mobile surface style across all 4 StylePresets with macOS-only frost ALWAYS disabled (QUAD_GLASS).
+pub fn mobile_surface_style<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme,
+    role: bloodlineui.core.SurfaceRole, bordered: bool = false) -> ui.StyleId {
+    bloodlineui.ui_base.surface_style(mut v, t, role, bordered, .Disable)
+}
+
+/// Mobile Liquid Glass surface style using QUAD_GLASS specular rim lighting (`allow_frost = false`).
+pub fn mobile_glass_style<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme,
+    spec: bloodlineui.core.GlassSurfaceSpec = bloodlineui.core.GlassSurfaceSpec {}) -> ui.StyleId {
+    bloodlineui.ui_base.glass_surface_style(mut v, t, spec, false)
+}
+
+/// Mobile translucent overlay scrim style.
+pub fn mobile_overlay_scrim<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme, blocks_input: bool = true) -> ui.StyleId {
+    bloodlineui.ui_base.overlay_scrim_style(mut v, t, blocks_input)
+}
+
+/// Bottom sheet / modal sheet surface style with platform-adapted top curvature and zero frost.
+pub fn mobile_sheet_surface_style<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, blocks_input: bool = true) -> ui.StyleId {
+    let base_r: f32 = if is_android(env) { 26.0 } else { 20.0 }
+    let r = platform_radius(t, env, base_r)
+    let reduced = t.is_reduced_motion()
+    match t.effective_style() {
+        .LiquidGlass => mobile_glass_style(mut v, t, bloodlineui.core.GlassSurfaceSpec {
+            overlay: true, blocks_input, frosted: false, radius: r
+        })
+        .Editorial => v.style(ui.Style {
+            bg: .Some(mobile_color(t.panel)), border: .Some(mobile_color(t.muted)), border_w: 1.5,
+            corners: mobile_corners(t), radius: r,
+            fade_enter: !reduced, overlay: true, blocks_input, direction: mobile_direction(t)
+        })
+        .Elevated => v.style(ui.Style {
+            bg: .Some(mobile_color(t.panel)),
+            border: .Some(mobile_color(t.border).with_alpha(if t.dark { 0.80 } else { 0.50 })), border_w: 1.0,
+            corners: mobile_corners(t), radius: r,
+            shadow_blur: 28.0, shadow_dy: -4.0, shadow_alpha: if t.dark { 0.52 } else { 0.20 },
+            fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 12.0 },
+            overlay: true, blocks_input, direction: mobile_direction(t)
+        })
+        .Standard => v.style(ui.Style {
+            bg: .Some(mobile_color(t.panel)), border: .Some(mobile_color(t.border)), border_w: 1.0,
+            corners: mobile_corners(t), radius: r,
+            shadow_blur: if t.dark { 20.0 } else { 16.0 }, shadow_dy: -2.0, shadow_alpha: if t.dark { 0.42 } else { 0.14 },
+            fade_enter: !reduced, enter_dy: if reduced { 0.0 } else { 12.0 },
+            overlay: true, blocks_input, direction: mobile_direction(t)
+        })
+    }
+}
+
+/// Which safe-area edges to apply when padding a mobile container.
+@derive(Copy, Eq)
+pub struct SafeAreaEdges {
+    pub top: bool = true
+    pub bottom: bool = true
+    pub left: bool = true
+    pub right: bool = true
+    pub include_ime: bool = false
+}
+
+/// Convert active MobileEnv safe-area (and optional IME inset) into `ui.Insets`.
+pub fn safe_area_insets(env: bloodlineui.core.MobileEnv, edges: SafeAreaEdges = SafeAreaEdges {}) -> ui.Insets {
+    let sa = env.safe_area.sanitized()
+    let bottom = if edges.bottom {
+        if edges.include_ime { env.effective_bottom_inset() } else { sa.bottom }
+    } else if edges.include_ime {
+        if env.ime_bottom.is_finite() && env.ime_bottom > 0.0 { env.ime_bottom } else { 0.0 }
+    } else {
+        0.0
+    }
+    ui.Insets {
+        top: if edges.top { sa.top } else { 0.0 },
+        bottom,
+        left: if edges.left { sa.left } else { 0.0 },
+        right: if edges.right { sa.right } else { 0.0 },
+        specified: true
+    }
+}
+
+/// Container that pads its children clear of system status bar, home indicator, notch/cutout and optional IME.
+@inline
+pub fn safe_area_box<Msg>(mut v: ui.View<Msg>, key: str, env: bloodlineui.core.MobileEnv,
+    edges: SafeAreaEdges = SafeAreaEdges {}, layout: ui.Box = ui.Box { w: .Fill, h: .Fill },
+    body: |mut ui.View<Msg>| -> ()) {
+    let sa = safe_area_insets(env, edges)
+    let pad = if layout.pad.specified {
+        ui.Insets {
+            top: layout.pad.top + sa.top,
+            bottom: layout.pad.bottom + sa.bottom,
+            left: layout.pad.left + sa.left,
+            right: layout.pad.right + sa.right,
+            specified: true
+        }
+    } else {
+        sa
+    }
+    let g: ui.Group = v.open_col(key, ui.Box { pad, ..layout })
+    defer v.end(move g)
+    body(mut v)
+}
+
+/// Explicit spacer that reserves vertical height for the active software keyboard (0pt when closed).
+pub fn ime_avoidance_spacer<Msg>(mut v: ui.View<Msg>, key: str, env: bloodlineui.core.MobileEnv) {
+    let h = if env.ime_bottom.is_finite() && env.ime_bottom > 0.0 { env.ime_bottom } else { 0.0 }
+    v.spacer(key, .Fill, .Fixed { pt: h })
+}
+
+/// Full-viewport mobile page container with preset backdrop, RTL direction and safe-area padding.
+@inline
+pub fn mobile_page<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    edges: SafeAreaEdges = SafeAreaEdges {}, body: |mut ui.View<Msg>| -> ()) {
+    let pad = safe_area_insets(env, edges)
+    let st = mobile_page_style(mut v, t)
+    let g: ui.Group = v.open_col(key, ui.Box { w: .Fill, h: .Fill, pad, style: st })
+    defer v.end(move g)
+    body(mut v)
+}
+
+/// General mobile surface container (always frost-free QUAD_GLASS in LiquidGlass).
+@inline
+pub fn mobile_surface<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, layout: ui.Box,
+    bordered: bool = false, body: |mut ui.View<Msg>| -> ()) {
+    let st = mobile_surface_style(mut v, t, .Panel, bordered)
+    let g: ui.Group = v.open_col(key, ui.Box { style: st, ..layout })
+    defer v.end(move g)
+    body(mut v)
+}
+
+/// Mobile card container with platform-aware padding, preset surface styling, and zero frost.
+@inline
+pub fn mobile_card_surface<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, layout: ui.Box = ui.Box { w: .Fill },
+    body: |mut ui.View<Msg>| -> ()) {
+    let st = mobile_surface_style(mut v, t, .Panel, true)
+    let pad = if layout.pad.specified {
+        layout.pad
+    } else {
+        ui.Insets.all(if is_tablet(env) { bloodlineui.core.SPACE_LG } else { bloodlineui.core.SPACE_MD })
+    }
+    let gap = if layout.gap > 0.0 { layout.gap } else { bloodlineui.core.SPACE_SM }
+    let g: ui.Group = v.open_col(key, ui.Box { gap, pad, style: st, ..layout })
+    defer v.end(move g)
+    body(mut v)
+}
+
+/// Mobile Liquid Glass bar (tab bar, top bar, floating toolbar) using QUAD_GLASS with zero frost.
+@inline
+pub fn mobile_glass_bar<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, layout: ui.Box,
+    overlay: bool = false, body: |mut ui.View<Msg>| -> ()) {
+    let st = mobile_glass_style(mut v, t, bloodlineui.core.GlassSurfaceSpec {
+        overlay, blocks_input: true, frosted: false, radius: 16.0
+    })
+    let align = if layout.align == .Start { ui.Align.Center } else { layout.align }
+    let gap = if layout.gap > 0.0 { layout.gap } else { bloodlineui.core.SPACE_SM }
+    let pad = if layout.pad.specified { layout.pad } else { ui.Insets.xy(bloodlineui.core.SPACE_MD, bloodlineui.core.SPACE_XS) }
+    let g: ui.Group = v.open_row(key, ui.Box { align, gap, pad, style: st, ..layout })
+    defer v.end(move g)
+    body(mut v)
+}
+
+/// Mobile Liquid Glass capsule pill container (always QUAD_GLASS, zero frost).
+@inline
+pub fn mobile_glass_pill<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme,
+    body: |mut ui.View<Msg>| -> ()) {
+    let st = mobile_glass_style(mut v, t, bloodlineui.core.GlassSurfaceSpec { pill: true })
+    let g: ui.Group = v.open_row(key, ui.Box {
+        w: .Hug, min_h: 36.0, align: .Center, gap: bloodlineui.core.SPACE_SM,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, bloodlineui.core.SPACE_XS), style: st
+    })
+    defer v.end(move g)
+    body(mut v)
+}
+
+/// Mobile bottom/modal sheet surface container (always frost-free).
+@inline
+pub fn mobile_sheet_surface<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, layout: ui.Box = ui.Box { w: .Fill },
+    body: |mut ui.View<Msg>| -> ()) {
+    let st = mobile_sheet_surface_style(mut v, t, env, true)
+    let pad = if layout.pad.specified { layout.pad } else { ui.Insets.all(bloodlineui.core.SPACE_LG) }
+    let gap = if layout.gap > 0.0 { layout.gap } else { bloodlineui.core.SPACE_MD }
+    let g: ui.Group = v.open_col(key, ui.Box { gap, pad, style: st, ..layout })
+    defer v.end(move g)
+    body(mut v)
+}
+
+/// Single structural hairline separator.
+pub fn mobile_divider<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme, vertical: bool = false) {
+    bloodlineui.ui_base.divider(mut v, key, t, vertical)
+}
+
+/// Parameters for zero-hover touch surface styling.
+pub struct TouchStyleSpec {
+    pub bg: Option<ui.Color> = .None
+    pub pressed_bg: Option<ui.Color> = .None
+    pub border: Option<ui.Color> = .None
+    pub pressed_border: Option<ui.Color> = .None
+    pub border_w: f32 = 0.0
+    pub radius: f32 = 12.0
+    pub capsule: bool = false
+    pub glass: bool = false
+    pub disabled: bool = false
+    pub pad: ui.Insets = ui.Insets {}
+}
+
+/// Zero-hover touch styling contract: never emits `hover_bg`/`hover_border`, provides crisp
+/// `pressed_bg`/`pressed_border` feedback, enforces frost=0.0 QUAD_GLASS, and wires focus for a11y.
+pub fn mobile_touch_style<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, spec: TouchStyleSpec = TouchStyleSpec {}) -> ui.StyleId {
+    let use_glass = spec.glass && !t.is_high_contrast() && !spec.disabled
+    let corners: ui.CornerShape = if spec.capsule { .Capsule } else { mobile_corners(t) }
+    let r: f32 = if spec.capsule { 0.0 } else { platform_radius(t, env, spec.radius) }
+    let bg = spec.bg
+    let pressed_bg: Option<ui.Color> = if spec.disabled { bg } else { spec.pressed_bg }
+    let pressed_border: Option<ui.Color> = if spec.disabled { spec.border } else { spec.pressed_border }
+    v.style(ui.Style {
+        bg,
+        border: spec.border,
+        border_w: spec.border_w,
+        corners,
+        radius: r,
+        glass: if use_glass { if spec.capsule { .Pill } else { .Surface } } else { .Flat },
+        glass_rim: if use_glass { .Some(bloodlineui.ui_base.glass_rim_for(t, spec.capsule)) } else { .None },
+        frost: 0.0,
+        pad: spec.pad,
+        hover_bg: .None,
+        hover_border: .None,
+        pressed_bg,
+        pressed_border,
+        focus_for: if spec.disabled { ui.Id.none() } else { v.scope_id().child(key) },
+        direction: mobile_direction(t)
+    })
+}
+
+/// Typography configuration for Dynamic Type / fontScale-aware mobile text.
+@derive(Copy)
+pub struct MobileTextSpec {
+    pub size: f32 = bloodlineui.core.BODY_SIZE
+    pub muted: bool = false
+    pub strong: bool = false
+    pub mono: bool = false
+    pub fill: bool = false
+    pub ink: Option<u32> = .None
+}
+
+/// Render scaled mobile body/label text honoring `MobileEnv.text_scale`.
+pub fn mobile_text<Msg>(mut v: ui.View<Msg>, key: str, value: str, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, spec: MobileTextSpec = MobileTextSpec {}) {
+    let pt = bloodlineui.core.scaled_font_pt(spec.size, env.text_scale)
+    bloodlineui.ui_base.text(mut v, key, value, t, bloodlineui.ui_base.Text {
+        size: pt,
+        muted: spec.muted,
+        strong: spec.strong,
+        mono: spec.mono,
+        fill: spec.fill,
+        ink: spec.ink
+    })
+}
+
+/// Render semantic mobile heading scaled by `MobileEnv.text_scale`.
+pub fn mobile_heading<Msg>(mut v: ui.View<Msg>, key: str, value: str, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, size: f32 = bloodlineui.core.SECTION_SIZE) {
+    let pt = bloodlineui.core.scaled_font_pt(size, env.text_scale)
+    bloodlineui.ui_base.heading(mut v, key, value, t, pt)
+}
+
+/// Render secondary muted mobile caption scaled by `MobileEnv.text_scale`.
+pub fn mobile_caption<Msg>(mut v: ui.View<Msg>, key: str, value: str, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, fill: bool = false) {
+    mobile_text(mut v, key, value, t, env, MobileTextSpec {
+        size: bloodlineui.core.META_SIZE, muted: true, fill
+    })
+}
+
+/// Render bold numeric metric scaled by `MobileEnv.text_scale`.
+pub fn mobile_metric<Msg>(mut v: ui.View<Msg>, key: str, value: str, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, size: f32 = bloodlineui.core.METRIC_SIZE) {
+    mobile_text(mut v, key, value, t, env, MobileTextSpec {
+        size, strong: true, mono: true
+    })
+}
+
+// ============================================================================
+// Ergonomic Wrappers for bloodlineui.ui_base Visual Primitives
+// ============================================================================
+
+/// Draw a vector glyph from the shared 64-icon `bloodlineui.ui_base.IconGlyph` set.
+pub fn mobile_icon<Msg>(mut v: ui.View<Msg>, key: str, glyph: bloodlineui.ui_base.IconGlyph, size: f32, ink: u32) {
+    bloodlineui.ui_base.icon(mut v, key, glyph, size, ink)
+}
+
+/// Draw a platform system icon or emoji via `bloodlineui.ui_base.system_icon`.
+pub fn mobile_system_icon<Msg>(mut v: ui.View<Msg>, key: str, name: str, kind: ui.IconKind, size: f32, ink: u32) {
+    bloodlineui.ui_base.system_icon(mut v, key, name, kind, size, ink)
+}
+
+/// Draw a native image surface with placeholder fallback.
+pub fn mobile_media_image<Msg>(mut v: ui.View<Msg>, key: str, image_id: u32, alt: str, size: ui.Size, radius: f32, t: bloodlineui.core.Theme) {
+    bloodlineui.ui_base.media_image(mut v, key, image_id, alt, size, radius, t)
+}
+
+/// Draw a compact status/count badge.
+pub fn mobile_badge<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: bloodlineui.ui_base.BadgeTone, t: bloodlineui.core.Theme) {
+    bloodlineui.ui_base.badge(mut v, key, label, tone, t)
+}
+
+/// Draw a selectable/removable tag chip.
+pub fn mobile_tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: bloodlineui.ui_base.BadgeTone, t: bloodlineui.core.Theme,
+    selected: bool = false, move on_select: Option<Msg> = .None, move on_remove: Option<Msg> = .None) {
+    bloodlineui.ui_base.tag(mut v, key, label, tone, t, selected, move on_select, move on_remove)
+}
+
+/// Draw an initials avatar circle.
+pub fn mobile_avatar<Msg>(mut v: ui.View<Msg>, key: str, initials: str, size: f32, t: bloodlineui.core.Theme, accent: bool = false) {
+    bloodlineui.ui_base.avatar(mut v, key, initials, size, t, accent)
+}
+
+/// Draw an image avatar with initials fallback when `image_id == 0`.
+pub fn mobile_avatar_image<Msg>(mut v: ui.View<Msg>, key: str, image_id: u32, name: str, size: f32, t: bloodlineui.core.Theme, accent: bool = false) {
+    bloodlineui.ui_base.avatar_image(mut v, key, image_id, name, size, t, accent)
+}
+
+/// Draw a bounded row of avatars with an explicit +N overflow badge.
+pub fn mobile_avatar_group<Msg>(mut v: ui.View<Msg>, key: str, names: [str], max_visible: u64, size: f32, t: bloodlineui.core.Theme) {
+    bloodlineui.ui_base.avatar_group(mut v, key, names, max_visible, size, t)
+}
+
+/// Draw a GPU-animated indeterminate spinner.
+pub fn mobile_spinner<Msg>(mut v: ui.View<Msg>, key: str, size: f32, ink: u32) {
+    bloodlineui.ui_base.spinner(mut v, key, size, ink)
+}
+
+/// Draw a bounded progress bar.
+pub fn mobile_progress<Msg>(mut v: ui.View<Msg>, key: str, fraction: f32, t: bloodlineui.core.Theme,
+    width: f32 = 0.0, tone: bloodlineui.ui_base.ProgressTone = .Accent) {
+    bloodlineui.ui_base.progress(mut v, key, fraction, t, width, tone)
+}
+
+/// Draw an indeterminate progress bar respecting reduced motion.
+pub fn mobile_progress_indeterminate<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme,
+    tone: bloodlineui.ui_base.ProgressTone = .Accent, width: f32 = 0.0) {
+    bloodlineui.ui_base.progress_indeterminate(mut v, key, t, tone, width)
+}

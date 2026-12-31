@@ -1,0 +1,1205 @@
+namespace bloodlineui.mobile
+
+// Stateless touch-first mobile primitives guaranteeing >= 44pt iOS / >= 48dp Android
+// hit targets, zero hover styles, frost-free QUAD_GLASS optics, AAA fallback, and RTL.
+
+/// Visual hierarchy for touch-first mobile buttons.
+@derive(Copy, Eq)
+pub enum TouchButtonStyle { Primary, Secondary, Outline, Ghost, Danger, Glass }
+
+/// Configuration for `touch_button` and `touch_icon_button`.
+@derive(Copy)
+pub struct TouchButtonSpec {
+    pub kind: TouchButtonStyle = .Primary
+    pub size: bloodlineui.core.ControlSize = .Md
+    pub selected: bool = false
+    pub disabled: bool = false
+    pub full: bool = false
+    pub leading_icon: Option<bloodlineui.ui_base.IconGlyph> = .None
+}
+
+priv fn touch_button_palette(t: bloodlineui.core.Theme, spec: TouchButtonSpec) -> (ui.Color, u32, ui.Color, ui.Color, bool) {
+    let preset = t.effective_style()
+    let filled = spec.kind == .Primary || spec.kind == .Danger
+    let outline = spec.kind == .Outline
+    let is_glass_btn = spec.kind == .Glass && !t.is_high_contrast()
+    let use_glass = !t.is_high_contrast() && !spec.disabled && (is_glass_btn || (preset == .LiquidGlass && (spec.kind != .Ghost || spec.selected)))
+    let quiet = (spec.kind == .Ghost || outline || (spec.kind == .Glass && t.is_high_contrast())) && !spec.selected
+
+    let base = if is_glass_btn {
+        if spec.disabled { mobile_color(t.raised) }
+        else if spec.selected { mobile_color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.88 }) }
+        else { bloodlineui.ui_base.glass_fill_color(t, .None, if t.dark { 0.72 } else { 0.82 }) }
+    } else if quiet {
+        if use_glass && outline { bloodlineui.ui_base.glass_fill_color(t, .None, if t.dark { 0.62 } else { 0.76 }) }
+        else { ui.Color.clear() }
+    } else if spec.disabled {
+        mobile_color(t.raised)
+    } else if spec.kind == .Danger {
+        mobile_color(t.danger)
+    } else if filled {
+        mobile_color(t.accent)
+    } else if spec.selected {
+        if use_glass { mobile_color(t.accent_soft).with_alpha(if t.dark { 0.80 } else { 0.88 }) } else { mobile_color(t.accent_soft) }
+    } else if use_glass {
+        bloodlineui.ui_base.glass_fill_color(t, .Some(t.raised), if t.dark { 0.72 } else { 0.84 })
+    } else {
+        mobile_color(t.raised)
+    }
+
+    let ink = if spec.disabled { t.muted }
+        else if spec.kind == .Danger { if t.dark { t.page } else { 0xffffffu32 } }
+        else if filled { t.on_accent }
+        else if spec.selected { t.accent }
+        else { t.text }
+
+    let edge = if spec.selected {
+        mobile_color(if spec.disabled { t.muted } else if filled { ink } else { t.accent })
+    } else if is_glass_btn {
+        bloodlineui.ui_base.glass_rim_ink(t)
+    } else if outline || (spec.kind == .Glass && t.is_high_contrast()) {
+        if use_glass { bloodlineui.ui_base.glass_rim_ink(t) } else { mobile_color(t.border) }
+    } else if preset == .Editorial && spec.kind == .Secondary {
+        mobile_color(t.border)
+    } else if use_glass && !filled {
+        bloodlineui.ui_base.glass_rim_ink(t)
+    } else {
+        ui.Color.clear()
+    }
+
+    let press = if filled { base.mix_srgb(mobile_color(t.text), 0.18) }
+        else if use_glass {
+            if spec.selected { mobile_color(t.accent_soft).with_alpha(0.94) }
+            else { mobile_color(t.border).with_alpha(if t.dark { 0.88 } else { 0.92 }) }
+        }
+        else if spec.selected { mobile_color(t.accent_soft) }
+        else { mobile_color(t.border) }
+
+    (base, ink, edge, press, use_glass)
+}
+
+/// Touch-first mobile button guaranteeing >= 44pt iOS / >= 48dp Android height and zero hover styling.
+pub fn touch_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, spec: TouchButtonSpec, move msg: Msg) {
+    let m = mobile_metrics(t, env, spec.size)
+    let h = std.f32.max(m.min_target, m.control_h)
+    let (base, ink, edge, press, use_glass) = touch_button_palette(t, spec)
+    let filled = spec.kind == .Primary || spec.kind == .Danger
+    let preset = t.effective_style()
+    let elev_shadow = preset == .Elevated && !spec.disabled && (filled || spec.kind == .Secondary)
+    let r = platform_radius(t, env, m.radius)
+    let font_pt = bloodlineui.core.scaled_font_pt(m.font_pt, env.text_scale)
+
+    let st = v.style(ui.Style {
+        bg: .Some(base),
+        corners: if spec.kind == .Glass && !t.is_high_contrast() { .Squircle } else { mobile_corners(t) },
+        radius: r,
+        glass: if use_glass { .Surface } else { .Flat },
+        glass_rim: if use_glass { .Some(bloodlineui.ui_base.glass_rim_for(t, false)) } else { .None },
+        frost: 0.0,
+        shadow_blur: if elev_shadow { if t.dark { 10.0 } else { 8.0 } } else { 0.0 },
+        shadow_dy: if elev_shadow { 2.0 } else { 0.0 },
+        shadow_alpha: if elev_shadow { if t.dark { 0.34 } else { 0.12 } } else { 0.0 },
+        border_w: 1.0,
+        border: .Some(edge),
+        pad: ui.Insets.xy(m.pad_x, 0.0),
+        hover_bg: .None,
+        hover_border: .None,
+        pressed_bg: .Some(if spec.disabled { base } else { press }),
+        pressed_border: .Some(if spec.disabled { edge } else if filled { mobile_color(ink) } else { mobile_color(t.accent) }),
+        focus_for: if spec.disabled { ui.Id.none() } else { v.scope_id().child(key) },
+        direction: mobile_direction(t)
+    })
+
+    v.row(key, ui.Box {
+        w: if spec.full { .Fill } else { .Hug },
+        min_w: m.min_target,
+        min_h: h,
+        align: .Center,
+        justify: .Center,
+        gap: bloodlineui.core.SPACE_SM,
+        style: st
+    }) { mut v =>
+        if spec.leading_icon is .Some(g) {
+            mobile_icon(mut v, "icon", g, m.icon_pt, ink)
+        }
+        bloodlineui.ui_base.text(mut v, "label", label, t, bloodlineui.ui_base.Text {
+            size: font_pt, strong: true, ink: .Some(ink)
+        })
+    }
+    if !spec.disabled {
+        v.on_click(move msg)
+    }
+    v.describe((if spec.disabled { ui.DISABLED } else { 0u8 }) | (if spec.selected { ui.SELECTABLE | ui.SELECTED } else { 0u8 }), label)
+    v.describe_click_label(label)
+}
+
+/// Square touch-first icon button with mandatory accessible label and >= 44pt/48dp hit target.
+pub fn touch_icon_button<Msg>(mut v: ui.View<Msg>, key: str, glyph: bloodlineui.ui_base.IconGlyph,
+    label: str, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    spec: TouchButtonSpec, move msg: Msg) {
+    let m = mobile_metrics(t, env, spec.size)
+    let box_pt = std.f32.max(m.min_target, m.control_h)
+    let (base, ink, edge, press, use_glass) = touch_button_palette(t, spec)
+    let filled = spec.kind == .Primary || spec.kind == .Danger
+    let st = mobile_touch_style(mut v, key, t, env, TouchStyleSpec {
+        bg: .Some(base),
+        pressed_bg: .Some(press),
+        border: .Some(edge),
+        pressed_border: .Some(if filled { mobile_color(ink) } else { mobile_color(t.accent) }),
+        border_w: 1.0,
+        radius: m.radius,
+        glass: use_glass,
+        disabled: spec.disabled
+    })
+    v.row(key, ui.Box {
+        w: .Fixed { pt: box_pt }, h: .Fixed { pt: box_pt },
+        align: .Center, justify: .Center, style: st
+    }) { mut v =>
+        mobile_icon(mut v, "glyph", glyph, m.icon_pt, ink)
+    }
+    if !spec.disabled { v.on_click(move msg) }
+    v.describe((if spec.disabled { ui.DISABLED } else { 0u8 }) | (if spec.selected { ui.SELECTABLE | ui.SELECTED } else { 0u8 }), label)
+    v.describe_click_label(label)
+}
+
+/// Configuration for mobile Floating Action Button (`fab`).
+@derive(Copy)
+pub struct FabSpec {
+    pub size: bloodlineui.core.ControlSize = .Lg
+    pub disabled: bool = false
+    pub glass: bool = false
+}
+
+/// Floating Action Button (circular/squircle icon FAB or extended pill FAB when `extended_label` is non-empty).
+pub fn fab<Msg>(mut v: ui.View<Msg>, key: str, glyph: bloodlineui.ui_base.IconGlyph,
+    label: str, extended_label: str, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move msg: Msg, spec: FabSpec = FabSpec {}) {
+    let m = mobile_metrics(t, env, spec.size)
+    let h = std.f32.max(56.0, m.control_h)
+    let extended = !extended_label.is_empty()
+    let use_glass = (spec.glass || t.is_glass()) && !t.is_high_contrast() && !spec.disabled
+    let base = if spec.disabled {
+        mobile_color(t.raised)
+    } else if use_glass {
+        mobile_color(t.accent).with_alpha(0.90)
+    } else {
+        mobile_color(t.accent)
+    }
+    let ink = if spec.disabled { t.muted } else { t.on_accent }
+    let press = base.mix_srgb(mobile_color(t.text), 0.18)
+    let corners: ui.CornerShape = if extended {
+        .Capsule
+    } else if is_android(env) && t.effective_style() != .Editorial {
+        .Squircle
+    } else if t.effective_style() == .Editorial {
+        .Rounded
+    } else {
+        .Circle
+    }
+    let r: f32 = if extended { 0.0 }
+        else if t.effective_style() == .Editorial { 2.0 }
+        else if is_android(env) { 16.0 }
+        else { h * 0.5 }
+    let no_shadow = t.effective_style() == .Editorial || spec.disabled
+    let st = v.style(ui.Style {
+        bg: .Some(base),
+        border: .Some(if use_glass { bloodlineui.ui_base.glass_rim_ink(t) } else { ui.Color.clear() }),
+        border_w: if use_glass { 1.0 } else { 0.0 },
+        corners,
+        radius: r,
+        glass: if use_glass { if extended { .Pill } else { .Surface } } else { .Flat },
+        glass_rim: if use_glass { .Some(bloodlineui.ui_base.glass_rim_for(t, extended)) } else { .None },
+        frost: 0.0,
+        shadow_blur: if no_shadow { 0.0 } else { if t.dark { 22.0 } else { 18.0 } },
+        shadow_dy: if no_shadow { 0.0 } else { 6.0 },
+        shadow_alpha: if no_shadow { 0.0 } else { if t.dark { 0.48 } else { 0.22 } },
+        pad: if extended { ui.Insets.xy(20.0, 0.0) } else { ui.Insets {} },
+        hover_bg: .None,
+        hover_border: .None,
+        pressed_bg: .Some(if spec.disabled { base } else { press }),
+        focus_for: if spec.disabled { ui.Id.none() } else { v.scope_id().child(key) },
+        direction: mobile_direction(t)
+    })
+    v.row(key, ui.Box {
+        w: if extended { .Hug } else { .Fixed { pt: h } },
+        min_w: h,
+        h: .Fixed { pt: h },
+        align: .Center,
+        justify: .Center,
+        gap: bloodlineui.core.SPACE_SM,
+        style: st
+    }) { mut v =>
+        mobile_icon(mut v, "glyph", glyph, m.icon_pt, ink)
+        if extended {
+            mobile_text(mut v, "text", extended_label, t, env, MobileTextSpec {
+                size: m.font_pt, strong: true, ink: .Some(ink)
+            })
+        }
+    }
+    if !spec.disabled { v.on_click(move msg) }
+    v.describe(if spec.disabled { ui.DISABLED } else { 0u8 }, label)
+    v.describe_click_label(label)
+}
+
+/// Configuration for `pill_chip`.
+@derive(Copy)
+pub struct ChipSpec {
+    pub selected: bool = false
+    pub disabled: bool = false
+    pub tone: bloodlineui.ui_base.BadgeTone = .Neutral
+    pub leading_icon: Option<bloodlineui.ui_base.IconGlyph> = .None
+}
+
+/// Touch-first selectable pill chip with >= 44pt iOS / >= 48dp Android touch target and zero hover.
+pub fn pill_chip<Msg>(mut v: ui.View<Msg>, key: str, label: str, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, move msg: Msg, spec: ChipSpec = ChipSpec {}) {
+    let m = mobile_metrics(t, env, .Sm)
+    let (tone_bg, tone_ink) = bloodlineui.ui_base.badge_colors(spec.tone, t)
+    let use_glass = t.is_glass() && !spec.disabled
+    let base = if spec.disabled {
+        mobile_color(t.raised)
+    } else if spec.selected {
+        if spec.tone == .Neutral {
+            if use_glass { mobile_color(t.accent_soft).with_alpha(if t.dark { 0.82 } else { 0.88 }) }
+            else { mobile_color(t.accent_soft) }
+        } else {
+            if use_glass { mobile_color(tone_bg).with_alpha(if t.dark { 0.82 } else { 0.88 }) }
+            else { mobile_color(tone_bg) }
+        }
+    } else if use_glass {
+        bloodlineui.ui_base.glass_fill_color(t, .Some(t.raised), if t.dark { 0.72 } else { 0.82 })
+    } else {
+        mobile_color(t.raised)
+    }
+    let ink = if spec.disabled { t.muted }
+        else if spec.selected { if spec.tone == .Neutral { t.accent } else { tone_ink } }
+        else { t.text }
+    let edge = if spec.selected {
+        mobile_color(if spec.disabled { t.muted } else { ink })
+    } else if use_glass {
+        bloodlineui.ui_base.glass_rim_ink(t)
+    } else {
+        mobile_color(t.border)
+    }
+    let st = mobile_touch_style(mut v, key, t, env, TouchStyleSpec {
+        bg: .Some(base),
+        pressed_bg: .Some(mobile_color(t.accent_soft)),
+        border: .Some(edge),
+        pressed_border: .Some(mobile_color(t.accent)),
+        border_w: 1.0,
+        radius: 2.0,
+        capsule: t.effective_style() != .Editorial,
+        glass: use_glass,
+        disabled: spec.disabled,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, 0.0)
+    })
+    v.row(key, ui.Box {
+        w: .Hug, min_w: m.min_target, min_h: m.min_target,
+        align: .Center, justify: .Center, gap: bloodlineui.core.SPACE_XS, style: st
+    }) { mut v =>
+        if spec.leading_icon is .Some(g) {
+            mobile_icon(mut v, "icon", g, 16.0, ink)
+        } else if spec.selected {
+            mobile_icon(mut v, "check", .Check, 15.0, ink)
+        }
+        mobile_text(mut v, "label", label, t, env, MobileTextSpec {
+            size: m.font_pt, strong: spec.selected, ink: .Some(ink)
+        })
+    }
+    if !spec.disabled { v.on_click(move msg) }
+    v.describe((if spec.disabled { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if spec.selected { ui.SELECTED } else { 0u8 }), label)
+    v.describe_click_label(label)
+}
+
+/// Entry inside a `filter_chip_row`.
+pub struct FilterChipItem {
+    pub id: str
+    pub label: str
+    pub disabled: bool = false
+    pub icon: Option<bloodlineui.ui_base.IconGlyph> = .None
+}
+
+/// Horizontal row of selectable touch filter chips.
+pub fn filter_chip_row<Msg>(mut v: ui.View<Msg>, key: str, items: [FilterChipItem],
+    selected_flags: [bool], t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_toggle: (u64) -> Msg) {
+    if items.is_empty() { return }
+    v.row(key, ui.Box {
+        w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM,
+        style: v.style(ui.Style { direction: mobile_direction(t) })
+    }) { mut v =>
+        for i in 0..items.len() {
+            let item = items[i]
+            let sel = i < selected_flags.len() && selected_flags[i]
+            pill_chip(mut v, item.id, item.label, t, env, on_toggle(i), ChipSpec {
+                selected: sel, disabled: item.disabled, leading_icon: item.icon
+            })
+        }
+    }
+}
+
+/// Options for `touch_switch`.
+@derive(Copy)
+pub struct TouchSwitchSpec {
+    pub disabled: bool = false
+    pub size: bloodlineui.core.ControlSize = .Md
+    pub full: bool = true
+}
+
+/// Mobile toggle switch with iOS (51x31) / Android M3 (52x32) geometry and >= 44pt/48dp touch row.
+pub fn touch_switch<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, checked: bool,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, move on_toggle: Msg,
+    spec: TouchSwitchSpec = TouchSwitchSpec {}) {
+    let m = mobile_metrics(t, env, spec.size)
+    let row_h = std.f32.max(m.min_target, m.control_h)
+    let track_w: f32 = if is_ios(env) { 51.0 } else { 52.0 }
+    let track_h: f32 = if is_ios(env) { 31.0 } else { 32.0 }
+    let knob_pt: f32 = if is_ios(env) { 27.0 } else if checked { 24.0 } else { 18.0 }
+    let track_bg = if spec.disabled {
+        if checked { mobile_color(t.accent).with_alpha(0.35) } else { mobile_color(t.raised) }
+    } else if checked {
+        mobile_color(t.accent)
+    } else if is_android(env) {
+        mobile_color(t.raised)
+    } else {
+        mobile_color(t.border)
+    }
+    let track_border = if is_android(env) && !checked { mobile_color(t.muted) } else { ui.Color.clear() }
+    let knob_bg = if spec.disabled {
+        if checked { mobile_color(t.panel) } else { mobile_color(t.muted) }
+    } else if checked {
+        mobile_color(t.on_accent)
+    } else if is_android(env) {
+        mobile_color(t.muted)
+    } else {
+        mobile_color(t.panel)
+    }
+    let dir = mobile_direction(t)
+    let anim = !t.is_reduced_motion()
+    let row_st = mobile_touch_style(mut v, key, t, env, TouchStyleSpec {
+        bg: .Some(ui.Color.clear()),
+        pressed_bg: .Some(mobile_color(t.accent_soft).with_alpha(0.55)),
+        radius: m.radius,
+        disabled: spec.disabled,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0)
+    })
+    v.row(key, ui.Box {
+        w: if spec.full { .Fill } else { .Hug },
+        min_w: m.min_target,
+        min_h: row_h,
+        align: .Center,
+        gap: bloodlineui.core.SPACE_MD,
+        style: row_st
+    }) { mut v =>
+        if !label.is_empty() {
+            mobile_text(mut v, "label", label, t, env, MobileTextSpec {
+                size: m.font_pt, muted: spec.disabled, fill: spec.full
+            })
+        }
+        v.row("track", ui.Box {
+            w: .Fixed { pt: track_w }, h: .Fixed { pt: track_h },
+            align: .Center, justify: if checked { .End } else { .Start },
+            pad: ui.Insets.all(if is_ios(env) { 2.0 } else { 4.0 }),
+            style: v.style(ui.Style {
+                bg: .Some(track_bg),
+                border: .Some(track_border),
+                border_w: if is_android(env) && !checked { 1.5 } else { 0.0 },
+                corners: .Capsule,
+                animate: anim,
+                direction: dir
+            })
+        }) { mut v =>
+            v.rect("knob", ui.Box {
+                w: .Fixed { pt: knob_pt }, h: .Fixed { pt: knob_pt },
+                style: v.style(ui.Style {
+                    bg: .Some(knob_bg), corners: .Circle, animate: anim
+                })
+            })
+        }
+    }
+    if !spec.disabled {
+        v.on_click(on_toggle.clone())
+        v.on_key(.Space, ui.Mods {}, on_toggle.clone())
+        v.on_key(.Enter, ui.Mods {}, move on_toggle)
+    }
+    v.describe_switch(checked)
+    v.describe((if spec.disabled { ui.DISABLED } else { 0u8 }) | (if checked { ui.CHECKED } else { 0u8 }), label)
+    if !label.is_empty() { v.describe_click_label(label) }
+}
+
+/// Tri-state mobile checkbox value.
+@derive(Copy, Eq)
+pub enum TouchCheckState { Unchecked, Checked, Indeterminate }
+
+/// Options for `touch_checkbox`.
+@derive(Copy)
+pub struct TouchCheckSpec {
+    pub disabled: bool = false
+    pub size: bloodlineui.core.ControlSize = .Md
+    pub full: bool = true
+}
+
+/// Touch-first tri-state checkbox guaranteeing >= 44pt iOS / >= 48dp Android row hit target.
+pub fn touch_checkbox<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, label: str, state: TouchCheckState,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, move on_toggle: Msg,
+    spec: TouchCheckSpec = TouchCheckSpec {}) {
+    let m = mobile_metrics(t, env, spec.size)
+    let row_h = std.f32.max(m.min_target, m.control_h)
+    let box_pt: f32 = 22.0
+    let active = state != .Unchecked
+    let box_bg = if spec.disabled { mobile_color(t.raised) } else if active { mobile_color(t.accent) } else { mobile_color(t.panel) }
+    let box_border = if spec.disabled { mobile_color(t.border) } else if active { mobile_color(t.accent) } else { mobile_color(t.muted) }
+    let mark_ink = if spec.disabled { t.muted } else { t.on_accent }
+    let box_r: f32 = if t.effective_style() == .Editorial { 2.0 } else if is_ios(env) { 11.0 } else { 5.0 }
+    let row_st = mobile_touch_style(mut v, key, t, env, TouchStyleSpec {
+        bg: .Some(ui.Color.clear()),
+        pressed_bg: .Some(mobile_color(t.accent_soft).with_alpha(0.55)),
+        radius: m.radius,
+        disabled: spec.disabled,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0)
+    })
+    v.row(key, ui.Box {
+        w: if spec.full { .Fill } else { .Hug },
+        min_w: m.min_target,
+        min_h: row_h,
+        align: .Center,
+        gap: bloodlineui.core.SPACE_MD,
+        style: row_st
+    }) { mut v =>
+        v.row("box", ui.Box {
+            w: .Fixed { pt: box_pt }, h: .Fixed { pt: box_pt },
+            align: .Center, justify: .Center,
+            style: v.style(ui.Style {
+                bg: .Some(box_bg), border: .Some(box_border), border_w: 1.5,
+                corners: if is_ios(env) && t.effective_style() != .Editorial { .Circle } else { mobile_corners(t) },
+                radius: box_r
+            })
+        }) { mut v =>
+            match state {
+                .Checked => mobile_icon(mut v, "mark", .Check, 14.0, mark_ink)
+                .Indeterminate => mobile_icon(mut v, "mark", .Minus, 14.0, mark_ink)
+                .Unchecked => ()
+            }
+        }
+        if !label.is_empty() {
+            mobile_text(mut v, "label", label, t, env, MobileTextSpec {
+                size: m.font_pt, muted: spec.disabled, fill: spec.full
+            })
+        }
+    }
+    if !spec.disabled {
+        v.on_click(on_toggle.clone())
+        v.on_key(.Space, ui.Mods {}, on_toggle.clone())
+        v.on_key(.Enter, ui.Mods {}, move on_toggle)
+    }
+    let flags = (if spec.disabled { ui.DISABLED } else { 0u8 }) | (if state == .Checked { ui.CHECKED } else { 0u8 })
+    let val = match state {
+        .Unchecked => "unchecked"
+        .Checked => "checked"
+        .Indeterminate => "mixed"
+    }
+    v.describe(flags, val)
+    if !label.is_empty() { v.describe_click_label(label) }
+}
+
+/// Option entry inside `touch_radio_group`.
+pub struct TouchRadioOption {
+    pub key: str
+    pub label: str
+    pub detail: str = ""
+    pub disabled: bool = false
+}
+
+/// Layout options for `touch_radio_group`.
+@derive(Copy)
+pub struct TouchRadioSpec {
+    pub horizontal: bool = false
+    pub size: bloodlineui.core.ControlSize = .Md
+}
+
+/// Touch-first radio group with >= 44pt/48dp touch rows and zero hover styling.
+pub fn touch_radio_group<Msg>(mut v: ui.View<Msg>, key: str, options: [TouchRadioOption],
+    selected: u64, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_select: (u64) -> Msg, spec: TouchRadioSpec = TouchRadioSpec {}) {
+    if options.is_empty() { return }
+    let m = mobile_metrics(t, env, spec.size)
+    let row_h = std.f32.max(m.min_target, m.control_h)
+    let dir = mobile_direction(t)
+    let box = ui.Box {
+        w: if spec.horizontal { .Hug } else { .Fill },
+        gap: if spec.horizontal { bloodlineui.core.SPACE_MD } else { bloodlineui.core.SPACE_XS },
+        align: .Start,
+        style: v.style(ui.Style { direction: dir })
+    }
+    let root = if spec.horizontal { v.open_row(key, box) } else { v.open_col(key, box) }
+    defer v.end(move root)
+    for i in 0..options.len() {
+        let opt = options[i]
+        let is_sel = i == selected && !opt.disabled
+        let ring_edge = if opt.disabled { mobile_color(t.border) } else if is_sel { mobile_color(t.accent) } else { mobile_color(t.muted) }
+        let ring_bg = if opt.disabled { mobile_color(t.raised) } else { mobile_color(t.panel) }
+        let item_st = mobile_touch_style(mut v, opt.key, t, env, TouchStyleSpec {
+            bg: .Some(ui.Color.clear()),
+            pressed_bg: .Some(mobile_color(t.accent_soft).with_alpha(0.55)),
+            radius: m.radius,
+            disabled: opt.disabled,
+            pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 6.0)
+        })
+        v.row(opt.key, ui.Box {
+            w: if spec.horizontal { .Hug } else { .Fill },
+            min_w: m.min_target,
+            min_h: row_h,
+            align: .Center,
+            gap: bloodlineui.core.SPACE_MD,
+            style: item_st
+        }) { mut v =>
+            v.row("ring", ui.Box {
+                w: .Fixed { pt: 22.0 }, h: .Fixed { pt: 22.0 },
+                align: .Center, justify: .Center,
+                style: v.style(ui.Style { bg: .Some(ring_bg), border: .Some(ring_edge), border_w: 2.0, corners: .Circle })
+            }) { mut v =>
+                if is_sel {
+                    v.rect("dot", ui.Box {
+                        w: .Fixed { pt: 10.0 }, h: .Fixed { pt: 10.0 },
+                        style: v.style(ui.Style { bg: .Some(mobile_color(t.accent)), corners: .Circle })
+                    })
+                }
+            }
+            v.col("copy", ui.Box { w: if spec.horizontal { .Hug } else { .Fill }, gap: 2.0 }) { mut v =>
+                mobile_text(mut v, "label", opt.label, t, env, MobileTextSpec {
+                    size: m.font_pt, muted: opt.disabled, strong: is_sel
+                })
+                if !opt.detail.is_empty() {
+                    mobile_caption(mut v, "detail", opt.detail, t, env, !spec.horizontal)
+                }
+            }
+        }
+        if !opt.disabled {
+            v.on_click(on_select(i))
+            v.on_key(.Space, ui.Mods {}, on_select(i))
+            v.on_key(.Enter, ui.Mods {}, on_select(i))
+        }
+        v.describe_radio(is_sel)
+        v.describe((if opt.disabled { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if is_sel { ui.SELECTED | ui.CHECKED } else { 0u8 }), opt.label)
+        v.describe_click_label(opt.label)
+    }
+}
+
+priv fn mobile_slider_fraction(val: f32, lo: f32, hi: f32) -> f32 {
+    if !val.is_finite() || !lo.is_finite() || !hi.is_finite() || hi <= lo { return 0.0 }
+    std.f32.clamp((val - lo) / (hi - lo), 0.0, 1.0)
+}
+
+priv fn mobile_slider_snap(raw: f32, lo: f32, hi: f32, step: f32) -> f32 {
+    if !lo.is_finite() || !hi.is_finite() || hi <= lo { return lo }
+    let clamped = if raw.is_finite() { std.f32.clamp(raw, lo, hi) } else { lo }
+    if step.is_finite() && step > 0.0 {
+        let k = ((clamped - lo) / step).round()
+        std.f32.clamp(lo + k * step, lo, hi)
+    } else { clamped }
+}
+
+/// Configuration for `touch_slider`.
+pub struct TouchSliderSpec {
+    pub step: f32 = 0.0
+    pub disabled: bool = false
+    pub label: str = ""
+}
+
+/// Touch-first slider with >= 44pt/48dp vertical touch target, 28pt thumb, and RTL drag support.
+pub fn touch_slider<Msg>(mut v: ui.View<Msg>, key: str, value: f32, min_v: f32, max_v: f32,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, on_change: (f32) -> Msg,
+    spec: TouchSliderSpec = TouchSliderSpec {}) {
+    let m = mobile_metrics(t, env, .Md)
+    let hit_h = std.f32.max(m.min_target, 44.0)
+    let lo = if min_v.is_finite() { min_v } else { 0.0 }
+    let hi = if max_v.is_finite() && max_v > lo { max_v } else { lo + 1.0 }
+    let cur = mobile_slider_snap(value, lo, hi, spec.step)
+    let f = mobile_slider_fraction(cur, lo, hi)
+    let key_step = if spec.step.is_finite() && spec.step > 0.0 { spec.step } else { (hi - lo) * 0.05 }
+    let dir = mobile_direction(t)
+    let track_h: f32 = if is_android(env) { 8.0 } else { 6.0 }
+    let thumb_pt: f32 = 28.0
+    let track_st = v.style(ui.Style { bg: .Some(mobile_color(t.border)), corners: .Capsule, clip_children: true, direction: dir })
+    let fill_st = v.style(ui.Style { bg: .Some(mobile_color(if spec.disabled { t.muted } else { t.accent })), corners: .Capsule })
+    let thumb_shadow = t.effective_style() != .Editorial
+    let thumb_st = v.style(ui.Style {
+        bg: .Some(mobile_color(if spec.disabled { t.raised } else { t.panel })),
+        border: .Some(mobile_color(if spec.disabled { t.muted } else { t.accent })),
+        border_w: 2.0, corners: .Circle,
+        shadow_blur: if thumb_shadow { 8.0 } else { 0.0 },
+        shadow_dy: if thumb_shadow { 2.0 } else { 0.0 },
+        shadow_alpha: if thumb_shadow { if t.dark { 0.40 } else { 0.18 } } else { 0.0 }
+    })
+    v.stack(key, ui.Box {
+        w: .Fill, h: .Fixed { pt: hit_h },
+        style: v.style(ui.Style { focus_for: if spec.disabled { ui.Id.none() } else { v.scope_id().child(key) }, direction: dir })
+    }) { mut v =>
+        v.col("track-wrap", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
+            if f <= 0.0 {
+                v.row("track", ui.Box { w: .Fill, h: .Fixed { pt: track_h }, style: track_st }) { mut v =>
+                    v.rect("fill", ui.Box { w: .Fixed { pt: 0.0 }, h: .Fill, style: fill_st })
+                }
+            } else if f >= 1.0 {
+                v.row("track", ui.Box { w: .Fill, h: .Fixed { pt: track_h }, style: track_st }) { mut v =>
+                    v.rect("fill", ui.Box { w: .Fill, h: .Fill, style: fill_st })
+                }
+            } else {
+                let cols: [ui.GridTrack; 2] = [.Fr { n: f }, .Fr { n: 1.0 - f }]
+                v.grid("track", ui.Box { w: .Fill, h: .Fixed { pt: track_h }, style: track_st }, cols) { mut v =>
+                    v.rect("fill", ui.Box { w: .Fill, h: .Fill, style: fill_st })
+                }
+            }
+        }
+        v.col("thumb-wrap", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
+            let cols: [ui.GridTrack; 3] = [.Fr { n: std.f32.max(0.0001, f) }, .Fixed { pt: thumb_pt }, .Fr { n: std.f32.max(0.0001, 1.0 - f) }]
+            v.grid("pos", ui.Box { w: .Fill, h: .Fixed { pt: thumb_pt }, style: v.style(ui.Style { direction: dir }) }, cols) { mut v =>
+                v.spacer("lead", .Fill, .Fill)
+                v.rect("thumb", ui.Box { w: .Fixed { pt: thumb_pt }, h: .Fixed { pt: thumb_pt }, style: thumb_st })
+                v.spacer("tail", .Fill, .Fill)
+            }
+        }
+    }
+    if !spec.disabled {
+        let rtl = t.is_rtl()
+        v.on_drag { ev =>
+            if ev.kind == .Cancel || ev.rect.w <= 0.0 { return .None }
+            let raw_f = std.f32.clamp((ev.x - ev.rect.x) / ev.rect.w, 0.0, 1.0)
+            let frac = if rtl { 1.0 - raw_f } else { raw_f }
+            .Some(on_change(mobile_slider_snap(lo + frac * (hi - lo), lo, hi, spec.step)))
+        }
+        let inc = mobile_slider_snap(cur + key_step, lo, hi, spec.step)
+        let dec = mobile_slider_snap(cur - key_step, lo, hi, spec.step)
+        v.on_key(.Right, ui.Mods {}, on_change(if rtl { dec } else { inc }))
+        v.on_key(.Left, ui.Mods {}, on_change(if rtl { inc } else { dec }))
+        v.on_key(.Up, ui.Mods {}, on_change(inc))
+        v.on_key(.Down, ui.Mods {}, on_change(dec))
+    }
+    v.describe(if spec.disabled { ui.DISABLED } else { 0u8 }, if spec.label.is_empty() { "${cur.round().to_i64()}" } else { spec.label })
+    v.describe_range(cur, lo, hi, !spec.disabled, true)
+}
+
+/// Configuration for `touch_stepper`.
+pub struct TouchStepperSpec {
+    pub step: i64 = 1i64
+    pub disabled: bool = false
+    pub unit: str = ""
+}
+
+/// Touch-first numeric stepper with >= 44pt/48dp decrement and increment targets.
+pub fn touch_stepper<Msg>(mut v: ui.View<Msg>, key: str, value: i64, min_v: i64, max_v: i64,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, on_change: (i64) -> Msg,
+    spec: TouchStepperSpec = TouchStepperSpec {}) {
+    let m = mobile_metrics(t, env, .Sm)
+    let stp = if spec.step > 0i64 { spec.step } else { 1i64 }
+    let cur = std.num.max(min_v, std.num.min(max_v, value))
+    let dec_disabled = spec.disabled || cur <= min_v
+    let inc_disabled = spec.disabled || cur >= max_v
+    let dec_val = std.num.max(min_v, cur - stp)
+    let inc_val = std.num.min(max_v, cur + stp)
+    let display = if spec.unit.is_empty() { "$cur" } else { "$cur ${spec.unit}" }
+    let outer_st = mobile_surface_style(mut v, t, .Raised, true)
+    v.row(key, ui.Box {
+        w: .Hug, align: .Center, gap: bloodlineui.core.SPACE_XS,
+        pad: ui.Insets.all(2.0), style: outer_st
+    }) { mut v =>
+        touch_icon_button(mut v, "decrease", .Minus, bloodlineui.core.tr(t, "Decrease", "减少"),
+            t, env, TouchButtonSpec { kind: .Ghost, size: .Sm, disabled: dec_disabled }, on_change(dec_val))
+        v.row("value-wrap", ui.Box { w: .Hug, min_w: 44.0, align: .Center, justify: .Center, pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 0.0) }) { mut v =>
+            mobile_text(mut v, "value", display, t, env, MobileTextSpec {
+                size: m.font_pt, strong: true, mono: true, muted: spec.disabled
+            })
+        }
+        touch_icon_button(mut v, "increase", .Plus, bloodlineui.core.tr(t, "Increase", "增加"),
+            t, env, TouchButtonSpec { kind: .Ghost, size: .Sm, disabled: inc_disabled }, on_change(inc_val))
+    }
+}
+
+/// Segment item inside `segmented_pill`.
+pub struct SegmentedPillItem {
+    pub key: str
+    pub label: str
+    pub disabled: bool = false
+}
+
+/// Full-width touch-first segmented pill control (>= 44pt iOS / >= 48dp Android, zero hover, frost-free).
+pub fn segmented_pill<Msg>(mut v: ui.View<Msg>, key: str, items: [SegmentedPillItem],
+    selected: u64, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_select: (u64) -> Msg, size: bloodlineui.core.ControlSize = .Md) {
+    if items.is_empty() { return }
+    let m = mobile_metrics(t, env, size)
+    let seg_h = std.f32.max(m.min_target - 4.0, m.control_h - 4.0)
+    let dir = mobile_direction(t)
+    let use_glass = t.is_glass()
+    let is_edit = t.effective_style() == .Editorial
+    let outer_corners: ui.CornerShape = if is_edit { .Rounded } else { .Capsule }
+    let outer_st = v.style(ui.Style {
+        bg: .Some(if use_glass { bloodlineui.ui_base.glass_fill_color(t, .Some(t.raised), if t.dark { 0.72 } else { 0.78 }) } else { mobile_color(t.raised) }),
+        border: .Some(if use_glass { bloodlineui.ui_base.glass_rim_ink(t) } else { mobile_color(t.border) }),
+        border_w: 1.0,
+        corners: outer_corners,
+        radius: if is_edit { 2.0 } else { 0.0 },
+        glass: if use_glass { .Pill } else { .Flat },
+        glass_rim: if use_glass { .Some(bloodlineui.ui_base.glass_rim_for(t, true)) } else { .None },
+        frost: 0.0,
+        pad: ui.Insets.all(2.0),
+        direction: dir
+    })
+    let tracks: Vec<ui.GridTrack> = []
+    for _ in 0..items.len() { tracks.push(.Fr { n: 1.0 }) }
+    v.grid(key, ui.Box { w: .Fill, min_h: m.min_target, gap: 2.0, style: outer_st }, tracks.view_of()) { mut v =>
+        for i in 0..items.len() {
+            let item = items[i]
+            let is_sel = i == selected && !item.disabled
+            let base = if item.disabled { ui.Color.clear() }
+                else if is_sel {
+                    if use_glass { mobile_color(t.accent_soft).with_alpha(if t.dark { 0.82 } else { 0.90 }) }
+                    else { mobile_color(t.panel) }
+                } else { ui.Color.clear() }
+            let ink = if item.disabled { t.muted } else if is_sel { t.accent } else { t.text }
+            let edge = if is_sel {
+                if use_glass { mobile_color(t.accent).with_alpha(0.42) } else { mobile_color(t.border) }
+            } else { ui.Color.clear() }
+            let item_st = mobile_touch_style(mut v, item.key, t, env, TouchStyleSpec {
+                bg: .Some(base),
+                pressed_bg: .Some(mobile_color(t.accent_soft)),
+                border: .Some(edge),
+                border_w: 1.0,
+                radius: 2.0,
+                capsule: !is_edit,
+                glass: use_glass && is_sel,
+                disabled: item.disabled
+            })
+            v.row(item.key, ui.Box {
+                w: .Fill, min_h: seg_h, align: .Center, justify: .Center,
+                pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 0.0), style: item_st
+            }) { mut v =>
+                mobile_text(mut v, "label", item.label, t, env, MobileTextSpec {
+                    size: m.font_pt, strong: is_sel, ink: .Some(ink)
+                })
+            }
+            if !item.disabled { v.on_click(on_select(i)) }
+            v.describe((if item.disabled { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if is_sel { ui.SELECTED } else { 0u8 }), item.label)
+        }
+    }
+}
+
+/// Configuration for `touch_field_box`.
+pub struct TouchFieldSpec {
+    pub label: str = ""
+    pub placeholder: str = ""
+    pub helper: str = ""
+    pub error: str = ""
+    pub disabled: bool = false
+    pub leading_icon: Option<bloodlineui.ui_base.IconGlyph> = .None
+}
+
+/// Touch-first labeled input container with opaque legibility, error/helper copy, and optional clear button.
+pub fn touch_field_box<Msg>(mut v: ui.View<Msg>, key: str, value: str, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, spec: TouchFieldSpec, on_change: (move str) -> Msg,
+    move on_clear: Option<Msg> = .None) {
+    let m = mobile_metrics(t, env, .Md)
+    let h = std.f32.max(m.min_target, m.control_h)
+    let has_err = !spec.error.is_empty()
+    let border_col = if has_err { mobile_color(t.danger) }
+        else if spec.disabled { mobile_color(t.border) }
+        else { mobile_color(t.muted).mix_srgb(mobile_color(t.panel), 0.25) }
+    let font_pt = bloodlineui.core.scaled_font_pt(m.font_pt, env.text_scale)
+    let pad_y = std.f32.max(6.0, (h - font_pt - 8.0) * 0.5)
+    let dir = mobile_direction(t)
+    let box_st = v.style(ui.Style {
+        bg: .Some(mobile_color(if spec.disabled { t.raised } else { t.panel })),
+        border: .Some(border_col),
+        border_w: if has_err { 1.5 } else { 1.0 },
+        corners: mobile_corners(t),
+        radius: platform_radius(t, env, m.radius),
+        direction: dir
+    })
+    let inner_field_st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear()),
+        color: .Some(mobile_color(if value.is_empty() { t.muted } else if spec.disabled { t.muted } else { t.text })),
+        caret_ink: .Some(mobile_color(if has_err { t.danger } else { t.accent })),
+        font: ui.Font { size_pt: font_pt, face: ui.FACE_REGULAR },
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, pad_y),
+        hover_bg: .None,
+        hover_border: .None
+    })
+    v.col(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        if !spec.label.is_empty() {
+            mobile_text(mut v, "label", spec.label, t, env, MobileTextSpec {
+                size: bloodlineui.core.META_SIZE, strong: true, muted: spec.disabled, fill: true
+            })
+        }
+        v.row("box", ui.Box {
+            w: .Fill, min_h: h, align: .Center, gap: bloodlineui.core.SPACE_XS,
+            pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 0.0), style: box_st
+        }) { mut v =>
+            if spec.leading_icon is .Some(g) {
+                mobile_icon(mut v, "lead", g, m.icon_pt, if has_err { t.danger } else { t.muted })
+            }
+            v.field("input", if spec.placeholder.is_empty() { spec.label } else { spec.placeholder }, value,
+                ui.FieldSpec { w: .Fill, h: .Fixed { pt: h }, style: inner_field_st }, on_change)
+            if move on_clear is .Some(clear_msg) {
+                if !value.is_empty() && !spec.disabled {
+                    touch_icon_button(mut v, "clear", .Close, bloodlineui.core.tr(t, "Clear", "清除"),
+                        t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, move clear_msg)
+                }
+            }
+        }
+        if has_err {
+            mobile_text(mut v, "error", spec.error, t, env, MobileTextSpec {
+                size: bloodlineui.core.META_SIZE, ink: .Some(t.danger), fill: true
+            })
+        } else if !spec.helper.is_empty() {
+            mobile_caption(mut v, "helper", spec.helper, t, env, true)
+        }
+    }
+}
+
+/// Configuration for `touch_search_bar`.
+pub struct TouchSearchSpec {
+    pub placeholder: str = ""
+    pub show_cancel: bool = false
+    pub disabled: bool = false
+}
+
+/// Touch-first mobile search bar adapting iOS rounded bar + Cancel vs Android M3 capsule bar.
+pub fn touch_search_bar<Msg>(mut v: ui.View<Msg>, key: str, query: str, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, on_change: (move str) -> Msg,
+    move on_clear: Option<Msg> = .None, move on_cancel: Option<Msg> = .None,
+    spec: TouchSearchSpec = TouchSearchSpec {}) {
+    let m = mobile_metrics(t, env, .Md)
+    let h = std.f32.max(m.min_target, m.control_h)
+    let dir = mobile_direction(t)
+    let ph = if spec.placeholder.is_empty() { bloodlineui.core.tr(t, "Search", "搜索") } else { spec.placeholder }
+    let use_capsule = is_android(env) && t.effective_style() != .Editorial
+    let use_glass = t.is_glass() && !spec.disabled
+    let bar_st = v.style(ui.Style {
+        bg: .Some(if use_glass { bloodlineui.ui_base.glass_fill_color(t, .Some(t.raised), if t.dark { 0.78 } else { 0.86 }) } else { mobile_color(t.raised) }),
+        border: .Some(if use_glass { bloodlineui.ui_base.glass_rim_ink(t) } else { mobile_color(t.border) }),
+        border_w: 1.0,
+        corners: if use_capsule { .Capsule } else { mobile_corners(t) },
+        radius: if use_capsule { 0.0 } else { platform_radius(t, env, m.radius) },
+        glass: if use_glass { if use_capsule { .Pill } else { .Surface } } else { .Flat },
+        glass_rim: if use_glass { .Some(bloodlineui.ui_base.glass_rim_for(t, use_capsule)) } else { .None },
+        frost: 0.0,
+        direction: dir
+    })
+    let font_pt = bloodlineui.core.scaled_font_pt(m.font_pt, env.text_scale)
+    let pad_y = std.f32.max(6.0, (h - font_pt - 8.0) * 0.5)
+    let input_st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear()),
+        color: .Some(mobile_color(if query.is_empty() { t.muted } else { t.text })),
+        caret_ink: .Some(mobile_color(t.accent)),
+        font: ui.Font { size_pt: font_pt, face: ui.FACE_REGULAR },
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, pad_y),
+        hover_bg: .None,
+        hover_border: .None
+    })
+    v.row(key, ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        v.row("pill", ui.Box {
+            w: .Fill, min_h: h, align: .Center, gap: bloodlineui.core.SPACE_XS,
+            pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, 0.0), style: bar_st
+        }) { mut v =>
+            mobile_icon(mut v, "search-icon", .Search, m.icon_pt, t.muted)
+            v.field("query", ph, query, ui.FieldSpec { w: .Fill, h: .Fixed { pt: h }, style: input_st }, on_change)
+            if move on_clear is .Some(clear_msg) {
+                if !query.is_empty() && !spec.disabled {
+                    touch_icon_button(mut v, "clear", .Close, bloodlineui.core.tr(t, "Clear search", "清除搜索"),
+                        t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, move clear_msg)
+                }
+            }
+        }
+        if spec.show_cancel {
+            if move on_cancel is .Some(cancel_msg) {
+                touch_button(mut v, "cancel", bloodlineui.core.tr(t, "Cancel", "取消"), t, env,
+                    TouchButtonSpec { kind: .Ghost, size: .Sm, disabled: spec.disabled }, move cancel_msg)
+            }
+        }
+    }
+}
+
+/// Content and accessory configuration for `list_row`.
+pub struct ListRowSpec {
+    pub title: str
+    pub subtitle: str = ""
+    pub trailing_value: str = ""
+    pub badge_label: str = ""
+    pub badge_tone: bloodlineui.ui_base.BadgeTone = .Neutral
+    pub leading_icon: Option<bloodlineui.ui_base.IconGlyph> = .None
+    pub avatar_name: str = ""
+    pub show_chevron: bool = false
+    pub selected: bool = false
+    pub disabled: bool = false
+    pub destructive: bool = false
+}
+
+/// Full-width touch list row (>= 48pt minimum hit target) with leading icon/avatar, copy, and trailing accessories.
+pub fn list_row<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, spec: ListRowSpec, move on_tap: Option<Msg> = .None) {
+    let m = mobile_metrics(t, env, .Md)
+    let row_h = std.f32.max(48.0, m.control_h)
+    let interactive = on_tap.is_some() && !spec.disabled
+    let title_ink = if spec.disabled { t.muted }
+        else if spec.destructive { t.danger }
+        else if spec.selected { t.accent }
+        else { t.text }
+    let bg = if spec.selected { mobile_color(t.accent_soft).with_alpha(0.65) } else { ui.Color.clear() }
+    let st = mobile_touch_style(mut v, key, t, env, TouchStyleSpec {
+        bg: .Some(bg),
+        pressed_bg: .Some(if interactive { mobile_color(t.accent_soft) } else { bg }),
+        radius: m.radius,
+        disabled: !interactive,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, bloodlineui.core.SPACE_SM)
+    })
+    v.row(key, ui.Box {
+        w: .Fill, min_h: row_h, align: .Center, gap: bloodlineui.core.SPACE_MD, style: st
+    }) { mut v =>
+        if !spec.avatar_name.is_empty() {
+            mobile_avatar(mut v, "avatar", bloodlineui.core.avatar_initials(spec.avatar_name), 36.0, t, spec.selected)
+        } else if spec.leading_icon is .Some(g) {
+            mobile_icon(mut v, "lead", g, m.icon_pt, if spec.destructive { t.danger } else if spec.selected { t.accent } else { t.muted })
+        }
+        v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+            mobile_text(mut v, "title", spec.title, t, env, MobileTextSpec {
+                size: m.font_pt, strong: spec.selected, ink: .Some(title_ink), fill: true
+            })
+            if !spec.subtitle.is_empty() {
+                mobile_caption(mut v, "subtitle", spec.subtitle, t, env, true)
+            }
+        }
+        if !spec.trailing_value.is_empty() {
+            mobile_text(mut v, "trailing", spec.trailing_value, t, env, MobileTextSpec {
+                size: bloodlineui.core.META_SIZE, muted: true
+            })
+        }
+        if !spec.badge_label.is_empty() {
+            mobile_badge(mut v, "badge", spec.badge_label, spec.badge_tone, t)
+        }
+        if spec.show_chevron {
+            let chev: bloodlineui.ui_base.IconGlyph = if t.is_rtl() { .ChevronLeft } else { .ChevronRight }
+            mobile_icon(mut v, "chevron", chev, 16.0, t.muted)
+        }
+    }
+    if move on_tap is .Some(tap_msg) {
+        if !spec.disabled {
+            v.on_click(move tap_msg)
+        }
+    }
+    v.describe((if spec.disabled { ui.DISABLED } else { 0u8 }) | (if spec.selected { ui.SELECTABLE | ui.SELECTED } else { 0u8 }), spec.title)
+    if interactive { v.describe_click_label(spec.title) }
+}
+
+/// Section heading with optional trailing touch action.
+pub fn section_header<Msg>(mut v: ui.View<Msg>, key: str, title: str, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, action_label: str = "", move on_action: Option<Msg> = .None) {
+    v.row(key, ui.Box {
+        w: .Fill, min_h: 36.0, align: .Center, gap: bloodlineui.core.SPACE_SM,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, bloodlineui.core.SPACE_XS),
+        style: v.style(ui.Style { direction: mobile_direction(t) })
+    }) { mut v =>
+        mobile_heading(mut v, "title", title, t, env, bloodlineui.core.META_SIZE + 1.0)
+        if move on_action is .Some(act_msg) {
+            if !action_label.is_empty() {
+                touch_button(mut v, "action", action_label, t, env,
+                    TouchButtonSpec { kind: .Ghost, size: .Sm }, move act_msg)
+            }
+        }
+    }
+}
+
+/// Cause-driven mobile empty-state card with icon well, copy, and optional primary CTA.
+pub fn empty_card<Msg>(mut v: ui.View<Msg>, key: str, glyph: bloodlineui.ui_base.IconGlyph,
+    title: str, body: str, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    cta_label: str = "", move on_cta: Option<Msg> = .None) {
+    let well_st = match t.effective_style() {
+        .LiquidGlass => mobile_glass_style(mut v, t, bloodlineui.core.GlassSurfaceSpec { pill: true, tint: .Some(t.raised) })
+        .Editorial => v.style(ui.Style { bg: .Some(mobile_color(t.panel)), border: .Some(mobile_color(t.border)), border_w: 1.0, corners: .Rounded, radius: 2.0 })
+        .Elevated => v.style(ui.Style {
+            bg: .Some(mobile_color(t.panel)), border: .Some(mobile_color(t.border).with_alpha(if t.dark { 0.75 } else { 0.50 })),
+            border_w: 1.0, corners: .Circle,
+            shadow_blur: if t.dark { 10.0 } else { 8.0 }, shadow_dy: 2.0, shadow_alpha: if t.dark { 0.32 } else { 0.10 }
+        })
+        .Standard => v.style(ui.Style { bg: .Some(mobile_color(t.raised)), border: .Some(mobile_color(t.border)), border_w: 1.0, corners: .Circle })
+    }
+    mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_XL) }) { mut v =>
+        v.row("well", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center, style: well_st }) { mut v =>
+            mobile_icon(mut v, "glyph", glyph, 24.0, t.muted)
+        }
+        if !title.is_empty() {
+            mobile_heading(mut v, "title", title, t, env, bloodlineui.core.SECTION_SIZE)
+        }
+        if !body.is_empty() {
+            mobile_caption(mut v, "body", body, t, env, true)
+        }
+        if move on_cta is .Some(msg) {
+            if !cta_label.is_empty() {
+                touch_button(mut v, "cta", cta_label, t, env, TouchButtonSpec { kind: .Primary, size: .Md }, move msg)
+            }
+        }
+    }
+}
+
+/// Loading placeholder block that breathes gently on GPU or stays static under reduced motion.
+pub fn skeleton_block<Msg>(mut v: ui.View<Msg>, key: str, width: ui.Sizing, height: f32,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, radius: f32 = 8.0) {
+    let h = if height.is_finite() && height > 0.0 { height } else { 16.0 }
+    let r = platform_radius(t, env, radius)
+    let st = v.style(ui.Style {
+        bg: .Some(mobile_color(t.raised)),
+        corners: mobile_corners(t),
+        radius: r,
+        clip_children: true
+    })
+    if t.is_reduced_motion() {
+        v.rect(key, ui.Box { w: width, h: .Fixed { pt: h }, style: st })
+    } else {
+        let span = match width {
+            .Fixed { pt } => std.f32.max(16.0, pt)
+            _ => std.f32.max(48.0, env.viewport_w)
+        }
+        let ink = mobile_color(t.border)
+        v.stack(key, ui.Box { w: width, h: .Fixed { pt: h }, style: st }) { mut v =>
+            v.canvas("shimmer", ui.Size { w: span, h }) { mut ctx, _ =>
+                let y = ctx.bounds.h * 0.5
+                let pulse = ui.canvas.StrokeStyle {
+                    width: h, ink, s0: 0.0, s1: 1.0, caps: ui.CAP_ROUND,
+                    drift: .Breathe { period_ns: 1_600_000_000u64, low: 0.28 }
+                }
+                ctx.line(ui.canvas.Pt.new(0.0, y), ui.canvas.Pt.new(ctx.bounds.w, y), pulse)
+            }
+        }
+    }
+    v.decorative()
+}
+
+/// Compact semantic status pill with optional leading glyph.
+pub fn status_pill<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: bloodlineui.ui_base.BadgeTone,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    leading_icon: Option<bloodlineui.ui_base.IconGlyph> = .None) {
+    let (bg, ink) = bloodlineui.ui_base.badge_colors(tone, t)
+    let use_glass = t.is_glass()
+    let is_edit = t.effective_style() == .Editorial
+    v.row(key, ui.Box {
+        w: .Hug, min_h: 26.0, align: .Center, gap: bloodlineui.core.SPACE_XS,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 2.0),
+        style: v.style(ui.Style {
+            bg: .Some(if use_glass { mobile_color(bg).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else { mobile_color(bg) }),
+            border: .Some(if use_glass { mobile_color(ink).with_alpha(0.28) } else if is_edit { mobile_color(t.border) } else { ui.Color.clear() }),
+            border_w: if use_glass || is_edit { 1.0 } else { 0.0 },
+            corners: if is_edit { .Rounded } else { .Capsule },
+            radius: if is_edit { 2.0 } else { 0.0 },
+            direction: mobile_direction(t)
+        })
+    }) { mut v =>
+        if leading_icon is .Some(g) {
+            mobile_icon(mut v, "icon", g, 14.0, ink)
+        }
+        mobile_text(mut v, "label", label, t, env, MobileTextSpec {
+            size: bloodlineui.core.META_SIZE, strong: true, ink: .Some(ink)
+        })
+    }
+}
+
+/// Semantic tone for `inline_banner`.
+@derive(Copy, Eq)
+pub enum BannerTone { Info, Success, Warning, Danger }
+
+/// Touch-first inline status banner with optional action and >= 44pt/48dp dismiss button.
+pub fn inline_banner<Msg>(mut v: ui.View<Msg>, key: str, tone: BannerTone, title: str, body: str,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    action_label: str = "", move on_action: Option<Msg> = .None, move on_dismiss: Option<Msg> = .None) {
+    let (bg, ink, glyph): (u32, u32, bloodlineui.ui_base.IconGlyph) = match tone {
+        .Info => (t.accent_soft, t.accent, .Info)
+        .Success => (t.success_soft, t.success, .Success)
+        .Warning => (t.warning_soft, t.warning, .Warning)
+        .Danger => (t.danger_soft, t.danger, .Error)
+    }
+    let use_glass = t.is_glass()
+    let edge = if t.is_high_contrast() { mobile_color(ink) } else { mobile_color(ink).with_alpha(0.32) }
+    v.row(key, ui.Box {
+        w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_MD,
+        pad: ui.Insets.all(bloodlineui.core.SPACE_MD),
+        style: v.style(ui.Style {
+            bg: .Some(if use_glass { mobile_color(bg).with_alpha(if t.dark { 0.80 } else { 0.86 }) } else { mobile_color(bg) }),
+            border: .Some(edge), border_w: 1.0,
+            corners: mobile_corners(t),
+            radius: platform_radius(t, env, bloodlineui.core.preset_surface_radius(t)),
+            glass: if use_glass { .Surface } else { .Flat },
+            glass_rim: if use_glass { .Some(bloodlineui.ui_base.glass_rim_for(t, false)) } else { .None },
+            frost: 0.0,
+            direction: mobile_direction(t)
+        })
+    }) { mut v =>
+        mobile_icon(mut v, "icon", glyph, 20.0, ink)
+        v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+            if !title.is_empty() {
+                mobile_text(mut v, "title", title, t, env, MobileTextSpec { strong: true, fill: true })
+            }
+            if !body.is_empty() {
+                mobile_caption(mut v, "body", body, t, env, true)
+            }
+        }
+        if move on_action is .Some(act_msg) {
+            if !action_label.is_empty() {
+                touch_button(mut v, "action", action_label, t, env,
+                    TouchButtonSpec { kind: .Outline, size: .Sm }, move act_msg)
+            }
+        }
+        if move on_dismiss is .Some(dis_msg) {
+            touch_icon_button(mut v, "dismiss", .Close, bloodlineui.core.tr(t, "Dismiss", "关闭"),
+                t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, move dis_msg)
+        }
+    }
+    v.describe_live_polite()
+}
+
+/// Centered pill grab handle for draggable bottom sheets.
+pub fn grab_handle<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme) {
+    v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center }) { mut v =>
+        v.rect("bar", ui.Box {
+            w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 5.0 },
+            style: v.style(ui.Style { bg: .Some(mobile_color(t.muted).with_alpha(0.55)), corners: .Capsule })
+        })
+    }
+    v.decorative()
+}
+
+/// Visual edge indicator for Android Predictive Back and iOS interactive edge-swipe gestures.
+pub fn predictive_back_indicator<Msg>(mut v: ui.View<Msg>, key: str, progress: f32,
+    from_left: bool, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv) {
+    let p = if progress.is_finite() { std.f32.clamp(progress, 0.0, 1.0) } else { 0.0 }
+    if p <= 0.01 { return }
+    let w_pt = 28.0 + 18.0 * p
+    let h_pt = 44.0
+    let glyph: bloodlineui.ui_base.IconGlyph = if is_android(env) { .Back } else if from_left { .ChevronLeft } else { .ChevronRight }
+    let use_glass = t.is_glass()
+    let pill_st = v.style(ui.Style {
+        bg: .Some(if use_glass { bloodlineui.ui_base.glass_fill_color(t, .Some(t.panel), 0.86) } else { mobile_color(t.panel) }),
+        border: .Some(mobile_color(if p >= 0.35 { t.accent } else { t.border })),
+        border_w: if p >= 0.35 { 1.5 } else { 1.0 },
+        corners: .Capsule,
+        glass: if use_glass { .Pill } else { .Flat },
+        glass_rim: if use_glass { .Some(bloodlineui.ui_base.glass_rim_for(t, true)) } else { .None },
+        frost: 0.0,
+        shadow_blur: if t.effective_style() == .Editorial { 0.0 } else { 12.0 },
+        shadow_dy: 2.0,
+        shadow_alpha: if t.effective_style() == .Editorial { 0.0 } else { 0.20 },
+        overlay: true,
+        blocks_input: false
+    })
+    v.row(key, ui.Box {
+        w: .Fill, h: .Fixed { pt: h_pt }, align: .Center,
+        justify: if from_left { .Start } else { .End },
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 0.0)
+    }) { mut v =>
+        v.row("pill", ui.Box {
+            w: .Fixed { pt: w_pt }, h: .Fixed { pt: h_pt },
+            align: .Center, justify: .Center, style: pill_st
+        }) { mut v =>
+            mobile_icon(mut v, "glyph", glyph, 18.0, if p >= 0.35 { t.accent } else { t.text })
+        }
+    }
+    v.decorative()
+}
