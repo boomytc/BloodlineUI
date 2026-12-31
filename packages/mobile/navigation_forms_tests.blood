@@ -1,0 +1,367 @@
+namespace bloodlineui.mobile
+
+priv struct NavShowcaseProbe {
+    platform: bloodlineui.core.MobilePlatform = .Ios
+    preset: bloodlineui.core.StylePreset = .LiquidGlass
+    dark: bool = false
+    high_contrast: bool = false
+    rtl: bool = false
+    zh: bool = false
+    active_tab: u64 = 0u64
+    top_tab: u64 = 0u64
+    seg_idx: u64 = 0u64
+    collapsed: bool = false
+    stack: bloodlineui.core.NavStackState = bloodlineui.core.NavStackState {
+        entries: [0u32, 1u32, 2u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32],
+        len: 3u32
+    }
+    back_progress: f32 = 0.45
+    flow_step: u64 = 0u64
+    events: u64 = 0u64
+}
+
+priv enum NavMsg {
+    Tab(u64)
+    Center
+    TopTab(u64)
+    Seg(u64)
+    Action(u64)
+    Query(str)
+    Pop
+    PopRoot
+    Push(u64)
+    Swipe(f32)
+    FlowBack
+    FlowNext
+    FlowCancel
+}
+
+impl ui.App<NavMsg> for NavShowcaseProbe {
+    fn draw(s: NavShowcaseProbe, mut v: ui.View<NavMsg>) {
+        let loc: bloodlineui.core.Locale = if s.zh { .Zh } else { .En }
+        let base = if s.high_contrast { bloodlineui.core.theme_high_contrast(s.dark, loc) } else { bloodlineui.core.theme(s.dark, loc) }
+        let t = base.with_style(s.preset).with_rtl(s.rtl)
+        let vp = if s.platform == .Ios { bloodlineui.core.iphone_portrait() } else { bloodlineui.core.android_phone_portrait() }
+        let env = bloodlineui.core.mobile_env(s.platform, vp)
+
+        let tab_items = [
+            TabBarItem { id: "home", label: "Home", icon: .Home },
+            TabBarItem { id: "explore", label: "Explore", icon: .Compass, badge_dot: true },
+            TabBarItem { id: "inbox", label: "Inbox", icon: .Bell, badge_count: 12u64 },
+            TabBarItem { id: "me", label: "Profile", icon: .User }
+        ]
+        let top_actions = [
+            TopNavAction { id: "search", label: "Search", glyph: .Search },
+            TopNavAction { id: "more", label: "More", glyph: .MoreVert }
+        ]
+        let segs = [
+            SegmentedPillItem { key: "day", label: "Day" },
+            SegmentedPillItem { key: "week", label: "Week" }
+        ]
+        let screens = [
+            NavStackScreen { title: "Library", subtitle: "Root", summary: "All collections" },
+            NavStackScreen { title: "Design", subtitle: "Folder", summary: "Tokens and layouts" },
+            NavStackScreen { title: "Mobile", subtitle: "Detail", summary: "Touch ergonomics" }
+        ]
+        let back_state = bloodlineui.core.PredictiveBackState {}.start(true).progress(s.back_progress)
+        let flow_steps = [
+            NavStackFlowStep { title: "Choose Plan", detail: "Select a tier" },
+            NavStackFlowStep { title: "Confirm", detail: "Review details" }
+        ]
+        let top_tabs = [
+            TopTabsItem { id: "t0", label: "For You", icon: .Home, count: 4u64 },
+            TopTabsItem { id: "t1", label: "Saved", icon: .Bookmark },
+            TopTabsItem { id: "t2", label: "Near Me", icon: .MapPin }
+        ]
+
+        v.col("nav-root", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+            tab_bar_standard(mut v, "tb-std", tab_items, s.active_tab, t, env, { i => .Tab(i) })
+            tab_bar_glass_pill(mut v, "tb-glass", tab_items, s.active_tab, t, env, { i => .Tab(i) })
+            tab_bar_badged(mut v, "tb-badge", tab_items, s.active_tab, t, env, { i => .Tab(i) })
+            tab_bar_center_action(mut v, "tb-center", tab_items, s.active_tab, .Plus, "Create", t, env, { i => .Tab(i) }, .Center)
+
+            top_nav_standard(mut v, "tn-std", TopNavSpec { title: "Inbox", subtitle: "12 unread", show_back: true, back_label: "Home" },
+                top_actions, t, env, .Some(.Pop), { i => .Action(i) })
+            top_nav_large_title(mut v, "tn-large", TopNavLargeSpec { title: "Discover", eyebrow: "TODAY", collapsed: s.collapsed, show_back: true },
+                top_actions, t, env, .Some(.Pop), { i => .Action(i) })
+            top_nav_search(mut v, "tn-search", TopNavSearchSpec { title: "Catalog", query: "glass", placeholder: "Search..." },
+                t, env, { move q => .Query(move q) }, .Some(.Action(0u64)), .Some(.Action(1u64)))
+            top_nav_segmented(mut v, "tn-seg", "Activity", segs, s.seg_idx, t, env, { i => .Seg(i) }, .Some(.Action(0u64)))
+
+            nav_stack_push(mut v, "ns-push", s.stack, screens, t, env, .Pop, .PopRoot, { i => .Push(i) })
+            nav_stack_swipe_back(mut v, "ns-swipe", s.stack, screens, back_state, t, env, .Pop, { p => .Swipe(p) })
+            nav_stack_predictive_back(mut v, "ns-pred", s.stack, screens, back_state, t, env, .Pop, .FlowCancel)
+            nav_stack_nested_flow(mut v, "ns-flow", "Upgrade", flow_steps, s.flow_step, t, env, .FlowBack, .FlowNext, .FlowCancel)
+
+            top_tabs_underline(mut v, "tt-line", top_tabs, s.top_tab, t, env, { i => .TopTab(i) })
+            top_tabs_pills(mut v, "tt-pill", top_tabs, s.top_tab, t, env, { i => .TopTab(i) })
+            top_tabs_icon_strip(mut v, "tt-icon", top_tabs, s.top_tab, t, env, { i => .TopTab(i) })
+        }
+    }
+    fn on(mut s: NavShowcaseProbe, msg: NavMsg, mut _cmds: ui.Cmds<NavMsg>) {
+        s.events += 1u64
+        match msg {
+            .Tab(i) => s.active_tab = i
+            .TopTab(i) => s.top_tab = i
+            .Seg(i) => s.seg_idx = i
+            .Pop => s.stack = s.stack.pop()
+            .PopRoot => s.stack = s.stack.pop_to_root()
+            .Push(i) => s.stack = s.stack.push(i)
+            .Swipe(p) => s.back_progress = p
+            .FlowBack => if s.flow_step > 0u64 { s.flow_step -= 1u64 }
+            .FlowNext => s.flow_step += 1u64
+            .Center | .Action(_) | .Query(_) | .FlowCancel => ()
+        }
+    }
+}
+
+test "all 15 mobile navigation designs render cleanly across iOS/Android, LiquidGlass/AAA, RTL, EN/ZH with zero frost and zero hover" {
+    let m = NavShowcaseProbe { platform: .Ios, preset: .LiquidGlass }
+    let scene = ui.Scene.open<NavMsg>(2048, 412.0, 2600.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let root = ui.key("nav-root")
+    let nav_keys = [
+        "tb-std", "tb-glass", "tb-badge", "tb-center",
+        "tn-std", "tn-large", "tn-search", "tn-seg",
+        "ns-push", "ns-swipe", "ns-pred", "ns-flow",
+        "tt-line", "tt-pill", "tt-icon"
+    ]
+    for k in nav_keys {
+        assert scene.rect_of(root.child(k)).is_some()
+    }
+    // Verify zero frost & zero hover across all 15 navigation designs.
+    for i in 0..scene.slab.v.decl.id.len() {
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        assert st.frost == 0.0
+        assert st.hover_bg.is_none()
+        assert st.hover_border.is_none()
+    }
+
+    // Exercise tab switch, stack pop, and nested flow progression.
+    scene.input(mut m, .Activate { id: root.child("tb-std").child("tabs").child("inbox") })
+    assert m.active_tab == 2u64
+    scene.input(mut m, .Activate { id: root.child("ns-push").child("pop-root") })
+    assert m.stack.depth() == 1u64
+    scene.input(mut m, .Activate { id: root.child("ns-flow").child("flow-actions").child("next") })
+    assert m.flow_step == 1u64
+
+    // Android + Dark + AAA + RTL + ZH + collapsed large title renders cleanly.
+    m.platform = .Android
+    m.dark = true
+    m.high_contrast = true
+    m.rtl = true
+    m.zh = true
+    m.collapsed = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    for k in nav_keys {
+        assert scene.rect_of(root.child(k)).is_some()
+    }
+}
+
+priv struct FormsShowcaseProbe {
+    platform: bloodlineui.core.MobilePlatform = .Android
+    preset: bloodlineui.core.StylePreset = .Standard
+    dark: bool = false
+    high_contrast: bool = false
+    rtl: bool = false
+    zh: bool = false
+    ime_h: f32 = 240.0
+    toggles: [bool; 2] = [true, false]
+    radio: u64 = 0u64
+    checks: [bool; 2] = [true, false]
+    slider_v: f32 = 60.0
+    chip_sel: [bool; 3] = [true, false, true]
+    date: bloodlineui.core.CalendarDate = bloodlineui.core.CalendarDate { year: 2024u64, month: 2u64, day: 29u64 }
+    slot_idx: u64 = 0u64
+    qty0: i64 = 2i64
+    swatch_idx: u64 = 0u64
+    scope_idx: u64 = 0u64
+    events: u64 = 0u64
+}
+
+priv enum FormMsg {
+    Toggle(u64)
+    Radio(u64)
+    Check(u64)
+    Slide(u64, f32)
+    Chip(u64)
+    Clear
+    Field(u64, str)
+    Text(str)
+    Submit
+    DateChange(bloodlineui.core.CalendarDate)
+    Slot(u64)
+    Qty(u64, i64)
+    Swatch(u64)
+    Scope(u64)
+    Pick(u64)
+}
+
+impl ui.App<FormMsg> for FormsShowcaseProbe {
+    fn draw(s: FormsShowcaseProbe, mut v: ui.View<FormMsg>) {
+        let loc: bloodlineui.core.Locale = if s.zh { .Zh } else { .En }
+        let base = if s.high_contrast { bloodlineui.core.theme_high_contrast(s.dark, loc) } else { bloodlineui.core.theme(s.dark, loc) }
+        let t = base.with_style(s.preset).with_rtl(s.rtl)
+        let vp = if s.platform == .Android { bloodlineui.core.android_phone_portrait() } else { bloodlineui.core.iphone_portrait() }
+        let env = bloodlineui.core.mobile_env(s.platform, vp).with_ime(s.ime_h)
+
+        let sw_items = [
+            TouchControlsToggleItem { id: "sw0", label: "Push alerts", subtitle: "Instant updates", checked: s.toggles[0] },
+            TouchControlsToggleItem { id: "sw1", label: "Haptics", checked: s.toggles[1] }
+        ]
+        let radios = [
+            TouchRadioOption { key: "r0", label: "Automatic", detail: "Follow system" },
+            TouchRadioOption { key: "r1", label: "Manual", detail: "Custom schedule" }
+        ]
+        let checks = [
+            TouchControlsCheckItem { id: "c0", label: "Email digest", checked: s.checks[0] },
+            TouchControlsCheckItem { id: "c1", label: "SMS alerts", checked: s.checks[1] }
+        ]
+        let sliders = [
+            TouchControlsSliderItem { id: "vol", label: "Volume", value: s.slider_v, min_v: 0.0, max_v: 100.0, step: 5.0, unit: "%" }
+        ]
+        let chips = [
+            FilterChipItem { id: "ch0", label: "Design" },
+            FilterChipItem { id: "ch1", label: "Swift" },
+            FilterChipItem { id: "ch2", label: "Kotlin" }
+        ]
+        let fields = [
+            MobileFormField { id: "f0", label: "Full Name", value: "Ada Lovelace", icon: .Some(.User) },
+            MobileFormField { id: "f1", label: "Phone", value: "+1 555-0100", icon: .Some(.Phone) }
+        ]
+        let err_fields = [
+            MobileFormField { id: "e0", label: "Email", value: "bad@", error: "Enter a valid email address" },
+            MobileFormField { id: "e1", label: "ZIP", value: "94107" }
+        ]
+        let slots = [
+            PickerTimeSlot { id: "sl0", label: "09:30", period: 0u64 },
+            PickerTimeSlot { id: "sl1", label: "10:00", period: 0u64, sold_out: true },
+            PickerTimeSlot { id: "sl2", label: "14:00", period: 1u64 },
+            PickerTimeSlot { id: "sl3", label: "19:30", period: 2u64 }
+        ]
+        let lines = [
+            PickerCartLine { id: "l0", title: "Espresso", unit_price_cents: 450i64, qty: s.qty0 },
+            PickerCartLine { id: "l1", title: "Croissant", unit_price_cents: 380i64, qty: 1i64 }
+        ]
+        let swatches = [
+            PickerColorSwatch { name: "Ocean", rgb: 0x0f5cc0u32, hex: "#0F5CC0" },
+            PickerColorSwatch { name: "Forest", rgb: 0x166534u32, hex: "#166534" },
+            PickerColorSwatch { name: "Crimson", rgb: 0xb91c1cu32, hex: "#B91C1C" },
+            PickerColorSwatch { name: "Indigo", rgb: 0x4338cau32, hex: "#4338CA" }
+        ]
+        let scopes = [
+            SegmentedPillItem { key: "all", label: "All" },
+            SegmentedPillItem { key: "people", label: "People" },
+            SegmentedPillItem { key: "files", label: "Files" }
+        ]
+        let results = [
+            MobileSearchResult { id: "res0", title: "Ada Lovelace", subtitle: "Engineer", scope: 1u64, icon: .User },
+            MobileSearchResult { id: "res1", title: "Mobile Spec.pdf", subtitle: "2.4 MB", scope: 2u64, icon: .File }
+        ]
+
+        v.col("forms-root", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+            touch_controls_switches(mut v, "tc-sw", "Preferences", sw_items, t, env, { i => .Toggle(i) })
+            touch_controls_radios(mut v, "tc-rad", "Delivery", radios, s.radio, checks, t, env, { i => .Radio(i) }, { i => .Check(i) })
+            touch_controls_sliders(mut v, "tc-sl", "Audio", sliders, t, env, { i, val => .Slide(i, val) })
+            touch_controls_chips(mut v, "tc-ch", "Topics", chips, s.chip_sel, t, env, { i => .Chip(i) }, .Some(.Clear))
+
+            mobile_form_grouped(mut v, "mf-grp", "Contact", fields, "Save", t, env, { i, move txt => .Field(i, move txt) }, { _ => .Clear }, .Submit)
+            mobile_form_inline_errors(mut v, "mf-err", "Sign up", err_fields, "Create Account", t, env, { i, move txt => .Field(i, move txt) }, { _ => .Clear }, .Submit)
+            mobile_form_wizard_steps(mut v, "mf-wiz", MobileFormWizardSpec { title: "Setup", step: 1u64, total_steps: 3u64, step_title: "Details", step_hint: "Confirm info" },
+                fields, t, env, { i, move txt => .Field(i, move txt) }, { _ => .Clear }, .Clear, .Submit)
+            mobile_form_profile_edit(mut v, "mf-prof", MobileFormProfileSpec { name: "Ada Lovelace", handle: "@ada", bio: "Building BloodlineUI", dirty: true },
+                t, env, .Submit, { move txt => .Text(move txt) }, { move txt => .Text(move txt) }, .Toggle(0u64), .Submit)
+
+            ime_bar_chat(mut v, "ime-chat", ImeBarChatSpec { draft: "On my way" }, t, env, { move txt => .Text(move txt) }, .Submit, .Submit, .Submit)
+            ime_bar_comment(mut v, "ime-com", ImeBarCommentSpec { draft: "Looks crisp!", reply_to: "@mina" }, t, env, { move txt => .Text(move txt) }, .Clear, .Submit, .Submit)
+            ime_bar_quick_note(mut v, "ime-note", ImeBarQuickNoteSpec { draft: "Ship Stage 3a", checklist_on: true, priority: 2u64, tag_label: "Mobile" },
+                t, env, { move txt => .Text(move txt) }, .Toggle(0u64), .Toggle(1u64), .Submit)
+            ime_bar_otp_code(mut v, "ime-otp", ImeBarOtpSpec { code: "4829", resend_seconds: 15u64 }, t, env, { move txt => .Text(move txt) }, .Clear, .Submit)
+
+            picker_wheel_date(mut v, "pk-date", s.date, t, env, { d => .DateChange(d) }, .Clear)
+            picker_time_slots(mut v, "pk-slot", slots, s.slot_idx, t, env, { i => .Slot(i) })
+            picker_stepper_cart(mut v, "pk-cart", "Order", lines, t, env, { i, q => .Qty(i, q) })
+            picker_color_swatches(mut v, "pk-color", "Accent", swatches, s.swatch_idx, t, env, { i => .Swatch(i) })
+
+            mobile_search_suggestions(mut v, "ms-sug", "glass", ["tokens", "tablet"], ["liquid glass", "glass pill"],
+                t, env, { move txt => .Text(move txt) }, .Clear, .Clear, .Clear, { i => .Pick(i) }, { i => .Pick(i) })
+            mobile_search_filter_chips(mut v, "ms-flt", "coffee", chips, s.chip_sel, t, env,
+                { move txt => .Text(move txt) }, .Clear, { i => .Chip(i) }, .Clear)
+            mobile_search_scoped_results(mut v, "ms-scp", "ada", scopes, s.scope_idx, results, t, env,
+                { move txt => .Text(move txt) }, .Clear, { i => .Scope(i) }, { i => .Pick(i) })
+        }
+    }
+    fn on(mut s: FormsShowcaseProbe, msg: FormMsg, mut _cmds: ui.Cmds<FormMsg>) {
+        s.events += 1u64
+        match msg {
+            .Toggle(i) => if i < 2u64 { s.toggles[i] = !s.toggles[i] }
+            .Radio(i) => s.radio = i
+            .Check(i) => if i < 2u64 { s.checks[i] = !s.checks[i] }
+            .Slide(_, val) => s.slider_v = val
+            .Chip(i) => if i < 3u64 { s.chip_sel[i] = !s.chip_sel[i] }
+            .DateChange(d) => s.date = d
+            .Slot(i) => s.slot_idx = i
+            .Qty(i, q) => if i == 0u64 { s.qty0 = q }
+            .Swatch(i) => s.swatch_idx = i
+            .Scope(i) => s.scope_idx = i
+            .Clear | .Field(_, _) | .Text(_) | .Submit | .Pick(_) => ()
+        }
+    }
+}
+
+test "all 19 mobile form designs render cleanly across Android/iOS, LiquidGlass/AAA, RTL, EN/ZH with IME docking and zero hover" {
+    let m = FormsShowcaseProbe { platform: .Android, preset: .LiquidGlass }
+    let scene = ui.Scene.open<FormMsg>(4096, 412.0, 5200.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+
+    let root = ui.key("forms-root")
+    let form_keys = [
+        "tc-sw", "tc-rad", "tc-sl", "tc-ch",
+        "mf-grp", "mf-err", "mf-wiz", "mf-prof",
+        "ime-chat", "ime-com", "ime-note", "ime-otp",
+        "pk-date", "pk-slot", "pk-cart", "pk-color",
+        "ms-sug", "ms-flt", "ms-scp"
+    ]
+    for k in form_keys {
+        assert scene.rect_of(root.child(k)).is_some()
+    }
+    // Verify IME docking spacer height == 240.0 on IME composers.
+    let .Some(ime_r) = scene.rect_of(root.child("ime-chat").child("ime")) else { assert false; return }
+    assert ime_r.h == 240.0
+
+    // Verify zero frost & zero hover across all 19 form designs.
+    for i in 0..scene.slab.v.decl.id.len() {
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        assert st.frost == 0.0
+        assert st.hover_bg.is_none()
+        assert st.hover_border.is_none()
+    }
+
+    // Exercise leap-year date wheel clamping (2024-02-29 -> year + 1 -> 2025-02-28), stepper, swatch, and scope.
+    scene.input(mut m, .Activate { id: root.child("pk-date").child("wheels").child("year").child("y-up") })
+    assert m.date.year == 2025u64 && m.date.month == 2u64 && m.date.day == 28u64
+    scene.input(mut m, .Activate { id: root.child("pk-cart").child("l0").child("stp").child("increase") })
+    assert m.qty0 == 3i64
+    scene.input(mut m, .Activate { id: root.child("pk-color").child("grid").child("sw-2") })
+    assert m.swatch_idx == 2u64
+    scene.input(mut m, .Activate { id: root.child("ms-scp").child("scopes").child("files") })
+    assert m.scope_idx == 2u64
+
+    // iOS + Dark + AAA + RTL + ZH renders cleanly.
+    m.platform = .Ios
+    m.dark = true
+    m.high_contrast = true
+    m.rtl = true
+    m.zh = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    for k in form_keys {
+        assert scene.rect_of(root.child(k)).is_some()
+    }
+}

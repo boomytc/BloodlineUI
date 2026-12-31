@@ -1,0 +1,731 @@
+namespace bloodlineui.mobile
+
+// Category 1: Mobile Navigation & Chrome (4 families, 15 differentiated designs).
+// Honors MobileEnv (iOS vs Android conventions, safe-area insets, text_scale),
+// frost-free QUAD_GLASS optics, WCAG AAA degradation, RTL, and >=44pt/48dp targets.
+
+// ============================================================================
+// Family 1: Bottom Tab Bar (4 designs)
+// ============================================================================
+
+/// Destination item inside mobile bottom tab bars.
+pub struct TabBarItem {
+    pub id: str
+    pub label: str
+    pub icon: bloodlineui.ui_base.IconGlyph
+    pub badge_count: u64 = 0u64
+    pub badge_dot: bool = false
+    pub disabled: bool = false
+}
+
+priv fn tab_bar_item_button<Msg>(mut v: ui.View<Msg>, item: TabBarItem, active: bool,
+    show_badge: bool, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, move msg: Msg) {
+    let m = mobile_metrics(t, env, .Sm)
+    let hit_h = std.f32.max(m.tab_bar_h, m.min_target)
+    let ink = if item.disabled { t.muted } else if active { t.accent } else { t.muted }
+    let pill_bg = if active && is_android(env) { mobile_color(t.accent_soft) } else { ui.Color.clear() }
+    let st = mobile_touch_style(mut v, item.id, t, env, TouchStyleSpec {
+        bg: .Some(ui.Color.clear()),
+        pressed_bg: .Some(mobile_color(t.accent_soft).with_alpha(0.55)),
+        radius: m.radius,
+        disabled: item.disabled,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 4.0)
+    })
+    v.col(item.id, ui.Box {
+        w: .Fill, min_w: m.min_target, min_h: hit_h,
+        align: .Center, justify: .Center, gap: 3.0, style: st
+    }) { mut v =>
+        v.row("icon-slot", ui.Box {
+            w: .Fixed { pt: if is_android(env) { 56.0 } else { 44.0 } },
+            h: .Fixed { pt: 28.0 },
+            align: .Center, justify: .Center, gap: 2.0,
+            style: v.style(ui.Style { bg: .Some(pill_bg), corners: .Capsule })
+        }) { mut v =>
+            mobile_icon(mut v, "glyph", item.icon, 20.0, ink)
+            if show_badge && item.badge_count > 0u64 {
+                let txt = if item.badge_count > 99u64 { "99+" } else { "${item.badge_count}" }
+                v.row("count", ui.Box {
+                    w: .Hug, min_w: 16.0, h: .Fixed { pt: 16.0 },
+                    align: .Center, justify: .Center, pad: ui.Insets.xy(4.0, 0.0),
+                    style: v.style(ui.Style { bg: .Some(mobile_color(t.danger)), corners: .Capsule })
+                }) { mut v =>
+                    bloodlineui.ui_base.text(mut v, "n", txt, t, bloodlineui.ui_base.Text {
+                        size: 11.0, strong: true, ink: .Some(if t.dark { t.page } else { 0xffffffu32 })
+                    })
+                }
+            } else if show_badge && item.badge_dot {
+                v.rect("dot", ui.Box {
+                    w: .Fixed { pt: 7.0 }, h: .Fixed { pt: 7.0 },
+                    style: v.style(ui.Style { bg: .Some(mobile_color(t.danger)), corners: .Circle })
+                })
+            }
+        }
+        mobile_text(mut v, "label", item.label, t, env, MobileTextSpec {
+            size: 11.0, strong: active, ink: .Some(ink)
+        })
+    }
+    if !item.disabled { v.on_click(move msg) }
+    v.describe((if item.disabled { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if active { ui.SELECTED } else { 0u8 }), item.label)
+    v.describe_click_label(item.label)
+}
+
+/// Design 1: Full-width bottom destination bar honoring home-indicator safe area.
+pub fn tab_bar_standard<Msg>(mut v: ui.View<Msg>, key: str, items: [TabBarItem], active: u64,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, on_select: (u64) -> Msg) {
+    if items.is_empty() { return }
+    let sa = env.safe_area.sanitized()
+    let dir = mobile_direction(t)
+    let bar_st = mobile_surface_style(mut v, t, .Bar, true)
+    v.col(key, ui.Box { w: .Fill, gap: 0.0, style: bar_st }) { mut v =>
+        mobile_divider(mut v, "top-rule", t)
+        let tracks: Vec<ui.GridTrack> = []
+        for _ in 0..items.len() { tracks.push(.Fr { n: 1.0 }) }
+        v.grid("tabs", ui.Box {
+            w: .Fill,
+            pad: ui.Insets { top: 4.0, bottom: std.f32.max(4.0, sa.bottom), left: sa.left, right: sa.right, specified: true },
+            style: v.style(ui.Style { direction: dir })
+        }, tracks.view_of()) { mut v =>
+            for i in 0..items.len() {
+                tab_bar_item_button(mut v, items[i], i == active, false, t, env, on_select(i))
+            }
+        }
+    }
+}
+
+/// Design 2: Detached floating glass pill dock using QUAD_GLASS (opaque solid in WCAG AAA).
+pub fn tab_bar_glass_pill<Msg>(mut v: ui.View<Msg>, key: str, items: [TabBarItem], active: u64,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, on_select: (u64) -> Msg) {
+    if items.is_empty() { return }
+    let sa = env.safe_area.sanitized()
+    let m = mobile_metrics(t, env, .Sm)
+    let dir = mobile_direction(t)
+    let is_edit = t.effective_style() == .Editorial
+    let pill_st = if t.is_glass() {
+        mobile_glass_style(mut v, t, bloodlineui.core.GlassSurfaceSpec { pill: true, overlay: true, blocks_input: true })
+    } else {
+        v.style(ui.Style {
+            bg: .Some(mobile_color(t.panel)),
+            border: .Some(mobile_color(t.border)),
+            border_w: 1.0,
+            corners: if is_edit { .Rounded } else { .Capsule },
+            radius: if is_edit { 2.0 } else { 0.0 },
+            shadow_blur: if is_edit { 0.0 } else { 18.0 },
+            shadow_dy: if is_edit { 0.0 } else { 6.0 },
+            shadow_alpha: if is_edit { 0.0 } else { if t.dark { 0.44 } else { 0.16 } },
+            direction: dir
+        })
+    }
+    v.row(key, ui.Box {
+        w: .Fill, align: .Center, justify: .Center,
+        pad: ui.Insets { top: 6.0, bottom: std.f32.max(10.0, sa.bottom), left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_MD, specified: true }
+    }) { mut v =>
+        let tracks: Vec<ui.GridTrack> = []
+        for _ in 0..items.len() { tracks.push(.Fr { n: 1.0 }) }
+        v.grid("dock", ui.Box {
+            w: .Fill, max_w: 420.0, gap: 4.0,
+            pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 4.0), style: pill_st
+        }, tracks.view_of()) { mut v =>
+            for i in 0..items.len() {
+                let item = items[i]
+                let is_sel = i == active && !item.disabled
+                let ink = if item.disabled { t.muted } else if is_sel { t.accent } else { t.text }
+                let item_st = mobile_touch_style(mut v, item.id, t, env, TouchStyleSpec {
+                    bg: .Some(if is_sel { mobile_color(t.accent_soft).with_alpha(if t.is_glass() { 0.85 } else { 1.0 }) } else { ui.Color.clear() }),
+                    pressed_bg: .Some(mobile_color(t.accent_soft)),
+                    radius: 2.0,
+                    capsule: !is_edit,
+                    glass: t.is_glass() && is_sel,
+                    disabled: item.disabled,
+                    pad: ui.Insets.xy(4.0, 4.0)
+                })
+                v.col(item.id, ui.Box {
+                    w: .Fill, min_w: m.min_target, min_h: m.min_target,
+                    align: .Center, justify: .Center, gap: 2.0, style: item_st
+                }) { mut v =>
+                    mobile_icon(mut v, "glyph", item.icon, 19.0, ink)
+                    mobile_text(mut v, "label", item.label, t, env, MobileTextSpec {
+                        size: 11.0, strong: is_sel, ink: .Some(ink)
+                    })
+                }
+                if !item.disabled { v.on_click(on_select(i)) }
+                v.describe((if item.disabled { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if is_sel { ui.SELECTED } else { 0u8 }), item.label)
+            }
+        }
+    }
+}
+
+/// Design 3: Bottom navigation pairing unread numeric counters and status dots without shifting baselines.
+pub fn tab_bar_badged<Msg>(mut v: ui.View<Msg>, key: str, items: [TabBarItem], active: u64,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, on_select: (u64) -> Msg) {
+    if items.is_empty() { return }
+    let sa = env.safe_area.sanitized()
+    let dir = mobile_direction(t)
+    let bar_st = mobile_surface_style(mut v, t, .Bar, true)
+    v.col(key, ui.Box { w: .Fill, gap: 0.0, style: bar_st }) { mut v =>
+        mobile_divider(mut v, "top-rule", t)
+        let tracks: Vec<ui.GridTrack> = []
+        for _ in 0..items.len() { tracks.push(.Fr { n: 1.0 }) }
+        v.grid("tabs", ui.Box {
+            w: .Fill,
+            pad: ui.Insets { top: 4.0, bottom: std.f32.max(4.0, sa.bottom), left: sa.left, right: sa.right, specified: true },
+            style: v.style(ui.Style { direction: dir })
+        }, tracks.view_of()) { mut v =>
+            for i in 0..items.len() {
+                tab_bar_item_button(mut v, items[i], i == active, true, t, env, on_select(i))
+            }
+        }
+    }
+}
+
+/// Design 4: Four primary destinations flanking an elevated center creation button.
+pub fn tab_bar_center_action<Msg>(mut v: ui.View<Msg>, key: str, items: [TabBarItem], active: u64,
+    center_glyph: bloodlineui.ui_base.IconGlyph, center_label: str,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_select: (u64) -> Msg, move on_center: Msg) {
+    if items.is_empty() { return }
+    let sa = env.safe_area.sanitized()
+    let m = mobile_metrics(t, env, .Md)
+    let dir = mobile_direction(t)
+    let mid = items.len() / 2u64
+    let bar_st = mobile_surface_style(mut v, t, .Bar, true)
+    v.col(key, ui.Box { w: .Fill, gap: 0.0, style: bar_st }) { mut v =>
+        mobile_divider(mut v, "top-rule", t)
+        let tracks: Vec<ui.GridTrack> = []
+        for _ in 0..items.len() + 1u64 { tracks.push(.Fr { n: 1.0 }) }
+        v.grid("tabs", ui.Box {
+            w: .Fill, align: .Center,
+            pad: ui.Insets { top: 4.0, bottom: std.f32.max(6.0, sa.bottom), left: sa.left, right: sa.right, specified: true },
+            style: v.style(ui.Style { direction: dir })
+        }, tracks.view_of()) { mut v =>
+            for i in 0..mid {
+                tab_bar_item_button(mut v, items[i], i == active, true, t, env, on_select(i))
+            }
+            v.row("center-slot", ui.Box { w: .Fill, min_h: m.min_target, align: .Center, justify: .Center }) { mut v =>
+                touch_icon_button(mut v, "center-action", center_glyph, center_label, t, env,
+                    TouchButtonSpec { kind: .Primary, size: .Md }, move on_center)
+            }
+            for i in mid..items.len() {
+                tab_bar_item_button(mut v, items[i], i == active, true, t, env, on_select(i))
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Family 2: Top Navigation & Large Title (4 designs)
+// ============================================================================
+
+/// Trailing action descriptor for mobile top navigation bars.
+pub struct TopNavAction {
+    pub id: str
+    pub label: str
+    pub glyph: bloodlineui.ui_base.IconGlyph
+    pub disabled: bool = false
+}
+
+/// Configuration for `top_nav_standard`.
+pub struct TopNavSpec {
+    pub title: str
+    pub subtitle: str = ""
+    pub show_back: bool = false
+    pub back_label: str = ""
+}
+
+priv fn top_nav_back_button<Msg>(mut v: ui.View<Msg>, label: str, t: bloodlineui.core.Theme,
+    env: bloodlineui.core.MobileEnv, move on_back: Msg) {
+    let glyph: bloodlineui.ui_base.IconGlyph = if is_ios(env) {
+        if t.is_rtl() { .ChevronRight } else { .ChevronLeft }
+    } else {
+        .Back
+    }
+    let back_txt = if label.is_empty() { bloodlineui.core.tr(t, "Back", "返回") } else { label }
+    if is_ios(env) && !label.is_empty() {
+        touch_button(mut v, "back", label, t, env,
+            TouchButtonSpec { kind: .Ghost, size: .Sm, leading_icon: .Some(glyph) }, move on_back)
+    } else {
+        touch_icon_button(mut v, "back", glyph, back_txt, t, env,
+            TouchButtonSpec { kind: .Ghost, size: .Sm }, move on_back)
+    }
+}
+
+/// Design 5: Compact top navigation bar adapting iOS centered title vs Android start-aligned title.
+pub fn top_nav_standard<Msg>(mut v: ui.View<Msg>, key: str, spec: TopNavSpec, actions: [TopNavAction],
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_back: Option<Msg> = .None, on_action: (u64) -> Msg) {
+    let m = mobile_metrics(t, env, .Md)
+    let sa = env.safe_area.sanitized()
+    let dir = mobile_direction(t)
+    let bar_st = mobile_surface_style(mut v, t, .Bar, true)
+    v.col(key, ui.Box { w: .Fill, gap: 0.0, style: bar_st }) { mut v =>
+        v.row("bar", ui.Box {
+            w: .Fill, min_h: m.nav_bar_h, align: .Center, gap: bloodlineui.core.SPACE_SM,
+            pad: ui.Insets { top: std.f32.max(4.0, sa.top * 0.25), bottom: 4.0, left: bloodlineui.core.SPACE_SM, right: bloodlineui.core.SPACE_SM, specified: true },
+            style: v.style(ui.Style { direction: dir })
+        }) { mut v =>
+            if spec.show_back {
+                if move on_back is .Some(back_msg) {
+                    top_nav_back_button(mut v, spec.back_label, t, env, move back_msg)
+                }
+            }
+            v.col("title-box", ui.Box { w: .Fill, align: nav_title_align(env), gap: 1.0 }) { mut v =>
+                mobile_text(mut v, "title", spec.title, t, env, MobileTextSpec {
+                    size: bloodlineui.core.SECTION_SIZE, strong: true
+                })
+                if !spec.subtitle.is_empty() {
+                    mobile_caption(mut v, "subtitle", spec.subtitle, t, env)
+                }
+            }
+            v.row("actions", ui.Box { w: .Hug, align: .Center, gap: 2.0 }) { mut v =>
+                for i in 0..actions.len() {
+                    let act = actions[i]
+                    touch_icon_button(mut v, act.id, act.glyph, act.label, t, env,
+                        TouchButtonSpec { kind: .Ghost, size: .Sm, disabled: act.disabled }, on_action(i))
+                }
+            }
+        }
+        mobile_divider(mut v, "rule", t)
+    }
+}
+
+/// Configuration for `top_nav_large_title`.
+pub struct TopNavLargeSpec {
+    pub title: str
+    pub eyebrow: str = ""
+    pub collapsed: bool = false
+    pub show_back: bool = false
+}
+
+/// Design 6: Prominent display header that collapses cleanly into a compact pinned bar on scroll.
+pub fn top_nav_large_title<Msg>(mut v: ui.View<Msg>, key: str, spec: TopNavLargeSpec, actions: [TopNavAction],
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_back: Option<Msg> = .None, on_action: (u64) -> Msg) {
+    let m = mobile_metrics(t, env, .Md)
+    let dir = mobile_direction(t)
+    let bar_st = if spec.collapsed {
+        mobile_surface_style(mut v, t, .Bar, true)
+    } else {
+        mobile_page_style(mut v, t)
+    }
+    v.col(key, ui.Box { w: .Fill, gap: 0.0, style: bar_st }) { mut v =>
+        v.row("top-row", ui.Box {
+            w: .Fill, min_h: m.nav_bar_h, align: .Center, gap: bloodlineui.core.SPACE_SM,
+            pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 4.0),
+            style: v.style(ui.Style { direction: dir })
+        }) { mut v =>
+            if spec.show_back {
+                if move on_back is .Some(back_msg) {
+                    top_nav_back_button(mut v, "", t, env, move back_msg)
+                }
+            }
+            if spec.collapsed {
+                v.col("pinned-title", ui.Box { w: .Fill, align: nav_title_align(env) }) { mut v =>
+                    mobile_heading(mut v, "title", spec.title, t, env, bloodlineui.core.SECTION_SIZE)
+                }
+            } else {
+                v.spacer("push", .Fill, .Hug)
+            }
+            v.row("actions", ui.Box { w: .Hug, align: .Center, gap: 2.0 }) { mut v =>
+                for i in 0..actions.len() {
+                    let act = actions[i]
+                    touch_icon_button(mut v, act.id, act.glyph, act.label, t, env,
+                        TouchButtonSpec { kind: .Ghost, size: .Sm, disabled: act.disabled }, on_action(i))
+                }
+            }
+        }
+        if !spec.collapsed {
+            v.col("display-wrap", ui.Box {
+                w: .Fill, gap: 2.0,
+                pad: ui.Insets { top: 2.0, bottom: bloodlineui.core.SPACE_SM, left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_MD, specified: true }
+            }) { mut v =>
+                if !spec.eyebrow.is_empty() {
+                    mobile_caption(mut v, "eyebrow", spec.eyebrow, t, env, true)
+                }
+                mobile_heading(mut v, "large-title", spec.title, t, env, 28.0)
+            }
+        } else {
+            mobile_divider(mut v, "rule", t)
+        }
+    }
+}
+
+/// Configuration for `top_nav_search`.
+pub struct TopNavSearchSpec {
+    pub title: str
+    pub query: str
+    pub placeholder: str = ""
+}
+
+/// Design 7: Top navigation bar pairing title and filter action with an inline touch search input.
+pub fn top_nav_search<Msg>(mut v: ui.View<Msg>, key: str, spec: TopNavSearchSpec,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_query: (move str) -> Msg, move on_clear: Option<Msg> = .None, move on_filter: Option<Msg> = .None) {
+    let dir = mobile_direction(t)
+    let bar_st = mobile_surface_style(mut v, t, .Bar, true)
+    v.col(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS, style: bar_st }) { mut v =>
+        v.row("head", ui.Box {
+            w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM,
+            pad: ui.Insets { top: bloodlineui.core.SPACE_SM, bottom: 0.0, left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_SM, specified: true },
+            style: v.style(ui.Style { direction: dir })
+        }) { mut v =>
+            v.col("title-box", ui.Box { w: .Fill, align: nav_title_align(env) }) { mut v =>
+                mobile_heading(mut v, "title", spec.title, t, env, bloodlineui.core.SECTION_SIZE + 2.0)
+            }
+            if move on_filter is .Some(flt_msg) {
+                touch_icon_button(mut v, "filter", .Filter, bloodlineui.core.tr(t, "Filter", "筛选"),
+                    t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, move flt_msg)
+            }
+        }
+        v.col("search-wrap", ui.Box {
+            w: .Fill, pad: ui.Insets { top: 0.0, bottom: bloodlineui.core.SPACE_SM, left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_MD, specified: true }
+        }) { mut v =>
+            touch_search_bar(mut v, "search", spec.query, t, env, on_query, move on_clear, .None,
+                TouchSearchSpec { placeholder: spec.placeholder.clone() })
+        }
+        mobile_divider(mut v, "rule", t)
+    }
+}
+
+/// Design 8: Top header embedding a tactile segmented pill switcher for peer screen modes.
+pub fn top_nav_segmented<Msg>(mut v: ui.View<Msg>, key: str, title: str,
+    segments: [SegmentedPillItem], active: u64, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_select: (u64) -> Msg, move on_trailing: Option<Msg> = .None,
+    trailing_icon: bloodlineui.ui_base.IconGlyph = .Sliders) {
+    let dir = mobile_direction(t)
+    let bar_st = mobile_surface_style(mut v, t, .Bar, true)
+    v.col(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, style: bar_st }) { mut v =>
+        v.row("head", ui.Box {
+            w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM,
+            pad: ui.Insets { top: bloodlineui.core.SPACE_SM, bottom: 0.0, left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_SM, specified: true },
+            style: v.style(ui.Style { direction: dir })
+        }) { mut v =>
+            v.col("title-box", ui.Box { w: .Fill, align: nav_title_align(env) }) { mut v =>
+                mobile_heading(mut v, "title", title, t, env, bloodlineui.core.SECTION_SIZE + 1.0)
+            }
+            if move on_trailing is .Some(tr_msg) {
+                touch_icon_button(mut v, "trailing", trailing_icon, bloodlineui.core.tr(t, "Options", "选项"),
+                    t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, move tr_msg)
+            }
+        }
+        v.col("seg-wrap", ui.Box {
+            w: .Fill, pad: ui.Insets { top: 0.0, bottom: bloodlineui.core.SPACE_SM, left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_MD, specified: true }
+        }) { mut v =>
+            segmented_pill(mut v, "segments", segments, active, t, env, on_select, .Sm)
+        }
+        mobile_divider(mut v, "rule", t)
+    }
+}
+
+// ============================================================================
+// Family 3: Navigation Stack & Back (4 designs)
+// ============================================================================
+
+/// Route descriptor inside navigation stack patterns.
+pub struct NavStackScreen {
+    pub title: str
+    pub subtitle: str = ""
+    pub summary: str = ""
+}
+
+priv fn screen_at(screens: [NavStackScreen], idx: u64) -> NavStackScreen {
+    if screens.is_empty() { return NavStackScreen { title: "Root" } }
+    let safe = if idx < screens.len() { idx } else { screens.len() - 1u64 }
+    screens[safe].clone()
+}
+
+/// Design 9: Multi-level drill-down stack backed by `NavStackState` with depth pills, pop and pop-to-root.
+pub fn nav_stack_push<Msg>(mut v: ui.View<Msg>, key: str, stack: bloodlineui.core.NavStackState,
+    screens: [NavStackScreen], t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_pop: Msg, move on_pop_root: Msg, on_push: (u64) -> Msg) {
+    let depth = stack.depth()
+    let top_idx = stack.top_index()
+    let cur = screen_at(screens, top_idx)
+    let can_pop = stack.can_pop()
+    let back_title = match stack.previous_index() {
+        .Some(pi) => screen_at(screens, pi).title
+        .None => ""
+    }
+    mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+        v.row("nav-head", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
+            if can_pop {
+                top_nav_back_button(mut v, back_title, t, env, move on_pop)
+            }
+            v.col("title-col", ui.Box { w: .Fill, align: nav_title_align(env), gap: 1.0 }) { mut v =>
+                mobile_heading(mut v, "title", cur.title, t, env, bloodlineui.core.SECTION_SIZE)
+                if !cur.subtitle.is_empty() {
+                    mobile_caption(mut v, "subtitle", cur.subtitle, t, env)
+                }
+            }
+            status_pill(mut v, "depth", bloodlineui.core.tr(t, "L$depth", "第 $depth 层"), .Accent, t, env)
+        }
+        mobile_divider(mut v, "rule", t)
+        if !cur.summary.is_empty() {
+            mobile_text(mut v, "summary", cur.summary, t, env, MobileTextSpec { muted: true, fill: true })
+        }
+        v.col("destinations", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+            for i in 0..screens.len() {
+                if i != top_idx {
+                    let next_sc = screens[i]
+                    list_row(mut v, "push-$i", t, env, ListRowSpec {
+                        title: next_sc.title.clone(),
+                        subtitle: next_sc.subtitle.clone(),
+                        leading_icon: .Some(.Layers),
+                        show_chevron: true
+                    }, .Some(on_push(i)))
+                }
+            }
+        }
+        if depth > 2u64 {
+            touch_button(mut v, "pop-root", bloodlineui.core.tr(t, "Back to root", "返回根页面"), t, env,
+                TouchButtonSpec { kind: .Outline, size: .Sm, full: true, leading_icon: .Some(.Home) }, move on_pop_root)
+        }
+    }
+}
+
+/// Design 10: iOS-style leading-edge swipe transition exposing the underlying screen and commit threshold.
+pub fn nav_stack_swipe_back<Msg>(mut v: ui.View<Msg>, key: str, stack: bloodlineui.core.NavStackState,
+    screens: [NavStackScreen], back_state: bloodlineui.core.PredictiveBackState,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_pop: Msg, on_swipe_progress: (f32) -> Msg) {
+    let cur = screen_at(screens, stack.top_index())
+    let prev = match stack.previous_index() {
+        .Some(pi) => screen_at(screens, pi)
+        .None => cur
+    }
+    let tx = back_state.translate_x(env.viewport_w, .Ios).round().to_i64()
+    let pct = (std.f32.clamp(back_state.progress_ratio, 0.0, 1.0) * 100.0).round().to_i64()
+    let will_commit = back_state.progress_ratio >= 0.35
+    mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+        v.row("preview-header", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+            status_pill(mut v, "under", "${bloodlineui.core.tr(t, "Under:", "下层：")} ${prev.title}", .Neutral, t, env, .Some(.ChevronLeft))
+            v.spacer("gap", .Fill, .Hug)
+            status_pill(mut v, "tx", "${tx}pt ($pct%)", if will_commit { .Success } else { .Accent }, t, env)
+        }
+        v.row("edge-stage", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
+            predictive_back_indicator(mut v, "edge-ind", back_state.progress_ratio, !t.is_rtl(), t, env)
+            v.col("top-card", ui.Box {
+                w: .Fill, gap: bloodlineui.core.SPACE_XS, pad: ui.Insets.all(bloodlineui.core.SPACE_MD),
+                style: mobile_surface_style(mut v, t, .Raised, true)
+            }) { mut v =>
+                mobile_heading(mut v, "cur-title", cur.title, t, env, bloodlineui.core.SECTION_SIZE)
+                mobile_caption(mut v, "hint", bloodlineui.core.tr(t,
+                    "Drag from the leading edge past 35% to pop cleanly.",
+                    "从屏幕起始边缘拖过 35% 阈值即可平滑返回上一页。"), t, env, true)
+            }
+        }
+        touch_slider(mut v, "swipe-sim", back_state.progress_ratio * 100.0, 0.0, 100.0, t, env,
+            { pct_f => on_swipe_progress(pct_f / 100.0) },
+            TouchSliderSpec { step: 5.0, label: bloodlineui.core.tr(t, "Swipe progress", "侧滑进度") })
+        touch_button(mut v, "commit-pop",
+            if will_commit { bloodlineui.core.tr(t, "Release to Pop", "松手完成返回") } else { bloodlineui.core.tr(t, "Pop Screen", "返回上一页") },
+            t, env, TouchButtonSpec { kind: if will_commit { .Primary } else { .Secondary }, full: true, disabled: !stack.can_pop() }, move on_pop)
+    }
+}
+
+/// Design 11: Android 14+ predictive back preview shrinking the active surface toward 0.90 scale.
+pub fn nav_stack_predictive_back<Msg>(mut v: ui.View<Msg>, key: str, stack: bloodlineui.core.NavStackState,
+    screens: [NavStackScreen], back_state: bloodlineui.core.PredictiveBackState,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_commit: Msg, move on_cancel: Msg) {
+    let cur = screen_at(screens, stack.top_index())
+    let prev = match stack.previous_index() {
+        .Some(pi) => screen_at(screens, pi)
+        .None => cur
+    }
+    let scale = back_state.scale_factor(.Android)
+    let scale_pct = (scale * 100.0).round().to_i64()
+    let armed = back_state.progress_ratio >= 0.35
+    mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+        v.row("meta", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+            status_pill(mut v, "scale", bloodlineui.core.tr(t, "Scale $scale_pct%", "缩放 $scale_pct%"),
+                if armed { .Success } else { .Neutral }, t, env, .Some(.Back))
+            v.spacer("gap", .Fill, .Hug)
+            mobile_caption(mut v, "target", "${bloodlineui.core.tr(t, "Destination:", "目标：")} ${prev.title}", t, env)
+        }
+        v.col("shrink-card", ui.Box {
+            w: .Fill, gap: bloodlineui.core.SPACE_SM,
+            pad: ui.Insets.all(bloodlineui.core.SPACE_MD),
+            style: mobile_surface_style(mut v, t, .Raised, true)
+        }) { mut v =>
+            predictive_back_indicator(mut v, "pred-ind", std.f32.max(0.2, back_state.progress_ratio), back_state.from_left_edge, t, env)
+            mobile_heading(mut v, "active-title", cur.title, t, env, bloodlineui.core.SECTION_SIZE)
+            mobile_progress(mut v, "pred-bar", back_state.progress_ratio, t, 0.0, if armed { .Success } else { .Accent })
+        }
+        v.row("controls", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
+            touch_button(mut v, "cancel", bloodlineui.core.tr(t, "Cancel Back", "取消返回"), t, env,
+                TouchButtonSpec { kind: .Outline, full: true }, move on_cancel)
+            touch_button(mut v, "commit", bloodlineui.core.tr(t, "Commit Back", "确认返回"), t, env,
+                TouchButtonSpec { kind: .Primary, full: true, disabled: !stack.can_pop() }, move on_commit)
+        }
+    }
+}
+
+/// Step entry inside `nav_stack_nested_flow`.
+pub struct NavStackFlowStep {
+    pub title: str
+    pub detail: str = ""
+}
+
+/// Design 12: Contained multi-step sub-flow stack with cancel guard and isolated step progression.
+pub fn nav_stack_nested_flow<Msg>(mut v: ui.View<Msg>, key: str, flow_title: str,
+    steps: [NavStackFlowStep], current_step: u64, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_back: Msg, move on_next: Msg, move on_cancel: Msg) {
+    let total = std.num.max(1u64, steps.len())
+    let idx = if current_step < total { current_step } else { total - 1u64 }
+    let step = if steps.is_empty() { NavStackFlowStep { title: flow_title.clone() } } else { steps[idx].clone() }
+    let frac = (idx + 1u64).to_f32() / total.to_f32()
+    let is_last = idx + 1u64 >= total
+    mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+        v.row("flow-head", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
+            touch_icon_button(mut v, "cancel", .Close, bloodlineui.core.tr(t, "Cancel flow", "取消流程"),
+                t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, move on_cancel)
+            v.col("copy", ui.Box { w: .Fill, align: nav_title_align(env) }) { mut v =>
+                mobile_heading(mut v, "flow-title", flow_title, t, env, bloodlineui.core.SECTION_SIZE)
+                mobile_caption(mut v, "step-counter", bloodlineui.core.tr(t, "Step ${idx + 1} of $total", "第 ${idx + 1} / $total 步"), t, env)
+            }
+            status_pill(mut v, "scope", bloodlineui.core.tr(t, "Modal Flow", "独立流程"), .Neutral, t, env)
+        }
+        mobile_progress(mut v, "progress", frac, t, 0.0, .Accent)
+        v.col("step-body", ui.Box {
+            w: .Fill, gap: bloodlineui.core.SPACE_XS, pad: ui.Insets.all(bloodlineui.core.SPACE_MD),
+            style: mobile_surface_style(mut v, t, .Raised, true)
+        }) { mut v =>
+            mobile_heading(mut v, "step-title", step.title, t, env, bloodlineui.core.SECTION_SIZE)
+            if !step.detail.is_empty() {
+                mobile_caption(mut v, "step-detail", step.detail, t, env, true)
+            }
+        }
+        v.row("flow-actions", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
+            touch_button(mut v, "back", bloodlineui.core.tr(t, "Previous", "上一步"), t, env,
+                TouchButtonSpec { kind: .Outline, full: true, disabled: idx == 0u64 }, move on_back)
+            touch_button(mut v, "next",
+                if is_last { bloodlineui.core.tr(t, "Finish", "完成") } else { bloodlineui.core.tr(t, "Continue", "下一步") },
+                t, env, TouchButtonSpec { kind: .Primary, full: true }, move on_next)
+        }
+    }
+}
+
+// ============================================================================
+// Family 4: Top Scrollable Tabs (3 designs)
+// ============================================================================
+
+/// Category tab entry for top scrollable tab strips.
+pub struct TopTabsItem {
+    pub id: str
+    pub label: str
+    pub icon: bloodlineui.ui_base.IconGlyph = .Home
+    pub count: u64 = 0u64
+    pub disabled: bool = false
+}
+
+/// Design 13: Horizontal scrollable category strip with active accent underline indicator.
+pub fn top_tabs_underline<Msg>(mut v: ui.View<Msg>, key: str, items: [TopTabsItem], active: u64,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, on_select: (u64) -> Msg) {
+    if items.is_empty() { return }
+    let m = mobile_metrics(t, env, .Sm)
+    let dir = mobile_direction(t)
+    v.col(key, ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
+        v.row("strip", ui.Box {
+            w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_XS,
+            pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 0.0),
+            style: v.style(ui.Style { direction: dir })
+        }) { mut v =>
+            for i in 0..items.len() {
+                let item = items[i]
+                let is_sel = i == active && !item.disabled
+                let ink = if item.disabled { t.muted } else if is_sel { t.accent } else { t.muted }
+                let st = mobile_touch_style(mut v, item.id, t, env, TouchStyleSpec {
+                    bg: .Some(ui.Color.clear()),
+                    pressed_bg: .Some(mobile_color(t.accent_soft).with_alpha(0.50)),
+                    radius: 8.0,
+                    disabled: item.disabled,
+                    pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 0.0)
+                })
+                v.col(item.id, ui.Box {
+                    w: .Hug, min_w: m.min_target, min_h: m.min_target,
+                    align: .Center, justify: .End, gap: 6.0, style: st
+                }) { mut v =>
+                    v.row("copy", ui.Box { w: .Hug, align: .Center, gap: 4.0 }) { mut v =>
+                        mobile_text(mut v, "label", item.label, t, env, MobileTextSpec {
+                            size: m.font_pt, strong: is_sel, ink: .Some(ink)
+                        })
+                        if item.count > 0u64 {
+                            mobile_badge(mut v, "cnt", "${item.count}", if is_sel { .Accent } else { .Neutral }, t)
+                        }
+                    }
+                    v.rect("indicator", ui.Box {
+                        w: .Fill, h: .Fixed { pt: 3.0 },
+                        style: v.style(ui.Style {
+                            bg: .Some(if is_sel { mobile_color(t.accent) } else { ui.Color.clear() }),
+                            corners: .Capsule
+                        })
+                    })
+                }
+                if !item.disabled { v.on_click(on_select(i)) }
+                v.describe((if item.disabled { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if is_sel { ui.SELECTED } else { 0u8 }), item.label)
+            }
+        }
+        mobile_divider(mut v, "rule", t)
+    }
+}
+
+/// Design 14: High-contrast pill chips arranged in a horizontal strip for thumb sub-feed switching.
+pub fn top_tabs_pills<Msg>(mut v: ui.View<Msg>, key: str, items: [TopTabsItem], active: u64,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, on_select: (u64) -> Msg) {
+    if items.is_empty() { return }
+    v.row(key, ui.Box {
+        w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, bloodlineui.core.SPACE_XS),
+        style: v.style(ui.Style { direction: mobile_direction(t) })
+    }) { mut v =>
+        for i in 0..items.len() {
+            let item = items[i]
+            let lbl = if item.count > 0u64 { "${item.label} (${item.count})" } else { item.label }
+            pill_chip(mut v, item.id, lbl, t, env, on_select(i), ChipSpec {
+                selected: i == active, disabled: item.disabled, tone: .Accent
+            })
+        }
+    }
+}
+
+/// Design 15: Stacked icon-over-label top tabs for fast visual category recognition.
+pub fn top_tabs_icon_strip<Msg>(mut v: ui.View<Msg>, key: str, items: [TopTabsItem], active: u64,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, on_select: (u64) -> Msg) {
+    if items.is_empty() { return }
+    let m = mobile_metrics(t, env, .Md)
+    let dir = mobile_direction(t)
+    let tracks: Vec<ui.GridTrack> = []
+    for _ in 0..items.len() { tracks.push(.Fr { n: 1.0 }) }
+    v.grid(key, ui.Box {
+        w: .Fill, gap: bloodlineui.core.SPACE_XS,
+        pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, bloodlineui.core.SPACE_XS),
+        style: v.style(ui.Style { direction: dir })
+    }, tracks.view_of()) { mut v =>
+        for i in 0..items.len() {
+            let item = items[i]
+            let is_sel = i == active && !item.disabled
+            let ink = if item.disabled { t.muted } else if is_sel { t.accent } else { t.muted }
+            let bg = if is_sel { mobile_color(t.accent_soft) } else { mobile_color(t.raised) }
+            let st = mobile_touch_style(mut v, item.id, t, env, TouchStyleSpec {
+                bg: .Some(bg),
+                pressed_bg: .Some(mobile_color(t.accent_soft)),
+                border: .Some(if is_sel { mobile_color(t.accent) } else { mobile_color(t.border) }),
+                border_w: 1.0,
+                radius: m.radius,
+                glass: t.is_glass() && is_sel,
+                disabled: item.disabled,
+                pad: ui.Insets.xy(6.0, 8.0)
+            })
+            v.col(item.id, ui.Box {
+                w: .Fill, min_w: m.min_target, min_h: std.f32.max(56.0, m.control_h),
+                align: .Center, justify: .Center, gap: 4.0, style: st
+            }) { mut v =>
+                mobile_icon(mut v, "glyph", item.icon, 20.0, ink)
+                mobile_text(mut v, "label", item.label, t, env, MobileTextSpec {
+                    size: 12.0, strong: is_sel, ink: .Some(ink)
+                })
+            }
+            if !item.disabled { v.on_click(on_select(i)) }
+            v.describe((if item.disabled { ui.DISABLED } else { 0u8 }) | ui.SELECTABLE | (if is_sel { ui.SELECTED } else { 0u8 }), item.label)
+        }
+    }
+}
