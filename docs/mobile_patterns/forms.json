@@ -7,8 +7,8 @@
     "api": "bloodlineui.mobile.touch_controls_switches",
     "title_en": "Touch switches & toggles",
     "title_zh": "触控开关与即时切换",
-    "summary_en": "Full-row toggle items with >=44pt/48dp hit targets, platform switch geometry, descriptive subtitles, and haptic intents.",
-    "summary_zh": "整行可点击的开关设置项，满足 >=44pt/48dp 触控热区、平台开关形态与触觉反馈意图。",
+    "summary_en": "Full-row toggle items with >=44pt/48dp hit targets, platform switch geometry, descriptive subtitles, and full-row press feedback.",
+    "summary_zh": "整行可点击的开关设置项，满足 >=44pt/48dp 触控热区、平台开关形态与整行按压反馈。",
     "platforms": ["ios", "android"],
     "form_factors": ["phone", "tablet"],
     "probe_kind": "touch_control"

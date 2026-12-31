@@ -551,6 +551,31 @@ test "workflow hit targets and interactive state transitions work across iOS and
     scene.input(mut m, .Activate { id: root.child("audience-row").child("aud-close") })
     assert m.audience == .CloseFriends
 
+    // P1 #6 regression: workflow_social_composer counts graphemes, not UTF-8 bytes (100 ZH chars = 300 bytes <= 280 chars).
+    let zh_100 = "中文测试内容设计系统移动端组件库发布动态验证字数统计准确无误支持多语言排版规范与触控体验中文测试内容设计系统移动端组件库发布动态验证字数统计准确无误支持多语言排版规范与触控体验中文测试内容设计系统移动端组件库"
+    m.draft = zh_100
+    m.events = 0u64
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let pub_id = root.child("top-bar").child("publish-slot").child("publish")
+    assert scene.rect_of(pub_id).is_some()
+    scene.input(mut m, .Activate { id: pub_id })
+    assert m.events == 1u64
+
+    // P1 #8 regression: workflow_checkout_sheet dismisses via scrim click and Escape while keeping direct child "sheet".
+    m.screen = 9u64
+    m.checkout_open = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    assert scene.rect_of(root.child("sheet").child("pay")).is_some()
+    scene.input(mut m, .Activate { id: root.child("scrim-dismiss") })
+    assert !m.checkout_open
+    m.checkout_open = true
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Key { key: .Escape })
+    assert !m.checkout_open
+
     // 8. Wallet card switch & default toggle.
     m.screen = 10u64
     scene.invalidate()
@@ -606,6 +631,11 @@ test "tablet multi-pane splits, centered sheet promotion, and foldable hinge lay
     let .Some(list_r) = land.rect_of(root.child("list")) else { assert false; return }
     let .Some(det_r) = land.rect_of(root.child("detail")) else { assert false; return }
     assert side_r.w == 240.0 && list_r.w == 280.0 && det_r.w > list_r.w && det_r.w >= 600.0
+    // P1 #7 regression: all 3 column headers share identical vertical alignment.
+    let .Some(sh_r) = land.rect_of(root.child("sidebar").child("s-hdr")) else { assert false; return }
+    let .Some(lh_r) = land.rect_of(root.child("list").child("l-hdr")) else { assert false; return }
+    let .Some(dh_r) = land.rect_of(root.child("detail").child("d-hdr")) else { assert false; return }
+    assert sh_r.y == lh_r.y && lh_r.y == dh_r.y
 
     let m3p = WtHarness { screen: 18u64, platform: .Ios, vp: .IpadPortrait }
     let _ = port.step_outline(m3p, mut shell, ui.OutlineText {})

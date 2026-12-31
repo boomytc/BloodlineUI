@@ -196,8 +196,10 @@ pub fn sheet_detent_filter<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, sort_o
             }
             v.col("price-sec", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
                 v.row("price-hdr", ui.Box { w: .Fill, align: .Center, justify: .SpaceBetween, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                    let sym = "$"
+                    let price_val = max_price.round().to_i64()
                     mobile_text(mut v, "lbl", bloodlineui.core.tr(t, "Max budget", "最高预算"), t, env, MobileTextSpec { strong: true })
-                    mobile_text(mut v, "val", "$${max_price.round().to_i64()}", t, env, MobileTextSpec { strong: true, mono: true, ink: .Some(t.accent) })
+                    mobile_text(mut v, "val", "$sym$price_val", t, env, MobileTextSpec { strong: true, mono: true, ink: .Some(t.accent) })
                 }
                 touch_slider(mut v, "slider", max_price, 20.0, 500.0, t, env, on_price_change, TouchSliderSpec { step: 10.0 })
             }
@@ -277,6 +279,9 @@ pub fn sheet_detent_share<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, item_ti
                         v.col(c.id, ui.Box { w: .Hug, min_w: std.f32.max(60.0, m.min_target), min_h: m.min_target, align: .Center, gap: 4.0, style: tile_st }) { mut v =>
                             mobile_avatar(mut v, "av", bloodlineui.core.avatar_initials(c.name), 44.0, t, i == 0u64)
                             mobile_caption(mut v, "name", c.name, t, env)
+                            if !c.channel.is_empty() {
+                                mobile_text(mut v, "channel", c.channel, t, env, MobileTextSpec { size: 11.0, muted: true })
+                            }
                         }
                         v.on_click(on_share_contact(i))
                         v.describe_click_label(c.name)
@@ -438,7 +443,7 @@ pub struct MobileAlertConfirmSpec {
 }
 
 /// Single-layer centered destructive confirmation alert with platform-adapted action order.
-pub fn alert_confirm_destructive<Msg>(mut v: ui.View<Msg>, key: str, spec: MobileAlertConfirmSpec,
+pub fn alert_confirm_destructive<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, spec: MobileAlertConfirmSpec,
     t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
     move on_confirm: Msg, move on_cancel: Msg) {
     let dialog_w = std.f32.min(if is_tablet(env) { 400.0 } else { 336.0 }, env.viewport_w - 32.0)
@@ -448,6 +453,7 @@ pub fn alert_confirm_destructive<Msg>(mut v: ui.View<Msg>, key: str, spec: Mobil
     let c_lbl = if spec.cancel_label.is_empty() { bloodlineui.core.tr(t, "Cancel", "取消") } else { spec.cancel_label }
     let ok_lbl = if spec.confirm_label.is_empty() { bloodlineui.core.tr(t, "Delete", "确认删除") } else { spec.confirm_label }
     v.col(key, ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: scrim_st }) { mut v =>
+        v.key(.Escape, ui.Mods {}, on_cancel.clone())
         v.col("dialog", ui.Box {
             w: .Fixed { pt: std.f32.max(260.0, dialog_w) }, gap: bloodlineui.core.SPACE_MD,
             pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: card_st
@@ -483,7 +489,7 @@ pub fn alert_confirm_destructive<Msg>(mut v: ui.View<Msg>, key: str, spec: Mobil
 pub enum MobileAlertPermissionKind { Camera, Location, Notifications, Microphone }
 
 /// Calm pre-permission rationale dialog offering While Using, Allow Once, and Not Now choices.
-pub fn alert_permission_prompt<Msg>(mut v: ui.View<Msg>, key: str, kind: MobileAlertPermissionKind,
+pub fn alert_permission_prompt<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, kind: MobileAlertPermissionKind,
     title: str, rationale: str, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
     move on_allow_once: Msg, move on_allow_while_using: Msg, move on_deny: Msg) {
     let glyph: bloodlineui.ui_base.IconGlyph = match kind {
@@ -496,6 +502,7 @@ pub fn alert_permission_prompt<Msg>(mut v: ui.View<Msg>, key: str, kind: MobileA
     let scrim_st = mobile_overlay_scrim(mut v, t, true)
     let card_st = mobile_sheet_surface_style(mut v, t, env, true)
     v.col(key, ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: scrim_st }) { mut v =>
+        v.key(.Escape, ui.Mods {}, on_deny.clone())
         v.col("dialog", ui.Box {
             w: .Fixed { pt: std.f32.max(260.0, dialog_w) }, align: .Center, gap: bloodlineui.core.SPACE_MD,
             pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: card_st
@@ -525,7 +532,7 @@ pub fn alert_permission_prompt<Msg>(mut v: ui.View<Msg>, key: str, kind: MobileA
 pub enum MobileAlertBiometricStatus { Ready, Verifying, Failed, Verified }
 
 /// Biometric authentication surface emitting host auth intents with explicit passcode fallback.
-pub fn alert_biometric_prompt<Msg>(mut v: ui.View<Msg>, key: str, title: str, subtitle: str,
+pub fn alert_biometric_prompt<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, title: str, subtitle: str,
     status: MobileAlertBiometricStatus, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
     move on_authenticate: Msg, move on_use_passcode: Msg, move on_cancel: Msg) {
     let dialog_w = std.f32.min(if is_tablet(env) { 380.0 } else { 336.0 }, env.viewport_w - 32.0)
@@ -540,6 +547,7 @@ pub fn alert_biometric_prompt<Msg>(mut v: ui.View<Msg>, key: str, title: str, su
     let scrim_st = mobile_overlay_scrim(mut v, t, true)
     let card_st = mobile_sheet_surface_style(mut v, t, env, true)
     v.col(key, ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: scrim_st }) { mut v =>
+        v.key(.Escape, ui.Mods {}, on_cancel.clone())
         v.col("dialog", ui.Box {
             w: .Fixed { pt: std.f32.max(260.0, dialog_w) }, align: .Center, gap: bloodlineui.core.SPACE_MD,
             pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: card_st
@@ -568,7 +576,7 @@ pub fn alert_biometric_prompt<Msg>(mut v: ui.View<Msg>, key: str, title: str, su
                     if status == .Failed { bloodlineui.core.tr(t, "Try Again", "重试验证") } else { bloodlineui.core.tr(t, "Authenticate", "立即验证") },
                     t, env, TouchButtonSpec { kind: .Primary, size: .Md, full: true, disabled: status == .Verifying || status == .Verified, leading_icon: .Some(.Fingerprint) },
                     move on_authenticate)
-                v.row("secondary", ui.Box { w: .Fill, justify: .SpaceBetween, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                v.row("secondary", ui.Box { w: .Fill, justify: .SpaceBetween, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
                     touch_button(mut v, "passcode", bloodlineui.core.tr(t, "Use Passcode", "改用密码"), t, env,
                         TouchButtonSpec { kind: .Ghost, size: .Sm }, move on_use_passcode)
                     touch_button(mut v, "cancel", bloodlineui.core.tr(t, "Cancel", "取消"), t, env,
@@ -623,8 +631,26 @@ pub fn snackbar_undo<Msg>(mut v: ui.View<Msg>, key: str, message: str, undo_labe
             mobile_text(mut v, "msg", message, t, env, MobileTextSpec { strong: true, ink: .Some(ink_rgb), fill: true })
             touch_button(mut v, "undo", u_lbl, t, env, TouchButtonSpec { kind: .Primary, size: .Sm }, move on_undo)
             if move on_dismiss is .Some(dis_msg) {
-                touch_icon_button(mut v, "dismiss", .Close, bloodlineui.core.tr(t, "Dismiss", "关闭"),
-                    t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, move dis_msg)
+                let dm = mobile_metrics(t, env, .Sm)
+                let box_pt = std.f32.max(dm.min_target, dm.control_h)
+                let dis_lbl = bloodlineui.core.tr(t, "Dismiss", "关闭")
+                let dis_st = mobile_touch_style(mut v, "dismiss", t, env, TouchStyleSpec {
+                    bg: .Some(ui.Color.clear()),
+                    pressed_bg: .Some(mobile_color(ink_rgb).with_alpha(0.18)),
+                    border: .Some(ui.Color.clear()),
+                    pressed_border: .Some(mobile_color(ink_rgb).with_alpha(0.45)),
+                    border_w: 1.0,
+                    radius: dm.radius
+                })
+                v.row("dismiss", ui.Box {
+                    w: .Fixed { pt: box_pt }, h: .Fixed { pt: box_pt },
+                    align: .Center, justify: .Center, style: dis_st
+                }) { mut v =>
+                    mobile_icon(mut v, "glyph", .Close, dm.icon_pt, ink_rgb)
+                }
+                v.on_click(move dis_msg)
+                v.describe(0u8, dis_lbl)
+                v.describe_click_label(dis_lbl)
             }
         }
     }
@@ -650,9 +676,21 @@ pub fn banner_offline_sync<Msg>(mut v: ui.View<Msg>, key: str, sync_state: Mobil
         .Failed => bloodlineui.core.tr(t, "Sync failed", "同步失败")
     }
     let body = match sync_state {
-        .Offline => bloodlineui.core.tr(t, "$pending_count edits queued locally until reconnected.", "$pending_count 项本地修改已暂存，联网后自动同步。")
-        .Syncing => bloodlineui.core.tr(t, "Uploading $pending_count pending items...", "正在上传 $pending_count 项待同步内容...")
-        .Failed => bloodlineui.core.tr(t, "Could not sync $pending_count items. Check connection.", "$pending_count 项内容未能同步，请检查网络。")
+        .Offline => if pending_count == 1u64 {
+            bloodlineui.core.tr(t, "1 edit queued locally until reconnected.", "1 项本地修改已暂存，联网后自动同步。")
+        } else {
+            bloodlineui.core.tr(t, "$pending_count edits queued locally until reconnected.", "$pending_count 项本地修改已暂存，联网后自动同步。")
+        }
+        .Syncing => if pending_count == 1u64 {
+            bloodlineui.core.tr(t, "Uploading 1 pending item...", "正在上传 1 项待同步内容...")
+        } else {
+            bloodlineui.core.tr(t, "Uploading $pending_count pending items...", "正在上传 $pending_count 项待同步内容...")
+        }
+        .Failed => if pending_count == 1u64 {
+            bloodlineui.core.tr(t, "Could not sync 1 item. Check connection.", "1 项内容未能同步，请检查网络。")
+        } else {
+            bloodlineui.core.tr(t, "Could not sync $pending_count items. Check connection.", "$pending_count 项内容未能同步，请检查网络。")
+        }
     }
     let action_lbl = if sync_state == .Syncing { "" } else { bloodlineui.core.tr(t, "Retry", "重试") }
     let retry_opt: Option<Msg> = if sync_state == .Syncing { .None } else { .Some(move on_retry) }
@@ -715,7 +753,7 @@ pub fn mobile_skeleton_feed<Msg>(mut v: ui.View<Msg>, key: str, card_count: u64,
     v.grid(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }, tracks.view_of()) { mut v =>
         for i in 0..n {
             mobile_card_surface(mut v, "sk-$i", t, env) { mut v =>
-                v.row("hdr", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                v.row("hdr", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
                     skeleton_block(mut v, "av", .Fixed { pt: 36.0 }, 36.0, t, env, 18.0)
                     v.col("lines", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
                         skeleton_block(mut v, "l1", .Fixed { pt: 140.0 }, 14.0, t, env, 6.0)
@@ -758,7 +796,7 @@ pub fn mobile_error_retry<Msg>(mut v: ui.View<Msg>, key: str, spec: MobileStateE
             mobile_heading(mut v, "title", spec.title, t, env)
             mobile_caption(mut v, "msg", spec.message, t, env, true)
             if !spec.error_code.is_empty() || !spec.last_synced.is_empty() {
-                v.row("diag", ui.Box { w: .Hug, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                v.row("diag", ui.Box { w: .Hug, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
                     if !spec.error_code.is_empty() {
                         status_pill(mut v, "code", spec.error_code, .Danger, t, env)
                     }

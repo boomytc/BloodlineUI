@@ -26,7 +26,7 @@
 
 | 场景 | 设计 | API | 形态 | 适用时机 |
 |---|---|---|---|---|
-| 基础触控控件 | 触控开关与即时切换 (Touch switches & toggles) | `bloodlineui.mobile.touch_controls_switches` | Phone / Tablet | 整行可点击的开关设置项，满足 >=44pt/48dp 触控热区、平台开关形态与触觉反馈意图。 |
+| 基础触控控件 | 触控开关与即时切换 (Touch switches & toggles) | `bloodlineui.mobile.touch_controls_switches` | Phone / Tablet | 整行可点击的开关设置项，满足 >=44pt/48dp 触控热区、平台开关形态与整行按压反馈。 |
 | 基础触控控件 | 单选与多选触控清单 (Touch radios & checklists) | `bloodlineui.mobile.touch_controls_radios` | Phone / Tablet | 宽行距单选卡片与多选复选框列表，避免拇指操作误触并提供清晰选中态。 |
 | 基础触控控件 | 连续与分段触控滑块 (Continuous & stepped sliders) | `bloodlineui.mobile.touch_controls_sliders` | Phone / Tablet | 加粗滑轨与大尺寸拇指手柄，配实时数值显示及快捷刻度点选，适合音量与亮度调节。 |
 | 基础触控控件 | 可选与可移除标签胶囊 (Selectable & removable chips) | `bloodlineui.mobile.touch_controls_chips` | Phone / Tablet | 支持自动换行的多选偏好胶囊与可移除标签组，选中态带勾选图标与独立删除热区。 |
@@ -80,7 +80,7 @@
 | 操作表与系统弹窗 | 危险操作确认弹窗 (Destructive confirmation alert) | `bloodlineui.mobile.alert_confirm_destructive` | Phone / Tablet | 单层居中弹窗明确说明不可逆操作后果，清晰区分安全取消与危险确认按钮。 |
 | 操作表与系统弹窗 | 系统权限前置说明弹窗 (Pre-permission rationale dialog) | `bloodlineui.mobile.alert_permission_prompt` | Phone / Tablet | 在触发系统权限前解释相机、定位或通知用途，提供仅本次、使用时允许与暂不开启选项。 |
 | 操作表与系统弹窗 | 生物识别验证浮层 (Biometric verification prompt) | `bloodlineui.mobile.alert_biometric_prompt` | Phone / Tablet | 面容/指纹身份核验浮层，向宿主回传认证意图并提供密码回退与重试反馈。 |
-| 非阻塞提示与横幅 | 可撤销底部轻提示条 (Actionable undo snackbar) | `bloodlineui.mobile.snackbar_undo` | Phone / Tablet | 停靠在底栏或安全区上方的非阻塞提示条，内置高对比撤销按钮与倒计时。 |
+| 非阻塞提示与横幅 | 可撤销底部轻提示条 (Actionable undo snackbar) | `bloodlineui.mobile.snackbar_undo` | Phone / Tablet | 停靠在底栏或安全区上方的非阻塞提示条，内置高对比撤销按钮与可选关闭按钮。 |
 | 非阻塞提示与横幅 | 离线与待同步状态横幅 (Persistent offline sync banner) | `bloodlineui.mobile.banner_offline_sync` | Phone / Tablet | 顶部常驻非模态横幅，显示离线待同步条数并提供手动重试入口，不打断浏览。 |
 | 非阻塞提示与横幅 | 顶部胶囊状态轻浮窗 (Compact top status pill HUD) | `bloodlineui.mobile.toast_pill_hud` | Phone / Tablet | 位于状态栏安全区下方的胶囊式瞬时提示（已复制、已收藏、已静音），不遮挡主内容。 |
 | 空态骨架与恢复 | 带行动引导的空状态页 (Actionable empty state card) | `bloodlineui.mobile.mobile_empty_cta` | Phone / Tablet | 居中图标徽章配简明说明、主创建按钮与次要导入入口，消除空白页迷茫感。 |

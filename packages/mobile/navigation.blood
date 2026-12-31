@@ -263,7 +263,7 @@ pub fn top_nav_standard<Msg>(mut v: ui.View<Msg>, key: str, spec: TopNavSpec, ac
                     mobile_caption(mut v, "subtitle", spec.subtitle, t, env)
                 }
             }
-            v.row("actions", ui.Box { w: .Hug, align: .Center, gap: 2.0 }) { mut v =>
+            v.row("actions", ui.Box { w: .Hug, align: .Center, gap: 2.0, style: v.style(ui.Style { direction: dir }) }) { mut v =>
                 for i in 0..actions.len() {
                     let act = actions[i]
                     touch_icon_button(mut v, act.id, act.glyph, act.label, t, env,
@@ -311,7 +311,7 @@ pub fn top_nav_large_title<Msg>(mut v: ui.View<Msg>, key: str, spec: TopNavLarge
             } else {
                 v.spacer("push", .Fill, .Hug)
             }
-            v.row("actions", ui.Box { w: .Hug, align: .Center, gap: 2.0 }) { mut v =>
+            v.row("actions", ui.Box { w: .Hug, align: .Center, gap: 2.0, style: v.style(ui.Style { direction: dir }) }) { mut v =>
                 for i in 0..actions.len() {
                     let act = actions[i]
                     touch_icon_button(mut v, act.id, act.glyph, act.label, t, env,
@@ -413,8 +413,8 @@ pub struct NavStackScreen {
     pub summary: str = ""
 }
 
-priv fn screen_at(screens: [NavStackScreen], idx: u64) -> NavStackScreen {
-    if screens.is_empty() { return NavStackScreen { title: "Root" } }
+priv fn screen_at(t: bloodlineui.core.Theme, screens: [NavStackScreen], idx: u64) -> NavStackScreen {
+    if screens.is_empty() { return NavStackScreen { title: bloodlineui.core.tr(t, "Root", "首页") } }
     let safe = if idx < screens.len() { idx } else { screens.len() - 1u64 }
     screens[safe].clone()
 }
@@ -425,10 +425,10 @@ pub fn nav_stack_push<Msg>(mut v: ui.View<Msg>, key: str, stack: bloodlineui.cor
     move on_pop: Msg, move on_pop_root: Msg, on_push: (u64) -> Msg) {
     let depth = stack.depth()
     let top_idx = stack.top_index()
-    let cur = screen_at(screens, top_idx)
+    let cur = screen_at(t, screens, top_idx)
     let can_pop = stack.can_pop()
     let back_title = match stack.previous_index() {
-        .Some(pi) => screen_at(screens, pi).title
+        .Some(pi) => screen_at(t, screens, pi).title
         .None => ""
     }
     mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
@@ -473,23 +473,32 @@ pub fn nav_stack_swipe_back<Msg>(mut v: ui.View<Msg>, key: str, stack: bloodline
     screens: [NavStackScreen], back_state: bloodlineui.core.PredictiveBackState,
     t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
     move on_pop: Msg, on_swipe_progress: (f32) -> Msg) {
-    let cur = screen_at(screens, stack.top_index())
+    let cur = screen_at(t, screens, stack.top_index())
     let prev = match stack.previous_index() {
-        .Some(pi) => screen_at(screens, pi)
+        .Some(pi) => screen_at(t, screens, pi)
         .None => cur
     }
+    let dir = mobile_direction(t)
+    let clamped_p = if back_state.progress_ratio.is_finite() { std.f32.clamp(back_state.progress_ratio, 0.0, 1.0) } else { 0.0 }
     let tx = back_state.translate_x(env.viewport_w, .Ios).round().to_i64()
-    let pct = (std.f32.clamp(back_state.progress_ratio, 0.0, 1.0) * 100.0).round().to_i64()
-    let will_commit = back_state.progress_ratio >= 0.35
+    let pct = (clamped_p * 100.0).round().to_i64()
+    let will_commit = clamped_p >= 0.35
     mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
-        v.row("preview-header", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        v.row("preview-header", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
             let swipe_chev: bloodlineui.ui_base.IconGlyph = if t.is_rtl() { .ChevronRight } else { .ChevronLeft }
             status_pill(mut v, "under", "${bloodlineui.core.tr(t, "Under:", "下层：")} ${prev.title}", .Neutral, t, env, .Some(swipe_chev))
             v.spacer("gap", .Fill, .Hug)
             status_pill(mut v, "tx", "${tx}pt ($pct%)", if will_commit { .Success } else { .Accent }, t, env)
         }
-        v.row("edge-stage", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
-            predictive_back_indicator(mut v, "edge-ind", back_state.progress_ratio, !t.is_rtl(), t, env)
+        v.row("edge-stage", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+            if clamped_p > 0.01 {
+                v.row("edge-ind-wrap", ui.Box {
+                    w: .Fixed { pt: 48.0 + 28.0 * clamped_p },
+                    align: .Center, justify: .Start
+                }) { mut v =>
+                    predictive_back_indicator(mut v, "edge-ind", clamped_p, !t.is_rtl(), t, env)
+                }
+            }
             v.col("top-card", ui.Box {
                 w: .Fill, gap: bloodlineui.core.SPACE_XS, pad: ui.Insets.all(bloodlineui.core.SPACE_MD),
                 style: mobile_surface_style(mut v, t, .Raised, true)
@@ -514,16 +523,16 @@ pub fn nav_stack_predictive_back<Msg>(mut v: ui.View<Msg>, key: str, stack: bloo
     screens: [NavStackScreen], back_state: bloodlineui.core.PredictiveBackState,
     t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
     move on_commit: Msg, move on_cancel: Msg) {
-    let cur = screen_at(screens, stack.top_index())
+    let cur = screen_at(t, screens, stack.top_index())
     let prev = match stack.previous_index() {
-        .Some(pi) => screen_at(screens, pi)
+        .Some(pi) => screen_at(t, screens, pi)
         .None => cur
     }
     let scale = back_state.scale_factor(.Android)
     let scale_pct = (scale * 100.0).round().to_i64()
     let armed = back_state.progress_ratio >= 0.35
     mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
-        v.row("meta", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        v.row("meta", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
             let back_arrow: bloodlineui.ui_base.IconGlyph = if t.is_rtl() || !back_state.from_left_edge { .Forward } else { .Back }
             status_pill(mut v, "scale", bloodlineui.core.tr(t, "Scale $scale_pct%", "缩放 $scale_pct%"),
                 if armed { .Success } else { .Neutral }, t, env, .Some(back_arrow))

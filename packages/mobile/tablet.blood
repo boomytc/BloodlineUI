@@ -26,10 +26,6 @@ priv fn tb_rail_chrome_style<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme
     }
 }
 
-priv fn tb_back_glyph(t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv) -> bloodlineui.ui_base.IconGlyph {
-    mobile_back_glyph(t, env)
-}
-
 priv fn tb_draw_compact_rail_items<Msg>(mut v: ui.View<Msg>, items: [TabletNavItem], selected: u64,
     t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, on_select: (u64) -> Msg) {
     let m = mobile_metrics(t, env, .Md)
@@ -481,7 +477,7 @@ priv fn tb_phone_back_chrome<Msg>(mut v: ui.View<Msg>, title: str,
         style: mobile_surface_style(mut v, t, .Bar, true)
     }) { mut v =>
         touch_button(mut v, "back", title, t, env,
-            TouchButtonSpec { kind: .Ghost, size: .Sm, leading_icon: .Some(tb_back_glyph(t, env)) }, move back_msg)
+            TouchButtonSpec { kind: .Ghost, size: .Sm, leading_icon: .Some(mobile_back_glyph(t, env)) }, move back_msg)
     }
 }
 
@@ -618,7 +614,7 @@ priv fn tb_draw_mail_reader<Msg>(mut v: ui.View<Msg>, mail: TabletMailItem, t: b
             style: tb_rail_chrome_style(mut v, t, env, 12.0)
         }) { mut v =>
             if move on_back is .Some(back_msg) {
-                touch_icon_button(mut v, "back", tb_back_glyph(t, env),
+                touch_icon_button(mut v, "back", mobile_back_glyph(t, env),
                     bloodlineui.core.tr(t, "Inbox", "收件箱"), t, env,
                     TouchButtonSpec { kind: .Ghost, size: .Sm }, move back_msg)
             }
@@ -860,7 +856,7 @@ pub fn tablet_three_column<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.co
         let side_st = mobile_surface_style(mut v, t, .Raised, false)
         let s_col: ui.Group = v.open_col("sidebar", ui.Box {
             w: .Fixed { pt: mw }, h: .Fill, gap: bloodlineui.core.SPACE_SM,
-            pad: ui.Insets.all(bloodlineui.core.SPACE_SM), style: side_st
+            pad: ui.Insets.all(bloodlineui.core.SPACE_MD), style: side_st
         })
         if !spec.sidebar_title.is_empty() { section_header(mut v, "s-hdr", spec.sidebar_title, t, env) }
         sidebar_body(mut v)
@@ -893,7 +889,7 @@ pub fn tablet_three_column<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.co
         let list_st = mobile_surface_style(mut v, t, .Panel, false)
         let l_col: ui.Group = v.open_col("list", ui.Box {
             w: .Fixed { pt: mw }, h: .Fill, gap: bloodlineui.core.SPACE_SM,
-            pad: ui.Insets.all(bloodlineui.core.SPACE_SM), style: list_st
+            pad: ui.Insets.all(bloodlineui.core.SPACE_MD), style: list_st
         })
         if !spec.list_title.is_empty() { section_header(mut v, "l-hdr", spec.list_title, t, env) }
         list_body(mut v)
@@ -1052,20 +1048,20 @@ priv fn tb_draw_tool_dock<Msg>(mut v: ui.View<Msg>, tools: [TabletCanvasTool], a
     on_select_tool: (u64) -> Msg) {
     let dir = mobile_direction(t)
     let use_glass = t.is_glass()
-    let dock_st = if use_glass {
+    let dock_base = if use_glass {
         mobile_glass_style(mut v, t, bloodlineui.core.GlassSurfaceSpec {
             overlay: true, blocks_input: true, pill: true, frosted: false
         })
     } else {
         mobile_surface_style(mut v, t, .Floating, true)
     }
+    let dock_st = v.style(ui.Style { direction: dir, ..v.lookup_style(dock_base) })
     let dock_box = ui.Box {
         w: .Hug, h: .Hug, align: .Center, gap: bloodlineui.core.SPACE_XS,
         pad: ui.Insets.all(bloodlineui.core.SPACE_XS), style: dock_st
     }
     let g: ui.Group = if vertical { v.open_col("tool-dock", dock_box) } else { v.open_row("tool-dock", dock_box) }
     defer v.end(move g)
-    let _ = dir
     for i in 0..tools.len() {
         let tool = tools[i]
         let is_sel = i == active
@@ -1105,9 +1101,11 @@ pub fn tablet_canvas_toolbar<Msg>(mut v: ui.View<Msg>, key: str, tools: [TabletC
             style: v.style(ui.Style { direction: dir })
         }) { mut v =>
             mobile_glass_pill(mut v, "history-pill", t) { mut v =>
-                touch_icon_button(mut v, "undo", .ChevronLeft, bloodlineui.core.tr(t, "Undo", "撤销"), t, env,
+                let undo_ic: bloodlineui.ui_base.IconGlyph = if t.is_rtl() { .ChevronRight } else { .ChevronLeft }
+                let redo_ic: bloodlineui.ui_base.IconGlyph = if t.is_rtl() { .ChevronLeft } else { .ChevronRight }
+                touch_icon_button(mut v, "undo", undo_ic, bloodlineui.core.tr(t, "Undo", "撤销"), t, env,
                     TouchButtonSpec { kind: .Ghost, size: .Sm, disabled: !spec.can_undo }, move on_undo)
-                touch_icon_button(mut v, "redo", .ChevronRight, bloodlineui.core.tr(t, "Redo", "重做"), t, env,
+                touch_icon_button(mut v, "redo", redo_ic, bloodlineui.core.tr(t, "Redo", "重做"), t, env,
                     TouchButtonSpec { kind: .Ghost, size: .Sm, disabled: !spec.can_redo }, move on_redo)
             }
             if spec.dock == .Top {

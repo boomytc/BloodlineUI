@@ -159,9 +159,9 @@ impl ui.App<ColOvlMsg> for OverlaysProbe {
         ]
         let filter_sel: [bool; 3] = [true, false, true]
         let share_contacts: [SheetShareContact; 3] = [
-            SheetShareContact { id: "sc0", name: "Maya Lin" },
-            SheetShareContact { id: "sc1", name: "Kenji Sato" },
-            SheetShareContact { id: "sc2", name: "Nora Chen" }
+            SheetShareContact { id: "sc0", name: "Maya Lin", channel: "Messages" },
+            SheetShareContact { id: "sc1", name: "Kenji Sato", channel: "AirDrop" },
+            SheetShareContact { id: "sc2", name: "Nora Chen", channel: "Mail" }
         ]
         let share_actions: [SheetShareAction; 2] = [
             SheetShareAction { id: "sa0", label: "Save to Files", icon: .Download },
@@ -375,4 +375,53 @@ test "all 14 overlays designs render across iOS/Android platform branches, Phone
     let .Some(ao2_r) = scene.rect_of(ios_grp.child("ao2")) else { assert false; return }
     assert ao0_r.h >= 44.0 && ao2_r.h >= 44.0
     assert_scene_mobile_invariants(scene)
+
+    // P0 #1 regression: sheet_detent_filter renders "$180" (never raw "${max_price...}" interpolation).
+    let flt = OverlaysProbe { scene_id: 2u64, platform: .Android, dark: false }
+    scene.invalidate()
+    let _ = scene.step_outline(flt, mut shell, ui.OutlineText {})
+    let val_id = ui.key("page").child("o").child("sheet").child("price-sec").child("price-hdr").child("val")
+    let .Some(val_span) = ui.engine.current_span(scene, val_id) else { assert false; return }
+    let flt_bytes = scene.slab.v.decl.bytes.view_of()
+    let val_at = val_span.0.to_u64()
+    let val_len = val_span.1.to_u64()
+    let val_txt = std.text.from_utf8_lossy(flt_bytes[val_at..val_at + val_len])
+    let dollar = "$"
+    assert val_txt == "${dollar}180"
+
+    // P0 #2 regression: Light-mode Neutral snackbar_undo dismiss button is >= 48dp and clickable with contrasting ink.
+    let snk = OverlaysProbe { scene_id: 8u64, platform: .Android, dark: false, high_contrast: false }
+    scene.invalidate()
+    let _ = scene.step_outline(snk, mut shell, ui.OutlineText {})
+    let bar_id = ui.key("page").child("o").child("bar")
+    let dis_id = bar_id.child("dismiss")
+    let .Some(dis_r) = scene.rect_of(dis_id) else { assert false; return }
+    assert dis_r.w >= 48.0 && dis_r.h >= 48.0
+    let bar_bg: Option<ui.Color> = .None
+    let dis_pressed: Option<ui.Color> = .None
+    for i in 0..scene.slab.v.decl.id.len() {
+        let nid = scene.slab.v.decl.id[i]
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        if nid == bar_id { bar_bg = st.bg }
+        if nid == dis_id { dis_pressed = st.pressed_bg }
+    }
+    assert bar_bg.is_some() && dis_pressed.is_some()
+    scene.input(mut snk, .Activate { id: dis_id })
+    assert snk.hits == 1u64
+
+    // P2 #11 regression: sheet_detent_share renders SheetShareContact.channel when non-empty.
+    let sh_share = OverlaysProbe { scene_id: 3u64, platform: .Ios }
+    scene.invalidate()
+    let _ = scene.step_outline(sh_share, mut shell, ui.OutlineText {})
+    let ch_id = ui.key("page").child("o").child("sheet").child("contacts").child("sc0").child("channel")
+    assert scene.rect_of(ch_id).is_some()
+
+    // P1 #8 regression: Escape dismisses destructive, permission, and biometric alerts.
+    for aid in 5u64..8u64 {
+        let al = OverlaysProbe { scene_id: aid, platform: .Ios }
+        scene.invalidate()
+        let _ = scene.step_outline(al, mut shell, ui.OutlineText {})
+        scene.input(mut al, .Key { key: .Escape })
+        assert al.hits == 1u64
+    }
 }

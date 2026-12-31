@@ -320,8 +320,8 @@
       "api": "bloodlineui.mobile.touch_controls_switches",
       "title_en": "Touch switches & toggles",
       "title_zh": "触控开关与即时切换",
-      "summary_en": "Full-row toggle items with >=44pt/48dp hit targets, platform switch geometry, descriptive subtitles, and haptic intents.",
-      "summary_zh": "整行可点击的开关设置项，满足 >=44pt/48dp 触控热区、平台开关形态与触觉反馈意图。",
+      "summary_en": "Full-row toggle items with >=44pt/48dp hit targets, platform switch geometry, descriptive subtitles, and full-row press feedback.",
+      "summary_zh": "整行可点击的开关设置项，满足 >=44pt/48dp 触控热区、平台开关形态与整行按压反馈。",
       "platforms": [
         "ios",
         "android"
@@ -1199,8 +1199,8 @@
       "api": "bloodlineui.mobile.snackbar_undo",
       "title_en": "Actionable undo snackbar",
       "title_zh": "可撤销底部轻提示条",
-      "summary_en": "Non-blocking floating snackbar docked above tab bar or safe area with high-contrast Undo button and dismiss timer.",
-      "summary_zh": "停靠在底栏或安全区上方的非阻塞提示条，内置高对比撤销按钮与倒计时。",
+      "summary_en": "Non-blocking floating snackbar docked above tab bar or safe area with high-contrast Undo button and optional dismiss control.",
+      "summary_zh": "停靠在底栏或安全区上方的非阻塞提示条，内置高对比撤销按钮与可选关闭按钮。",
       "platforms": [
         "ios",
         "android"

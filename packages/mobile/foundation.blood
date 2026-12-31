@@ -239,7 +239,8 @@ pub fn mobile_glass_bar<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.
 @inline
 pub fn mobile_glass_pill<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.core.Theme,
     body: |mut ui.View<Msg>| -> ()) {
-    let st = mobile_glass_style(mut v, t, bloodlineui.core.GlassSurfaceSpec { pill: true })
+    let base_st = mobile_glass_style(mut v, t, bloodlineui.core.GlassSurfaceSpec { pill: true })
+    let st = v.style(ui.Style { direction: mobile_direction(t), ..v.lookup_style(base_st) })
     let g: ui.Group = v.open_row(key, ui.Box {
         w: .Hug, min_h: 36.0, align: .Center, gap: bloodlineui.core.SPACE_SM,
         pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, bloodlineui.core.SPACE_XS), style: st
@@ -361,7 +362,7 @@ pub fn mobile_metric<Msg>(mut v: ui.View<Msg>, key: str, value: str, t: bloodlin
 // Ergonomic Wrappers for bloodlineui.ui_base Visual Primitives
 // ============================================================================
 
-/// Draw a vector glyph from the shared 64-icon `bloodlineui.ui_base.IconGlyph` set.
+/// Draw a vector glyph from the shared 65-icon `bloodlineui.ui_base.IconGlyph` set.
 pub fn mobile_icon<Msg>(mut v: ui.View<Msg>, key: str, glyph: bloodlineui.ui_base.IconGlyph, size: f32, ink: u32) {
     bloodlineui.ui_base.icon(mut v, key, glyph, size, ink)
 }

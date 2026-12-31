@@ -98,9 +98,13 @@ priv fn indexed_slider_row<Msg>(mut v: ui.View<Msg>, idx: u64, item: TouchContro
     let track_h: f32 = if is_android(env) { 8.0 } else { 6.0 }
     let track_st = v.style(ui.Style { bg: .Some(mobile_color(t.border)), corners: .Capsule, clip_children: true, direction: dir })
     let fill_st = v.style(ui.Style { bg: .Some(mobile_color(t.accent)), corners: .Capsule })
+    let thumb_shadow = t.effective_style() != .Editorial
     let thumb_st = v.style(ui.Style {
         bg: .Some(mobile_color(t.panel)), border: .Some(mobile_color(t.accent)),
-        border_w: 2.0, corners: .Circle
+        border_w: 2.0, corners: .Circle,
+        shadow_blur: if thumb_shadow { 8.0 } else { 0.0 },
+        shadow_dy: if thumb_shadow { 2.0 } else { 0.0 },
+        shadow_alpha: if thumb_shadow { if t.dark { 0.40 } else { 0.18 } } else { 0.0 }
     })
     v.col(item.id, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
         v.row("head", ui.Box { w: .Fill, align: .Center, style: v.style(ui.Style { direction: dir }) }) { mut v =>
@@ -131,6 +135,12 @@ priv fn indexed_slider_row<Msg>(mut v: ui.View<Msg>, idx: u64, item: TouchContro
             let snapped = std.f32.clamp(lo + ((raw_v - lo) / step).round() * step, lo, hi)
             .Some(on_change(idx, snapped))
         }
+        let inc = std.f32.clamp(lo + ((cur + step - lo) / step).round() * step, lo, hi)
+        let dec = std.f32.clamp(lo + ((cur - step - lo) / step).round() * step, lo, hi)
+        v.on_key(.Right, ui.Mods {}, on_change(idx, if rtl { dec } else { inc }))
+        v.on_key(.Left, ui.Mods {}, on_change(idx, if rtl { inc } else { dec }))
+        v.on_key(.Up, ui.Mods {}, on_change(idx, inc))
+        v.on_key(.Down, ui.Mods {}, on_change(idx, dec))
         v.describe_range(cur, lo, hi, true, true)
         v.row("presets", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS, style: v.style(ui.Style { direction: dir }) }) { mut v =>
             pill_chip(mut v, "p-lo", "${lo.round().to_i64()}${item.unit}", t, env, on_change(idx, lo),
@@ -286,8 +296,13 @@ pub fn mobile_form_inline_errors<Msg>(mut v: ui.View<Msg>, key: str, title: str,
             mobile_heading(mut v, "title", title, t, env, bloodlineui.core.SECTION_SIZE)
         }
         if err_count > 0u64 {
+            let err_hdr = if err_count == 1u64 {
+                bloodlineui.core.tr(t, "1 field needs attention", "有 1 个字段需要修正")
+            } else {
+                bloodlineui.core.tr(t, "$err_count fields need attention", "有 $err_count 个字段需要修正")
+            }
             inline_banner(mut v, "err-summary", .Danger,
-                bloodlineui.core.tr(t, "$err_count fields need attention", "有 $err_count 个字段需要修正"),
+                err_hdr,
                 bloodlineui.core.tr(t, "Review highlighted fields before submitting.", "提交前请修正标记为错误的输入项。"),
                 t, env)
         } else {
@@ -323,7 +338,7 @@ pub fn mobile_form_wizard_steps<Msg>(mut v: ui.View<Msg>, key: str, spec: Mobile
     let frac = (cur + 1u64).to_f32() / total.to_f32()
     let is_last = cur + 1u64 >= total
     mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
-        v.row("head", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        v.row("head", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
             mobile_heading(mut v, "title", spec.title, t, env, bloodlineui.core.SECTION_SIZE)
             status_pill(mut v, "step-pill", "${cur + 1}/$total", .Accent, t, env)
         }
@@ -480,7 +495,11 @@ pub fn ime_bar_comment<Msg>(mut v: ui.View<Msg>, key: str, spec: ImeBarCommentSp
                 touch_button(mut v, "post", bloodlineui.core.tr(t, "Post", "发布"), t, env,
                     TouchButtonSpec { kind: .Primary, size: .Sm, disabled: !can_post }, move on_post)
             }
-            v.row("meta", ui.Box { w: .Fill, justify: .End, pad: ui.Insets { top: 0.0, bottom: 6.0, left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_MD, specified: true } }) { mut v =>
+            v.row("meta", ui.Box {
+                w: .Fill, justify: .End,
+                pad: ui.Insets { top: 0.0, bottom: 6.0, left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_MD, specified: true },
+                style: v.style(ui.Style { direction: mobile_direction(t) })
+            }) { mut v =>
                 mobile_text(mut v, "count", "$chars/$limit", t, env, MobileTextSpec {
                     size: 11.0, mono: true, ink: .Some(if chars > limit { t.danger } else { t.muted })
                 })
@@ -624,7 +643,7 @@ pub fn picker_wheel_date<Msg>(mut v: ui.View<Msg>, key: str, date: bloodlineui.c
     let prev_year: u64 = if cur.year > 1900u64 { cur.year - 1u64 } else { 1900u64 }
 
     mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
-        v.row("head", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        v.row("head", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
             v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
                 mobile_heading(mut v, "title", bloodlineui.core.tr(t, "Select Date", "选择日期"), t, env, bloodlineui.core.SECTION_SIZE)
                 mobile_text(mut v, "iso", iso, t, env, MobileTextSpec { mono: true, strong: true, ink: .Some(t.accent) })
@@ -633,7 +652,7 @@ pub fn picker_wheel_date<Msg>(mut v: ui.View<Msg>, key: str, date: bloodlineui.c
                 TouchButtonSpec { kind: .Outline, size: .Sm, leading_icon: .Some(.Calendar) }, move on_today)
         }
         let cols: [ui.GridTrack; 3] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }, .Fr { n: 1.0 }]
-        v.grid("wheels", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM }, cols) { mut v =>
+        v.grid("wheels", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }, cols) { mut v =>
             // Year column
             v.col("year", ui.Box { w: .Fill, align: .Center, gap: 4.0, pad: ui.Insets.all(6.0), style: mobile_surface_style(mut v, t, .Raised, true) }) { mut v =>
                 mobile_caption(mut v, "lbl", bloodlineui.core.tr(t, "Year", "年"), t, env)
@@ -683,7 +702,7 @@ pub fn picker_time_slots<Msg>(mut v: ui.View<Msg>, key: str, slots: [PickerTimeS
         bloodlineui.core.tr(t, "Evening", "晚间")
     ]
     mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
-        v.row("head", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        v.row("head", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
             mobile_icon(mut v, "clk", .Clock, 18.0, t.accent)
             mobile_heading(mut v, "title", bloodlineui.core.tr(t, "Available Times", "可预约时段"), t, env, bloodlineui.core.SECTION_SIZE)
         }
@@ -693,7 +712,7 @@ pub fn picker_time_slots<Msg>(mut v: ui.View<Msg>, key: str, slots: [PickerTimeS
             if has_any {
                 mobile_caption(mut v, "p-$p", periods[p], t, env, true)
                 let cols: [ui.GridTrack; 3] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }, .Fr { n: 1.0 }]
-                v.grid("grid-$p", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }, cols) { mut v =>
+                v.grid("grid-$p", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS, style: v.style(ui.Style { direction: mobile_direction(t) }) }, cols) { mut v =>
                     for i in 0..slots.len() {
                         if slots[i].period == p {
                             let sl = slots[i]
@@ -783,7 +802,12 @@ pub fn picker_stepper_cart<Msg>(mut v: ui.View<Msg>, key: str, title: str,
         }
         mobile_divider(mut v, "sum-rule", t)
         v.row("subtotal", ui.Box { w: .Fill, align: .Center, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
-            mobile_text(mut v, "lbl", bloodlineui.core.tr(t, "Subtotal ($total_qty items)", "小计 ($total_qty 件)"), t, env, MobileTextSpec { muted: true, fill: true })
+            let sub_lbl = if total_qty == 1i64 {
+                bloodlineui.core.tr(t, "Subtotal (1 item)", "小计 (1 件)")
+            } else {
+                bloodlineui.core.tr(t, "Subtotal ($total_qty items)", "小计 ($total_qty 件)")
+            }
+            mobile_text(mut v, "lbl", sub_lbl, t, env, MobileTextSpec { muted: true, fill: true })
             mobile_metric(mut v, "val", format_cents(total_cents), t, env, bloodlineui.core.SECTION_SIZE + 2.0)
         }
     }
@@ -813,7 +837,7 @@ pub fn picker_color_swatches<Msg>(mut v: ui.View<Msg>, key: str, title: str,
     let badge_tone: bloodlineui.ui_base.BadgeTone = if aaa_ok { .Success } else if aa_ok { .Accent } else { .Warning }
 
     mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
-        v.row("head", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        v.row("head", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
             v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
                 mobile_heading(mut v, "title", title, t, env, bloodlineui.core.SECTION_SIZE)
                 mobile_text(mut v, "hex", "${active.name} · ${active.hex}", t, env, MobileTextSpec { size: bloodlineui.core.META_SIZE, mono: true, muted: true })
@@ -821,7 +845,7 @@ pub fn picker_color_swatches<Msg>(mut v: ui.View<Msg>, key: str, title: str,
             status_pill(mut v, "contrast", badge_lbl, badge_tone, t, env)
         }
         let cols: [ui.GridTrack; 4] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }, .Fr { n: 1.0 }, .Fr { n: 1.0 }]
-        v.grid("grid", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM }, cols) { mut v =>
+        v.grid("grid", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }, cols) { mut v =>
             for i in 0..swatches.len() {
                 let sw = swatches[i]
                 let is_sel = i == cur_idx
@@ -894,7 +918,12 @@ pub fn mobile_search_filter_chips<Msg>(mut v: ui.View<Msg>, key: str, query: str
     mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM }) { mut v =>
         touch_search_bar(mut v, "bar", query, t, env, on_query, .Some(move on_clear_query))
         v.row("filter-meta", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
-            status_pill(mut v, "active-cnt", bloodlineui.core.tr(t, "$active_n filters active", "已启用 $active_n 项筛选"),
+            let flt_lbl = if active_n == 1u64 {
+                bloodlineui.core.tr(t, "1 filter active", "已启用 1 项筛选")
+            } else {
+                bloodlineui.core.tr(t, "$active_n filters active", "已启用 $active_n 项筛选")
+            }
+            status_pill(mut v, "active-cnt", flt_lbl,
                 if active_n > 0u64 { .Accent } else { .Neutral }, t, env, .Some(.Filter))
             v.spacer("gap", .Fill, .Hug)
             if active_n > 0u64 {
@@ -928,8 +957,13 @@ pub fn mobile_search_scoped_results<Msg>(mut v: ui.View<Msg>, key: str, query: s
     mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM }) { mut v =>
         touch_search_bar(mut v, "bar", query, t, env, on_query, .Some(move on_clear_query))
         segmented_pill(mut v, "scopes", scopes, active_scope, t, env, on_scope, .Sm)
-        v.row("count-row", ui.Box { w: .Fill, align: .Center }) { mut v =>
-            status_pill(mut v, "matches", bloodlineui.core.tr(t, "$matches matches", "匹配 $matches 条"), .Accent, t, env)
+        v.row("count-row", ui.Box { w: .Fill, align: .Center, style: v.style(ui.Style { direction: mobile_direction(t) }) }) { mut v =>
+            let match_lbl = if matches == 1u64 {
+                bloodlineui.core.tr(t, "1 match", "匹配 1 条")
+            } else {
+                bloodlineui.core.tr(t, "$matches matches", "匹配 $matches 条")
+            }
+            status_pill(mut v, "matches", match_lbl, .Accent, t, env)
         }
         if matches == 0u64 {
             empty_card(mut v, "none", .Search,

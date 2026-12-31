@@ -119,8 +119,8 @@
     "api": "bloodlineui.mobile.snackbar_undo",
     "title_en": "Actionable undo snackbar",
     "title_zh": "可撤销底部轻提示条",
-    "summary_en": "Non-blocking floating snackbar docked above tab bar or safe area with high-contrast Undo button and dismiss timer.",
-    "summary_zh": "停靠在底栏或安全区上方的非阻塞提示条，内置高对比撤销按钮与倒计时。",
+    "summary_en": "Non-blocking floating snackbar docked above tab bar or safe area with high-contrast Undo button and optional dismiss control.",
+    "summary_zh": "停靠在底栏或安全区上方的非阻塞提示条，内置高对比撤销按钮与可选关闭按钮。",
     "platforms": ["ios", "android"],
     "form_factors": ["phone", "tablet"],
     "probe_kind": "snackbar"
