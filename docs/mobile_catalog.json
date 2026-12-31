@@ -1,0 +1,1786 @@
+{
+  "category_count": 6,
+  "family_count": 26,
+  "design_count": 89,
+  "categories": [
+    "navigation",
+    "forms",
+    "collections",
+    "overlays",
+    "workflows",
+    "tablet"
+  ],
+  "form_factor_counts": {
+    "phone": 80,
+    "tablet": 85
+  },
+  "patterns": [
+    {
+      "category": "navigation",
+      "family": "Navigation / Bottom Tab Bar",
+      "family_zh": "移动导航 / 底部标签栏",
+      "slug": "mobile:nav-tab-bar-standard",
+      "api": "bloodlineui.mobile.tab_bar_standard",
+      "title_en": "Standard bottom tab bar",
+      "title_zh": "标准底部标签栏",
+      "summary_en": "Full-width bottom destination bar honoring home-indicator safe area with icon + label items and >=44pt/48dp hit targets.",
+      "summary_zh": "贴合底部安全区的全宽标签栏，提供图标与短标签及 >=44pt/48dp 触控热区。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone"
+      ],
+      "probe_kind": "tab_switch"
+    },
+    {
+      "category": "navigation",
+      "family": "Navigation / Bottom Tab Bar",
+      "family_zh": "移动导航 / 底部标签栏",
+      "slug": "mobile:nav-tab-bar-glass-pill",
+      "api": "bloodlineui.mobile.tab_bar_glass_pill",
+      "title_en": "Floating glass pill tab bar",
+      "title_zh": "悬浮玻璃胶囊标签栏",
+      "summary_en": "Detached floating pill dock using QUAD_GLASS optics (opaque solid in WCAG AAA) hovering above scrollable content.",
+      "summary_zh": "悬浮于滚动内容之上的胶囊标签坞，采用移动端 QUAD_GLASS 光学并在 AAA 下降级为实体面。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "tab_switch"
+    },
+    {
+      "category": "navigation",
+      "family": "Navigation / Bottom Tab Bar",
+      "family_zh": "移动导航 / 底部标签栏",
+      "slug": "mobile:nav-tab-bar-badged",
+      "api": "bloodlineui.mobile.tab_bar_badged",
+      "title_en": "Badged destination tab bar",
+      "title_zh": "带徽标计数标签栏",
+      "summary_en": "Bottom navigation pairing unread numeric counters and subtle status dots per destination without shifting icon baselines.",
+      "summary_zh": "为各导航目的地附加未读数字徽标与状态红点，同时保持图标基线稳定不偏移。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone"
+      ],
+      "probe_kind": "tab_switch"
+    },
+    {
+      "category": "navigation",
+      "family": "Navigation / Bottom Tab Bar",
+      "family_zh": "移动导航 / 底部标签栏",
+      "slug": "mobile:nav-tab-bar-center-action",
+      "api": "bloodlineui.mobile.tab_bar_center_action",
+      "title_en": "Center-action creation tab bar",
+      "title_zh": "居中创作按钮标签栏",
+      "summary_en": "Four primary destinations flanking an elevated center creation button for capture, compose, or scan workflows.",
+      "summary_zh": "四项主导航分列两侧、中央嵌入高对比主创作按钮，适用于拍摄、发布或扫码入口。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone"
+      ],
+      "probe_kind": "tab_switch"
+    },
+    {
+      "category": "navigation",
+      "family": "Navigation / Top Navigation & Large Title",
+      "family_zh": "移动导航 / 顶部导航与大标题",
+      "slug": "mobile:nav-top-standard",
+      "api": "bloodlineui.mobile.top_nav_standard",
+      "title_en": "Adaptive top navigation bar",
+      "title_zh": "平台自适应顶栏",
+      "summary_en": "Compact top bar adapting title alignment (iOS centered vs Android start-aligned), leading back slot, and trailing actions.",
+      "summary_zh": "自动适配平台标题对齐（iOS 居中 / Android 起始对齐）、返回槽位与右侧快捷操作。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "nav_action"
+    },
+    {
+      "category": "navigation",
+      "family": "Navigation / Top Navigation & Large Title",
+      "family_zh": "移动导航 / 顶部导航与大标题",
+      "slug": "mobile:nav-top-large-title",
+      "api": "bloodlineui.mobile.top_nav_large_title",
+      "title_en": "Collapsible large title header",
+      "title_zh": "可折叠大标题顶栏",
+      "summary_en": "Prominent display header that collapses smoothly into a compact pinned bar as the user scrolls down a section.",
+      "summary_zh": "首屏展示大字号分区标题，随列表下滚平滑收拢为紧凑吸顶导航栏。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "nav_action"
+    },
+    {
+      "category": "navigation",
+      "family": "Navigation / Top Navigation & Large Title",
+      "family_zh": "移动导航 / 顶部导航与大标题",
+      "slug": "mobile:nav-top-search",
+      "api": "bloodlineui.mobile.top_nav_search",
+      "title_en": "Search-integrated navigation bar",
+      "title_zh": "集成搜索框顶栏",
+      "summary_en": "Top navigation bar pairing title and filter action with an inline touch search input and quick clear control.",
+      "summary_zh": "在顶栏内置触控搜索框、清除按钮与筛选入口，适合高频检索型主页面。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "search_filter"
+    },
+    {
+      "category": "navigation",
+      "family": "Navigation / Top Navigation & Large Title",
+      "family_zh": "移动导航 / 顶部导航与大标题",
+      "slug": "mobile:nav-top-segmented",
+      "api": "bloodlineui.mobile.top_nav_segmented",
+      "title_en": "Segmented scope header",
+      "title_zh": "分段视图切换顶栏",
+      "summary_en": "Top header embedding a tactile segmented pill switcher to toggle between peer modes within the same screen.",
+      "summary_zh": "顶栏内置触控分段切换胶囊，用于在同一页面内即时切换并列视图模式。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "tab_switch"
+    },
+    {
+      "category": "navigation",
+      "family": "Navigation / Navigation Stack & Back",
+      "family_zh": "移动导航 / 推入导航栈与返回",
+      "slug": "mobile:nav-stack-push",
+      "api": "bloodlineui.mobile.nav_stack_push",
+      "title_en": "Hierarchical push stack",
+      "title_zh": "层级推入导航栈",
+      "summary_en": "Multi-level drill-down stack backed by NavStackState with breadcrumb depth indicator, back pop, and pop-to-root.",
+      "summary_zh": "基于 NavStackState 驱动的多级推入与逐级返回栈，提供深度指示与一键回根页。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "nav_stack"
+    },
+    {
+      "category": "navigation",
+      "family": "Navigation / Navigation Stack & Back",
+      "family_zh": "移动导航 / 推入导航栈与返回",
+      "slug": "mobile:nav-stack-swipe-back",
+      "api": "bloodlineui.mobile.nav_stack_swipe_back",
+      "title_en": "Interactive edge swipe-back",
+      "title_zh": "左缘侧滑交互返回",
+      "summary_en": "iOS-style leading-edge swipe transition exposing the underlying screen with continuous horizontal translation and commit threshold.",
+      "summary_zh": "iOS 风格边缘侧滑返回，实时露出下层页面并依据拖动进度决定提交返回或回弹。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "nav_stack"
+    },
+    {
+      "category": "navigation",
+      "family": "Navigation / Navigation Stack & Back",
+      "family_zh": "移动导航 / 推入导航栈与返回",
+      "slug": "mobile:nav-stack-predictive-back",
+      "api": "bloodlineui.mobile.nav_stack_predictive_back",
+      "title_en": "Predictive back preview card",
+      "title_zh": "预测性返回缩放预览",
+      "summary_en": "Android 14+ predictive back preview shrinking the active surface toward 0.90 scale with directional edge chevron and cancel/commit states.",
+      "summary_zh": "Android 预测性返回手势预览，随进度将当前页平滑缩放至 0.90 倍并展示边缘返回指示。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "nav_stack"
+    },
+    {
+      "category": "navigation",
+      "family": "Navigation / Navigation Stack & Back",
+      "family_zh": "移动导航 / 推入导航栈与返回",
+      "slug": "mobile:nav-stack-nested-flow",
+      "api": "bloodlineui.mobile.nav_stack_nested_flow",
+      "title_en": "Scoped modal flow stack",
+      "title_zh": "独立子流程导航栈",
+      "summary_en": "Contained multi-step sub-flow with independent step stack, cancel guard, and direct exit without disturbing root tabs.",
+      "summary_zh": "独立于主标签页的多步子流程导航栈，支持步进推进、取消确认与完成后退出。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "nav_stack"
+    },
+    {
+      "category": "navigation",
+      "family": "Navigation / Top Scrollable Tabs",
+      "family_zh": "移动导航 / 顶部滑动页签",
+      "slug": "mobile:nav-top-tabs-underline",
+      "api": "bloodlineui.mobile.top_tabs_underline",
+      "title_en": "Underline indicator tabs",
+      "title_zh": "下划线指示滑动页签",
+      "summary_en": "Horizontal scrollable category strip with active accent underline indicator and comfortable touch padding.",
+      "summary_zh": "带强调色底部滑块指示的横向分类页签条，适用于多频道内容快速切换。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "tab_switch"
+    },
+    {
+      "category": "navigation",
+      "family": "Navigation / Top Scrollable Tabs",
+      "family_zh": "移动导航 / 顶部滑动页签",
+      "slug": "mobile:nav-top-tabs-pills",
+      "api": "bloodlineui.mobile.top_tabs_pills",
+      "title_en": "Scrollable pill tabs",
+      "title_zh": "胶囊式分段页签条",
+      "summary_en": "High-contrast pill chips arranged in a horizontal strip for toggling sub-feeds or time windows by thumb.",
+      "summary_zh": "高对比度胶囊按钮组成的横向切换条，适合拇指单手切换子频道或时间范围。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "tab_switch"
+    },
+    {
+      "category": "navigation",
+      "family": "Navigation / Top Scrollable Tabs",
+      "family_zh": "移动导航 / 顶部滑动页签",
+      "slug": "mobile:nav-top-tabs-icon-strip",
+      "api": "bloodlineui.mobile.top_tabs_icon_strip",
+      "title_en": "Icon-and-label category strip",
+      "title_zh": "图文双层频道页签条",
+      "summary_en": "Stacked icon-over-label top tabs ideal for travel, commerce, and media categories needing fast visual recognition.",
+      "summary_zh": "上图标下文字的双层横向频道条，便于出行、电商与媒体类目一眼识别。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "tab_switch"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Touch Controls",
+      "family_zh": "触控表单 / 基础触控控件",
+      "slug": "mobile:form-touch-switches",
+      "api": "bloodlineui.mobile.touch_controls_switches",
+      "title_en": "Touch switches & toggles",
+      "title_zh": "触控开关与即时切换",
+      "summary_en": "Full-row toggle items with >=44pt/48dp hit targets, platform switch geometry, descriptive subtitles, and haptic intents.",
+      "summary_zh": "整行可点击的开关设置项，满足 >=44pt/48dp 触控热区、平台开关形态与触觉反馈意图。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "touch_control"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Touch Controls",
+      "family_zh": "触控表单 / 基础触控控件",
+      "slug": "mobile:form-touch-radios",
+      "api": "bloodlineui.mobile.touch_controls_radios",
+      "title_en": "Touch radios & checklists",
+      "title_zh": "单选与多选触控清单",
+      "summary_en": "Single-choice radio cards and multi-choice touch checkboxes with generous vertical spacing to prevent thumb mis-taps.",
+      "summary_zh": "宽行距单选卡片与多选复选框列表，避免拇指操作误触并提供清晰选中态。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "touch_control"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Touch Controls",
+      "family_zh": "触控表单 / 基础触控控件",
+      "slug": "mobile:form-touch-sliders",
+      "api": "bloodlineui.mobile.touch_controls_sliders",
+      "title_en": "Continuous & stepped sliders",
+      "title_zh": "连续与分段触控滑块",
+      "summary_en": "Thick touch-friendly slider tracks with oversized thumb handles, live numeric readouts, and quick preset taps.",
+      "summary_zh": "加粗滑轨与大尺寸拇指手柄，配实时数值显示及快捷刻度点选，适合音量与亮度调节。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "touch_control"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Touch Controls",
+      "family_zh": "触控表单 / 基础触控控件",
+      "slug": "mobile:form-touch-chips",
+      "api": "bloodlineui.mobile.touch_controls_chips",
+      "title_en": "Selectable & removable chips",
+      "title_zh": "可选与可移除标签胶囊",
+      "summary_en": "Wrapping multi-select preference chips and input tag pills with clear active checkmarks and delete targets.",
+      "summary_zh": "支持自动换行的多选偏好胶囊与可移除标签组，选中态带勾选图标与独立删除热区。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "touch_control"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Grouped Form & Validation",
+      "family_zh": "触控表单 / 分组表单与校验",
+      "slug": "mobile:form-grouped",
+      "api": "bloodlineui.mobile.mobile_form_grouped",
+      "title_en": "Inset grouped mobile form",
+      "title_zh": "内嵌分组移动表单",
+      "summary_en": "Sectioned card form grouping related fields with clear section headers, field labels, and sticky submit CTA.",
+      "summary_zh": "按主题分组的圆角卡片表单，配备分区标题、清晰标签与底部主提交按钮。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "form_validate"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Grouped Form & Validation",
+      "family_zh": "触控表单 / 分组表单与校验",
+      "slug": "mobile:form-inline-errors",
+      "api": "bloodlineui.mobile.mobile_form_inline_errors",
+      "title_en": "Live inline validation form",
+      "title_zh": "即时行内校验表单",
+      "summary_en": "Real-time field validation displaying inline error messages, error summary banner, and non-color icon cues.",
+      "summary_zh": "实时校验字段并展示行内错误说明、顶部摘要提示与图标状态，不单纯依赖颜色区分。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "form_validate"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Grouped Form & Validation",
+      "family_zh": "触控表单 / 分组表单与校验",
+      "slug": "mobile:form-wizard-steps",
+      "api": "bloodlineui.mobile.mobile_form_wizard_steps",
+      "title_en": "Multi-step onboarding wizard",
+      "title_zh": "分步引导表单向导",
+      "summary_en": "Step-by-step mobile form with top progress bar, back/next thumb controls, and final confirmation review.",
+      "summary_zh": "带顶部进度条与底部上一步/下一步拇指按钮的分步表单，降低长表单单屏认知负担。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "form_validate"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Grouped Form & Validation",
+      "family_zh": "触控表单 / 分组表单与校验",
+      "slug": "mobile:form-profile-edit",
+      "api": "bloodlineui.mobile.mobile_form_profile_edit",
+      "title_en": "Profile & avatar editor form",
+      "title_zh": "个人资料与头像编辑",
+      "summary_en": "Account editing layout combining avatar picker header, bio counter, visibility toggle, and unsaved-changes guard.",
+      "summary_zh": "组合头像更换区、简介字数计数、可见性开关与未保存变更提醒的账号资料表单。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "form_validate"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / IME Docked Composer",
+      "family_zh": "触控表单 / IME 底部输入栏",
+      "slug": "mobile:form-ime-chat",
+      "api": "bloodlineui.mobile.ime_bar_chat",
+      "title_en": "IME-docked chat composer",
+      "title_zh": "键盘联动聊天输入栏",
+      "summary_en": "Bottom message bar that lifts cleanly above MobileEnv.ime_bottom with attachment button, growing input, and send CTA.",
+      "summary_zh": "随 MobileEnv.ime_bottom 自动顶起的聊天输入条，含附件按钮、文本槽与发送按钮。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "ime_input"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / IME Docked Composer",
+      "family_zh": "触控表单 / IME 底部输入栏",
+      "slug": "mobile:form-ime-comment",
+      "api": "bloodlineui.mobile.ime_bar_comment",
+      "title_en": "Reply-context comment bar",
+      "title_zh": "带回复上下文评论栏",
+      "summary_en": "IME-docked comment input with dismissible replying-to banner, mention shortcut, and character count.",
+      "summary_zh": "贴合软键盘顶部的评论输入栏，展示正在回复对象提示条、@提及快捷项与字数限制。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "ime_input"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / IME Docked Composer",
+      "family_zh": "触控表单 / IME 底部输入栏",
+      "slug": "mobile:form-ime-quick-note",
+      "api": "bloodlineui.mobile.ime_bar_quick_note",
+      "title_en": "Quick-capture note dock",
+      "title_zh": "快捷速记键盘工具坞",
+      "summary_en": "Keyboard-accessory toolbar pairing checklist, tag, and priority pills directly above the raised IME.",
+      "summary_zh": "附着于软键盘上方的速记工具栏，单手可点选清单、标签与优先级胶囊。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "ime_input"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / IME Docked Composer",
+      "family_zh": "触控表单 / IME 底部输入栏",
+      "slug": "mobile:form-ime-otp-code",
+      "api": "bloodlineui.mobile.ime_bar_otp_code",
+      "title_en": "6-digit OTP verification pad",
+      "title_zh": "6 位短信验证码大格输入",
+      "summary_en": "Six oversized verification cells with active focus ring, paste/autofill hint, resend cooldown, and numeric keypad dock.",
+      "summary_zh": "六个大尺寸验证码方格，带当前焦点高亮、自动填充提示与重发倒计时。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "ime_input"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Pickers & Steppers",
+      "family_zh": "触控表单 / 选择器与步进器",
+      "slug": "mobile:form-picker-wheel-date",
+      "api": "bloodlineui.mobile.picker_wheel_date",
+      "title_en": "Date wheel & month picker",
+      "title_zh": "滚轮与日历日期选择",
+      "summary_en": "Touch-sized year/month/day selector with leap-year validation via bloodlineui.core calendar math and quick today button.",
+      "summary_zh": "基于核心日历算法的触控年月日选择器，支持闰年校验与一键回到今天。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "picker_step"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Pickers & Steppers",
+      "family_zh": "触控表单 / 选择器与步进器",
+      "slug": "mobile:form-picker-time-slots",
+      "api": "bloodlineui.mobile.picker_time_slots",
+      "title_en": "Appointment time-slot grid",
+      "title_zh": "预约时段网格选择",
+      "summary_en": "Three-column touch grid of available and sold-out time slots grouped by morning, afternoon, and evening.",
+      "summary_zh": "按上午、下午、晚间分组的三列触控时段网格，明确区分可选、已选与已满状态。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "picker_step"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Pickers & Steppers",
+      "family_zh": "触控表单 / 选择器与步进器",
+      "slug": "mobile:form-picker-stepper-cart",
+      "api": "bloodlineui.mobile.picker_stepper_cart",
+      "title_en": "Quantity & guest steppers",
+      "title_zh": "数量与人数触控步进器",
+      "summary_en": "Large minus/plus touch steppers enforcing min/max bounds with live subtotal updates for carts and bookings.",
+      "summary_zh": "大热区加减步进控件，严格约束上下限并联动汇总金额，适合购物车与同行人数选择。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "picker_step"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Pickers & Steppers",
+      "family_zh": "触控表单 / 选择器与步进器",
+      "slug": "mobile:form-picker-color-swatches",
+      "api": "bloodlineui.mobile.picker_color_swatches",
+      "title_en": "Accessible swatch & accent picker",
+      "title_zh": "主题色卡触控选择器",
+      "summary_en": "Touch-sized color swatch palette with active ring indicator, hex readout, and live contrast badge.",
+      "summary_zh": "触控友好色块网格，配选中外环、十六进制色值与实时对比度达标徽标。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "picker_step"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Mobile Search & Filter",
+      "family_zh": "触控表单 / 移动搜索与筛选",
+      "slug": "mobile:form-search-suggestions",
+      "api": "bloodlineui.mobile.mobile_search_suggestions",
+      "title_en": "Recent & suggested search",
+      "title_zh": "历史记录与联想搜索页",
+      "summary_en": "Full-screen mobile search header with cancel action, clearable recent queries, and instant suggestion rows.",
+      "summary_zh": "移动全屏搜索页，内置取消返回、可清空搜索历史与即时联想词建议行。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "search_filter"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Mobile Search & Filter",
+      "family_zh": "触控表单 / 移动搜索与筛选",
+      "slug": "mobile:form-search-filter-chips",
+      "api": "bloodlineui.mobile.mobile_search_filter_chips",
+      "title_en": "Search bar with filter chips",
+      "title_zh": "搜索栏与横向筛选胶囊",
+      "summary_en": "Search field paired with horizontally scrolling sort/filter pills, active count badge, and one-tap reset.",
+      "summary_zh": "搜索框下方紧接横向排序与条件筛选胶囊条，展示已启用条件数并支持一键重置。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "search_filter"
+    },
+    {
+      "category": "forms",
+      "family": "Forms / Mobile Search & Filter",
+      "family_zh": "触控表单 / 移动搜索与筛选",
+      "slug": "mobile:form-search-scoped-results",
+      "api": "bloodlineui.mobile.mobile_search_scoped_results",
+      "title_en": "Scoped search result tabs",
+      "title_zh": "分范围搜索结果切换",
+      "summary_en": "Search results segmented by entity scope (All, People, Files, Messages) with match count pills and quick open rows.",
+      "summary_zh": "按全部、联系人、文件与消息分范围过滤搜索结果，展示命中计数与直达条目。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "search_filter"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Grouped Settings & Lists",
+      "family_zh": "列表与媒体 / 分组设置与列表",
+      "slug": "mobile:col-list-inset-grouped",
+      "api": "bloodlineui.mobile.list_inset_grouped",
+      "title_en": "Inset grouped settings list",
+      "title_zh": "内嵌圆角分组设置列表",
+      "summary_en": "Rounded inset sections with section headers, hairline inner dividers, trailing values, and disclosure chevrons.",
+      "summary_zh": "带分区标题、行间细分割线、右侧当前值与跳转箭头的圆角内嵌设置列表。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "list_expand"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Grouped Settings & Lists",
+      "family_zh": "列表与媒体 / 分组设置与列表",
+      "slug": "mobile:col-list-icon-metadata",
+      "api": "bloodlineui.mobile.list_icon_metadata",
+      "title_en": "Rich icon & metadata rows",
+      "title_zh": "图标与元数据详情行",
+      "summary_en": "Multi-line list rows combining tinted icon badges, primary/secondary text hierarchy, status pills, and timestamps.",
+      "summary_zh": "组合着色图标徽章、主副文案层级、状态标签与时间戳的复合信息列表行。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "list_expand"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Grouped Settings & Lists",
+      "family_zh": "列表与媒体 / 分组设置与列表",
+      "slug": "mobile:col-list-expandable-sections",
+      "api": "bloodlineui.mobile.list_expandable_sections",
+      "title_en": "Collapsible section accordion",
+      "title_zh": "可折叠分组手风琴列表",
+      "summary_en": "Touch-sized collapsible headers expanding nested detail rows without navigating away from the current screen.",
+      "summary_zh": "点击大热区表头即可就地展开或收起子条目，适合 FAQ、权限分组与账单明细。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "list_expand"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Grouped Settings & Lists",
+      "family_zh": "列表与媒体 / 分组设置与列表",
+      "slug": "mobile:col-list-indexed-contacts",
+      "api": "bloodlineui.mobile.list_indexed_contacts",
+      "title_en": "Section-indexed directory list",
+      "title_zh": "字母索引通讯录列表",
+      "summary_en": "Alphabetically grouped avatar rows paired with a quick-jump side index strip for fast thumb scrubbing.",
+      "summary_zh": "按首字母分组的头像联系人列表，右侧附快速字母跳转索引条便于单手定位。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "list_expand"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Swipe Actions & Multi-Select",
+      "family_zh": "列表与媒体 / 滑动操作与多选",
+      "slug": "mobile:col-list-swipe-actions",
+      "api": "bloodlineui.mobile.list_swipe_actions",
+      "title_en": "Leading & trailing swipe row",
+      "title_zh": "双向滑动操作列表行",
+      "summary_en": "Swipeable rows powered by SwipeActionState revealing leading pin/read and trailing flag/mute actions with snap reset.",
+      "summary_zh": "基于 SwipeActionState 驱动的双向滑动行，右滑置顶/标已读、左滑标星/静音并支持自动回弹。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "swipe_action"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Swipe Actions & Multi-Select",
+      "family_zh": "列表与媒体 / 滑动操作与多选",
+      "slug": "mobile:col-list-swipe-archive-delete",
+      "api": "bloodlineui.mobile.list_swipe_archive_delete",
+      "title_en": "Archive & destructive swipe",
+      "title_zh": "左滑归档与删除操作",
+      "summary_en": "Inbox-style trailing swipe tray pairing non-destructive Archive with Danger-toned Delete and undo hook.",
+      "summary_zh": "收件箱风格左滑操作抽屉，并排提供归档与危险态删除按钮并衔接撤销回调。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "swipe_action"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Swipe Actions & Multi-Select",
+      "family_zh": "列表与媒体 / 滑动操作与多选",
+      "slug": "mobile:col-list-multi-select-toolbar",
+      "api": "bloodlineui.mobile.list_multi_select_toolbar",
+      "title_en": "Multi-select batch edit mode",
+      "title_zh": "多选编辑与底部批量条",
+      "summary_en": "Edit-mode checklist revealing leading selection circles, selected count header, and bottom batch action toolbar.",
+      "summary_zh": "进入编辑模式后显示行首勾选圆圈、顶部已选计数与底部批量移动/分享/删除栏。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "touch_control"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Swipe Actions & Multi-Select",
+      "family_zh": "列表与媒体 / 滑动操作与多选",
+      "slug": "mobile:col-list-reorder-handles",
+      "api": "bloodlineui.mobile.list_reorder_handles",
+      "title_en": "Touch reorderable queue",
+      "title_zh": "触控拖拽排序列表",
+      "summary_en": "Priority list with dedicated trailing drag/move-up/move-down touch handles backed by core reorder_vec.",
+      "summary_zh": "带独立排序手柄与上移/下移热区的优先级列表，底层复用 core reorder_vec 保持顺序稳定。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "list_expand"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Pull-to-Refresh & Infinite Feed",
+      "family_zh": "列表与媒体 / 下拉刷新与分页流",
+      "slug": "mobile:col-feed-pull-refresh",
+      "api": "bloodlineui.mobile.feed_pull_refresh",
+      "title_en": "Pull-to-refresh activity feed",
+      "title_zh": "下拉刷新动态流",
+      "summary_en": "Feed header driven by PullRefreshState showing Idle, Pulling progress arc, Armed cue, and active Refreshing spinner.",
+      "summary_zh": "由 PullRefreshState 驱动的下拉刷新指示器，清晰呈现下拉进度、松手即刷与刷新加载态。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "pull_refresh"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Pull-to-Refresh & Infinite Feed",
+      "family_zh": "列表与媒体 / 下拉刷新与分页流",
+      "slug": "mobile:col-feed-load-more",
+      "api": "bloodlineui.mobile.feed_load_more",
+      "title_en": "Paginated load-more stream",
+      "title_zh": "分页加载与触底提示流",
+      "summary_en": "Incremental feed footer transitioning cleanly between Load More touch button, inline loading spinner, and end-of-list marker.",
+      "summary_zh": "底部在加载更多按钮、行内加载中状态与已加载全部结束标记间清晰切换。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "pull_refresh"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Pull-to-Refresh & Infinite Feed",
+      "family_zh": "列表与媒体 / 下拉刷新与分页流",
+      "slug": "mobile:col-feed-sticky-headers",
+      "api": "bloodlineui.mobile.feed_sticky_headers",
+      "title_en": "Timeline with sticky day headers",
+      "title_zh": "吸顶日期分组时间流",
+      "summary_en": "Chronological feed grouped under pinned date dividers with item counts and quick jump between groups.",
+      "summary_zh": "按日期分组吸顶展示的时间线内容流，附每组条目计数与快速组间切换。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "card_scroll"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Card Feeds & Carousels",
+      "family_zh": "列表与媒体 / 卡片流与轮播",
+      "slug": "mobile:col-cards-horizontal-carousel",
+      "api": "bloodlineui.mobile.cards_horizontal_carousel",
+      "title_en": "Peeking horizontal carousel",
+      "title_zh": "露边横向滑动卡片轮播",
+      "summary_en": "Horizontal card shelf showing the next card peeking at the trailing edge with pager dots and bookmark action.",
+      "summary_zh": "右侧露出下一张卡片边缘以提示可横滑的卡片轮播，配页码指示点与收藏按钮。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "card_scroll"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Card Feeds & Carousels",
+      "family_zh": "列表与媒体 / 卡片流与轮播",
+      "slug": "mobile:col-cards-two-column-grid",
+      "api": "bloodlineui.mobile.cards_two_column_grid",
+      "title_en": "Adaptive 2/3-column card grid",
+      "title_zh": "自适应双列/三列卡片网格",
+      "summary_en": "Two-column grid on Phone expanding automatically to three/four columns on Tablet with uniform media ratios and price/meta tags.",
+      "summary_zh": "手机双列、平板自动扩展为三/四列的商品与内容卡片网格，保持统一封面比例与价格元数据。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "card_scroll"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Card Feeds & Carousels",
+      "family_zh": "列表与媒体 / 卡片流与轮播",
+      "slug": "mobile:col-cards-featured-hero",
+      "api": "bloodlineui.mobile.cards_featured_hero",
+      "title_en": "Editorial featured hero card",
+      "title_zh": "焦点头图与推荐卡片",
+      "summary_en": "High-impact editorial hero card with category tag, high-contrast scrim overlay, and stacked secondary story cards below.",
+      "summary_zh": "顶部焦点大图卡片配高对比遮罩标题，下方衔接次级推荐故事卡片列表。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "card_scroll"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Media Gallery & Pinch Zoom",
+      "family_zh": "列表与媒体 / 媒体画廊与缩放",
+      "slug": "mobile:col-gallery-photo-grid",
+      "api": "bloodlineui.mobile.gallery_photo_grid",
+      "title_en": "Square photo & album grid",
+      "title_zh": "方格相册与多选网格",
+      "summary_en": "Dense edge-to-edge photo thumbnail grid with selection badges, duration pills for clips, and adaptive column count.",
+      "summary_zh": "紧凑方格缩略图相册，支持勾选序号徽章、视频时长标记以及手机/平板自适应列数。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "card_scroll"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Media Gallery & Pinch Zoom",
+      "family_zh": "列表与媒体 / 媒体画廊与缩放",
+      "slug": "mobile:col-gallery-pinch-viewer",
+      "api": "bloodlineui.mobile.gallery_pinch_viewer",
+      "title_en": "Pinch-to-zoom media viewer",
+      "title_zh": "捏合缩放媒体预览器",
+      "summary_en": "Fullscreen dark-backed media lightbox driven by PinchZoomState with zoom HUD percentage, double-tap toggle, and share/info bar.",
+      "summary_zh": "由 PinchZoomState 驱动的全屏媒体查看器，支持缩放倍率 HUD、双击放大还原与底部操作条。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "pinch_zoom"
+    },
+    {
+      "category": "collections",
+      "family": "Collections / Media Gallery & Pinch Zoom",
+      "family_zh": "列表与媒体 / 媒体画廊与缩放",
+      "slug": "mobile:col-gallery-video-reel",
+      "api": "bloodlineui.mobile.gallery_video_reel",
+      "title_en": "Vertical video reel player",
+      "title_zh": "竖屏短视频播放视图",
+      "summary_en": "Full-bleed portrait player with right-edge thumb reaction stack (like/comment/share), scrubber bar, and mute toggle.",
+      "summary_zh": "全屏竖版视频播放壳层，右侧布局点赞/评论/分享拇指操作列，底部含进度条与静音切换。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone"
+      ],
+      "probe_kind": "pinch_zoom"
+    },
+    {
+      "category": "overlays",
+      "family": "Overlays / Detent Bottom Sheets",
+      "family_zh": "浮层与反馈 / 多档位底部抽屉",
+      "slug": "mobile:ovl-sheet-half-full",
+      "api": "bloodlineui.mobile.sheet_detent_half_full",
+      "title_en": "Peek / Half / Full detent sheet",
+      "title_zh": "三档位可拖拽底部抽屉",
+      "summary_en": "Sheet driven by SheetDetentState supporting Peek, Half, and Full resting heights, tactile grab handle, and tap/drag detent transitions.",
+      "summary_zh": "由 SheetDetentState 驱动的 Peek/Half/Full 三档底部抽屉，配顶栏拖柄与档位切换。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "sheet_detent"
+    },
+    {
+      "category": "overlays",
+      "family": "Overlays / Detent Bottom Sheets",
+      "family_zh": "浮层与反馈 / 多档位底部抽屉",
+      "slug": "mobile:ovl-sheet-scrollable",
+      "api": "bloodlineui.mobile.sheet_detent_scrollable",
+      "title_en": "Scrollable content bottom sheet",
+      "title_zh": "可滚动内容底部抽屉",
+      "summary_en": "Bottom sheet with pinned title header, independently scrollable list body, and safe-area-aware primary footer button.",
+      "summary_zh": "顶部固定标题栏、中部独立滚动列表区与底部安全区主按钮组成的长内容抽屉。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "sheet_detent"
+    },
+    {
+      "category": "overlays",
+      "family": "Overlays / Detent Bottom Sheets",
+      "family_zh": "浮层与反馈 / 多档位底部抽屉",
+      "slug": "mobile:ovl-sheet-filter",
+      "api": "bloodlineui.mobile.sheet_detent_filter",
+      "title_en": "Faceted filter bottom sheet",
+      "title_zh": "多维筛选条件抽屉",
+      "summary_en": "Bottom sheet organizing sort order, price range, and tag chips with live result count on the sticky Apply button.",
+      "summary_zh": "收纳排序、区间滑块与标签筛选的底部抽屉，底部应用按钮实时显示匹配结果数。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "sheet_detent"
+    },
+    {
+      "category": "overlays",
+      "family": "Overlays / Detent Bottom Sheets",
+      "family_zh": "浮层与反馈 / 多档位底部抽屉",
+      "slug": "mobile:ovl-sheet-share",
+      "api": "bloodlineui.mobile.sheet_detent_share",
+      "title_en": "Quick share & contact sheet",
+      "title_zh": "快捷分享与联系人抽屉",
+      "summary_en": "Share tray combining link preview card, horizontal recent-contact avatars, and copy/export action rows.",
+      "summary_zh": "组合链接预览卡片、横向常用联系人头像与复制/导出快捷行的系统级分享抽屉。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "sheet_detent"
+    },
+    {
+      "category": "overlays",
+      "family": "Overlays / Action Sheets & System Alerts",
+      "family_zh": "浮层与反馈 / 操作表与系统弹窗",
+      "slug": "mobile:ovl-action-sheet",
+      "api": "bloodlineui.mobile.action_sheet_ios_android",
+      "title_en": "Platform-adaptive action sheet",
+      "title_zh": "平台自适应底部操作表",
+      "summary_en": "Renders an iOS detached Cancel-card action sheet on iOS and a Material bottom action list with leading icons on Android.",
+      "summary_zh": "iOS 端呈现分离取消卡操作表，Android 端呈现带行首图标的 Material 底部动作列表。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "alert_action"
+    },
+    {
+      "category": "overlays",
+      "family": "Overlays / Action Sheets & System Alerts",
+      "family_zh": "浮层与反馈 / 操作表与系统弹窗",
+      "slug": "mobile:ovl-alert-destructive",
+      "api": "bloodlineui.mobile.alert_confirm_destructive",
+      "title_en": "Destructive confirmation alert",
+      "title_zh": "危险操作确认弹窗",
+      "summary_en": "Single-layer centered alert stating concrete impact before irreversible deletion, with distinct safe cancel and danger confirm actions.",
+      "summary_zh": "单层居中弹窗明确说明不可逆操作后果，清晰区分安全取消与危险确认按钮。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "alert_action"
+    },
+    {
+      "category": "overlays",
+      "family": "Overlays / Action Sheets & System Alerts",
+      "family_zh": "浮层与反馈 / 操作表与系统弹窗",
+      "slug": "mobile:ovl-alert-permission",
+      "api": "bloodlineui.mobile.alert_permission_prompt",
+      "title_en": "Pre-permission rationale dialog",
+      "title_zh": "系统权限前置说明弹窗",
+      "summary_en": "Calm explanation card detailing why Camera, Location, or Notifications is needed with Allow Once, While Using, and Not Now options.",
+      "summary_zh": "在触发系统权限前解释相机、定位或通知用途，提供仅本次、使用时允许与暂不开启选项。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "alert_action"
+    },
+    {
+      "category": "overlays",
+      "family": "Overlays / Action Sheets & System Alerts",
+      "family_zh": "浮层与反馈 / 操作表与系统弹窗",
+      "slug": "mobile:ovl-alert-biometric",
+      "api": "bloodlineui.mobile.alert_biometric_prompt",
+      "title_en": "Biometric verification prompt",
+      "title_zh": "生物识别验证浮层",
+      "summary_en": "Face/Fingerprint confirmation surface emitting a host auth intent with explicit passcode fallback and failed-attempt state.",
+      "summary_zh": "面容/指纹身份核验浮层，向宿主回传认证意图并提供密码回退与重试反馈。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "alert_action"
+    },
+    {
+      "category": "overlays",
+      "family": "Overlays / Non-blocking Snackbars & Banners",
+      "family_zh": "浮层与反馈 / 非阻塞提示与横幅",
+      "slug": "mobile:ovl-snackbar-undo",
+      "api": "bloodlineui.mobile.snackbar_undo",
+      "title_en": "Actionable undo snackbar",
+      "title_zh": "可撤销底部轻提示条",
+      "summary_en": "Non-blocking floating snackbar docked above tab bar or safe area with high-contrast Undo button and dismiss timer.",
+      "summary_zh": "停靠在底栏或安全区上方的非阻塞提示条，内置高对比撤销按钮与倒计时。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "snackbar"
+    },
+    {
+      "category": "overlays",
+      "family": "Overlays / Non-blocking Snackbars & Banners",
+      "family_zh": "浮层与反馈 / 非阻塞提示与横幅",
+      "slug": "mobile:ovl-banner-offline",
+      "api": "bloodlineui.mobile.banner_offline_sync",
+      "title_en": "Persistent offline sync banner",
+      "title_zh": "离线与待同步状态横幅",
+      "summary_en": "Top non-modal status banner showing offline queue count and manual Retry action without interrupting reading.",
+      "summary_zh": "顶部常驻非模态横幅，显示离线待同步条数并提供手动重试入口，不打断浏览。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "snackbar"
+    },
+    {
+      "category": "overlays",
+      "family": "Overlays / Non-blocking Snackbars & Banners",
+      "family_zh": "浮层与反馈 / 非阻塞提示与横幅",
+      "slug": "mobile:ovl-toast-pill-hud",
+      "api": "bloodlineui.mobile.toast_pill_hud",
+      "title_en": "Compact top status pill HUD",
+      "title_zh": "顶部胶囊状态轻浮窗",
+      "summary_en": "Brief pill-shaped top notification (Copied, Saved, Muted) using QUAD_GLASS styling below the status bar safe area.",
+      "summary_zh": "位于状态栏安全区下方的胶囊式瞬时提示（已复制、已收藏、已静音），不遮挡主内容。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "snackbar"
+    },
+    {
+      "category": "overlays",
+      "family": "Overlays / Empty, Skeleton & Recovery",
+      "family_zh": "浮层与反馈 / 空态骨架与恢复",
+      "slug": "mobile:ovl-empty-cta",
+      "api": "bloodlineui.mobile.mobile_empty_cta",
+      "title_en": "Actionable empty state card",
+      "title_zh": "带行动引导的空状态页",
+      "summary_en": "Centered mobile empty state with icon medallion, concise explanation, primary creation CTA, and secondary import option.",
+      "summary_zh": "居中图标徽章配简明说明、主创建按钮与次要导入入口，消除空白页迷茫感。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "recovery"
+    },
+    {
+      "category": "overlays",
+      "family": "Overlays / Empty, Skeleton & Recovery",
+      "family_zh": "浮层与反馈 / 空态骨架与恢复",
+      "slug": "mobile:ovl-skeleton-feed",
+      "api": "bloodlineui.mobile.mobile_skeleton_feed",
+      "title_en": "Structured feed skeleton",
+      "title_zh": "结构化列表骨架屏",
+      "summary_en": "Layout-matched placeholder blocks honoring reduced motion so initial loads never jump once data resolves.",
+      "summary_zh": "严格匹配真实卡片骨架占位并遵循减少动效偏好，避免内容加载完成时布局跳动。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "recovery"
+    },
+    {
+      "category": "overlays",
+      "family": "Overlays / Empty, Skeleton & Recovery",
+      "family_zh": "浮层与反馈 / 空态骨架与恢复",
+      "slug": "mobile:ovl-error-retry",
+      "api": "bloodlineui.mobile.mobile_error_retry",
+      "title_en": "Network failure recovery view",
+      "title_zh": "网络异常与重试恢复页",
+      "summary_en": "Honest failure recovery screen surfacing error code, last synced timestamp, touch Retry button, and offline cache fallback.",
+      "summary_zh": "如实呈现错误码与上次同步时间，提供大热区重试按钮与查看本地缓存入口。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "recovery"
+    },
+    {
+      "category": "workflows",
+      "family": "Workflows / Messaging & Chat",
+      "family_zh": "典型工作流 / 即时通讯对话",
+      "slug": "mobile:flow-chat-thread",
+      "api": "bloodlineui.mobile.workflow_chat_thread",
+      "title_en": "Direct messaging thread",
+      "title_zh": "即时通讯消息对话流",
+      "summary_en": "Incoming/outgoing bubble timeline with delivery receipts, reaction pills, and an IME-aware bottom composer bar.",
+      "summary_zh": "双向气泡消息流配已读回执、表情回应胶囊以及随软键盘顶起的底部发送栏。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "workflow"
+    },
+    {
+      "category": "workflows",
+      "family": "Workflows / Messaging & Chat",
+      "family_zh": "典型工作流 / 即时通讯对话",
+      "slug": "mobile:flow-chat-inbox",
+      "api": "bloodlineui.mobile.workflow_chat_inbox",
+      "title_en": "Filterable conversation inbox",
+      "title_zh": "可筛选会话收件箱",
+      "summary_en": "Conversation list combining pinned threads, unread pill filters, avatar presence dots, and swipe-to-mute/archive.",
+      "summary_zh": "融合置顶会话、未读筛选胶囊、头像在线点与左滑免打扰/归档的对话列表。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "workflow"
+    },
+    {
+      "category": "workflows",
+      "family": "Workflows / Messaging & Chat",
+      "family_zh": "典型工作流 / 即时通讯对话",
+      "slug": "mobile:flow-chat-attachments",
+      "api": "bloodlineui.mobile.workflow_chat_attachments",
+      "title_en": "Attachment & voice tray",
+      "title_zh": "聊天附件与语音面板",
+      "summary_en": "Expandable composer tray offering Camera, Photo Library, File, Location, and Voice Note cards in thumb reach.",
+      "summary_zh": "底部可展开的多媒体面板，在拇指可达区集中提供相机、相册、文件、定位与语音发送。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "workflow"
+    },
+    {
+      "category": "workflows",
+      "family": "Workflows / Social Feed & Detail",
+      "family_zh": "典型工作流 / 社交信息流",
+      "slug": "mobile:flow-social-stream",
+      "api": "bloodlineui.mobile.workflow_social_stream",
+      "title_en": "Media-rich social feed",
+      "title_zh": "图文社交信息流",
+      "summary_en": "Author header, caption body, media frame, and tactile like/comment/bookmark/share bar with optimistic counters.",
+      "summary_zh": "作者头栏、正文、配图框与点赞/评论/收藏/分享触控互动栏组成的社交动态流。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "workflow"
+    },
+    {
+      "category": "workflows",
+      "family": "Workflows / Social Feed & Detail",
+      "family_zh": "典型工作流 / 社交信息流",
+      "slug": "mobile:flow-social-post-detail",
+      "api": "bloodlineui.mobile.workflow_social_post_detail",
+      "title_en": "Post detail & threaded replies",
+      "title_zh": "帖子详情与嵌套评论",
+      "summary_en": "Expanded post view paired with sort selector, nested reply cards, and pinned bottom comment input.",
+      "summary_zh": "完整帖子正文衔接评论排序、嵌套回复卡片与底部固定评论输入条。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "workflow"
+    },
+    {
+      "category": "workflows",
+      "family": "Workflows / Social Feed & Detail",
+      "family_zh": "典型工作流 / 社交信息流",
+      "slug": "mobile:flow-social-composer",
+      "api": "bloodlineui.mobile.workflow_social_composer",
+      "title_en": "Mobile post composer",
+      "title_zh": "移动端动态发布器",
+      "summary_en": "Focused compose screen with audience pill selector, attachment thumbnails, topic tags, and publish validation.",
+      "summary_zh": "聚焦创作界面，含可见范围胶囊、配图预览缩略条、话题标签与发布按钮校验。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "workflow"
+    },
+    {
+      "category": "workflows",
+      "family": "Workflows / Map, Trip & Booking",
+      "family_zh": "典型工作流 / 地图行程与预订",
+      "slug": "mobile:flow-map-sheet",
+      "api": "bloodlineui.mobile.workflow_map_sheet",
+      "title_en": "Map canvas with detent sheet",
+      "title_zh": "地图画布与三档地点抽屉",
+      "summary_en": "Interactive map surface with floating search pill, recenter FAB, and a Peek/Half/Full draggable place details sheet.",
+      "summary_zh": "地图表面叠加悬浮搜索胶囊、定位按钮与支持三档高度切换的地点详情抽屉。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "workflow"
+    },
+    {
+      "category": "workflows",
+      "family": "Workflows / Map, Trip & Booking",
+      "family_zh": "典型工作流 / 地图行程与预订",
+      "slug": "mobile:flow-trip-itinerary",
+      "api": "bloodlineui.mobile.workflow_trip_itinerary",
+      "title_en": "Transit & itinerary timeline",
+      "title_zh": "实时行程与中转时间线",
+      "summary_en": "Step-by-step route timeline displaying live ETA badges, platform/gate details, transfer warnings, and share-trip CTA.",
+      "summary_zh": "分段展示预计到达时间、站台/登机口信息、换乘提醒与行程分享入口的路线时间线。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "workflow"
+    },
+    {
+      "category": "workflows",
+      "family": "Workflows / Map, Trip & Booking",
+      "family_zh": "典型工作流 / 地图行程与预订",
+      "slug": "mobile:flow-booking-confirm",
+      "api": "bloodlineui.mobile.workflow_booking_confirm",
+      "title_en": "Service & room booking review",
+      "title_zh": "预约与房型确认页",
+      "summary_en": "Booking summary combining date/time selection, guest count stepper, cancellation policy card, and sticky Reserve footer.",
+      "summary_zh": "汇总日期时段、人数步进、退改规则说明与底部固定确认预订栏的完整预约页。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "workflow"
+    },
+    {
+      "category": "workflows",
+      "family": "Workflows / Mobile Checkout & Wallet",
+      "family_zh": "典型工作流 / 移动收银与钱包",
+      "slug": "mobile:flow-checkout-sheet",
+      "api": "bloodlineui.mobile.workflow_checkout_sheet",
+      "title_en": "Express biometric checkout sheet",
+      "title_zh": "快捷收银台确认抽屉",
+      "summary_en": "Bottom payment sheet displaying shipping address row, selected card, itemized total, and biometric Pay button.",
+      "summary_zh": "底部收银抽屉清晰列出收货地址、支付卡、费用明细及生物识别确认支付按钮。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "workflow"
+    },
+    {
+      "category": "workflows",
+      "family": "Workflows / Mobile Checkout & Wallet",
+      "family_zh": "典型工作流 / 移动收银与钱包",
+      "slug": "mobile:flow-wallet-cards",
+      "api": "bloodlineui.mobile.workflow_wallet_cards",
+      "title_en": "Stacked payment cards & passes",
+      "title_zh": "钱包卡包与最近交易",
+      "summary_en": "Selectable card carousel paired with default-card toggle, balance pill, and categorized recent transaction rows.",
+      "summary_zh": "可切换的银行卡/通行证卡堆，配默认卡切换、余额胶囊与分类交易流水列表。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "workflow"
+    },
+    {
+      "category": "workflows",
+      "family": "Workflows / Mobile Checkout & Wallet",
+      "family_zh": "典型工作流 / 移动收银与钱包",
+      "slug": "mobile:flow-order-tracking",
+      "api": "bloodlineui.mobile.workflow_order_tracking",
+      "title_en": "Live delivery & order tracker",
+      "title_zh": "实时履约与配送追踪",
+      "summary_en": "Order status progression bar with courier contact buttons, itemized receipt disclosure, and help shortcut.",
+      "summary_zh": "分段履约进度条配合骑手联系按钮、账单明细展开与快捷客服入口。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "workflow"
+    },
+    {
+      "category": "tablet",
+      "family": "Tablet / Navigation Rail",
+      "family_zh": "平板与折叠屏 / 侧边导航轨",
+      "slug": "mobile:tab-nav-rail",
+      "api": "bloodlineui.mobile.tablet_nav_rail",
+      "title_en": "Compact tablet navigation rail",
+      "title_zh": "紧凑侧边导航轨",
+      "summary_en": "Leading vertical icon rail (>=72pt wide) replacing the phone bottom tab bar on Tablet/Foldable viewports with top FAB slot.",
+      "summary_zh": "在平板与展开折叠屏上替代底栏的侧边竖向图标轨（>=72pt 宽），顶部预留主创作按钮。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "tablet"
+      ],
+      "probe_kind": "tablet_split"
+    },
+    {
+      "category": "tablet",
+      "family": "Tablet / Navigation Rail",
+      "family_zh": "平板与折叠屏 / 侧边导航轨",
+      "slug": "mobile:tab-nav-rail-extended",
+      "api": "bloodlineui.mobile.tablet_nav_rail_extended",
+      "title_en": "Expandable navigation drawer rail",
+      "title_zh": "可展开文字导航侧轨",
+      "summary_en": "Toggleable rail expanding from compact icons to full destination labels and unread counts on wide landscape tablets.",
+      "summary_zh": "支持在紧凑图标态与完整文字标签态间切换的平板导航轨，充分利用横屏宽度。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "tablet"
+      ],
+      "probe_kind": "tablet_split"
+    },
+    {
+      "category": "tablet",
+      "family": "Tablet / Navigation Rail",
+      "family_zh": "平板与折叠屏 / 侧边导航轨",
+      "slug": "mobile:tab-floating-tab-bar",
+      "api": "bloodlineui.mobile.tablet_floating_tab_bar",
+      "title_en": "iPadOS-style top floating pill bar",
+      "title_zh": "平板顶部悬浮胶囊导航栏",
+      "summary_en": "Centered floating destination pill strip at the top of the tablet canvas with sidebar morph toggle for full-width reading.",
+      "summary_zh": "位于平板顶部的居中悬浮胶囊切换栏，支持一键展开为侧栏以兼顾沉浸阅读。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "tablet"
+      ],
+      "probe_kind": "tablet_split"
+    },
+    {
+      "category": "tablet",
+      "family": "Tablet / Master-Detail Two-Column",
+      "family_zh": "平板与折叠屏 / 两栏主从布局",
+      "slug": "mobile:tab-master-detail",
+      "api": "bloodlineui.mobile.tablet_master_detail",
+      "title_en": "Adaptive master-detail split",
+      "title_zh": "自适应主从两栏浏览",
+      "summary_en": "Two-column list + detail workspace driven by compute_tablet_split that automatically collapses to single-column navigation on Phone.",
+      "summary_zh": "由 compute_tablet_split 驱动的主从两栏，在手机端自动降级为单栏推入浏览。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "tablet_split"
+    },
+    {
+      "category": "tablet",
+      "family": "Tablet / Master-Detail Two-Column",
+      "family_zh": "平板与折叠屏 / 两栏主从布局",
+      "slug": "mobile:tab-mail-split",
+      "api": "bloodlineui.mobile.tablet_mail_split",
+      "title_en": "Split inbox & reader pane",
+      "title_zh": "两栏收件箱与阅读面板",
+      "summary_en": "Selectable message list beside a full rich reader pane with reply/archive/flag toolbar actions.",
+      "summary_zh": "左侧消息列表与右侧完整正文阅读面板并列展示，顶栏内置回复、归档与标星动作。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "tablet"
+      ],
+      "probe_kind": "tablet_split"
+    },
+    {
+      "category": "tablet",
+      "family": "Tablet / Master-Detail Two-Column",
+      "family_zh": "平板与折叠屏 / 两栏主从布局",
+      "slug": "mobile:tab-settings-split",
+      "api": "bloodlineui.mobile.tablet_settings_split",
+      "title_en": "Two-column tablet settings",
+      "title_zh": "平板双栏系统设置页",
+      "summary_en": "Left category index paired with inset grouped preference cards on the right, keeping context visible across switches.",
+      "summary_zh": "左侧设置类目索引与右侧分组表单卡片同步呈现，切换分类无需频繁往返。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "tablet"
+      ],
+      "probe_kind": "tablet_split"
+    },
+    {
+      "category": "tablet",
+      "family": "Tablet / Three-Column & Resizable Workspace",
+      "family_zh": "平板与折叠屏 / 三栏与工作区",
+      "slug": "mobile:tab-three-column",
+      "api": "bloodlineui.mobile.tablet_three_column",
+      "title_en": "Three-column landscape workspace",
+      "title_zh": "横屏三栏协作工作区",
+      "summary_en": "Sidebar, item list, and active detail/inspector columns computed via TabletSplitSpec, degrading cleanly to 2 columns in portrait.",
+      "summary_zh": "横屏展开侧栏、列表与详情三栏，竖屏自动按 TabletSplitSpec 优雅退化为两栏。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "tablet"
+      ],
+      "probe_kind": "tablet_split"
+    },
+    {
+      "category": "tablet",
+      "family": "Tablet / Three-Column & Resizable Workspace",
+      "family_zh": "平板与折叠屏 / 三栏与工作区",
+      "slug": "mobile:tab-inspector-split",
+      "api": "bloodlineui.mobile.tablet_inspector_split",
+      "title_en": "Document canvas with toggleable inspector",
+      "title_zh": "带可开关检查器的文档画布",
+      "summary_en": "Primary document viewport flanked by a collapsible trailing property inspector panel with touch controls.",
+      "summary_zh": "主文档视图右侧配可折叠属性检查器面板，便于在平板上就地调整参数而不遮挡画布。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "tablet"
+      ],
+      "probe_kind": "tablet_split"
+    },
+    {
+      "category": "tablet",
+      "family": "Tablet / Three-Column & Resizable Workspace",
+      "family_zh": "平板与折叠屏 / 三栏与工作区",
+      "slug": "mobile:tab-canvas-toolbar",
+      "api": "bloodlineui.mobile.tablet_canvas_toolbar",
+      "title_en": "Floating tool palette canvas",
+      "title_zh": "悬浮工具条创作画布",
+      "summary_en": "Full-bleed tablet canvas with repositionable QUAD_GLASS floating tool dock, zoom indicator, and undo/redo pills.",
+      "summary_zh": "全画幅平板画布配悬浮工具坞、缩放指示与撤销/重做胶囊，适合标注与创意编辑。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "tablet"
+      ],
+      "probe_kind": "tablet_overlay"
+    },
+    {
+      "category": "tablet",
+      "family": "Tablet / Popovers, Centered Sheets & Foldable",
+      "family_zh": "平板与折叠屏 / 浮层弹窗与折叠双态",
+      "slug": "mobile:tab-centered-sheet",
+      "api": "bloodlineui.mobile.tablet_centered_sheet",
+      "title_en": "Adaptive centered form sheet",
+      "title_zh": "平板居中表单卡片浮层",
+      "summary_en": "Promotes a Phone bottom sheet into a bounded centered modal card on Tablet while keeping single-layer overlay discipline.",
+      "summary_zh": "在平板宽屏上将手机底部抽屉自动转为限宽居中卡片浮层，避免过度拉伸。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "tablet_overlay"
+    },
+    {
+      "category": "tablet",
+      "family": "Tablet / Popovers, Centered Sheets & Foldable",
+      "family_zh": "平板与折叠屏 / 浮层弹窗与折叠双态",
+      "slug": "mobile:tab-anchored-popover",
+      "api": "bloodlineui.mobile.tablet_anchored_popover",
+      "title_en": "Source-anchored tablet popover",
+      "title_zh": "控件锚定平板气泡浮层",
+      "summary_en": "Compact floating popover anchored directly near its invoking toolbar control on Tablet instead of dimming the full screen.",
+      "summary_zh": "贴近触发按钮弹出的紧凑气泡浮层，保留周围上下文视野并支持点击外部关闭。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "tablet"
+      ],
+      "probe_kind": "tablet_overlay"
+    },
+    {
+      "category": "tablet",
+      "family": "Tablet / Popovers, Centered Sheets & Foldable",
+      "family_zh": "平板与折叠屏 / 浮层弹窗与折叠双态",
+      "slug": "mobile:tab-foldable-hinge-split",
+      "api": "bloodlineui.mobile.foldable_hinge_split",
+      "title_en": "Foldable unfolded hinge-aware split",
+      "title_zh": "折叠屏展开态折痕避让双屏",
+      "summary_en": "Book-mode foldable layout partitioning media/list and controls cleanly on opposite sides of the center hinge seam.",
+      "summary_zh": "针对折叠屏展开态设计的书本分屏布局，将内容与控制区分置于中央折痕两侧避让。",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "form_factors": [
+        "phone",
+        "tablet"
+      ],
+      "probe_kind": "tablet_split"
+    }
+  ]
+}
