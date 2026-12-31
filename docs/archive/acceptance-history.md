@@ -1,42 +1,7 @@
-# 本地原生与网页双端验收
+# 历史验收记录归档（2026-12-27 — 2026-12-30）
 
-## 双端拆分、桌面重构与全量网页实现验收（2026-12-30，Blood 0.0.26）
-
-在 macOS arm64、Blood 0.0.26（`.blood/toolchains/0.0.26/`）、Homebrew `lld 23.1.8`（`wasm-ld`）与 Playwright Chromium `161.0.8219.4` 上，按 6 个原子提交完成 BloodlineUI 双端拆分与全量落地：
-
-1. **Commit 1（`4bb7f3b`）— 抽离零依赖核心包与桌面重命名**：
-   - 新增 `packages/core`（`bloodlineui.core`，`caps: []`，`deps: []`），抽离主题令牌、10 套色板与纯 WCAG 对比度函数、控件度量与圆角计算、本地化、漫游焦点与几何、表单校验/日历/时间/数值/HSV 颜色、分页/手风琴/表格/Toast/分栏/Diff/Markdown/日志纯逻辑，实测原生与 `wasm32-unknown-unknown` 均可零导入编译（8,019 B）。
-   - 将 `packages/kit` 破坏性重命名为 `packages/desktop`（`bloodlineui.desktop`），将 `gallery` 迁至 `apps/studio_desktop`。
-2. **Commit 2（`013680a`）— 自实现 `web_runtime` 网页运行时与 Playwright 验收基础**：
-   - 在 `packages/web_runtime/` 内自实现 5 个 Blood 包（`web_runtime`、`web_runtime.slots`、`web_runtime.http`、`web_runtime.dev`、`web_runtime.build`，`web_runtime`/`slots` 保持 `caps: []` 与 0 `unsafe`）及无外部依赖的 JS 运行时（`blood-tap.min.js`、`blood-boot.min.js`、`blood-motion.min.js`、`blood-net.min.js`、`serve.mjs` 与 SVG `createElementNS` 支持），在 `packages/web_runtime/NOTICE` 及文件头完整保留 MIT 声明与 `anomalyco/blood-web` 参考提交号 `7455e0ebf55a8fe4691380ed100dc1eef2054687`，零外部包依赖。
-   - 在 `scripts/web_qa/` 隔离安装开发期 Playwright 验收工具（不进入任何 Blood 包或构建产物）。
-3. **Commit 3（`214fe98`）— 桌面组件库全面审计重构与 5 类桌面专属场景**：
-   - 移除 4 项偏网页的桌面设计（`form_otp`、`pagination`、`walkthrough`、`loading_skeleton`，纯算法保留于 `bloodlineui.core`），原位替换为 2 项桌面原生设计（`form_path_picker`、`hud_bezel`）。
-   - 新增第 6 大类 `desktop`（5 类场景、18 项设计：`desktop_chrome.blood`、`desktop_io.blood`、`desktop_inspector.blood`），全部基于 Blood 0.0.26 `pkg.sig` 实存能力，保持 `caps: []` 与无状态绘制；桌面目录更新为 **6 组、39 类场景、136 种设计**。
-4. **Commit 4（`e5e6f5b`）— `packages/web`（`bloodlineui.web`）全量 76 项网页产品设计**：
-   - 从零按网页产品场景实现 App/SaaS（7 类 / 26 项）、Content/Marketing/Docs（8 类 / 28 项）、Commerce/Consumer（6 类 / 22 项），共 **21 类场景、76 种设计**（Tier 0：15 · Tier 1：19 · Tier 2：42），`caps: []`、0 `unsafe`。
-   - `tokens_css.blood` 从 `bloodlineui.core` 确定性生成 `--bl-*` CSS 变量与 4 套风格预设，覆盖 `prefers-color-scheme`、`prefers-contrast`、`forced-colors`、`prefers-reduced-motion` 与高优先级 `prefers-reduced-transparency` 实体降级，100% 逻辑属性支持 RTL。
-5. **Commit 5（`8e85b79`）— `apps/studio_web` 静态站点、42-Island WASM 与 Playwright 全量验收**：
-   - 实现 `studio_web`、`studio_web.wasm`（42 个 Tier 2 孤岛零导入 `wasm32` cdylib，1.40 MB raw / 361 KB gz）与 `studio_web.build`（`web_runtime.build.Site` 生成 154 个 SSG 路由、哈希资源、sitemap、robots 与 manifest），以及 `./start_web.sh`、`scripts/web_catalog.py` 与 `scripts/web_qa/verify_web.mjs`。
-6. **Commit 6 — 重写 `AGENTS.md` 与双端架构/目录/验收文档同步**：
-   - 重写根目录 `AGENTS.md`，明确 `bloodlineui.core` / `bloodlineui.desktop` / `web_runtime` / `bloodlineui.web` 与双端 Studio 边界、原创与依赖守则（MIT `anomalyco/blood-web` 仅限 `packages/web_runtime/`、Playwright 仅限 `scripts/web_qa/`）及双端验证闸门；同步更新 `README.md`、`docs/design.md`、`docs/llms.txt` 与本验收记录。
-
-### 实测结果（双端当前基线，含全量深度审计修复闭环）
-
-| 验证项 | 结果 |
-|---|---|
-| `python3 scripts/catalog.py --check` | 通过（桌面端 **6 组、39 类场景、136 种设计**） |
-| `python3 scripts/web_catalog.py --check` | 通过（网页端 **3 类别、21 类场景、76 种设计**，T0=15 / T1=19 / T2=42） |
-| `python3 scripts/contrast.py` | 10 套调色板 × 33 组（含 `on_accent` / `danger`）= **330 组** WCAG AA/AAA 色对全部通过（真源 `packages/core/theme.blood`） |
-| `blood pkg fetch --offline` | 通过（21 个已锁定验证依赖，离线可复现） |
-| `blood check` & `blood lint` | 全工作区 12 个成员 `ok: check` & **0 lint findings**（清零 `web_runtime` 28 项建议） |
-| Blood 原生无头单测（`blood test --engine native`） | `bloodlineui.core` **7/7**、`bloodlineui.desktop` **104/104**、`studio` **18/18**、`bloodlineui.web` **13/13**、`studio_web` **3/3**、`web_runtime*` **99/99**（合计 **244/244** 通过，0 失败） |
-| 桌面端 `./start.sh --build-only` + 探针 + Metal 截图 | `build/bloodlineui-studio` 构建通过；`scripts/interactions.py` **120 / 120** 通过；`scripts/verify.py` **313 / 313** 张有效 Metal PNG 截图通过，并目视核验 `desk-scrub-matrix`、`desk-menubar`、`desk-floating-palette` |
-| 网页端 JS 运行时单测（`bun`） | `test-v4.mjs` **18/18**、`test-worker.mjs` **4/4**（`.js` + `.min.js`）、`test.mjs`（含 `studio-web.wasm` 与 `apps/studio_web/dist` 不变量）全部通过 |
-| 网页端 `./start_web.sh --build-only` & `--dev` + Playwright 验收 | `studio-web.wasm`（0 imports，384 KB gz）+ 154 个 SSG 路由；`./start_web.sh --dev` 实测 HTTP 200 正常响应并优雅退出；`node scripts/web_qa/verify_web.mjs` **154/154** 路由（含全部 76 个详情页、76 个预览页、`/` 与 `/404.html`，0 嵌套 `<main>`、0 非法 `role="grid"`）严格通过 T0/T1/T2 预算、**22/22** 定向交互回归探针（含 OTP 拒字/重字受控同步、无焦点模态/抽屉/浮层 Popover Escape 关闭、真机 `window.scrollTo` 阅读进度与目录联动、Segmented 方向键、徽标居中/防折行/防拉伸、头像在线点防裁切与 LiquidGlass 顶栏透明度校验）、4 风格/AAA/OS/RTL/ZH/390px 矩阵全绿，12 张 Chromium PNG 完成目视核验 |
-| 外部独立清单消费验证（`/tmp` 隔离目录） | `scripts/manifest.py` 桌面默认清单（13 依赖）与 `--web` 网页清单（4 依赖）在 `BLOOD_PKG_ALLOW_LOCAL=1` 下均通过 `blood pkg lock && blood check` |
-
----
+> 本文档为只读历史流水归档，保留早期的 Blood 0.0.24 / 0.0.25 / 0.0.26 阶段验收与升级实测记录。
+> **当前最新双端验收基线**请查看 [../verification.md](../verification.md)。
 
 ## AI-IDE 级桌面工作流、静谧铬与 Studio 壳层升级验收（2026-12-30，Blood 0.0.26）
 
@@ -229,7 +194,7 @@
 | 原生截图 / 交互探针 | 197/197、34/34 | 197/197、34/34 |
 | Studio 可执行文件（字节） | 1,969,663 | 2,003,567 |
 
-按[布局复验步骤](grid.md)比较目录、85 个设计的亮暗外观、25 张窄窗和 34 个交互结果。另测深色计数器，380、959、960、1440 点的深色批量页，混合 Unicode 输入后换肤，以及高级搜索展开勾选和输入后应用。239 对 PNG 的节点数和状态报告相同，全部存在像素变化。逐图统计任一 RGB 通道不同的像素占比，中位数 1.33%，范围 0.81%–3.97%。差异最大的 380 点队列冲突页仍显示 2/4、重命名后的文件和后续操作。记录表和选中趋势点的差异图主要显示字形边缘，与[官方 Metal 后端](https://github.com/anomalyco/blood/blob/5e39bf1df33b6f948a10ad29dc8060682bf0233d/pkg/ui/mac/metal_mac.m)关闭 CoreGraphics 额外的亚像素量化相符。抽查未见布局偏移，未逐屏人工审阅。52 组对比度通过，浅色最低 4.70∶1，深色最低 5.46∶1。
+按[布局复验步骤](grid-0.0.24.md)比较目录、85 个设计的亮暗外观、25 张窄窗和 34 个交互结果。另测深色计数器，380、959、960、1440 点的深色批量页，混合 Unicode 输入后换肤，以及高级搜索展开勾选和输入后应用。239 对 PNG 的节点数和状态报告相同，全部存在像素变化。逐图统计任一 RGB 通道不同的像素占比，中位数 1.33%，范围 0.81%–3.97%。差异最大的 380 点队列冲突页仍显示 2/4、重命名后的文件和后续操作。记录表和选中趋势点的差异图主要显示字形边缘，与[官方 Metal 后端](https://github.com/anomalyco/blood/blob/5e39bf1df33b6f948a10ad29dc8060682bf0233d/pkg/ui/mac/metal_mac.m)关闭 CoreGraphics 额外的亚像素量化相符。抽查未见布局偏移，未逐屏人工审阅。52 组对比度通过，浅色最低 4.70∶1，深色最低 5.46∶1。
 
 新版 `./start.sh --list-scenes` 从空项目缓存启动，传入旧工具链和外部存储覆盖时仍使用独立目录。显式指定 0.0.25 可执行文件会拒绝启动。离线重启后的深色计数器与新版首次截图逐字节相同。`scripts/before.sh` 以 0.0.24 重建的记录页与历史归档一致。README 独立示例从本地 Git 引用组件包，通过 12 个依赖核验、`load .`、`check`、`lint` 及原生构建。
 
@@ -252,7 +217,7 @@
 
 - [官方 0.0.25 发布页](https://github.com/anomalyco/blood/releases/tag/v0.0.25)的 macOS arm64 压缩包 SHA-256 实测为 `d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566`。用 `blood pkg update --offline` 从已获取的官方标签更新依赖。11 个包均由 `41b020de` 切换到 `427981f4d5a53da52eaa1f70b75170bd23c2de46`，内容哈希、依赖关系、FFI 和回调许可不变。
 - 两版均通过 `check`、`lint`（零提示）、`test --guard`（16/16）和 `./start.sh --list-scenes`。25 类场景、85 个设计的 ID 和顺序一致。两版 Studio 都是 1,969,663 字节，二进制 SHA-256 不同。
-- 按[布局复验步骤](grid.md)分别运行 `verify.py`（197/197）和 `interactions.py`（34/34）。亮暗两套目录与全量设计、25 张 640 点窄窗、所有交互结果均逐对比较。另测深色计数器和 380、959、960、1440 点宽的深色批量页。236 对 PNG 的文件字节和解码像素完全一致，渲染和交互状态输出一致。目视抽查记录表、选中趋势点和 380 点批量页。52 组对比度均通过，浅色最低 4.70∶1，深色最低 5.46∶1。
+- 按[布局复验步骤](grid-0.0.24.md)分别运行 `verify.py`（197/197）和 `interactions.py`（34/34）。亮暗两套目录与全量设计、25 张 640 点窄窗、所有交互结果均逐对比较。另测深色计数器和 380、959、960、1440 点宽的深色批量页。236 对 PNG 的文件字节和解码像素完全一致，渲染和交互状态输出一致。目视抽查记录表、选中趋势点和 380 点批量页。52 组对比度均通过，浅色最低 4.70∶1，深色最低 5.46∶1。
 - 用 `scripts/before.sh` 和 0.0.24 重建 `464f64e` 的记录表，截图与归档一致。两版独立应用都通过本地 Git URI 引用 `8eea19b` 的 `packages/kit`，各自使用对应版本的示例清单和隔离存储。12 个依赖核验、`pkg lock`、`load .`、`check`、`lint` 和 README 示例构建通过，产物均为 1,456,593 字节。
 
 ### 冷检查耗时
