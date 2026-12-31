@@ -69,20 +69,18 @@ priv fn tab_bar_item_button<Msg>(mut v: ui.View<Msg>, item: TabBarItem, active: 
     v.describe_click_label(item.label)
 }
 
-/// Design 1: Full-width bottom destination bar honoring home-indicator safe area.
+/// Design 1: Full-width bottom destination bar.
 pub fn tab_bar_standard<Msg>(mut v: ui.View<Msg>, key: str, items: [TabBarItem], active: u64,
     t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, on_select: (u64) -> Msg) {
     if items.is_empty() { return }
-    let sa = env.safe_area.sanitized()
     let dir = mobile_direction(t)
     let bar_st = mobile_surface_style(mut v, t, .Bar, true)
     v.col(key, ui.Box { w: .Fill, gap: 0.0, style: bar_st }) { mut v =>
-        mobile_divider(mut v, "top-rule", t)
         let tracks: Vec<ui.GridTrack> = []
         for _ in 0..items.len() { tracks.push(.Fr { n: 1.0 }) }
         v.grid("tabs", ui.Box {
             w: .Fill,
-            pad: ui.Insets { top: 4.0, bottom: std.f32.max(4.0, sa.bottom), left: sa.left, right: sa.right, specified: true },
+            pad: ui.Insets.xy(0.0, 4.0),
             style: v.style(ui.Style { direction: dir })
         }, tracks.view_of()) { mut v =>
             for i in 0..items.len() {
@@ -96,7 +94,6 @@ pub fn tab_bar_standard<Msg>(mut v: ui.View<Msg>, key: str, items: [TabBarItem],
 pub fn tab_bar_glass_pill<Msg>(mut v: ui.View<Msg>, key: str, items: [TabBarItem], active: u64,
     t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, on_select: (u64) -> Msg) {
     if items.is_empty() { return }
-    let sa = env.safe_area.sanitized()
     let m = mobile_metrics(t, env, .Sm)
     let dir = mobile_direction(t)
     let is_edit = t.effective_style() == .Editorial
@@ -117,7 +114,7 @@ pub fn tab_bar_glass_pill<Msg>(mut v: ui.View<Msg>, key: str, items: [TabBarItem
     }
     v.row(key, ui.Box {
         w: .Fill, align: .Center, justify: .Center,
-        pad: ui.Insets { top: 6.0, bottom: std.f32.max(10.0, sa.bottom), left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_MD, specified: true }
+        pad: ui.Insets { top: 6.0, bottom: 10.0, left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_MD, specified: true }
     }) { mut v =>
         let tracks: Vec<ui.GridTrack> = []
         for _ in 0..items.len() { tracks.push(.Fr { n: 1.0 }) }
@@ -158,16 +155,14 @@ pub fn tab_bar_glass_pill<Msg>(mut v: ui.View<Msg>, key: str, items: [TabBarItem
 pub fn tab_bar_badged<Msg>(mut v: ui.View<Msg>, key: str, items: [TabBarItem], active: u64,
     t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, on_select: (u64) -> Msg) {
     if items.is_empty() { return }
-    let sa = env.safe_area.sanitized()
     let dir = mobile_direction(t)
     let bar_st = mobile_surface_style(mut v, t, .Bar, true)
     v.col(key, ui.Box { w: .Fill, gap: 0.0, style: bar_st }) { mut v =>
-        mobile_divider(mut v, "top-rule", t)
         let tracks: Vec<ui.GridTrack> = []
         for _ in 0..items.len() { tracks.push(.Fr { n: 1.0 }) }
         v.grid("tabs", ui.Box {
             w: .Fill,
-            pad: ui.Insets { top: 4.0, bottom: std.f32.max(4.0, sa.bottom), left: sa.left, right: sa.right, specified: true },
+            pad: ui.Insets.xy(0.0, 4.0),
             style: v.style(ui.Style { direction: dir })
         }, tracks.view_of()) { mut v =>
             for i in 0..items.len() {
@@ -183,18 +178,16 @@ pub fn tab_bar_center_action<Msg>(mut v: ui.View<Msg>, key: str, items: [TabBarI
     t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
     on_select: (u64) -> Msg, move on_center: Msg) {
     if items.is_empty() { return }
-    let sa = env.safe_area.sanitized()
     let m = mobile_metrics(t, env, .Md)
     let dir = mobile_direction(t)
     let mid = items.len() / 2u64
     let bar_st = mobile_surface_style(mut v, t, .Bar, true)
     v.col(key, ui.Box { w: .Fill, gap: 0.0, style: bar_st }) { mut v =>
-        mobile_divider(mut v, "top-rule", t)
         let tracks: Vec<ui.GridTrack> = []
         for _ in 0..items.len() + 1u64 { tracks.push(.Fr { n: 1.0 }) }
         v.grid("tabs", ui.Box {
             w: .Fill, align: .Center,
-            pad: ui.Insets { top: 4.0, bottom: std.f32.max(6.0, sa.bottom), left: sa.left, right: sa.right, specified: true },
+            pad: ui.Insets { top: 4.0, bottom: 6.0, left: 0.0, right: 0.0, specified: true },
             style: v.style(ui.Style { direction: dir })
         }, tracks.view_of()) { mut v =>
             for i in 0..mid {
@@ -233,11 +226,7 @@ pub struct TopNavSpec {
 
 priv fn top_nav_back_button<Msg>(mut v: ui.View<Msg>, label: str, t: bloodlineui.core.Theme,
     env: bloodlineui.core.MobileEnv, move on_back: Msg) {
-    let glyph: bloodlineui.ui_base.IconGlyph = if is_ios(env) {
-        if t.is_rtl() { .ChevronRight } else { .ChevronLeft }
-    } else {
-        .Back
-    }
+    let glyph = mobile_back_glyph(t, env)
     let back_txt = if label.is_empty() { bloodlineui.core.tr(t, "Back", "返回") } else { label }
     if is_ios(env) && !label.is_empty() {
         touch_button(mut v, "back", label, t, env,
@@ -253,13 +242,12 @@ pub fn top_nav_standard<Msg>(mut v: ui.View<Msg>, key: str, spec: TopNavSpec, ac
     t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
     move on_back: Option<Msg> = .None, on_action: (u64) -> Msg) {
     let m = mobile_metrics(t, env, .Md)
-    let sa = env.safe_area.sanitized()
     let dir = mobile_direction(t)
     let bar_st = mobile_surface_style(mut v, t, .Bar, true)
     v.col(key, ui.Box { w: .Fill, gap: 0.0, style: bar_st }) { mut v =>
         v.row("bar", ui.Box {
             w: .Fill, min_h: m.nav_bar_h, align: .Center, gap: bloodlineui.core.SPACE_SM,
-            pad: ui.Insets { top: std.f32.max(4.0, sa.top * 0.25), bottom: 4.0, left: bloodlineui.core.SPACE_SM, right: bloodlineui.core.SPACE_SM, specified: true },
+            pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 4.0),
             style: v.style(ui.Style { direction: dir })
         }) { mut v =>
             if spec.show_back {
@@ -283,7 +271,6 @@ pub fn top_nav_standard<Msg>(mut v: ui.View<Msg>, key: str, spec: TopNavSpec, ac
                 }
             }
         }
-        mobile_divider(mut v, "rule", t)
     }
 }
 
@@ -496,7 +483,8 @@ pub fn nav_stack_swipe_back<Msg>(mut v: ui.View<Msg>, key: str, stack: bloodline
     let will_commit = back_state.progress_ratio >= 0.35
     mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
         v.row("preview-header", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
-            status_pill(mut v, "under", "${bloodlineui.core.tr(t, "Under:", "下层：")} ${prev.title}", .Neutral, t, env, .Some(.ChevronLeft))
+            let swipe_chev: bloodlineui.ui_base.IconGlyph = if t.is_rtl() { .ChevronRight } else { .ChevronLeft }
+            status_pill(mut v, "under", "${bloodlineui.core.tr(t, "Under:", "下层：")} ${prev.title}", .Neutral, t, env, .Some(swipe_chev))
             v.spacer("gap", .Fill, .Hug)
             status_pill(mut v, "tx", "${tx}pt ($pct%)", if will_commit { .Success } else { .Accent }, t, env)
         }
@@ -536,8 +524,9 @@ pub fn nav_stack_predictive_back<Msg>(mut v: ui.View<Msg>, key: str, stack: bloo
     let armed = back_state.progress_ratio >= 0.35
     mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
         v.row("meta", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+            let back_arrow: bloodlineui.ui_base.IconGlyph = if t.is_rtl() || !back_state.from_left_edge { .Forward } else { .Back }
             status_pill(mut v, "scale", bloodlineui.core.tr(t, "Scale $scale_pct%", "缩放 $scale_pct%"),
-                if armed { .Success } else { .Neutral }, t, env, .Some(.Back))
+                if armed { .Success } else { .Neutral }, t, env, .Some(back_arrow))
             v.spacer("gap", .Fill, .Hug)
             mobile_caption(mut v, "target", "${bloodlineui.core.tr(t, "Destination:", "目标：")} ${prev.title}", t, env)
         }

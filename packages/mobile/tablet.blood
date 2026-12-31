@@ -27,9 +27,7 @@ priv fn tb_rail_chrome_style<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme
 }
 
 priv fn tb_back_glyph(t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv) -> bloodlineui.ui_base.IconGlyph {
-    if is_android(env) { .Back }
-    else if t.is_rtl() { .ChevronRight }
-    else { .ChevronLeft }
+    mobile_back_glyph(t, env)
 }
 
 priv fn tb_draw_compact_rail_items<Msg>(mut v: ui.View<Msg>, items: [TabletNavItem], selected: u64,
@@ -872,7 +870,7 @@ pub fn tablet_three_column<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.co
 
         let list_st = mobile_surface_style(mut v, t, .Panel, false)
         let l_col: ui.Group = v.open_col("list", ui.Box {
-            w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_SM,
+            w: .Fixed { pt: iw }, h: .Fill, gap: bloodlineui.core.SPACE_SM,
             pad: ui.Insets.all(bloodlineui.core.SPACE_MD), style: list_st
         })
         if !spec.list_title.is_empty() { section_header(mut v, "l-hdr", spec.list_title, t, env) }
@@ -882,7 +880,7 @@ pub fn tablet_three_column<Msg>(mut v: ui.View<Msg>, key: str, t: bloodlineui.co
         mobile_divider(mut v, "div-2", t, true)
 
         let d_col: ui.Group = v.open_col("detail", ui.Box {
-            w: .Fixed { pt: iw }, h: .Fill, gap: bloodlineui.core.SPACE_SM,
+            w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_SM,
             pad: ui.Insets.all(bloodlineui.core.SPACE_MD), style: v.style(ui.Style { direction: dir })
         })
         if !spec.detail_title.is_empty() { section_header(mut v, "d-hdr", spec.detail_title, t, env) }

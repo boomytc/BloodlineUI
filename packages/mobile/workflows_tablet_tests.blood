@@ -598,13 +598,14 @@ test "tablet multi-pane splits, centered sheet promotion, and foldable hinge lay
     let _ = land.step_outline(mflt, mut shell, ui.OutlineText {})
     assert land.rect_of(root.child("morphed-sidebar")).is_some()
 
-    // 2. Three-column renders 3 panes in iPad landscape and degrades to 2 panes in iPad portrait.
+    // 2. Three-column renders 3 panes in iPad landscape (sidebar fixed, list fixed, detail Fill) and degrades to 2 panes in iPad portrait.
     let m3 = WtHarness { screen: 18u64, platform: .Ios, vp: .IpadLandscape }
     land.invalidate()
     let _ = land.step_outline(m3, mut shell, ui.OutlineText {})
-    assert land.rect_of(root.child("sidebar")).is_some()
-    assert land.rect_of(root.child("list")).is_some()
-    assert land.rect_of(root.child("detail")).is_some()
+    let .Some(side_r) = land.rect_of(root.child("sidebar")) else { assert false; return }
+    let .Some(list_r) = land.rect_of(root.child("list")) else { assert false; return }
+    let .Some(det_r) = land.rect_of(root.child("detail")) else { assert false; return }
+    assert side_r.w == 240.0 && list_r.w == 280.0 && det_r.w > list_r.w && det_r.w >= 600.0
 
     let m3p = WtHarness { screen: 18u64, platform: .Ios, vp: .IpadPortrait }
     let _ = port.step_outline(m3p, mut shell, ui.OutlineText {})

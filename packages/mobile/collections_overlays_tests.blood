@@ -9,6 +9,7 @@ priv enum ColOvlMsg {
 
 priv struct CollectionsProbe {
     scene_id: u64 = 0u64
+    empty_sheet_header: bool = false
     platform: bloodlineui.core.MobilePlatform = .Ios
     tablet: bool = false
     preset: bloodlineui.core.StylePreset = .Standard
@@ -125,6 +126,7 @@ impl ui.App<ColOvlMsg> for CollectionsProbe {
 @derive(Copy)
 priv struct OverlaysProbe {
     scene_id: u64 = 0u64
+    empty_sheet_header: bool = false
     platform: bloodlineui.core.MobilePlatform = .Ios
     tablet: bool = false
     preset: bloodlineui.core.StylePreset = .LiquidGlass
@@ -189,8 +191,10 @@ impl ui.App<ColOvlMsg> for OverlaysProbe {
                     { i => .Hit(i) }, { i => .Hit(i + 10u64) }, { f => .FloatHit(f) }, .Hit(20u64), .Hit(21u64), .Hit(22u64))
                 3u64 => sheet_detent_share(mut v, "o", "BloodlineUI Spec", "https://bloodline.ui/mobile", share_contacts, share_actions, false, t, env,
                     { i => .Hit(i) }, { i => .Hit(i + 10u64) }, .Hit(20u64), .Hit(21u64))
-                4u64 => action_sheet_ios_android(mut v, "o", "Photo Options", "Choose an action for this item.", action_opts, t, env,
-                    { i => .Hit(i) }, .Hit(99u64))
+                4u64 => action_sheet_ios_android(mut v, "o",
+                    if s.empty_sheet_header { "" } else { "Photo Options" },
+                    if s.empty_sheet_header { "" } else { "Choose an action for this item." },
+                    action_opts, t, env, { i => .Hit(i) }, .Hit(99u64))
                 5u64 => alert_confirm_destructive(mut v, "o", MobileAlertConfirmSpec {
                     title: "Delete Workspace?", impact_body: "All 12 local drafts will be permanently removed.",
                     confirm_label: "Delete", cancel_label: "Cancel"
@@ -216,6 +220,10 @@ impl ui.App<ColOvlMsg> for OverlaysProbe {
             }
             .Hit(1u64) => {
                 if s.scene_id == 0u64 { s.detent_state = s.detent_state.next_detent() }
+                s.hits += 1u64
+            }
+            .Hit(2u64) => {
+                if s.scene_id == 0u64 { s.detent_state = s.detent_state.dismiss() }
                 s.hits += 1u64
             }
             _ => s.hits += 1u64
@@ -271,6 +279,19 @@ test "all 17 collections designs render across Phone/Tablet, iOS/Android, Liquid
     assert del_r.h >= 48.0
     scene.input(mut sw, .Activate { id: del_id })
     assert sw.hits == 1u64
+
+    // Verify list_indexed_contacts letter index buttons meet >= 48dp Android / >= 44pt iOS width & height.
+    let idx_and = CollectionsProbe { scene_id: 3u64, platform: .Android }
+    scene.invalidate()
+    let _ = scene.step_outline(idx_and, mut shell, ui.OutlineText {})
+    let .Some(idx_and_r) = scene.rect_of(ui.key("page").child("c").child("index-strip").child("idx-0")) else { assert false; return }
+    assert idx_and_r.w >= 48.0 && idx_and_r.h >= 48.0
+
+    let idx_ios = CollectionsProbe { scene_id: 3u64, platform: .Ios }
+    scene.invalidate()
+    let _ = scene.step_outline(idx_ios, mut shell, ui.OutlineText {})
+    let .Some(idx_ios_r) = scene.rect_of(ui.key("page").child("c").child("index-strip").child("idx-0")) else { assert false; return }
+    assert idx_ios_r.w >= 44.0 && idx_ios_r.h >= 44.0
 }
 
 test "all 14 overlays designs render across iOS/Android platform branches, Phone/Tablet, LiquidGlass/AAA, RTL, En/Zh" {
@@ -308,7 +329,7 @@ test "all 14 overlays designs render across iOS/Android platform branches, Phone
     assert scene.rect_of(ui.key("page").child("o").child("android-sheet")).is_some()
     assert scene.rect_of(ui.key("page").child("o").child("ios-cancel-card")).is_none()
 
-    // Verify detent cycling via grab handle in sheet_detent_half_full.
+    // Verify detent cycling, Android >= 48dp grab handle, scrim click dismiss, and Escape dismiss.
     let sh = OverlaysProbe { scene_id: 0u64, platform: .Ios, detent_state: bloodlineui.core.SheetDetentState { detent: .Half } }
     scene.invalidate()
     let _ = scene.step_outline(sh, mut shell, ui.OutlineText {})
@@ -317,4 +338,41 @@ test "all 14 overlays designs render across iOS/Android platform branches, Phone
     assert grab_r.h >= 44.0
     scene.input(mut sh, .Activate { id: grab_id })
     assert sh.detent_state.detent == .Full && sh.hits == 1u64
+
+    // Scrim tap dismisses dismissible bottom sheet.
+    scene.invalidate()
+    let _ = scene.step_outline(sh, mut shell, ui.OutlineText {})
+    let scrim_id = ui.key("page").child("o").child("scrim-dismiss")
+    assert scene.rect_of(scrim_id).is_some()
+    scene.input(mut sh, .Activate { id: scrim_id })
+    assert !sh.detent_state.is_visible()
+
+    // Android grab-btn satisfies >= 48dp floor and Escape dismisses sheet.
+    let sh_and = OverlaysProbe { scene_id: 0u64, platform: .Android, detent_state: bloodlineui.core.SheetDetentState { detent: .Half } }
+    scene.invalidate()
+    let _ = scene.step_outline(sh_and, mut shell, ui.OutlineText {})
+    let .Some(and_grab_r) = scene.rect_of(grab_id) else { assert false; return }
+    assert and_grab_r.h >= 48.0
+    scene.input(mut sh_and, .Key { key: .Escape })
+    assert !sh_and.detent_state.is_visible()
+
+    // Action sheet dismisses on scrim click and Escape.
+    let as_esc = OverlaysProbe { scene_id: 4u64, platform: .Ios }
+    scene.invalidate()
+    let _ = scene.step_outline(as_esc, mut shell, ui.OutlineText {})
+    scene.input(mut as_esc, .Key { key: .Escape })
+    assert as_esc.hits == 1u64
+
+    // Empty title + message on iOS action_sheet_ios_android skips hdr and leading div-0 while keeping div-1 and >= 44pt rows.
+    let as_empty = OverlaysProbe { scene_id: 4u64, empty_sheet_header: true, platform: .Ios }
+    scene.invalidate()
+    let _ = scene.step_outline(as_empty, mut shell, ui.OutlineText {})
+    let ios_grp = ui.key("page").child("o").child("ios-group")
+    assert scene.rect_of(ios_grp.child("hdr")).is_none()
+    assert scene.rect_of(ios_grp.child("div-0")).is_none()
+    assert scene.rect_of(ios_grp.child("div-1")).is_some()
+    let .Some(ao0_r) = scene.rect_of(ios_grp.child("ao0")) else { assert false; return }
+    let .Some(ao2_r) = scene.rect_of(ios_grp.child("ao2")) else { assert false; return }
+    assert ao0_r.h >= 44.0 && ao2_r.h >= 44.0
+    assert_scene_mobile_invariants(scene)
 }

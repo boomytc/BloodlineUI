@@ -729,7 +729,7 @@ pub fn segmented_pill<Msg>(mut v: ui.View<Msg>, key: str, items: [SegmentedPillI
     on_select: (u64) -> Msg, size: bloodlineui.core.ControlSize = .Md) {
     if items.is_empty() { return }
     let m = mobile_metrics(t, env, size)
-    let seg_h = std.f32.max(m.min_target - 4.0, m.control_h - 4.0)
+    let seg_h = std.f32.max(m.min_target, m.control_h)
     let dir = mobile_direction(t)
     let use_glass = t.is_glass()
     let is_edit = t.effective_style() == .Editorial
@@ -748,7 +748,7 @@ pub fn segmented_pill<Msg>(mut v: ui.View<Msg>, key: str, items: [SegmentedPillI
     })
     let tracks: Vec<ui.GridTrack> = []
     for _ in 0..items.len() { tracks.push(.Fr { n: 1.0 }) }
-    v.grid(key, ui.Box { w: .Fill, min_h: m.min_target, gap: 2.0, style: outer_st }, tracks.view_of()) { mut v =>
+    v.grid(key, ui.Box { w: .Fill, min_h: seg_h + 4.0, gap: 2.0, style: outer_st }, tracks.view_of()) { mut v =>
         for i in 0..items.len() {
             let item = items[i]
             let is_sel = i == selected && !item.disabled
@@ -838,8 +838,23 @@ pub fn touch_field_box<Msg>(mut v: ui.View<Msg>, key: str, value: str, t: bloodl
             if spec.leading_icon is .Some(g) {
                 mobile_icon(mut v, "lead", g, m.icon_pt, if has_err { t.danger } else { t.muted })
             }
-            v.field("input", if spec.placeholder.is_empty() { spec.label } else { spec.placeholder }, value,
-                ui.FieldSpec { w: .Fill, h: .Fixed { pt: h }, style: inner_field_st }, on_change)
+            let ph_txt = if spec.placeholder.is_empty() { spec.label } else { spec.placeholder }
+            if spec.disabled {
+                let dis_display = if value.is_empty() { ph_txt } else { value }
+                v.row("input", ui.Box {
+                    w: .Fill, min_h: h, align: .Center,
+                    pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, pad_y),
+                    style: v.style(ui.Style { direction: dir })
+                }) { mut v =>
+                    mobile_text(mut v, "value", dis_display, t, env, MobileTextSpec {
+                        size: m.font_pt, muted: true, fill: true
+                    })
+                }
+                v.describe(ui.DISABLED, if spec.label.is_empty() { dis_display } else { spec.label })
+            } else {
+                v.field("input", ph_txt, value,
+                    ui.FieldSpec { w: .Fill, h: .Fixed { pt: h }, style: inner_field_st }, on_change)
+            }
             if move on_clear is .Some(clear_msg) {
                 if !value.is_empty() && !spec.disabled {
                     touch_icon_button(mut v, "clear", .Close, bloodlineui.core.tr(t, "Clear", "清除"),
@@ -903,7 +918,21 @@ pub fn touch_search_bar<Msg>(mut v: ui.View<Msg>, key: str, query: str, t: blood
             pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, 0.0), style: bar_st
         }) { mut v =>
             mobile_icon(mut v, "search-icon", .Search, m.icon_pt, t.muted)
-            v.field("query", ph, query, ui.FieldSpec { w: .Fill, h: .Fixed { pt: h }, style: input_st }, on_change)
+            if spec.disabled {
+                let dis_q = if query.is_empty() { ph } else { query }
+                v.row("query", ui.Box {
+                    w: .Fill, min_h: h, align: .Center,
+                    pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, pad_y),
+                    style: v.style(ui.Style { direction: dir })
+                }) { mut v =>
+                    mobile_text(mut v, "value", dis_q, t, env, MobileTextSpec {
+                        size: m.font_pt, muted: true, fill: true
+                    })
+                }
+                v.describe(ui.DISABLED, ph)
+            } else {
+                v.field("query", ph, query, ui.FieldSpec { w: .Fill, h: .Fixed { pt: h }, style: input_st }, on_change)
+            }
             if move on_clear is .Some(clear_msg) {
                 if !query.is_empty() && !spec.disabled {
                     touch_icon_button(mut v, "clear", .Close, bloodlineui.core.tr(t, "Clear search", "清除搜索"),
@@ -1173,7 +1202,9 @@ pub fn predictive_back_indicator<Msg>(mut v: ui.View<Msg>, key: str, progress: f
     if p <= 0.01 { return }
     let w_pt = 28.0 + 18.0 * p
     let h_pt = 44.0
-    let glyph: bloodlineui.ui_base.IconGlyph = if is_android(env) { .Back } else if from_left { .ChevronLeft } else { .ChevronRight }
+    let glyph: bloodlineui.ui_base.IconGlyph = if is_android(env) {
+        if from_left { .Back } else { .Forward }
+    } else if from_left { .ChevronLeft } else { .ChevronRight }
     let use_glass = t.is_glass()
     let pill_st = v.style(ui.Style {
         bg: .Some(if use_glass { bloodlineui.ui_base.glass_fill_color(t, .Some(t.panel), 0.86) } else { mobile_color(t.panel) }),

@@ -24,6 +24,15 @@ pub fn nav_title_align(env: bloodlineui.core.MobileEnv) -> ui.Align {
     if is_ios(env) { .Center } else { .Start }
 }
 
+/// Platform- and RTL-aware back navigation glyph (iOS chevron vs Android arrow, mirrored in RTL).
+pub fn mobile_back_glyph(t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv) -> bloodlineui.ui_base.IconGlyph {
+    if is_android(env) {
+        if t.is_rtl() { .Forward } else { .Back }
+    } else {
+        if t.is_rtl() { .ChevronRight } else { .ChevronLeft }
+    }
+}
+
 /// Resolve preset- and platform-adapted corner radius without breaking Editorial crispness.
 pub fn platform_radius(t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, base: f32) -> f32 {
     let r = if base.is_finite() && base >= 0.0 { base } else { 12.0 }
@@ -372,10 +381,82 @@ pub fn mobile_badge<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: bloodl
     bloodlineui.ui_base.badge(mut v, key, label, tone, t)
 }
 
-/// Draw a selectable/removable tag chip.
-pub fn mobile_tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: bloodlineui.ui_base.BadgeTone, t: bloodlineui.core.Theme,
+/// Draw a touch-first selectable/removable tag chip (>= 44pt iOS / >= 48dp Android, zero hover, frost-free).
+pub fn mobile_tag<Msg>(mut v: ui.View<Msg>, key: str, label: str, tone: bloodlineui.ui_base.BadgeTone,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
     selected: bool = false, move on_select: Option<Msg> = .None, move on_remove: Option<Msg> = .None) {
-    bloodlineui.ui_base.tag(mut v, key, label, tone, t, selected, move on_select, move on_remove)
+    let m = mobile_metrics(t, env, .Sm)
+    let (bg, ink) = bloodlineui.ui_base.badge_colors(tone, t)
+    let use_glass = t.is_glass()
+    let is_edit = t.effective_style() == .Editorial
+    let edge = if selected { mobile_color(if tone == .Neutral { t.accent } else { ink }) }
+        else if use_glass { bloodlineui.ui_base.glass_rim_ink(t) }
+        else { mobile_color(t.border) }
+    let has_rem = on_remove.is_some()
+    let corners: ui.CornerShape = if is_edit { .Rounded } else { .Capsule }
+    let outer_r: f32 = if is_edit { 2.0 } else { 0.0 }
+    let lead_pad = if on_select.is_some() { 0.0 } else { bloodlineui.core.SPACE_MD }
+    let trail_pad = if has_rem { 0.0 } else if on_select.is_some() { 0.0 } else { bloodlineui.core.SPACE_MD }
+    let outer_st = v.style(ui.Style {
+        bg: .Some(if use_glass { mobile_color(bg).with_alpha(if t.dark { 0.78 } else { 0.84 }) } else { mobile_color(bg) }),
+        border: .Some(edge),
+        border_w: 1.0,
+        corners,
+        radius: outer_r,
+        glass: if use_glass { .Pill } else { .Flat },
+        glass_rim: if use_glass { .Some(bloodlineui.ui_base.glass_rim_for(t, true)) } else { .None },
+        frost: 0.0,
+        hover_bg: .None,
+        hover_border: .None,
+        direction: mobile_direction(t)
+    })
+    v.row(key, ui.Box {
+        w: .Hug, min_h: m.min_target, align: .Center, gap: 0.0,
+        pad: ui.Insets { left: lead_pad, top: 0.0, right: trail_pad, bottom: 0.0, specified: true },
+        style: outer_st
+    }) { mut v =>
+        if move on_select is .Some(sel_msg) {
+            let sel_st = mobile_touch_style(mut v, "select", t, env, TouchStyleSpec {
+                bg: .Some(ui.Color.clear()),
+                pressed_bg: .Some(mobile_color(ink).with_alpha(0.16)),
+                radius: 2.0,
+                capsule: !is_edit,
+                pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, 0.0)
+            })
+            v.row("select", ui.Box {
+                w: .Hug, min_w: m.min_target, min_h: m.min_target, align: .Center, justify: .Center, style: sel_st
+            }) { mut v =>
+                mobile_text(mut v, "label", label, t, env, MobileTextSpec {
+                    size: bloodlineui.core.META_SIZE, strong: true, ink: .Some(ink)
+                })
+            }
+            v.on_click(move sel_msg)
+            v.describe(ui.SELECTABLE | (if selected { ui.SELECTED } else { 0u8 }), label)
+            v.describe_click_label(label)
+        } else {
+            mobile_text(mut v, "label", label, t, env, MobileTextSpec {
+                size: bloodlineui.core.META_SIZE, strong: true, ink: .Some(ink)
+            })
+        }
+        if move on_remove is .Some(rem_msg) {
+            let rem_label = bloodlineui.core.tr(t, "Remove $label", "移除 $label")
+            let rem_st = mobile_touch_style(mut v, "remove", t, env, TouchStyleSpec {
+                bg: .Some(ui.Color.clear()),
+                pressed_bg: .Some(mobile_color(ink).with_alpha(0.20)),
+                radius: 2.0,
+                capsule: !is_edit
+            })
+            v.row("remove", ui.Box {
+                w: .Fixed { pt: m.min_target }, h: .Fixed { pt: m.min_target },
+                align: .Center, justify: .Center, style: rem_st
+            }) { mut v =>
+                mobile_icon(mut v, "glyph", .Close, 14.0, ink)
+            }
+            v.on_click(move rem_msg)
+            v.describe(0u8, rem_label)
+            v.describe_click_label(rem_label)
+        }
+    }
 }
 
 /// Draw an initials avatar circle.

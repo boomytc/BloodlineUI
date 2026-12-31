@@ -272,7 +272,7 @@ pub fn list_indexed_contacts<Msg>(mut v: ui.View<Msg>, key: str, contacts: [Mobi
         if !letters.is_empty() {
             let strip_st = mobile_surface_style(mut v, t, .Raised, true)
             v.col("index-strip", ui.Box {
-                w: .Fixed { pt: m.min_target }, align: .Center, gap: 2.0,
+                w: .Fixed { pt: m.min_target + 4.0 }, align: .Center, gap: 2.0,
                 pad: ui.Insets.xy(2.0, bloodlineui.core.SPACE_XS), style: strip_st
             }) { mut v =>
                 for li in 0..letters.len() {
@@ -284,7 +284,7 @@ pub fn list_indexed_contacts<Msg>(mut v: ui.View<Msg>, key: str, contacts: [Mobi
                         capsule: true
                     })
                     v.row("idx-$li", ui.Box {
-                        w: .Fixed { pt: m.min_target - 4.0 }, h: .Fixed { pt: m.min_target },
+                        w: .Fixed { pt: m.min_target }, h: .Fixed { pt: m.min_target },
                         align: .Center, justify: .Center, style: lt_st
                     }) { mut v =>
                         mobile_text(mut v, "ch", letter, t, env, MobileTextSpec {
@@ -492,11 +492,10 @@ pub fn list_multi_select_toolbar<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, 
 
         if editing {
             let has_sel = sel_count > 0u64
-            let sa_bottom = env.safe_area.sanitized().bottom
             let bar_st = mobile_surface_style(mut v, t, .Bar, true)
             v.row("batch-bar", ui.Box {
                 w: .Fill, align: .Center, justify: .SpaceBetween, gap: bloodlineui.core.SPACE_SM,
-                pad: ui.Insets { top: bloodlineui.core.SPACE_SM, bottom: bloodlineui.core.SPACE_SM + sa_bottom, left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_MD, specified: true },
+                pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, bloodlineui.core.SPACE_SM),
                 style: bar_st
             }) { mut v =>
                 touch_button(mut v, "archive", bloodlineui.core.tr(t, "Archive", "归档"), t, env,

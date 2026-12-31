@@ -1,6 +1,6 @@
 namespace bloodlineui.ui_base
 
-/// Crisp 64-glyph geometric icon library drawn directly on the native canvas rather than relying
+/// Crisp 65-glyph geometric icon library drawn directly on the native canvas rather than relying
 /// on font glyphs whose baseline and proportions vary across system typefaces.
 @derive(Copy, Eq)
 pub enum IconGlyph {
@@ -14,9 +14,9 @@ pub enum IconGlyph {
     Folder, File, Link, ExternalLink, Settings, Star, Bell,
     Home, Terminal, Code, Layers, Columns, GripVertical,
     Maximize, Minimize,
-    // 18 mobile & touch interface glyphs (64 total)
+    // 19 mobile & touch interface glyphs (65 total)
     Compass, Heart, Share, Camera, Phone, MapPin, CreditCard, Sliders,
-    Grid, List, Bookmark, Send, Mic, Back, MoreVert, Fingerprint,
+    Grid, List, Bookmark, Send, Mic, Back, Forward, MoreVert, Fingerprint,
     User, Clock
 }
 
@@ -460,6 +460,11 @@ pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, glyph: IconGlyph, size: f32, ink
                 ctx.line(icon_pt(13.0, 8.0, s), icon_pt(3.4, 8.0, s), pen)
                 ctx.line(icon_pt(7.2, 4.2, s), icon_pt(3.4, 8.0, s), pen)
                 ctx.line(icon_pt(7.2, 11.8, s), icon_pt(3.4, 8.0, s), pen)
+            }
+            .Forward => {
+                ctx.line(icon_pt(3.0, 8.0, s), icon_pt(12.6, 8.0, s), pen)
+                ctx.line(icon_pt(8.8, 4.2, s), icon_pt(12.6, 8.0, s), pen)
+                ctx.line(icon_pt(8.8, 11.8, s), icon_pt(12.6, 8.0, s), pen)
             }
             .MoreVert => {
                 let dot = ui.canvas.StrokeStyle { width: w * 1.4, ink: color(ink), caps: ui.CAP_ROUND }

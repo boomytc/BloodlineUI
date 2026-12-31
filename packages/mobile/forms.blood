@@ -414,7 +414,6 @@ pub fn ime_bar_chat<Msg>(mut v: ui.View<Msg>, key: str, spec: ImeBarChatSpec,
     let bar_st = mobile_surface_style(mut v, t, .Bar, true)
     v.col(key, ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
         v.col("dock", ui.Box { w: .Fill, gap: 0.0, style: bar_st }) { mut v =>
-            mobile_divider(mut v, "top-rule", t)
             v.row("row", ui.Box {
                 w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_XS,
                 pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, bloodlineui.core.SPACE_SM),
@@ -452,10 +451,10 @@ pub fn ime_bar_comment<Msg>(mut v: ui.View<Msg>, key: str, spec: ImeBarCommentSp
     let chars = bloodlineui.core.textarea_grapheme_count(spec.draft)
     let limit = std.num.max(20u64, spec.max_chars)
     let can_post = chars > 0u64 && chars <= limit
-    let bar_st = mobile_surface_style(mut v, t, .Bar, true)
+    let bar_base = mobile_surface_style(mut v, t, .Bar, true)
+    let bar_st = v.style(ui.Style { clip_children: true, ..v.lookup_style(bar_base) })
     v.col(key, ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
         v.col("dock", ui.Box { w: .Fill, gap: 0.0, style: bar_st }) { mut v =>
-            mobile_divider(mut v, "top-rule", t)
             if !spec.reply_to.is_empty() {
                 v.row("reply-ctx", ui.Box {
                     w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM,

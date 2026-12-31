@@ -147,6 +147,8 @@ priv struct PrimitivesProbe {
     field_text: str = "hello"
     search_text: str = "maps"
     banner_open: bool = true
+    tag_selected: bool = false
+    tag_removed: bool = false
     taps: u64 = 0u64
     cancels: u64 = 0u64
 }
@@ -167,6 +169,8 @@ priv enum PrimMsg {
     RowTap
     FabTap
     BannerDismiss
+    TagSelect
+    TagRemove
 }
 
 impl ui.App<PrimMsg> for PrimitivesProbe {
@@ -201,6 +205,12 @@ impl ui.App<PrimMsg> for PrimitivesProbe {
             touch_field_box(mut v, "fld", s.field_text, t, env, TouchFieldSpec {
                 label: "Email", helper: "Used for receipts", leading_icon: .Some(.User)
             }, { move txt => .FieldChange(move txt) }, .Some(.FieldClear))
+            touch_field_box(mut v, "fld-dis", "locked", t, env, TouchFieldSpec {
+                label: "Locked", disabled: true
+            }, { move txt => .FieldChange(move txt) }, .Some(.FieldClear))
+            touch_search_bar(mut v, "search-dis", "frozen", t, env, { move q => .SearchChange(move q) },
+                .Some(.SearchClear), .Some(.SearchCancel), TouchSearchSpec { show_cancel: true, disabled: true })
+            mobile_tag(mut v, "mtag", "Native", .Accent, t, env, s.tag_selected, .Some(.TagSelect), .Some(.TagRemove))
             section_header(mut v, "sec", "Account", t, env, "Edit", .Some(.RowTap))
             list_row(mut v, "row", t, env, ListRowSpec {
                 title: "Security", subtitle: "Biometric lock enabled", trailing_value: "On",
@@ -233,13 +243,15 @@ impl ui.App<PrimMsg> for PrimitivesProbe {
             .SearchCancel => s.cancels += 1u64
             .RowTap | .FabTap => s.taps += 1u64
             .BannerDismiss => s.banner_open = false
+            .TagSelect => s.tag_selected = !s.tag_selected
+            .TagRemove => s.tag_removed = true
         }
     }
 }
 
 test "all mobile touch primitives satisfy >= 48dp Android / >= 44pt iOS targets and handle touch interactions" {
     let m = PrimitivesProbe { platform: .Android }
-    let scene = ui.Scene.open<PrimMsg>(1024, 412.0, 1400.0)
+    let scene = ui.Scene.open<PrimMsg>(1024, 412.0, 1600.0)
     let shell = ui.FakeShell {}
     scene.prefer(.Instant)
     let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
@@ -248,11 +260,14 @@ test "all mobile touch primitives satisfy >= 48dp Android / >= 44pt iOS targets 
     let ids = [
         root.child("chips").child("c0"),
         root.child("seg"),
+        root.child("seg").child("s0"),
         root.child("sw"),
         root.child("chk"),
         root.child("rad").child("r0"),
         root.child("sl"),
         root.child("stp").child("increase"),
+        root.child("mtag").child("select"),
+        root.child("mtag").child("remove"),
         root.child("row"),
         root.child("fab")
     ]
@@ -260,6 +275,12 @@ test "all mobile touch primitives satisfy >= 48dp Android / >= 44pt iOS targets 
         let .Some(r) = scene.rect_of(id) else { assert false; return }
         assert r.h >= 48.0
     }
+    let .Some(tag_rem_r) = scene.rect_of(root.child("mtag").child("remove")) else { assert false; return }
+    assert tag_rem_r.w >= 48.0 && tag_rem_r.h >= 48.0
+
+    // Disabled touch_field_box and touch_search_bar must not declare editable fields.
+    assert ui.engine.current_field(scene, root.child("fld-dis").child("box").child("input")).is_none()
+    assert ui.engine.current_field(scene, root.child("search-dis").child("pill").child("query")).is_none()
 
     // Exercise interactive callbacks.
     scene.input(mut m, .Activate { id: root.child("sw") })
@@ -271,6 +292,8 @@ test "all mobile touch primitives satisfy >= 48dp Android / >= 44pt iOS targets 
     scene.input(mut m, .Activate { id: root.child("fld").child("box").child("clear") })
     scene.input(mut m, .Activate { id: root.child("search").child("pill").child("clear") })
     scene.input(mut m, .Activate { id: root.child("search").child("cancel") })
+    scene.input(mut m, .Activate { id: root.child("mtag").child("select") })
+    scene.input(mut m, .Activate { id: root.child("mtag").child("remove") })
     scene.input(mut m, .Activate { id: root.child("row") })
     scene.input(mut m, .Activate { id: root.child("fab") })
     scene.input(mut m, .Activate { id: root.child("ban").child("dismiss") })
@@ -278,7 +301,18 @@ test "all mobile touch primitives satisfy >= 48dp Android / >= 44pt iOS targets 
     assert m.switch_on && m.check_state == .Checked && m.radio_idx == 1u64
     assert m.chip_flags[1] && m.stepper_val == 3i64 && m.seg_idx == 2u64
     assert m.field_text.is_empty() && m.search_text.is_empty() && m.cancels == 1u64
+    assert m.tag_selected && m.tag_removed
     assert m.taps == 2u64 && !m.banner_open
+
+    // Verify RTL back glyph mirroring for both iOS and Android.
+    let ltr_t = bloodlineui.core.theme(false)
+    let rtl_t = ltr_t.with_rtl(true)
+    let ios_env = bloodlineui.core.mobile_env(.Ios, bloodlineui.core.iphone_portrait())
+    let and_env = bloodlineui.core.mobile_env(.Android, bloodlineui.core.android_phone_portrait())
+    assert mobile_back_glyph(ltr_t, ios_env) == .ChevronLeft
+    assert mobile_back_glyph(rtl_t, ios_env) == .ChevronRight
+    assert mobile_back_glyph(ltr_t, and_env) == .Back
+    assert mobile_back_glyph(rtl_t, and_env) == .Forward
 
     // Verify iOS touch target floor (>= 44pt) and zero hover across entire primitives tree.
     m.platform = .Ios
@@ -288,6 +322,8 @@ test "all mobile touch primitives satisfy >= 48dp Android / >= 44pt iOS targets 
         let .Some(r) = scene.rect_of(id) else { assert false; return }
         assert r.h >= 44.0
     }
+    let .Some(ios_rem_r) = scene.rect_of(root.child("mtag").child("remove")) else { assert false; return }
+    assert ios_rem_r.w >= 44.0 && ios_rem_r.h >= 44.0
     for i in 0..scene.slab.v.decl.id.len() {
         let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
         assert st.frost == 0.0

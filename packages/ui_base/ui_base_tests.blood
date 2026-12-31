@@ -155,7 +155,7 @@ priv struct AllIconsProbe {
     rtl: bool = false
 }
 
-priv const ALL_GLYPHS: [IconGlyph; 64] = [
+priv const ALL_GLYPHS: [IconGlyph; 65] = [
     .ChevronRight, .ChevronDown, .ChevronLeft, .ChevronUp,
     .Check, .Minus, .Plus, .Close,
     .Search, .SortAsc, .SortDesc,
@@ -166,7 +166,7 @@ priv const ALL_GLYPHS: [IconGlyph; 64] = [
     .Home, .Terminal, .Code, .Layers, .Columns, .GripVertical,
     .Maximize, .Minimize,
     .Compass, .Heart, .Share, .Camera, .Phone, .MapPin, .CreditCard, .Sliders,
-    .Grid, .List, .Bookmark, .Send, .Mic, .Back, .MoreVert, .Fingerprint,
+    .Grid, .List, .Bookmark, .Send, .Mic, .Back, .Forward, .MoreVert, .Fingerprint,
     .User, .Clock
 ]
 
@@ -217,8 +217,8 @@ impl ui.App<ProbeMsg> for AllIconsProbe {
     }
 }
 
-test "all 64 IconGlyph variants, badges, tags, avatars, media_image, spinner, text_fit and progress render and interact" {
-    assert ALL_GLYPHS.len() == 64u64
+test "all 65 IconGlyph variants, badges, tags, avatars, media_image, spinner, text_fit and progress render and interact" {
+    assert ALL_GLYPHS.len() == 65u64
     let m = AllIconsProbe {}
     let scene = ui.Scene.open<ProbeMsg>(512, 640.0, 640.0)
     let shell = ui.FakeShell {}
@@ -227,7 +227,7 @@ test "all 64 IconGlyph variants, badges, tags, avatars, media_image, spinner, te
 
     let root = ui.key("root")
     let icons_id = root.child("icons")
-    for i in 0..64u64 {
+    for i in 0..65u64 {
         let .Some(r) = scene.rect_of(icons_id.child("g-$i")) else { assert false; return }
         assert r.w == 18.0 && r.h == 18.0
     }

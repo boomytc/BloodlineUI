@@ -6,9 +6,7 @@ namespace bloodlineui.mobile
 // zero hover styles, zero macOS frost, full 4-StylePreset, AAA, RTL, Density, Dynamic Type & EN/ZH support.
 
 priv fn wf_back_glyph(t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv) -> bloodlineui.ui_base.IconGlyph {
-    if is_android(env) { .Back }
-    else if t.is_rtl() { .ChevronRight }
-    else { .ChevronLeft }
+    mobile_back_glyph(t, env)
 }
 
 priv fn wf_composer_field_style<Msg>(mut v: ui.View<Msg>, t: bloodlineui.core.Theme,
@@ -219,7 +217,7 @@ pub fn workflow_chat_thread<Msg>(mut v: ui.View<Msg>, key: str, messages: [Workf
 
         let bar_st = wf_bar_chrome_style(mut v, t, env, 18.0)
         let field_st = wf_composer_field_style(mut v, t, env, spec.draft.is_empty(), field_h)
-        let bottom_pad = if env.is_ime_open() { bloodlineui.core.SPACE_XS } else { std.f32.max(bloodlineui.core.SPACE_SM, env.safe_area.sanitized().bottom) }
+        let bottom_pad = if env.is_ime_open() { bloodlineui.core.SPACE_XS } else { bloodlineui.core.SPACE_SM }
         v.col("composer-dock", ui.Box {
             w: .Fill, gap: 0.0,
             pad: ui.Insets { top: bloodlineui.core.SPACE_XS, bottom: bottom_pad, left: bloodlineui.core.SPACE_SM, right: bloodlineui.core.SPACE_SM, specified: true },
