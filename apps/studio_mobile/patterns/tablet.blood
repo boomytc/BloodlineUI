@@ -244,7 +244,7 @@ priv fn draw_tablet_scene(s: Model, mut v: ui.View<Msg>) -> bool {
             bloodlineui.mobile.TabletThreeColSpec {
                 sidebar_title: bloodlineui.core.tr(t, "Folders", "文件夹"),
                 list_title: bloodlineui.core.tr(t, "Notes", "笔记列表"),
-                detail_title: bloodlineui.core.tr(t, "Inspector", "详情预览"),
+                detail_title: bloodlineui.core.tr(t, "Detail", "详情预览"),
                 show_sidebar_on_phone: !s.flags[0]
             },
             { mut v =>

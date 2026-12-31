@@ -129,8 +129,8 @@ priv fn draw_collections_scene(s: Model, mut v: ui.View<Msg>) -> bool {
         ]
         bloodlineui.mobile.list_swipe_actions(mut v, "scene", items, .Some(std.num.min(s.choice, 2u64)), s.swipe_state, t, env,
             { i => .Choose(i) },
-            { _ => .SwipeSnap(80.0) },
-            { _ => .SwipeSnap(-120.0) },
+            { i => .SwipeRow(i, 80.0) },
+            { i => .SwipeRow(i, -120.0) },
             { i => .ToggleFlag(i) },
             { i => .ToggleFlag(i + 3u64) },
             .SwipeReset)
@@ -138,14 +138,20 @@ priv fn draw_collections_scene(s: Model, mut v: ui.View<Msg>) -> bool {
     }
 
     if s.scene == "mobile:col-list-swipe-archive-delete" {
+        let archived0 = s.last_event == "archived:0"
+        let archived1 = s.last_event == "archived:1"
+        let archived2 = s.last_event == "archived:2"
+        let deleted_any = s.last_event.starts_with("deleted:")
+        let closed_after_act = archived0 || archived1 || archived2 || deleted_any
+        let sw_state = if closed_after_act { bloodlineui.core.SwipeActionState {} } else { s.swipe_state }
         let items: [bloodlineui.mobile.SwipeListItem; 3] = [
-            bloodlineui.mobile.SwipeListItem { id: 0u64, key: "ad0", title: bloodlineui.core.tr(t, "Weekly Telemetry Digest", "每周遥测摘要"), subtitle: bloodlineui.core.tr(t, "Zero frame drops on 120Hz display", "120Hz 高刷零掉帧"), meta: "10:20", unread: true },
-            bloodlineui.mobile.SwipeListItem { id: 1u64, key: "ad1", title: bloodlineui.core.tr(t, "Travel Receipt #4091", "行程账单 #4091"), subtitle: bloodlineui.core.tr(t, "Kyoto Express · Confirmed", "已确认出票"), meta: "07:50" },
-            bloodlineui.mobile.SwipeListItem { id: 2u64, key: "ad2", title: bloodlineui.core.tr(t, "Draft Announcement", "公告草稿"), subtitle: bloodlineui.core.tr(t, "Waiting for final copy check", "待终稿确认"), meta: "Tue" }
+            bloodlineui.mobile.SwipeListItem { id: 0u64, key: "ad0", title: bloodlineui.core.tr(t, "Weekly Telemetry Digest", "每周遥测摘要"), subtitle: bloodlineui.core.tr(t, "Zero frame drops on 120Hz display", "120Hz 高刷零掉帧"), meta: if archived0 { bloodlineui.core.tr(t, "Archived", "已归档") } else { "10:20" }, unread: !archived0 },
+            bloodlineui.mobile.SwipeListItem { id: 1u64, key: "ad1", title: bloodlineui.core.tr(t, "Travel Receipt #4091", "行程账单 #4091"), subtitle: bloodlineui.core.tr(t, "Kyoto Express · Confirmed", "已确认出票"), meta: if archived1 { bloodlineui.core.tr(t, "Archived", "已归档") } else { "07:50" } },
+            bloodlineui.mobile.SwipeListItem { id: 2u64, key: "ad2", title: bloodlineui.core.tr(t, "Draft Announcement", "公告草稿"), subtitle: bloodlineui.core.tr(t, "Waiting for final copy check", "待终稿确认"), meta: if archived2 { bloodlineui.core.tr(t, "Archived", "已归档") } else { "Tue" } }
         ]
-        bloodlineui.mobile.list_swipe_archive_delete(mut v, "scene", items, .Some(std.num.min(s.choice, 2u64)), s.swipe_state, t, env,
+        bloodlineui.mobile.list_swipe_archive_delete(mut v, "scene", items, .Some(std.num.min(s.choice, 2u64)), sw_state, t, env,
             { i => .Choose(i) },
-            { _ => .SwipeSnap(if s.swipe_state.revealed_side() == .Trailing { 0.0 } else { -120.0 }) },
+            { i => .SwipeRow(i, if s.choice == i && sw_state.revealed_side() == .Trailing { 0.0 } else { -120.0 }) },
             { i => .Action("archived:$i") },
             { i => .Action("deleted:$i") })
         return true
@@ -160,11 +166,11 @@ priv fn draw_collections_scene(s: Model, mut v: ui.View<Msg>) -> bool {
         let items: [bloodlineui.mobile.SwipeListItem; 4] = [
             bloodlineui.mobile.SwipeListItem { id: 1u64, key: "ms1", title: bloodlineui.core.tr(t, "Q2 Roadmap", "Q2 路线图"), subtitle: bloodlineui.core.tr(t, "Product Strategy", "产品规划"), meta: "12m" },
             bloodlineui.mobile.SwipeListItem { id: 2u64, key: "ms2", title: bloodlineui.core.tr(t, "Mobile Tokens", "移动设计令牌"), subtitle: bloodlineui.core.tr(t, "Core Package", "核心包"), meta: "1h" },
-            bloodlineui.mobile.SwipeListItem { id: 3u64, key: "ms3", title: bloodlineui.core.tr(t, "Icon Inventory", "图标资产清单"), subtitle: bloodlineui.core.tr(t, "64 vector glyphs", "64 枚矢量图标"), meta: "3h" },
+            bloodlineui.mobile.SwipeListItem { id: 3u64, key: "ms3", title: bloodlineui.core.tr(t, "Icon Inventory", "图标资产清单"), subtitle: bloodlineui.core.tr(t, "65 vector glyphs", "65 枚矢量图标"), meta: "3h" },
             bloodlineui.mobile.SwipeListItem { id: 4u64, key: "ms4", title: bloodlineui.core.tr(t, "QA Screenshots", "验收截图集"), subtitle: bloodlineui.core.tr(t, "Phone + Tablet", "手机与平板"), meta: "Yesterday" }
         ]
         bloodlineui.mobile.list_multi_select_toolbar(mut v, "scene", items, sel.view_of(), editing, t, env,
-            .ToggleFlag(0u64), { id => .ToggleFlag(id) }, .SetFlag(2u64, true),
+            .ToggleFlag(0u64), { id => .ToggleFlag(id) }, .SelectAllFlags,
             .Action("batch_archive"), .Action("batch_share"), .Action("batch_delete"))
         return true
     }

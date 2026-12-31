@@ -13,8 +13,8 @@ priv fn draw_forms_scene(s: Model, mut v: ui.View<Msg>) -> bool {
     ]
     let chip_flags: [bool; 4] = [s.flags[0], s.flags[1], s.flags[2], s.flags[3]]
     let form_fields = [
-        bloodlineui.mobile.MobileFormField { id: "name", label: bloodlineui.core.tr(t, "Full Name", "姓名"), value: if s.text.is_empty() { "Ada Lovelace" } else { s.text.clone() }, icon: .Some(.User) },
-        bloodlineui.mobile.MobileFormField { id: "phone", label: bloodlineui.core.tr(t, "Phone", "电话"), value: if s.aux_text.is_empty() { "+1 555-0199" } else { s.aux_text.clone() }, icon: .Some(.Phone) }
+        bloodlineui.mobile.MobileFormField { id: "name", label: bloodlineui.core.tr(t, "Full Name", "姓名"), value: s.text.clone(), icon: .Some(.User) },
+        bloodlineui.mobile.MobileFormField { id: "phone", label: bloodlineui.core.tr(t, "Phone", "电话"), value: s.aux_text.clone(), icon: .Some(.Phone) }
     ]
 
     match s.scene {
@@ -54,10 +54,15 @@ priv fn draw_forms_scene(s: Model, mut v: ui.View<Msg>) -> bool {
             true
         }
         "mobile:form-grouped" => {
+            let submit_lbl = if s.last_event == "submit-grouped" {
+                bloodlineui.core.tr(t, "Saved", "已保存")
+            } else {
+                bloodlineui.core.tr(t, "Save Details", "保存信息")
+            }
             bloodlineui.mobile.mobile_form_grouped(mut v, "grouped", bloodlineui.core.tr(t, "Contact Details", "联系信息"),
-                form_fields, bloodlineui.core.tr(t, "Save Details", "保存信息"), t, env,
+                form_fields, submit_lbl, t, env,
                 { i, move txt => if i == 0u64 { .SetText(move txt) } else { .SetAuxText(move txt) } },
-                { _ => .ClearText }, .Action("submit-grouped"))
+                { i => if i == 0u64 { .ClearText } else { .SetAuxText("") } }, .Action("submit-grouped"))
             true
         }
         "mobile:form-inline-errors" => {
@@ -72,7 +77,7 @@ priv fn draw_forms_scene(s: Model, mut v: ui.View<Msg>) -> bool {
             bloodlineui.mobile.mobile_form_inline_errors(mut v, "inline-err", bloodlineui.core.tr(t, "Create Account", "注册账号"),
                 err_fields, bloodlineui.core.tr(t, "Continue", "继续"), t, env,
                 { i, move txt => if i == 0u64 { .SetText(move txt) } else { .SetAuxText(move txt) } },
-                { _ => .ClearText }, .Action("submit-validated"))
+                { i => if i == 0u64 { .ClearText } else { .SetAuxText("") } }, .Action("submit-validated"))
             true
         }
         "mobile:form-wizard-steps" => {
@@ -85,7 +90,7 @@ priv fn draw_forms_scene(s: Model, mut v: ui.View<Msg>) -> bool {
                 step_hint: bloodlineui.core.tr(t, "You can update these settings anytime.", "之后可随时在设置中修改。")
             }, form_fields, t, env,
                 { i, move txt => if i == 0u64 { .SetText(move txt) } else { .SetAuxText(move txt) } },
-                { _ => .ClearText }, .Choose(prev_s), .Choose(next_s))
+                { i => if i == 0u64 { .ClearText } else { .SetAuxText("") } }, .Choose(prev_s), .Choose(next_s))
             true
         }
         "mobile:form-profile-edit" => {

@@ -129,13 +129,45 @@ priv fn draw_catalog_list(s: Model, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn is_full_bleed_overlay_scene(scene: str) -> bool {
+    scene.starts_with("mobile:ovl-sheet-")
+        || scene == "mobile:ovl-action-sheet"
+        || scene.starts_with("mobile:ovl-alert-")
+        || scene == "mobile:tab-centered-sheet"
+        || scene == "mobile:tab-anchored-popover"
+}
+
+priv fn is_edge_to_edge_scene(scene: str) -> bool {
+    is_full_bleed_overlay_scene(scene)
+        || scene.starts_with("mobile:tab-")
+        || scene.starts_with("mobile:nav-tab-bar-")
+        || scene.starts_with("mobile:nav-top-")
+        || scene.starts_with("mobile:flow-")
+        || scene == "mobile:form-ime-chat"
+        || scene == "mobile:form-ime-comment"
+        || scene == "mobile:form-ime-quick-note"
+}
+
 /// Root Studio Mobile draw entrypoint shared across macOS headless, iOS, and Android hosts.
 pub fn draw(s: Model, mut v: ui.View<Msg>) {
     let t = s.theme
     let env = s.env
-    bloodlineui.mobile.mobile_page(mut v, "studio", t, env) { mut v =>
-        if s.standalone && !s.scene.is_empty() {
-            v.col("stage", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_SM) }) { mut v =>
+    let standalone_active = s.standalone && !s.scene.is_empty()
+    let page_edges = if standalone_active && is_full_bleed_overlay_scene(s.scene) {
+        bloodlineui.mobile.SafeAreaEdges { top: false, bottom: false, left: false, right: false }
+    } else if env.is_ime_open() {
+        bloodlineui.mobile.SafeAreaEdges { top: true, bottom: false, left: true, right: true }
+    } else {
+        bloodlineui.mobile.SafeAreaEdges {}
+    }
+    bloodlineui.mobile.mobile_page(mut v, "studio", t, env, page_edges) { mut v =>
+        if standalone_active {
+            let stage_pad = if is_edge_to_edge_scene(s.scene) {
+                ui.Insets {}
+            } else {
+                ui.Insets.all(bloodlineui.core.SPACE_SM)
+            }
+            v.col("stage", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_SM, pad: stage_pad }) { mut v =>
                 show_pattern(s, mut v, s.scene)
             }
             return
@@ -148,7 +180,7 @@ pub fn draw(s: Model, mut v: ui.View<Msg>) {
                     draw_catalog_list(s, mut v)
                 }
                 bloodlineui.mobile.mobile_divider(mut v, "split-rule", t, true)
-                v.col("detail", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+                v.scroll("detail", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
                     if !s.scene.is_empty() {
                         if scene_index_of(s.scene) is .Some(idx) { draw_scene_meta(s, mut v, idx) }
                         show_pattern(s, mut v, s.scene)
@@ -166,7 +198,7 @@ pub fn draw(s: Model, mut v: ui.View<Msg>) {
                     show_back: true, back_label: bloodlineui.core.tr(t, "Catalog", "目录")
                 }, [], t, env, .Some(.BackToCatalog), { _ => .Reset })
                 if scene_index_of(s.scene) is .Some(idx) { draw_scene_meta(s, mut v, idx) }
-                v.col("stage", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 0.0) }) { mut v =>
+                v.scroll("stage", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 0.0) }) { mut v =>
                     show_pattern(s, mut v, s.scene)
                 }
             }

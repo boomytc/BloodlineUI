@@ -5,9 +5,17 @@ namespace studio_mobile
 priv fn overlay_reopen_card(s: Model, mut v: ui.View<Msg>, title: str, btn: str, move msg: Msg) {
     let t = s.theme
     let env = s.env
-    bloodlineui.mobile.empty_card(mut v, "reopen", .Layers, title,
-        bloodlineui.core.tr(t, "Overlay dismissed. Tap below to present it again.", "浮层已收起，点击下方按钮可再次弹出。"),
-        t, env, btn, .Some(move msg))
+    let edges = if s.standalone {
+        bloodlineui.mobile.SafeAreaEdges {}
+    } else {
+        bloodlineui.mobile.SafeAreaEdges { top: false, bottom: false, left: false, right: false }
+    }
+    bloodlineui.mobile.safe_area_box(mut v, "reopen-wrap", env, edges,
+        ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(bloodlineui.core.SPACE_SM) }) { mut v =>
+        bloodlineui.mobile.empty_card(mut v, "reopen", .Layers, title,
+            bloodlineui.core.tr(t, "Overlay dismissed. Tap below to present it again.", "浮层已收起，点击下方按钮可再次弹出。"),
+            t, env, btn, .Some(move msg))
+    }
 }
 
 priv fn draw_overlays_scene(s: Model, mut v: ui.View<Msg>) -> bool {
@@ -47,8 +55,13 @@ priv fn draw_overlays_scene(s: Model, mut v: ui.View<Msg>) -> bool {
     }
 
     if s.scene == "mobile:ovl-sheet-filter" {
-        if !s.flags[0] {
-            overlay_reopen_card(s, mut v, bloodlineui.core.tr(t, "Filter Sheet Closed", "筛选抽屉已关闭"), bloodlineui.core.tr(t, "Open Filters", "打开筛选条件"), .SetFlag(0u64, true))
+        if !s.flags[0] || s.last_event == "apply_filters" {
+            let title = if s.last_event == "apply_filters" {
+                bloodlineui.core.tr(t, "Filters Applied", "筛选条件已应用")
+            } else {
+                bloodlineui.core.tr(t, "Filter Sheet Closed", "筛选抽屉已关闭")
+            }
+            overlay_reopen_card(s, mut v, title, bloodlineui.core.tr(t, "Open Filters", "打开筛选条件"), .SetFlag(0u64, true))
             return true
         }
         let sort_opts: [str; 3] = [
@@ -115,8 +128,13 @@ priv fn draw_overlays_scene(s: Model, mut v: ui.View<Msg>) -> bool {
     }
 
     if s.scene == "mobile:ovl-alert-destructive" {
-        if !s.flags[0] {
-            overlay_reopen_card(s, mut v, bloodlineui.core.tr(t, "Confirmation Closed", "确认弹窗已关闭"), bloodlineui.core.tr(t, "Show Destructive Alert", "弹出删除确认"), .SetFlag(0u64, true))
+        if !s.flags[0] || s.last_event == "confirmed_delete" {
+            let title = if s.last_event == "confirmed_delete" {
+                bloodlineui.core.tr(t, "Local Drafts Deleted", "本地草稿已删除")
+            } else {
+                bloodlineui.core.tr(t, "Confirmation Closed", "确认弹窗已关闭")
+            }
+            overlay_reopen_card(s, mut v, title, bloodlineui.core.tr(t, "Show Destructive Alert", "弹出删除确认"), .SetFlag(0u64, true))
             return true
         }
         bloodlineui.mobile.alert_confirm_destructive(mut v, "scene",
@@ -166,16 +184,20 @@ priv fn draw_overlays_scene(s: Model, mut v: ui.View<Msg>) -> bool {
     }
 
     if s.scene == "mobile:ovl-snackbar-undo" {
+        let undone = s.last_event == "undo_archive"
         v.col("scene", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
             bloodlineui.mobile.mobile_card_surface(mut v, "ctx", t, env) { mut v =>
                 bloodlineui.mobile.mobile_heading(mut v, "h", bloodlineui.core.tr(t, "Reading stays uninterrupted", "阅读体验不被打断"), t, env)
                 bloodlineui.mobile.mobile_caption(mut v, "c", bloodlineui.core.tr(t, "Non-blocking snackbar docks cleanly above safe area with an immediate Undo target.", "非阻塞提示条悬浮于底部安全区上方，提供即时撤销按钮。"), t, env, true)
-                if !s.flags[0] {
+                if undone {
+                    bloodlineui.mobile.status_pill(mut v, "restored", bloodlineui.core.tr(t, "Restored 2 conversations", "已恢复 2 个会话"), .Success, t, env, .Some(.Check))
+                }
+                if !s.flags[0] || undone {
                     bloodlineui.mobile.touch_button(mut v, "show", bloodlineui.core.tr(t, "Trigger Archive Snackbar", "再次触发归档提示"), t, env,
                         bloodlineui.mobile.TouchButtonSpec { kind: .Secondary, size: .Md }, .SetFlag(0u64, true))
                 }
             }
-            if s.flags[0] {
+            if s.flags[0] && !undone {
                 bloodlineui.mobile.snackbar_undo(mut v, "snack",
                     bloodlineui.core.tr(t, "Archived 2 conversations", "已归档 2 个会话"),
                     bloodlineui.core.tr(t, "Undo", "撤销"), .Neutral, t, env,

@@ -27,6 +27,7 @@ pub enum Msg {
     ChooseTertiary(u64)
     ToggleFlag(u64)
     SetFlag(u64, bool)
+    SelectAllFlags
     SetText(str)
     SetAuxText(str)
     ClearText
@@ -44,6 +45,7 @@ pub enum Msg {
     NextSheetDetent
     DismissSheet
     SwipeSnap(f32)
+    SwipeRow(u64, f32)
     SwipeReset
     PullUpdate(f32)
     PullRelease
@@ -172,6 +174,10 @@ priv fn reset_scene_state(mut s: Model) {
     if s.scene == "mobile:form-touch-sliders" {
         s.progress = 65.0
     }
+    if s.scene == "mobile:form-grouped" || s.scene == "mobile:form-wizard-steps" {
+        s.text = "Ada Lovelace"
+        s.aux_text = "+1 555-0199"
+    }
     if s.scene == "mobile:form-inline-errors" {
         s.text = "invalid-email@"
         s.aux_text = "94107"
@@ -288,10 +294,12 @@ pub fn on(mut s: Model, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
         .SetStyle(preset) => { s.theme = s.theme.with_style(preset) }
         .SetDensity(d) => { s.theme = s.theme.with_density(d) }
         .SetPlatform(p) => {
+            let sa = s.env.safe_area
             let ime = s.env.ime_bottom
             let scale = s.env.text_scale
+            let pb = s.env.predictive_back
             let vp = bloodlineui.core.DeviceViewport { width: s.env.viewport_w, height: s.env.viewport_h }
-            s.env = bloodlineui.core.mobile_env(p, vp).with_ime(ime).with_text_scale(scale)
+            s.env = bloodlineui.core.mobile_env(p, vp).with_safe_area(sa).with_ime(ime).with_text_scale(scale).with_predictive_back(pb)
         }
         .SetDevice(dev) => {
             let ime = s.env.ime_bottom
@@ -320,6 +328,13 @@ pub fn on(mut s: Model, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
                 s.last_event = "flag:$i=$val"
             }
         }
+        .SelectAllFlags => {
+            s.flags[1] = true
+            s.flags[2] = true
+            s.flags[3] = true
+            s.flags[4] = true
+            s.last_event = "select_all"
+        }
         .SetText(txt) => { s.text = txt.clone(); s.last_event = "text" }
         .SetAuxText(txt) => { s.aux_text = txt.clone(); s.last_event = "aux_text" }
         .ClearText => { s.text = ""; s.last_event = "clear" }
@@ -332,7 +347,8 @@ pub fn on(mut s: Model, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
         .NavPopRoot => { s.nav_stack = s.nav_stack.pop_to_root(); s.last_event = "pop_root" }
         .SetBackProgress(p) => {
             s.progress = p
-            s.predictive_back = bloodlineui.core.PredictiveBackState {}.start(true).progress(p)
+            let from_left = s.predictive_back.from_left_edge
+            s.predictive_back = bloodlineui.core.PredictiveBackState {}.start(from_left).progress(p)
             s.env = s.env.with_predictive_back(p)
             s.last_event = "back_progress"
         }
@@ -352,6 +368,11 @@ pub fn on(mut s: Model, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
         .NextSheetDetent => { s.sheet_state = s.sheet_state.next_detent(); s.last_event = "sheet_next" }
         .DismissSheet => { s.sheet_state = s.sheet_state.dismiss(); s.flags[0] = false; s.last_event = "sheet_dismiss" }
         .SwipeSnap(dx) => { s.swipe_state = s.swipe_state.snap_swipe(dx); s.last_event = "swipe_snap" }
+        .SwipeRow(row, dx) => {
+            s.choice = row
+            s.swipe_state = s.swipe_state.snap_swipe(dx)
+            s.last_event = "swipe_row:$row"
+        }
         .SwipeReset => { s.swipe_state = s.swipe_state.reset(); s.last_event = "swipe_reset" }
         .PullUpdate(dist) => { s.pull_refresh = s.pull_refresh.update_pull(dist); s.last_event = "pull_update" }
         .PullRelease => { s.pull_refresh = s.pull_refresh.release(); s.last_event = "pull_release" }
