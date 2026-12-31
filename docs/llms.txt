@@ -1,22 +1,24 @@
 # BloodlineUI
 
 > Machine-readable index for AI agents and LLMs. For mandatory rules and boundaries, read `AGENTS.md`.
-> Dual-client Blood 0.0.26 UI design system: **Desktop** (`bloodlineui.desktop`, 6 groups / 39 families / 136 designs) + **Web** (`bloodlineui.web`, 3 categories / 21 families / 76 designs across 3-tier Islands), sharing zero-dep `bloodlineui.core`, 4 `StylePreset`s, 10 WCAG AA/AAA palettes (330 contrast pairs), RTL, Density, Reduced Motion, and EN/ZH. MIT licensed.
+> Tri-client Blood 0.0.26 UI design system: **Desktop** (`bloodlineui.desktop`, 6 groups / 39 families / 136 designs) + **Native Mobile** (`bloodlineui.mobile`, iOS & Android, Phone & Tablet/Foldable, 6 categories / 26 families / 89 designs) + **Web** (`bloodlineui.web`, 3 categories / 21 families / 76 designs across 3-tier Islands), sharing zero-dep `bloodlineui.core`, native base `bloodlineui.ui_base`, 4 `StylePreset`s, 10 WCAG AA/AAA palettes (330 contrast pairs), RTL, Density, Reduced Motion, and EN/ZH. MIT licensed.
 
 ## Workspace Packages & Toolchain
 
-- **Pinned toolchain**: Blood `0.0.26` (`workspace.blood`). Verified host: macOS arm64 (Metal + `ui.Scene` for Desktop; `wasm-ld` + Playwright Chromium for Web).
-- `packages/core/` (`bloodlineui.core`, `caps: []`, `deps: []`): Pure data/tokens/palettes/metrics/roving/domain logic. Native + `wasm32`.
-- `packages/desktop/` (`bloodlineui.desktop`, `caps: []`): Native desktop components on `bloodlineui.core` + `ui`/`ui.tokens`/`motion`. Stateless `draw`.
+- **Pinned toolchain**: Blood `0.0.26` (`workspace.blood`, 18 members). Verified host: macOS arm64 (Metal + `ui.Scene` for Desktop & headless Mobile; Xcode iOS Simulator arm64 Metal for iOS; Android NDK 27.3 `android-arm64` cdylib + JNI C11 for Android; `wasm-ld` + Playwright Chromium for Web).
+- `packages/core/` (`bloodlineui.core`, `caps: []`, `deps: []`): Pure data/tokens/palettes/metrics/roving/domain/mobile state machines (`theme.blood`, `roving.blood`, `forms.blood`, `logic.blood`, `mobile.blood`). Native + `wasm32` + iOS + Android.
+- `packages/ui_base/` (`bloodlineui.ui_base`, `caps: []`, `deps: [bloodlineui.core, ui, ui.tokens, motion]`): Shared native `Theme -> ui.Style` mapping, platform-gated `frost` (`FrostPolicy` / `allow_frost`), glass optics, typography/divider/progress, and 64-glyph vector `IconGlyph` (`theme_ui.blood`, `typography.blood`, `icons.blood`).
+- `packages/desktop/` (`bloodlineui.desktop`, `caps: []`, `deps: [bloodlineui.core, bloodlineui.ui_base, ui, ui.tokens, motion]`): Native desktop primitives and 136 designs. Stateless `draw`.
+- `packages/mobile/` (`bloodlineui.mobile`, `caps: []`, `deps: [bloodlineui.core, bloodlineui.ui_base, ui, ui.tokens, motion]`): Native iOS/Android & Phone/Tablet touch primitives and 89 designs. Zero hover states, `>= 44pt` (iOS) / `>= 48dp` (Android) touch targets, frost-free `QUAD_GLASS`, stateless `draw`.
 - `packages/web_runtime/` (`web_runtime` [`caps: []`], `web_runtime.slots` [`caps: []`], `web_runtime.http`, `web_runtime.dev`, `web_runtime.build`, `js/`): Self-contained Blood Web engine (MIT-attributed to `anomalyco/blood-web` `7455e0ebf55a8fe4691380ed100dc1eef2054687` in `packages/web_runtime/NOTICE`; zero external package dependency).
 - `packages/web/` (`bloodlineui.web`, `caps: []`, `deps: [bloodlineui.core, web_runtime]`): Semantic HTML + `--bl-*` CSS tokens (`tokens_css.blood`), 55 SVG icons (`icons.blood`), primitives (`primitives.blood`), 76 web designs. Native + `wasm32`.
-- `apps/studio_desktop/` (`studio`, `./start.sh`) & `apps/studio_web/` (`studio_web`, `studio_web.wasm`, `studio_web.build`, `./start_web.sh`): Showcases & verification harnesses (not runtime deps).
+- `apps/studio_desktop/` (`studio`, `./start.sh`), `apps/studio_mobile/` (`studio_mobile` [`caps: []` lib], `studio_mobile.cli`, `studio_mobile.ios` [`blood_ios_*`], `studio_mobile.android` [`bl_mobile_*`], `./start_mobile.sh`), & `apps/studio_web/` (`studio_web`, `studio_web.wasm`, `studio_web.build`, `./start_web.sh`): Showcases & verification harnesses (not runtime deps).
 - `scripts/web_qa/`: Dev-only Playwright browser verification (never bundled into Blood packages).
 
 ## Theme & Token Parity
 
-`bloodlineui.core.Theme` (64B `Copy`) is the single source of truth across Desktop & Web:
-- **Presets & Contrast (`scripts/contrast.py`, 10 palettes × 33 pairs = 330 pairs)**: `Standard` (4.70 / 5.46), `LiquidGlass` (4.93 / 6.17; Desktop overlay-only `frost` within `MAX_FROSTED = 8`, Web `[data-bl-style="liquid-glass"]` `backdrop-filter`), `Editorial` (5.27 / 6.74), `Elevated` (4.75 / 6.22), `HighContrast` AAA (7.52 / 7.67; forces opaque `Standard` on Desktop and `backdrop-filter: none !important` on Web, honoring `prefers-contrast: more`, `forced-colors: active`, and `prefers-reduced-transparency: reduce`).
+`bloodlineui.core.Theme` (64B `Copy`) is the single source of truth across Desktop, Mobile & Web (Mobile pairs `Theme` with `Copy` `MobileEnv` for viewport, platform, safe area, IME, and text scale):
+- **Presets & Contrast (`scripts/contrast.py`, 10 palettes × 33 pairs = 330 pairs)**: `Standard` (4.70 / 5.46), `LiquidGlass` (4.93 / 6.17; Desktop overlay-only `frost` within `MAX_FROSTED = 8`, Mobile frost-disabled `QUAD_GLASS` specular rims, Web `[data-bl-style="liquid-glass"]` `backdrop-filter`), `Editorial` (5.27 / 6.74), `Elevated` (4.75 / 6.22), `HighContrast` AAA (7.52 / 7.67; forces opaque `Standard` on Desktop & Mobile and `backdrop-filter: none !important` on Web, honoring `prefers-contrast: more`, `forced-colors: active`, and `prefers-reduced-transparency: reduce`).
 - **Preferences**: `Density` (`Compact`/`Default`/`Comfortable`), `RTL` (`ui.Direction.RightToLeft` / `dir="rtl"` + 100% CSS logical properties), `Reduced Motion`, `Locale` (`En`/`Zh`), and OS `prefers-*` with explicit `data-bl-*` overrides.
 
 ## Public API by Package
@@ -26,15 +28,30 @@
 - `roving.blood`: `roving_{first,last,next,prev,horizontal,grid_step}`, `HorizontalStep`, `Point`, `Rect`, `safe_triangle_contains`, `ToastQueueConfig`, `toast_{visible,overflow}_count`, `id_set_{contains,toggle,toggle_exclusive}`, `reorder_move_index`, `reorder_vec`.
 - `forms.blood`: `FormRange`, `form_range_edit`, `form_valid_{date,time}`, `CalendarDate`, `calendar_*`, `pad2`, `DateRange`, `date_range_*`, `otp_normalize`, `textarea_*` (incl. `textarea_grapheme_count`), `NumberInputSpec`, `number_*`, `TimeValue`, `time_*`, `HsvColor`, `hsv_*`, `rgb_*`, `hex_to_rgb`, `avatar_initials`.
 - `logic.blood`: `PageSlot`, `pagination_slots`, `AccordionMode`, `accordion_toggle_ids`, `table_{clamp_width,toggle_column_visible}`, `TaskCount`, `exact_approval`, `Toast{Level,Anchor,TimerState}`, `toast_*`, `SplitAxis`, `resizable_clamp`, `multi_split_*`, `context_menu_position`, `Submenu{State,Event}`, `submenu_*`, `Diff*`, `diff_*`, `NoteCalloutKind`, `MarkdownBlock`, `parse_markdown_blocks`, `Log{Level,Filter,Entry}`, `log_entry_matches`.
+- `mobile.blood`: `TABLET_MIN_SHORT_SIDE`, `TABLET_THREE_COL_MIN_W`, `IOS_MIN_TOUCH_TARGET`, `ANDROID_MIN_TOUCH_TARGET`, `TEXT_SCALE_{MIN,MAX}`, `SCALED_FONT_{MIN,MAX}`, `NAV_STACK_CAPACITY`, `MobilePlatform`, `FormFactor`, `DeviceViewport`, `form_factor_for`, `iphone_portrait`, `android_phone_portrait`, `ipad_{portrait,landscape}`, `foldable_unfolded`, `SafeAreaInsets`, `{ios_phone,android_phone,tablet}_safe_area`, `safe_area_for`, `MobileEnv`, `mobile_env`, `clamp_text_scale`, `scaled_font_pt`, `MobileEnv.{with_ime,with_text_scale,with_predictive_back,with_safe_area,effective_bottom_inset,is_tablet,is_ime_open}`, `TouchMetrics`, `touch_metrics_for`, `HapticIntent`, `NavStackState`, `nav_stack_root`, `SheetDetent`, `sheet_detent_fraction`, `SheetDetentState`, `SwipeAction{Side,State}`, `PullRefresh{Phase,State}`, `PredictiveBackState`, `PinchZoomState`, `TabletSplit{Mode,Spec}`, `compute_tablet_split`, `effective_tablet_split_mode`.
+
+### `packages/ui_base` (`bloodlineui.ui_base`)
+- `theme_ui.blood`: `color`, `theme_direction`, `motion_pref`, `preset_corners`, `glass_rim_for`, `glass_rim_ink`, `glass_fill_color`, `page_backdrop_style`, `window_glass_knobs`, `FrostPolicy`, `glass_surface_style`, `surface_style`, `glass_{surface,bar,pill,sheet}`, `overlay_glass_shadow_style`, `GlassSheetGuard`, `{open,end}_glass_sheet`, `popup_surface_style`, `overlay_surface{_unfrosted,}_style`, `overlay_scrim_style`, `BackdropGuard`, `{open,end}_overlay_backdrop`, `overlay_{backdrop,floating}`, `surface`.
+- `typography.blood`: `CONTROL_FONT`, `Text`, `text`, `text_fit`, `number`, `heading`, `divider`, `ProgressTone`, `progress`, `progress_indeterminate`.
+- `icons.blood`: 64-glyph `IconGlyph`, `icon`, `system_icon`, `media_image`, `spinner`, `BadgeTone`, `badge_colors`, `badge`, `tag`, `avatar`, `avatar_image`, `avatar_group`.
 
 ### `packages/desktop` (`bloodlineui.desktop`) — 6 Groups, 39 Families, 136 Designs
-- Base (`foundation.blood`, `primitives.blood`, `sidebar.blood`): `theme_direction`, `motion_pref`, `color`, `CONTROL_FONT`, `page_backdrop_style`, `preset_corners`, `glass_rim_for`, `window_glass_knobs`, `glass_{surface*,bar,pill,sheet}`, `surface_style`, `overlay_*`, 46-glyph `IconGlyph`, `action`, `action_pair`, `icon_button`, `checkbox`, `switch`, `radio_group`, `slider`, `range_slider`, `segmented_control`, `toggle_group`, `badge`, `tag`, `kbd`, `avatar*`, `spinner`, `alert_banner`, `card*`, `empty_state`, `tooltip_box`, `hover_card`, `status_line*`, `sidebar_*`.
+- Base (`foundation.blood`, `primitives.blood`, `sidebar.blood`): delegates core styling/typography/icons to `bloodlineui.ui_base` with 100% backward-compatible desktop API (`theme_direction`, `motion_pref`, `color`, `CONTROL_FONT`, `page_backdrop_style`, `preset_corners`, `glass_rim_for`, `window_glass_knobs`, `glass_{surface*,bar,pill,sheet}`, `surface_style`, `overlay_*`, 46-glyph `IconGlyph`, `action`, `action_pair`, `icon_button`, `checkbox`, `switch`, `radio_group`, `slider`, `range_slider`, `segmented_control`, `toggle_group`, `badge`, `tag`, `kbd`, `avatar*`, `spinner`, `alert_banner`, `card*`, `empty_state`, `tooltip_box`, `hover_card`, `status_line*`, `sidebar_*`).
 - Navigation (7 / 23): `route_rail`, `route_index`, `mode_header`, `folding_sidebar`, `context_pane`, `record_browser`, `document_strip`, `document_index`, `comparison_workspace`, `location_chain`, `hierarchy_index`, `level_browser`, `command_header`, `batch_command_bar`, `expandable_commands`, `command_palette`, `action_menu`, `resizable_split`, `drawer_sheet`, `context_menu`, `cascading_submenu`, `resizable_multi_split`, `dock_area`.
 - Forms (7 / 29): `form_quick`, `form_pair`, `form_wizard`, `form_review`, `form_segments`, `form_option_list`, `form_checklist`, `form_transfer`, `form_live_search`, `form_scoped_search`, `form_advanced_search`, `form_history_search`, `form_stepper`, `form_slider_presets`, `form_interval`, `form_schedule`, `form_preferences`, `form_permissions`, `form_policy`, `form_guarded_setting`, `form_combobox`, `form_calendar`, `form_path_picker`, `form_shortcut`, `form_textarea`, `form_number_input`, `form_multi_combobox`, `form_date_range`/`form_time_picker`, `form_color_picker`.
 - Data (7 / 22): `records` (3), `assets` (3), `details` (3), `compare` (3), `history` (3), `data_table`, `accordion_list`, `member_list`, `data_table_pro`, `virtual_list`/`virtual_table`/`virtual_tree`, `sortable_list`, `chart_view`.
 - Feedback (7 / 26): `task_counter`, `request_wait`, `task_steps`, `task_tray`, `empty_start`, `no_matches`, `refresh_recovery`, `connection_strip`, `acknowledgement`, `reversal_strip`, `action_needed`, `event_history`, `quick_decision`, `impact_review`, `phrase_gate`, `version_resolution`, `local_help`, `details_toggle`, `context_inspector`, `toast_stack`, `hud_bezel`, `popover_panel`/`modal_dialog`, primitive showcases (4).
 - Workflows (6 / 18): `workflow`, `dialogue_stream`, `terminal_console`, `log_stream`, `diff_viewer`/`diff_viewer_review`, `rich_notes`, `workspace_bar`.
 - Desktop (`desktop_{chrome,io,inspector}.blood` — 5 / 18): `key_chord_label`, `app_menu_bar`, `unified_titlebar`, `command_ribbon`, `shortcut_sheet`, `window_switcher`, `floating_palette`, `accessory_popover`, `display_controls`, `preferences_sidebar`, `preferences_toolbar`, `credential_vault`, `file_intake_zone`, `export_destination_sheet`, `clipboard_tray`, `recent_documents`, `property_inspector`, `transform_matrix`, `os_notification_bridge`.
+
+### `packages/mobile` (`bloodlineui.mobile`) — 6 Categories, 26 Families, 89 Designs (Phone=80, Tablet=85; iOS & Android)
+- Base (`foundation.blood`, `primitives.blood`): `is_{ios,android,tablet}`, `nav_title_align`, `platform_radius`, `mobile_{metrics,color,direction,motion_pref,corners,page_style,surface_style,glass_style,overlay_scrim,sheet_surface_style}`, `SafeAreaEdges`, `safe_area_{insets,box}`, `ime_avoidance_spacer`, `mobile_{page,surface,card_surface,glass_bar,glass_pill,sheet_surface,divider,touch_style,text,heading,caption,metric,icon,system_icon,media_image,badge,tag,avatar*,spinner,progress*}`, touch primitives (`touch_button`, `touch_icon_button`, `fab`, `pill_chip`, `filter_chip_row`, `touch_switch`, `touch_checkbox`, `touch_radio_group`, `touch_slider`, `touch_stepper`, `segmented_pill`, `touch_field_box`, `touch_search_bar`, `list_row`, `section_header`, `empty_card`, `skeleton_block`, `status_pill`, `inline_banner`, `grab_handle`, `predictive_back_indicator`).
+- Navigation (`navigation.blood` — 4 / 15): `tab_bar_{standard,glass_pill,badged,center_action}`, `top_nav_{standard,large_title,search,segmented}`, `nav_stack_{push,swipe_back,predictive_back,nested_flow}`, `top_tabs_{underline,pills,icon_strip}`.
+- Forms (`forms.blood` — 5 / 19): `touch_controls_{switches,radios,sliders,chips}`, `mobile_form_{grouped,inline_errors,wizard_steps,profile_edit}`, `ime_bar_{chat,comment,quick_note,otp_code}`, `picker_{wheel_date,time_slots,stepper_cart,color_swatches}`, `mobile_search_{suggestions,filter_chips,scoped_results}`.
+- Collections (`collections.blood` — 5 / 17): `list_{inset_grouped,icon_metadata,expandable_sections,indexed_contacts}`, `list_{swipe_actions,swipe_archive_delete,multi_select_toolbar,reorder_handles}`, `feed_{pull_refresh,load_more,sticky_headers}`, `cards_{horizontal_carousel,two_column_grid,featured_hero}`, `gallery_{photo_grid,pinch_viewer,video_reel}`.
+- Overlays (`overlays.blood` — 4 / 14): `sheet_detent_{half_full,scrollable,filter,share}`, `action_sheet_ios_android`, `alert_{confirm_destructive,permission_prompt,biometric_prompt}`, `snackbar_undo`, `banner_offline_sync`, `toast_pill_hud`, `mobile_{empty_cta,skeleton_feed,error_retry}`.
+- Workflows (`workflows.blood` — 4 / 12): `workflow_chat_{thread,inbox,attachments}`, `workflow_social_{stream,post_detail,composer}`, `workflow_{map_sheet,trip_itinerary,booking_confirm}`, `workflow_{checkout_sheet,wallet_cards,order_tracking}`.
+- Tablet (`tablet.blood` — 4 / 12): `tablet_{nav_rail,nav_rail_extended,floating_tab_bar}`, `tablet_{master_detail,mail_split,settings_split}`, `tablet_{three_column,inspector_split,canvas_toolbar}`, `tablet_{centered_sheet,anchored_popover}`, `foldable_hinge_split`.
 
 ### `packages/web` (`bloodlineui.web`) — 3 Categories, 21 Families, 76 Designs (T0=15, T1=19, T2=42)
 - Base (`tokens_css.blood`, `icons.blood`, `primitives.blood`, `catalog_meta.blood`): `bloodline_tokens_css`, `bloodline_base_css`, `bloodline_stylesheet`, `apply_theme_attrs`, 55 inline SVG `WebIcon` glyphs, semantic HTML+ARIA primitives (`button*`, `link`, `badge`, `tag`, `kbd`, `avatar*`, `surface`, `card`, `divider`, `field_*`, `checkbox*`, `switch_control`, `radio_group`, `slider`, `range_slider`, `segmented_control`, `otp_input`, `alert_banner`, `toast_region`, `modal_dialog`, `sheet_drawer`, `popover`, `dropdown_menu`, `tooltip`, `progress`, `spinner`, `skeleton`, `empty_state`, `pagination_bar`), `web_catalog()`.
@@ -46,20 +63,24 @@
 
 ```sh
 ./start.sh                                  # Desktop Studio (also --list-scenes, --scene, --snap)
+./start_mobile.sh                           # Mobile Studio preview/CLI (also --build-only, --ios-sim, --android-lib, --platform, --device, --scene, --snap)
 ./start_web.sh --port 4173                  # Web Studio SSG preview (also --dev, --build-only)
-python3 scripts/catalog.py --check          # Desktop: 39 families, 136 designs
+python3 scripts/manifest.py --mobile        # Generate standalone Blood package manifest (--target desktop|mobile|web; shorthands --mobile, --web)
+python3 scripts/catalog.py --check          # Desktop: 6 groups, 39 families, 136 designs
+python3 scripts/mobile_catalog.py --check   # Mobile: 6 categories, 26 families, 89 designs (phone=80, tablet=85)
 python3 scripts/web_catalog.py --check      # Web: 3 categories, 21 families, 76 designs (T0=15, T1=19, T2=42)
 python3 scripts/contrast.py                 # 10 palettes x 33 = 330 WCAG pairs
-blood check && blood lint                   # 0 lint findings across all 12 workspace members
-blood test --engine native                  # 244 / 244 passed
-./start.sh --build-only && python3 scripts/interactions.py && python3 scripts/verify.py   # 120 probes, 313 PNGs
+blood check && blood lint                   # 0 lint findings across all 18 workspace members
+blood test --engine native                  # 267 / 267 passed
+./start.sh --build-only && python3 scripts/interactions.py && python3 scripts/verify.py   # Desktop: 120 probes, 313 PNGs
+./start_mobile.sh --build-only && python3 scripts/interactions_mobile.py && python3 scripts/verify_mobile.py --all  # Mobile: 52 probes, 104 headless PNGs, 2 iOS Sim PNGs, Android arm64 cdylib/JNI
 bun packages/web_runtime/js/test-v4.mjs && bun packages/web_runtime/js/test-worker.mjs && bun packages/web_runtime/js/test.mjs
-./start_web.sh --build-only && node scripts/web_qa/verify_web.mjs                         # 154 routes, 22 probes, 12 PNGs
+./start_web.sh --build-only && node scripts/web_qa/verify_web.mjs                         # Web: 154 routes, 22 probes, 12 PNGs
 ```
 
 ## Documentation Map (By Audience)
 
-- **Agent**: `AGENTS.md` (mandatory rules), `docs/llms.txt` (this API & command index), `docs/catalog.json` & `docs/web_catalog.json` (structured catalogs).
+- **Agent**: `AGENTS.md` (mandatory rules), `docs/llms.txt` (this API & command index), `docs/catalog.json`, `docs/mobile_catalog.json` & `docs/web_catalog.json` (structured catalogs).
 - **Developer**: `docs/developer.md` (architecture, integration, verification), `docs/design.md` (design principles & token parity), `docs/verification.md` (current baseline & constraints), `packages/web_runtime/NOTICE` (MIT attribution).
-- **End User**: `README.md` (quickstart & preview), `docs/catalog.md` (Desktop catalog), `docs/web_catalog.md` (Web catalog), `docs/README.md` (full doc map).
+- **End User**: `README.md` (quickstart & preview), `docs/catalog.md` (Desktop catalog), `docs/mobile_catalog.md` (Mobile catalog), `docs/web_catalog.md` (Web catalog), `docs/README.md` (full doc map).
 - **Archive (read-only)**: `docs/archive/acceptance-history.md`, `docs/archive/grid-0.0.24.md`.
