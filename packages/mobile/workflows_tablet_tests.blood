@@ -1,0 +1,668 @@
+namespace bloodlineui.mobile
+
+// Comprehensive headless ui.Scene verification for all 12 mobile workflows
+// and all 12 tablet/foldable adaptive designs across Phone & Tablet viewports,
+// Light/Dark, LiquidGlass, AAA, RTL, Ios/Android, EN/ZH, hit-target floors & interactions.
+
+@derive(Copy, Eq)
+priv enum WtViewportKind { Iphone, AndroidPhone, IpadPortrait, IpadLandscape, Foldable }
+
+priv struct WtHarness {
+    screen: u64 = 0u64
+    platform: bloodlineui.core.MobilePlatform = .Ios
+    vp: WtViewportKind = .Iphone
+    preset: bloodlineui.core.StylePreset = .Standard
+    dark: bool = false
+    high_contrast: bool = false
+    rtl: bool = false
+    zh: bool = false
+    ime_h: f32 = 0.0
+
+    // Interactive state exercised across all 24 designs
+    draft: str = "On my way!"
+    search: str = ""
+    chat_filter: WorkflowChatFilter = .All
+    reacted: bool = false
+    tray_open: bool = true
+    recording_voice: bool = false
+    selected_att: Option<WorkflowAttachmentKind> = .None
+    liked: bool = false
+    bookmarked: bool = false
+    reply_sort: WorkflowReplySort = .Top
+    audience: WorkflowAudience = .Everyone
+    tag_flags: [bool; 3] = [true, false, false]
+    map_sheet: bloodlineui.core.SheetDetentState = bloodlineui.core.SheetDetentState { detent: .Half, dismissible: false }
+    selected_place: u64 = 0u64
+    recentered: bool = false
+    selected_leg: u64 = 0u64
+    booking_date: u64 = 0u64
+    booking_time: u64 = 1u64
+    booking_guests: i64 = 2i64
+    checkout_open: bool = true
+    wallet_card: u64 = 0u64
+    wallet_default: bool = true
+    receipt_open: bool = false
+
+    nav_idx: u64 = 0u64
+    rail_expanded: bool = true
+    sidebar_morphed: bool = false
+    master_idx: u64 = 0u64
+    phone_detail: bool = false
+    mail_flagged: bool = false
+    settings_cat: u64 = 0u64
+    settings_toggle: bool = true
+    inspector_open: bool = true
+    canvas_tool: u64 = 0u64
+    canvas_dock: TabletDockPosition = .Bottom
+    canvas_zoom: u64 = 125u64
+    sheet_open: bool = true
+    popover_open: bool = true
+    fold_posture: FoldablePosture = .Book
+
+    events: u64 = 0u64
+}
+
+priv enum WtMsg {
+    Noop
+    Ping
+    SetDraft(str)
+    SetSearch(str)
+    SetChatFilter(WorkflowChatFilter)
+    React(u64)
+    ToggleTray
+    PickAtt(WorkflowAttachmentKind)
+    ToggleVoice
+    ToggleLike(u64)
+    ToggleBookmark(u64)
+    SetSort(WorkflowReplySort)
+    SetAudience(WorkflowAudience)
+    ToggleTag(u64)
+    Recenter
+    CycleDetent
+    SelectPlace(u64)
+    SelectLeg(u64)
+    SelectDate(u64)
+    SelectTime(u64)
+    SetGuests(i64)
+    SelectCard(u64)
+    ToggleWalletDefault
+    ToggleReceipt
+    SelectNav(u64)
+    ToggleRailExpand
+    ToggleSidebarMorph
+    SelectMaster(u64)
+    PhoneBack
+    ToggleFlag
+    SelectSettingsCat(u64)
+    SettingsRow(u64)
+    ToggleInspector
+    SelectTool(u64)
+    ResetZoom
+    CycleDock
+    DismissOverlay
+}
+
+priv fn wt_theme_env(s: WtHarness) -> (bloodlineui.core.Theme, bloodlineui.core.MobileEnv) {
+    let loc: bloodlineui.core.Locale = if s.zh { .Zh } else { .En }
+    let base = if s.high_contrast {
+        bloodlineui.core.theme_high_contrast(s.dark, loc)
+    } else {
+        bloodlineui.core.theme(s.dark, loc)
+    }
+    let t = base.with_style(s.preset).with_rtl(s.rtl)
+    let dv = match s.vp {
+        .Iphone => bloodlineui.core.iphone_portrait()
+        .AndroidPhone => bloodlineui.core.android_phone_portrait()
+        .IpadPortrait => bloodlineui.core.ipad_portrait()
+        .IpadLandscape => bloodlineui.core.ipad_landscape()
+        .Foldable => bloodlineui.core.foldable_unfolded()
+    }
+    let env = bloodlineui.core.mobile_env(s.platform, dv).with_ime(s.ime_h)
+    (t, env)
+}
+
+impl ui.App<WtMsg> for WtHarness {
+    fn draw(s: WtHarness, mut v: ui.View<WtMsg>) {
+        let (t, env) = wt_theme_env(s)
+        let nav_items: [TabletNavItem; 4] = [
+            TabletNavItem { id: "nav-home", label: bloodlineui.core.tr(t, "Home", "首页"), icon: .Home },
+            TabletNavItem { id: "nav-inbox", label: bloodlineui.core.tr(t, "Inbox", "收件箱"), icon: .Send, badge: "4" },
+            TabletNavItem { id: "nav-explore", label: bloodlineui.core.tr(t, "Explore", "发现"), icon: .Compass },
+            TabletNavItem { id: "nav-settings", label: bloodlineui.core.tr(t, "Settings", "设置"), icon: .Settings }
+        ]
+
+        if s.screen == 0u64 {
+            let msgs: [WorkflowChatMessage; 2] = [
+                WorkflowChatMessage { id: "m0", sender: "Maya", body: "Are we still on for 3pm?", timestamp: "14:21", reaction: "👍", reaction_count: 2u64, reacted: s.reacted },
+                WorkflowChatMessage { id: "m1", sender: "Me", body: "Yes, boarding the express train now.", timestamp: "14:22", outgoing: true, receipt: .Read }
+            ]
+            workflow_chat_thread(mut v, "screen", msgs, t, env, WorkflowChatThreadSpec {
+                title: "Maya Lin", subtitle: bloodlineui.core.tr(t, "Online", "在线"),
+                draft: s.draft.clone(), typing_label: bloodlineui.core.tr(t, "Maya is typing…", "对方正在输入…")
+            }, { move q => .SetDraft(move q) }, .Ping, { i => .React(i) }, .Some(.Ping), .Some(.PhoneBack))
+        } else if s.screen == 1u64 {
+            let sw = bloodlineui.core.SwipeActionState { offset_x: -160.0, revealed: .Trailing }
+            let inbox: [WorkflowChatInboxItem; 2] = [
+                WorkflowChatInboxItem { id: "c0", name: "Design Guild", preview: "Updated motion tokens", timestamp: "14:10", unread_count: 3u64, online: true, pinned: true, swipe: sw },
+                WorkflowChatInboxItem { id: "c1", name: "Alex Rivera", preview: "See you at the studio", timestamp: "12:04", unread_count: 0u64, online: false }
+            ]
+            workflow_chat_inbox(mut v, "screen", inbox, t, env, WorkflowChatInboxSpec {
+                query: s.search.clone(), active_filter: s.chat_filter, selected_index: .Some(0u64)
+            }, { move q => .SetSearch(move q) }, { f => .SetChatFilter(f) },
+                { i => .SelectMaster(i) }, { _ => .Ping }, { _ => .Ping }, .Some(.Ping))
+        } else if s.screen == 2u64 {
+            workflow_chat_attachments(mut v, "screen", t, env, WorkflowChatAttachmentsSpec {
+                draft: s.draft.clone(), tray_open: s.tray_open, recording_voice: s.recording_voice,
+                voice_duration: "0:18", selected_kind: s.selected_att, queued_count: 1u64
+            }, { move q => .SetDraft(move q) }, .ToggleTray, { k => .PickAtt(k) }, .ToggleVoice, .Ping)
+        } else if s.screen == 3u64 {
+            let posts: [WorkflowSocialPost; 2] = [
+                WorkflowSocialPost {
+                    id: "p0", author: "Hana Sato", handle: "@hanasato", timestamp: "12m",
+                    caption: "Morning light across the waterfront promenade.", media_alt: "Harbor sunrise",
+                    tag: "Photography", likes: if s.liked { 129u64 } else { 128u64 }, comments: 14u64,
+                    liked: s.liked, bookmarked: s.bookmarked
+                },
+                WorkflowSocialPost {
+                    id: "p1", author: "Liam Chen", handle: "@liamc", timestamp: "1h",
+                    caption: "Testing tactile touch ergonomics on iOS and Android.", likes: 42u64, comments: 6u64
+                }
+            ]
+            workflow_social_stream(mut v, "screen", posts, t, env, WorkflowSocialStreamSpec {},
+                { i => .ToggleLike(i) }, { _ => .Ping }, { i => .ToggleBookmark(i) }, { _ => .Ping }, { _ => .Ping })
+        } else if s.screen == 4u64 {
+            let post = WorkflowSocialPost {
+                id: "p0", author: "Hana Sato", handle: "@hanasato", timestamp: "12m",
+                caption: "Deep dive into adaptive tablet split layouts.", media_alt: "Layout grid",
+                likes: 94u64, comments: 8u64, liked: s.liked
+            }
+            let replies: [WorkflowSocialReply; 2] = [
+                WorkflowSocialReply { id: "r0", author: "Noah", timestamp: "9m", body: "Love the hinge separation!", likes: 5u64, depth: 0u64 },
+                WorkflowSocialReply { id: "r1", author: "Hana Sato", timestamp: "6m", body: "Thanks! Book posture feels natural.", likes: 3u64, liked: true, depth: 1u64 }
+            ]
+            workflow_social_post_detail(mut v, "screen", replies, t, env, WorkflowSocialDetailSpec {
+                post, sort: s.reply_sort, comment_draft: s.draft.clone(), replying_to: "noah"
+            }, .PhoneBack, .ToggleLike(0u64), { so => .SetSort(so) }, { i => .ToggleLike(i) },
+                { _ => .Ping }, { move q => .SetDraft(move q) }, .Ping)
+        } else if s.screen == 5u64 {
+            let media: [WorkflowComposerMedia; 1] = [WorkflowComposerMedia { id: "img0", label: "Studio" }]
+            let tags: [FilterChipItem; 3] = [
+                FilterChipItem { id: "tg0", label: "Design" },
+                FilterChipItem { id: "tg1", label: "Mobile" },
+                FilterChipItem { id: "tg2", label: "Blood" }
+            ]
+            workflow_social_composer(mut v, "screen", media, tags, s.tag_flags, t, env, WorkflowSocialComposerSpec {
+                author: "Hana Sato", draft: s.draft.clone(), audience: s.audience
+            }, .DismissOverlay, .Ping, { move q => .SetDraft(move q) }, { a => .SetAudience(a) },
+                { _ => .Ping }, .Ping, { i => .ToggleTag(i) })
+        } else if s.screen == 6u64 {
+            let places: [WorkflowMapPlace; 2] = [
+                WorkflowMapPlace { id: "pl0", name: "Blue Bottle Ferry", category: "Coffee", distance: "350m", eta: "4 min", rating: "4.8", address: "1 Ferry Building, SF", open_status: "Open until 19:00", saved: s.bookmarked },
+                WorkflowMapPlace { id: "pl1", name: "Embarcadero Plaza", category: "Park", distance: "520m", eta: "6 min", rating: "4.6", address: "4 Embarcadero Center" }
+            ]
+            workflow_map_sheet(mut v, "screen", places, t, env, WorkflowMapSheetSpec {
+                search_query: s.search.clone(), sheet: s.map_sheet, selected_place: s.selected_place, recentered: s.recentered
+            }, { move q => .SetSearch(move q) }, .Recenter, .CycleDetent,
+                { i => .SelectPlace(i) }, .Ping, .ToggleBookmark(0u64))
+        } else if s.screen == 7u64 {
+            let legs: [WorkflowTripLeg; 2] = [
+                WorkflowTripLeg { id: "l0", title: "Airport Express", subtitle: "Terminal 2 -> Central", depart_time: "15:10", arrive_time: "15:34", eta_badge: "On time", gate_or_platform: "Platform 3", status: .OnTime },
+                WorkflowTripLeg { id: "l1", title: "Metro Line 4", subtitle: "Central -> Harbor", depart_time: "15:40", arrive_time: "15:52", eta_badge: "6 min xfer", gate_or_platform: "Track B", warning: "Tight 6-minute connection at Central.", status: .TransferWarning }
+            ]
+            workflow_trip_itinerary(mut v, "screen", legs, t, env, WorkflowTripItinerarySpec {
+                trip_title: "Airport to Harbor", summary_eta: "42 min", selected_leg: s.selected_leg
+            }, { i => .SelectLeg(i) }, .Ping, .Some(.Ping))
+        } else if s.screen == 8u64 {
+            workflow_booking_confirm(mut v, "screen", t, env, WorkflowBookingSpec {
+                venue_title: "Harbor House Hotel", room_or_service: "Bay View Suite · King Bed",
+                date_slots: ["May 14", "May 15", "May 16"], selected_date: s.booking_date,
+                time_slots: ["14:00", "15:00", "16:00"], selected_time: s.booking_time,
+                guests: s.booking_guests, total_price: "$320", price_caption: "Includes taxes & fees"
+            }, { i => .SelectDate(i) }, { i => .SelectTime(i) }, { g => .SetGuests(g) }, .Ping, .Some(.Ping))
+        } else if s.screen == 9u64 {
+            let lines: [WorkflowCheckoutLine; 2] = [
+                WorkflowCheckoutLine { label: "Subtotal", amount: "$84.00" },
+                WorkflowCheckoutLine { label: "Express shipping", amount: "$6.00" }
+            ]
+            workflow_checkout_sheet(mut v, "screen", lines, t, env, WorkflowCheckoutSheetSpec {
+                merchant: "Bloodline Supply", shipping_title: "Home · San Francisco",
+                shipping_detail: "742 Evergreen Terrace", card_label: "Titanium Card",
+                card_last4: "4242", total_amount: "$90.00", open: s.checkout_open
+            }, .DismissOverlay, .Ping, .Ping, .Ping)
+        } else if s.screen == 10u64 {
+            let cards: [WorkflowWalletCard; 2] = [
+                WorkflowWalletCard { id: "wc0", brand: "BloodPay", label: "Titanium", last4: "4242", balance: "$2,480.50", is_default: s.wallet_default },
+                WorkflowWalletCard { id: "wc1", brand: "Transit", label: "Clipper Pass", last4: "8819", balance: "$48.00", is_default: !s.wallet_default }
+            ]
+            let txs: [WorkflowWalletTx; 2] = [
+                WorkflowWalletTx { id: "tx0", merchant: "Blue Bottle", category: "Coffee", timestamp: "Today 09:14", amount: "-$6.50" },
+                WorkflowWalletTx { id: "tx1", merchant: "Cashback", category: "Reward", timestamp: "Yesterday", amount: "+$12.00", positive: true }
+            ]
+            workflow_wallet_cards(mut v, "screen", cards, txs, t, env, WorkflowWalletCardsSpec {
+                selected_card: s.wallet_card
+            }, { i => .SelectCard(i) }, .ToggleWalletDefault, { _ => .Ping }, .Some(.Ping))
+        } else if s.screen == 11u64 {
+            let steps: [WorkflowOrderStep; 4] = [
+                WorkflowOrderStep { label: "Placed", timestamp: "11:02", completed: true },
+                WorkflowOrderStep { label: "Preparing", timestamp: "11:10", completed: true },
+                WorkflowOrderStep { label: "On the way", timestamp: "11:24", current: true },
+                WorkflowOrderStep { label: "Delivered" }
+            ]
+            let rlines: [WorkflowCheckoutLine; 2] = [
+                WorkflowCheckoutLine { label: "Matcha Latte x2", amount: "$11.00" },
+                WorkflowCheckoutLine { label: "Delivery", amount: "$2.50" }
+            ]
+            workflow_order_tracking(mut v, "screen", steps, rlines, t, env, WorkflowOrderTrackingSpec {
+                order_id: "Order #BL-4092", status_headline: "Arriving in 8 min",
+                eta_label: "11:36", progress: 0.72, courier_name: "Marco Polo",
+                courier_detail: "Electric bike · 4.9★", receipt_expanded: s.receipt_open, receipt_total: "$13.50"
+            }, .Ping, .Ping, .ToggleReceipt, .Ping)
+        } else if s.screen == 12u64 {
+            tablet_nav_rail(mut v, "screen", nav_items, t, env, TabletNavRailSpec {
+                selected: s.nav_idx, fab_label: "Compose", fab_icon: .Some(.Edit)
+            }, { i => .SelectNav(i) }, .Some(.Ping)) { mut v =>
+                mobile_heading(mut v, "body-hd", "Rail workspace", t, env)
+            }
+        } else if s.screen == 13u64 {
+            tablet_nav_rail_extended(mut v, "screen", nav_items, t, env, TabletNavRailExtendedSpec {
+                title: "Studio", selected: s.nav_idx, expanded: s.rail_expanded,
+                fab_label: "New Note", fab_icon: .Some(.Plus)
+            }, { i => .SelectNav(i) }, .ToggleRailExpand, .Some(.Ping)) { mut v =>
+                mobile_heading(mut v, "body-hd", "Extended rail workspace", t, env)
+            }
+        } else if s.screen == 14u64 {
+            tablet_floating_tab_bar(mut v, "screen", nav_items, t, env, TabletFloatingTabSpec {
+                selected: s.nav_idx, sidebar_morphed: s.sidebar_morphed
+            }, { i => .SelectNav(i) }, .ToggleSidebarMorph) { mut v =>
+                mobile_heading(mut v, "body-hd", "Reading canvas", t, env)
+            }
+        } else if s.screen == 15u64 {
+            let items: [TabletMasterItem; 2] = [
+                TabletMasterItem { id: "mi0", title: "Q3 Roadmap", subtitle: "Updated 2h ago", meta: "12p", icon: .Some(.File) },
+                TabletMasterItem { id: "mi1", title: "Design Tokens", subtitle: "WCAG AAA verified", badge: "New", icon: .Some(.Layers) }
+            ]
+            tablet_master_detail(mut v, "screen", items, t, env, TabletMasterDetailSpec {
+                master_title: "Documents", selected: s.master_idx, showing_detail_on_phone: s.phone_detail
+            }, { i => .SelectMaster(i) }, .Some(.PhoneBack)) { mut v =>
+                mobile_heading(mut v, "det-hd", "Document Detail", t, env)
+            }
+        } else if s.screen == 16u64 {
+            let mails: [TabletMailItem; 2] = [
+                TabletMailItem { id: "ml0", sender: "Elena Rostova", subject: "Release 0.0.26 ready", snippet: "All checks green on native metal.", timestamp: "10:15", body: "Full release notes attached for sign-off.", unread: true, flagged: s.mail_flagged },
+                TabletMailItem { id: "ml1", sender: "Build Bot", subject: "Nightly benchmark", snippet: "Zero regressions across 89 mobile patterns.", timestamp: "08:00" }
+            ]
+            tablet_mail_split(mut v, "screen", mails, t, env, TabletMailSplitSpec {
+                selected: s.master_idx, showing_reader_on_phone: s.phone_detail
+            }, { i => .SelectMaster(i) }, .Ping, .Ping, .ToggleFlag, .Some(.PhoneBack))
+        } else if s.screen == 17u64 {
+            let cats: [TabletSettingsCategory; 2] = [
+                TabletSettingsCategory { id: "sc0", title: "Display", subtitle: "Brightness & scale", icon: .Eye },
+                TabletSettingsCategory { id: "sc1", title: "Privacy", subtitle: "Biometrics & permissions", icon: .Lock }
+            ]
+            let rows: [TabletSettingsRow; 2] = [
+                TabletSettingsRow { id: "sr0", title: "True Tone", subtitle: "Adapt color temperature", checked: s.settings_toggle, kind: .Toggle },
+                TabletSettingsRow { id: "sr1", title: "Text Size", value: "100%", kind: .Value }
+            ]
+            tablet_settings_split(mut v, "screen", cats, rows, t, env, TabletSettingsSplitSpec {
+                selected_category: s.settings_cat
+            }, { i => .SelectSettingsCat(i) }, { i => .SettingsRow(i) })
+        } else if s.screen == 18u64 {
+            tablet_three_column(mut v, "screen", t, env, TabletThreeColSpec {
+                sidebar_title: "Folders", list_title: "Notes", detail_title: "Editor"
+            }, { mut v =>
+                mobile_text(mut v, "s-txt", "All Notes", t, env)
+            }, { mut v =>
+                mobile_text(mut v, "l-txt", "Meeting Summary", t, env)
+            }, { mut v =>
+                mobile_text(mut v, "d-txt", "Action items and timeline", t, env)
+            })
+        } else if s.screen == 19u64 {
+            let props: [TabletInspectorProp; 2] = [
+                TabletInspectorProp { id: "ip0", label: "Snap to grid", toggled: s.settings_toggle, is_toggle: true },
+                TabletInspectorProp { id: "ip1", label: "Stroke width", value: "2.0 pt" }
+            ]
+            tablet_inspector_split(mut v, "screen", props, t, env, TabletInspectorSplitSpec {
+                document_title: "Poster.blood", inspector_open: s.inspector_open
+            }, .ToggleInspector, { i => .SettingsRow(i) }) { mut v =>
+                mobile_heading(mut v, "doc-hd", "Vector Canvas", t, env)
+            }
+        } else if s.screen == 20u64 {
+            let tools: [TabletCanvasTool; 3] = [
+                TabletCanvasTool { id: "ct0", label: "Pen", icon: .Edit },
+                TabletCanvasTool { id: "ct1", label: "Layers", icon: .Layers },
+                TabletCanvasTool { id: "ct2", label: "Filter", icon: .Sliders }
+            ]
+            tablet_canvas_toolbar(mut v, "screen", tools, t, env, TabletCanvasToolbarSpec {
+                active_tool: s.canvas_tool, dock: s.canvas_dock, zoom_percent: s.canvas_zoom
+            }, { i => .SelectTool(i) }, .Ping, .Ping, .ResetZoom, .CycleDock) { mut v =>
+                mobile_text(mut v, "cv-txt", "Canvas content", t, env)
+            }
+        } else if s.screen == 21u64 {
+            tablet_centered_sheet(mut v, "screen", t, env, TabletCenteredSheetSpec {
+                title: "Create Project", subtitle: "Configure workspace defaults",
+                open: s.sheet_open, primary_label: "Create"
+            }, .DismissOverlay, .Some(.Ping)) { mut v =>
+                mobile_text(mut v, "sh-txt", "Workspace settings body", t, env)
+            }
+        } else if s.screen == 22u64 {
+            let acts: [TabletPopoverAction; 2] = [
+                TabletPopoverAction { id: "pa0", label: "Duplicate", icon: .Some(.Copy) },
+                TabletPopoverAction { id: "pa1", label: "Delete", icon: .Some(.Trash), destructive: true }
+            ]
+            tablet_anchored_popover(mut v, "screen", acts, t, env, TabletAnchoredPopoverSpec {
+                title: "Page actions", open: s.popover_open, anchor: .TopEnd
+            }, { _ => .Ping }, .DismissOverlay)
+        } else {
+            foldable_hinge_split(mut v, "screen", t, env, FoldableHingeSplitSpec {
+                hinge_width: 24.0, posture: s.fold_posture,
+                leading_label: "Media", trailing_label: "Controls"
+            }, { mut v =>
+                mobile_heading(mut v, "lead-hd", "Viewport Left", t, env)
+            }, { mut v =>
+                touch_button(mut v, "play-btn", "Play", t, env, TouchButtonSpec { kind: .Primary }, .Ping)
+            })
+        }
+    }
+
+    fn on(mut s: WtHarness, msg: WtMsg, mut _cmds: ui.Cmds<WtMsg>) {
+        match msg {
+            .Noop => ()
+            .Ping => s.events += 1u64
+            .SetDraft(d) => s.draft = d.clone()
+            .SetSearch(q) => s.search = q.clone()
+            .SetChatFilter(f) => s.chat_filter = f
+            .React(_) => s.reacted = !s.reacted
+            .ToggleTray => s.tray_open = !s.tray_open
+            .PickAtt(k) => s.selected_att = .Some(k)
+            .ToggleVoice => s.recording_voice = !s.recording_voice
+            .ToggleLike(_) => s.liked = !s.liked
+            .ToggleBookmark(_) => s.bookmarked = !s.bookmarked
+            .SetSort(so) => s.reply_sort = so
+            .SetAudience(a) => s.audience = a
+            .ToggleTag(i) => if i < 3u64 { s.tag_flags[i] = !s.tag_flags[i] }
+            .Recenter => s.recentered = !s.recentered
+            .CycleDetent => s.map_sheet = s.map_sheet.next_detent()
+            .SelectPlace(i) => s.selected_place = i
+            .SelectLeg(i) => s.selected_leg = i
+            .SelectDate(i) => s.booking_date = i
+            .SelectTime(i) => s.booking_time = i
+            .SetGuests(g) => s.booking_guests = g
+            .SelectCard(i) => s.wallet_card = i
+            .ToggleWalletDefault => s.wallet_default = !s.wallet_default
+            .ToggleReceipt => s.receipt_open = !s.receipt_open
+            .SelectNav(i) => s.nav_idx = i
+            .ToggleRailExpand => s.rail_expanded = !s.rail_expanded
+            .ToggleSidebarMorph => s.sidebar_morphed = !s.sidebar_morphed
+            .SelectMaster(i) => { s.master_idx = i; s.phone_detail = true }
+            .PhoneBack => s.phone_detail = false
+            .ToggleFlag => s.mail_flagged = !s.mail_flagged
+            .SelectSettingsCat(i) => s.settings_cat = i
+            .SettingsRow(i) => if i == 0u64 { s.settings_toggle = !s.settings_toggle } else { s.events += 1u64 }
+            .ToggleInspector => s.inspector_open = !s.inspector_open
+            .SelectTool(i) => s.canvas_tool = i
+            .ResetZoom => s.canvas_zoom = 100u64
+            .CycleDock => {
+                s.canvas_dock = match s.canvas_dock {
+                    .Bottom => .Leading
+                    .Leading => .Top
+                    .Top => .Trailing
+                    .Trailing => .Bottom
+                }
+            }
+            .DismissOverlay => { s.checkout_open = false; s.sheet_open = false; s.popover_open = false; s.events += 1u64 }
+        }
+    }
+}
+
+priv fn wt_assert_no_frost_or_hover(scene: ui.Scene<WtMsg>) {
+    for i in 0..scene.slab.v.decl.id.len() {
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        assert st.frost == 0.0
+        assert st.hover_bg.is_none()
+        assert st.hover_border.is_none()
+    }
+}
+
+test "all 24 workflow and tablet designs render cleanly on Phone and Tablet with zero frost/hover" {
+    let shell = ui.FakeShell {}
+    let phone_scene = ui.Scene.open<WtMsg>(1024, 390.0, 844.0)
+    phone_scene.prefer(.Instant)
+    let tablet_scene = ui.Scene.open<WtMsg>(1024, 1194.0, 834.0)
+    tablet_scene.prefer(.Instant)
+
+    let root = ui.key("screen")
+    for idx in 0..24u64 {
+        let m_phone = WtHarness {
+            screen: idx,
+            platform: if idx % 2u64 == 0u64 { .Ios } else { .Android },
+            vp: if idx % 2u64 == 0u64 { .Iphone } else { .AndroidPhone },
+            preset: if idx % 4u64 == 1u64 { .LiquidGlass } else if idx % 4u64 == 2u64 { .Editorial } else if idx % 4u64 == 3u64 { .Elevated } else { .Standard },
+            dark: idx % 3u64 == 0u64,
+            high_contrast: idx % 7u64 == 0u64,
+            rtl: idx % 5u64 == 0u64,
+            zh: idx % 2u64 == 1u64,
+            ime_h: if idx == 0u64 || idx == 2u64 { 260.0 } else { 0.0 }
+        }
+        phone_scene.invalidate()
+        let _ = phone_scene.step_outline(m_phone, mut shell, ui.OutlineText {})
+        assert phone_scene.rect_of(root).is_some()
+        wt_assert_no_frost_or_hover(phone_scene)
+
+        let m_tab = WtHarness {
+            screen: idx,
+            platform: if idx % 2u64 == 0u64 { .Android } else { .Ios },
+            vp: if idx == 23u64 { .Foldable } else if idx == 18u64 { .IpadLandscape } else { .IpadPortrait },
+            preset: if idx % 2u64 == 0u64 { .LiquidGlass } else { .Standard },
+            dark: idx % 2u64 == 0u64,
+            high_contrast: idx == 12u64 || idx == 21u64,
+            rtl: idx == 15u64 || idx == 23u64,
+            zh: idx % 3u64 == 0u64
+        }
+        tablet_scene.invalidate()
+        let _ = tablet_scene.step_outline(m_tab, mut shell, ui.OutlineText {})
+        assert tablet_scene.rect_of(root).is_some()
+        wt_assert_no_frost_or_hover(tablet_scene)
+    }
+}
+
+test "workflow hit targets and interactive state transitions work across iOS and Android" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<WtMsg>(1024, 412.0, 915.0)
+    scene.prefer(.Instant)
+    let root = ui.key("screen")
+
+    // 1. Chat thread: reaction toggle + IME avoidance spacer + send hit target >= 48dp Android.
+    let m = WtHarness { screen: 0u64, platform: .Android, vp: .AndroidPhone, ime_h: 280.0 }
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let send_id = root.child("composer-dock").child("composer-row").child("send")
+    let ime_id = root.child("composer-dock").child("ime")
+    let react_id = root.child("timeline").child("m0").child("react")
+    let .Some(send_r) = scene.rect_of(send_id) else { assert false; return }
+    let .Some(ime_r) = scene.rect_of(ime_id) else { assert false; return }
+    assert send_r.h >= 48.0 && send_r.w >= 48.0 && ime_r.h == 280.0
+    scene.input(mut m, .Activate { id: react_id })
+    scene.input(mut m, .Activate { id: send_id })
+    assert m.reacted && m.events == 1u64
+
+    // 2. Chat attachments: pick attachment card & toggle voice recording.
+    m.screen = 2u64
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let cam_id = root.child("tray").child("att-cam")
+    let voice_id = root.child("input-row").child("voice-btn")
+    let .Some(cam_r) = scene.rect_of(cam_id) else { assert false; return }
+    assert cam_r.h >= 48.0
+    scene.input(mut m, .Activate { id: cam_id })
+    scene.input(mut m, .Activate { id: voice_id })
+    assert m.selected_att == .Some(.Camera) && m.recording_voice
+
+    // 3. Map detent sheet: cycle Half -> Full and verify nearby place rows appear.
+    m.screen = 6u64
+    m.platform = .Ios
+    m.vp = .Iphone
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let cyc_id = root.child("overlay-col").child("place-sheet").child("detent-bar").child("cycle-detent")
+    let rec_id = root.child("overlay-col").child("top-search").child("recenter")
+    let .Some(rec_r) = scene.rect_of(rec_id) else { assert false; return }
+    assert rec_r.w >= 44.0 && rec_r.h >= 44.0
+    scene.input(mut m, .Activate { id: cyc_id })
+    scene.input(mut m, .Activate { id: rec_id })
+    assert m.map_sheet.detent == .Full && m.recentered
+
+    // 4. Booking confirm: stepper increment + reserve button >= 44pt iOS.
+    m.screen = 8u64
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let inc_id = root.child("body").child("guests-card").child("guests-row").child("guests-stepper").child("increase")
+    let res_id = root.child("reserve-footer").child("reserve")
+    let .Some(res_r) = scene.rect_of(res_id) else { assert false; return }
+    assert res_r.h >= 44.0
+    scene.input(mut m, .Activate { id: inc_id })
+    scene.input(mut m, .Activate { id: res_id })
+    assert m.booking_guests == 3i64 && m.events == 2u64
+
+    // 5. Order tracking: toggle receipt disclosure.
+    m.screen = 11u64
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    let rec_tog = root.child("order-scroll").child("receipt-card").child("receipt-hdr").child("toggle-receipt")
+    scene.input(mut m, .Activate { id: rec_tog })
+    assert m.receipt_open
+
+    // 6. Chat inbox filter pill + swipe archive action.
+    m.screen = 1u64
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: root.child("filters").child("f-unread") })
+    assert m.chat_filter == .Unread
+
+    // 7. Social stream like/bookmark + composer audience toggle.
+    m.screen = 3u64
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: root.child("stream").child("p0").child("actions").child("like") })
+    scene.input(mut m, .Activate { id: root.child("stream").child("p0").child("actions").child("bookmark") })
+    assert m.liked && m.bookmarked
+
+    m.screen = 5u64
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: root.child("audience-row").child("aud-close") })
+    assert m.audience == .CloseFriends
+
+    // 8. Wallet card switch & default toggle.
+    m.screen = 10u64
+    scene.invalidate()
+    let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+    scene.input(mut m, .Activate { id: root.child("card-stack").child("wc1") })
+    scene.input(mut m, .Activate { id: root.child("default-card").child("default-toggle") })
+    assert m.wallet_card == 1u64 && !m.wallet_default
+}
+
+test "tablet multi-pane splits, centered sheet promotion, and foldable hinge layout behave accurately" {
+    let shell = ui.FakeShell {}
+    let land = ui.Scene.open<WtMsg>(1024, 1194.0, 834.0)
+    land.prefer(.Instant)
+    let port = ui.Scene.open<WtMsg>(1024, 834.0, 1194.0)
+    port.prefer(.Instant)
+    let fold = ui.Scene.open<WtMsg>(1024, 768.0, 920.0)
+    fold.prefer(.Instant)
+    let phone = ui.Scene.open<WtMsg>(1024, 390.0, 844.0)
+    phone.prefer(.Instant)
+    let root = ui.key("screen")
+
+    // 1. Tablet Navigation Rail >= 72pt wide on iPad landscape.
+    let m = WtHarness { screen: 12u64, platform: .Ios, vp: .IpadLandscape, preset: .LiquidGlass }
+    let _ = land.step_outline(m, mut shell, ui.OutlineText {})
+    let .Some(rail_r) = land.rect_of(root.child("rail")) else { assert false; return }
+    assert rail_r.w >= 72.0
+    land.input(mut m, .Activate { id: root.child("rail").child("nav-inbox") })
+    assert m.nav_idx == 1u64
+
+    // 1b. Extended rail collapses cleanly; floating tab bar morphs to sidebar.
+    let mext = WtHarness { screen: 13u64, platform: .Android, vp: .IpadLandscape, rail_expanded: true }
+    land.invalidate()
+    let _ = land.step_outline(mext, mut shell, ui.OutlineText {})
+    let .Some(exp_r) = land.rect_of(root.child("rail")) else { assert false; return }
+    assert exp_r.w >= 200.0
+    land.input(mut mext, .Activate { id: root.child("rail").child("rail-top").child("toggle-rail") })
+    assert !mext.rail_expanded
+
+    let mflt = WtHarness { screen: 14u64, platform: .Ios, vp: .IpadLandscape, sidebar_morphed: false }
+    land.invalidate()
+    let _ = land.step_outline(mflt, mut shell, ui.OutlineText {})
+    land.input(mut mflt, .Activate { id: root.child("floating-host").child("floating-pill").child("morph-btn") })
+    assert mflt.sidebar_morphed
+    land.invalidate()
+    let _ = land.step_outline(mflt, mut shell, ui.OutlineText {})
+    assert land.rect_of(root.child("morphed-sidebar")).is_some()
+
+    // 2. Three-column renders 3 panes in iPad landscape and degrades to 2 panes in iPad portrait.
+    let m3 = WtHarness { screen: 18u64, platform: .Ios, vp: .IpadLandscape }
+    land.invalidate()
+    let _ = land.step_outline(m3, mut shell, ui.OutlineText {})
+    assert land.rect_of(root.child("sidebar")).is_some()
+    assert land.rect_of(root.child("list")).is_some()
+    assert land.rect_of(root.child("detail")).is_some()
+
+    let m3p = WtHarness { screen: 18u64, platform: .Ios, vp: .IpadPortrait }
+    let _ = port.step_outline(m3p, mut shell, ui.OutlineText {})
+    assert port.rect_of(root.child("sidebar")).is_none()
+    assert port.rect_of(root.child("list")).is_some()
+    assert port.rect_of(root.child("detail")).is_some()
+
+    // 3. Centered sheet promotes to bounded modal card on Tablet vs full-width sheet on Phone.
+    let msh_t = WtHarness { screen: 21u64, platform: .Ios, vp: .IpadLandscape }
+    land.invalidate()
+    let _ = land.step_outline(msh_t, mut shell, ui.OutlineText {})
+    let .Some(tab_card_r) = land.rect_of(root.child("host").child("sheet-card")) else { assert false; return }
+    assert tab_card_r.w <= 521.0 && tab_card_r.w >= 300.0
+
+    let msh_p = WtHarness { screen: 21u64, platform: .Ios, vp: .Iphone }
+    let _ = phone.step_outline(msh_p, mut shell, ui.OutlineText {})
+    let .Some(ph_card_r) = phone.rect_of(root.child("host").child("sheet-card")) else { assert false; return }
+    assert ph_card_r.w >= 380.0
+
+    // 4. Foldable hinge split partitions panes cleanly on opposite sides of the 24dp center hinge,
+    //    and also renders Tabletop and Flat postures cleanly.
+    let mf = WtHarness { screen: 23u64, platform: .Android, vp: .Foldable, fold_posture: .Book }
+    let _ = fold.step_outline(mf, mut shell, ui.OutlineText {})
+    let .Some(lead_r) = fold.rect_of(root.child("leading-pane")) else { assert false; return }
+    let .Some(hinge_r) = fold.rect_of(root.child("hinge-seam")) else { assert false; return }
+    let .Some(trail_r) = fold.rect_of(root.child("trailing-pane")) else { assert false; return }
+    assert hinge_r.w == 24.0
+    assert lead_r.x + lead_r.w <= hinge_r.x + 0.5
+    assert trail_r.x >= hinge_r.x + hinge_r.w - 0.5
+    wt_assert_no_frost_or_hover(fold)
+
+    mf.fold_posture = .Tabletop
+    fold.invalidate()
+    let _ = fold.step_outline(mf, mut shell, ui.OutlineText {})
+    let .Some(th_r) = fold.rect_of(root.child("hinge-seam")) else { assert false; return }
+    assert th_r.h == 24.0
+
+    mf.fold_posture = .Flat
+    fold.invalidate()
+    let _ = fold.step_outline(mf, mut shell, ui.OutlineText {})
+    assert fold.rect_of(root.child("flat-div")).is_some()
+
+    // 5. Tablet inspector split toggles inspector panel off/on cleanly.
+    let minsp = WtHarness { screen: 19u64, platform: .Android, vp: .IpadLandscape, inspector_open: true }
+    land.invalidate()
+    let _ = land.step_outline(minsp, mut shell, ui.OutlineText {})
+    assert land.rect_of(root.child("inspector")).is_some()
+    land.input(mut minsp, .Activate { id: root.child("document").child("doc-bar").child("toggle-inspector") })
+    assert !minsp.inspector_open
+    land.invalidate()
+    let _ = land.step_outline(minsp, mut shell, ui.OutlineText {})
+    assert land.rect_of(root.child("inspector")).is_none()
+
+    // 6. Canvas toolbar cycles dock position and resets zoom.
+    let mcv = WtHarness { screen: 20u64, platform: .Ios, vp: .IpadLandscape, preset: .LiquidGlass }
+    land.invalidate()
+    let _ = land.step_outline(mcv, mut shell, ui.OutlineText {})
+    land.input(mut mcv, .Activate { id: root.child("hud").child("top-hud").child("zoom-pill").child("zoom") })
+    land.input(mut mcv, .Activate { id: root.child("hud").child("top-hud").child("zoom-pill").child("cycle-dock") })
+    assert mcv.canvas_zoom == 100u64 && mcv.canvas_dock == .Leading
+}
