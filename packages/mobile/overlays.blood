@@ -1,0 +1,716 @@
+namespace bloodlineui.mobile
+
+// Category 4: Mobile Overlays — Detent Bottom Sheets, Action Sheets & System Alerts,
+// Non-blocking Snackbars & Banners, and Empty, Skeleton & Recovery States.
+// All 14 designs honor single-layer modal discipline, zero hover, frost-free QUAD_GLASS,
+// AAA opaque degradation, >= 44pt iOS / >= 48dp Android targets, and iOS/Android conventions.
+
+// ============================================================================
+// Family 1: Detent Bottom Sheets (4 designs)
+// ============================================================================
+
+/// Multi-detent bottom sheet powered by `bloodlineui.core.SheetDetentState` (Peek / Half / Full).
+pub fn sheet_detent_half_full<Msg>(mut v: ui.View<Msg>, key: str, title: str, subtitle: str,
+    state: bloodlineui.core.SheetDetentState, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_next_detent: Msg, on_set_detent: (bloodlineui.core.SheetDetent) -> Msg, move on_dismiss: Msg) {
+    if !state.is_visible() { return }
+    let frac = state.current_fraction()
+    let vh = if env.viewport_h.is_finite() && env.viewport_h > 320.0 { env.viewport_h } else { 844.0 }
+    let sheet_min_h = std.f32.clamp(vh * frac, 160.0, vh * 0.90)
+    let sa_bottom = env.safe_area.sanitized().bottom
+    let dir = mobile_direction(t)
+    let detent_idx: u64 = match state.detent {
+        .Peek => 0u64
+        .Half => 1u64
+        .Full => 2u64
+        .Hidden => 0u64
+    }
+    let detent_items: [SegmentedPillItem; 3] = [
+        SegmentedPillItem { key: "d-peek", label: bloodlineui.core.tr(t, "Peek", "微露") },
+        SegmentedPillItem { key: "d-half", label: bloodlineui.core.tr(t, "Half", "半屏") },
+        SegmentedPillItem { key: "d-full", label: bloodlineui.core.tr(t, "Full", "全屏") }
+    ]
+    let scrim_st = mobile_overlay_scrim(mut v, t, true)
+    v.col(key, ui.Box { w: .Fill, h: .Fill, justify: .End, style: scrim_st }) { mut v =>
+        mobile_sheet_surface(mut v, "sheet", t, env, ui.Box {
+            w: .Fill, min_h: sheet_min_h, gap: bloodlineui.core.SPACE_MD,
+            pad: ui.Insets { top: bloodlineui.core.SPACE_SM, bottom: bloodlineui.core.SPACE_LG + sa_bottom, left: bloodlineui.core.SPACE_LG, right: bloodlineui.core.SPACE_LG, specified: true }
+        }) { mut v =>
+            let grab_st = mobile_touch_style(mut v, "grab-btn", t, env, TouchStyleSpec {
+                bg: .Some(ui.Color.clear()), pressed_bg: .Some(mobile_color(t.accent_soft).with_alpha(0.4)), radius: 10.0
+            })
+            v.row("grab-btn", ui.Box { w: .Fill, min_h: 44.0, align: .Center, justify: .Center, style: grab_st }) { mut v =>
+                grab_handle(mut v, "grab", t)
+            }
+            v.on_click(move on_next_detent)
+            v.describe_click_label(bloodlineui.core.tr(t, "Cycle sheet height", "切换抽屉高度"))
+
+            v.row("hdr", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                    mobile_heading(mut v, "title", title, t, env)
+                    if !subtitle.is_empty() {
+                        mobile_caption(mut v, "sub", subtitle, t, env, true)
+                    }
+                }
+                if state.dismissible {
+                    touch_icon_button(mut v, "close", .Close, bloodlineui.core.tr(t, "Close sheet", "关闭抽屉"),
+                        t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, move on_dismiss)
+                }
+            }
+
+            segmented_pill(mut v, "detents", detent_items, detent_idx, t, env, { i =>
+                let next_d: bloodlineui.core.SheetDetent = if i == 0u64 { .Peek } else if i == 1u64 { .Half } else { .Full }
+                on_set_detent(next_d)
+            }, .Sm)
+
+            if state.detent == .Half || state.detent == .Full {
+                mobile_divider(mut v, "div", t)
+                v.col("half-details", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                    mobile_text(mut v, "det-h", bloodlineui.core.tr(t, "Live details", "实时详情"), t, env, MobileTextSpec { strong: true })
+                    mobile_caption(mut v, "det-b",
+                        bloodlineui.core.tr(t, "Current height ratio: ${(frac * 100.0).round().to_i64()}% of viewport.",
+                            "当前抽屉占比：视口高度的 ${(frac * 100.0).round().to_i64()}%。"),
+                        t, env, true)
+                }
+            }
+            if state.detent == .Full {
+                mobile_card_surface(mut v, "full-extra", t, env) { mut v =>
+                    mobile_text(mut v, "full-h", bloodlineui.core.tr(t, "Expanded workspace notes", "展开态完整信息"), t, env, MobileTextSpec { strong: true })
+                    mobile_caption(mut v, "full-b",
+                        bloodlineui.core.tr(t, "Full detent unlocks long-form specifications while keeping single-layer modal focus.",
+                            "全屏档位展示长篇详情说明，同时保持单层浮层不嵌套。"),
+                        t, env, true)
+                }
+            }
+        }
+    }
+}
+
+/// Selectable row item inside `sheet_detent_scrollable`.
+pub struct SheetScrollItem {
+    pub id: str
+    pub title: str
+    pub detail: str = ""
+    pub badge: str = ""
+}
+
+/// Bottom sheet with pinned header, scrollable list body and safe-area-aware sticky primary footer.
+pub fn sheet_detent_scrollable<Msg>(mut v: ui.View<Msg>, key: str, title: str,
+    items: [SheetScrollItem], selected_index: u64, state: bloodlineui.core.SheetDetentState,
+    primary_label: str, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_select_item: (u64) -> Msg, move on_primary: Msg, move on_dismiss: Msg) {
+    if !state.is_visible() { return }
+    let sa_bottom = env.safe_area.sanitized().bottom
+    let scrim_st = mobile_overlay_scrim(mut v, t, true)
+    v.col(key, ui.Box { w: .Fill, h: .Fill, justify: .End, style: scrim_st }) { mut v =>
+        mobile_sheet_surface(mut v, "sheet", t, env, ui.Box {
+            w: .Fill, gap: bloodlineui.core.SPACE_SM,
+            pad: ui.Insets { top: bloodlineui.core.SPACE_SM, bottom: bloodlineui.core.SPACE_MD + sa_bottom, left: bloodlineui.core.SPACE_LG, right: bloodlineui.core.SPACE_LG, specified: true }
+        }) { mut v =>
+            grab_handle(mut v, "grab", t)
+            v.row("hdr", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                mobile_heading(mut v, "title", title, t, env)
+                v.spacer("gap", .Fill, .Fixed { pt: 1.0 })
+                touch_icon_button(mut v, "close", .Close, bloodlineui.core.tr(t, "Close", "关闭"),
+                    t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, move on_dismiss)
+            }
+            mobile_divider(mut v, "div-top", t)
+            v.scroll("scroll-body", ui.Box { w: .Fill, max_h: 260.0, gap: 2.0 }) { mut v =>
+                for i in 0..items.len() {
+                    let item = items[i]
+                    let is_sel = i == selected_index
+                    list_row(mut v, item.id, t, env, ListRowSpec {
+                        title: item.title.clone(),
+                        subtitle: item.detail.clone(),
+                        badge_label: item.badge.clone(),
+                        badge_tone: if is_sel { .Accent } else { .Neutral },
+                        leading_icon: if is_sel { .Some(.Check) } else { .None },
+                        selected: is_sel
+                    }, .Some(on_select_item(i)))
+                }
+            }
+            mobile_divider(mut v, "div-bot", t)
+            let cta = if primary_label.is_empty() { bloodlineui.core.tr(t, "Confirm", "确认选择") } else { primary_label }
+            touch_button(mut v, "primary", cta, t, env, TouchButtonSpec { kind: .Primary, size: .Md, full: true }, move on_primary)
+        }
+    }
+}
+
+/// Tag filter entry for `sheet_detent_filter`.
+pub struct SheetFilterOption {
+    pub id: str
+    pub label: str
+}
+
+/// Faceted filter bottom sheet organizing sort segmented pill, price range slider, tag chips and live Apply CTA.
+pub fn sheet_detent_filter<Msg>(mut v: ui.View<Msg>, key: str, sort_options: [str], active_sort: u64,
+    tags: [SheetFilterOption], selected_tags: [bool], max_price: f32, match_count: u64,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_sort: (u64) -> Msg, on_toggle_tag: (u64) -> Msg, on_price_change: (f32) -> Msg,
+    move on_reset: Msg, move on_apply: Msg, move on_dismiss: Msg) {
+    let sa_bottom = env.safe_area.sanitized().bottom
+    let scrim_st = mobile_overlay_scrim(mut v, t, true)
+    v.col(key, ui.Box { w: .Fill, h: .Fill, justify: .End, style: scrim_st }) { mut v =>
+        mobile_sheet_surface(mut v, "sheet", t, env, ui.Box {
+            w: .Fill, gap: bloodlineui.core.SPACE_MD,
+            pad: ui.Insets { top: bloodlineui.core.SPACE_SM, bottom: bloodlineui.core.SPACE_MD + sa_bottom, left: bloodlineui.core.SPACE_LG, right: bloodlineui.core.SPACE_LG, specified: true }
+        }) { mut v =>
+            grab_handle(mut v, "grab", t)
+            v.row("hdr", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                touch_button(mut v, "reset", bloodlineui.core.tr(t, "Reset", "重置"), t, env,
+                    TouchButtonSpec { kind: .Ghost, size: .Sm }, move on_reset)
+                v.spacer("s1", .Fill, .Fixed { pt: 1.0 })
+                mobile_heading(mut v, "title", bloodlineui.core.tr(t, "Filters", "筛选条件"), t, env)
+                v.spacer("s2", .Fill, .Fixed { pt: 1.0 })
+                touch_icon_button(mut v, "close", .Close, bloodlineui.core.tr(t, "Close filters", "关闭筛选"),
+                    t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, move on_dismiss)
+            }
+            if !sort_options.is_empty() {
+                let seg_items: Vec<SegmentedPillItem> = []
+                for i in 0..sort_options.len() {
+                    seg_items.push(SegmentedPillItem { key: "srt-$i", label: sort_options[i].clone() })
+                }
+                v.col("sort-sec", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                    mobile_text(mut v, "lbl", bloodlineui.core.tr(t, "Sort order", "排序方式"), t, env, MobileTextSpec { strong: true })
+                    segmented_pill(mut v, "sort", seg_items.view_of(), active_sort, t, env, on_sort, .Sm)
+                }
+            }
+            v.col("price-sec", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                v.row("price-hdr", ui.Box { w: .Fill, align: .Center, justify: .SpaceBetween }) { mut v =>
+                    mobile_text(mut v, "lbl", bloodlineui.core.tr(t, "Max budget", "最高预算"), t, env, MobileTextSpec { strong: true })
+                    mobile_text(mut v, "val", "$${max_price.round().to_i64()}", t, env, MobileTextSpec { strong: true, mono: true, ink: .Some(t.accent) })
+                }
+                touch_slider(mut v, "slider", max_price, 20.0, 500.0, t, env, on_price_change, TouchSliderSpec { step: 10.0 })
+            }
+            if !tags.is_empty() {
+                let chip_items: Vec<FilterChipItem> = []
+                for i in 0..tags.len() {
+                    chip_items.push(FilterChipItem { id: tags[i].id.clone(), label: tags[i].label.clone() })
+                }
+                v.col("tags-sec", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                    mobile_text(mut v, "lbl", bloodlineui.core.tr(t, "Features", "属性标签"), t, env, MobileTextSpec { strong: true })
+                    filter_chip_row(mut v, "chips", chip_items.view_of(), selected_tags, t, env, on_toggle_tag)
+                }
+            }
+            touch_button(mut v, "apply",
+                bloodlineui.core.tr(t, "Show $match_count results", "查看 $match_count 项结果"),
+                t, env, TouchButtonSpec { kind: .Primary, size: .Md, full: true }, move on_apply)
+        }
+    }
+}
+
+/// Recent contact tile inside `sheet_detent_share`.
+pub struct SheetShareContact {
+    pub id: str
+    pub name: str
+    pub channel: str = ""
+}
+
+/// Action entry inside `sheet_detent_share`.
+pub struct SheetShareAction {
+    pub id: str
+    pub label: str
+    pub icon: bloodlineui.ui_base.IconGlyph = .Share
+}
+
+/// Share sheet combining link preview card, recent contact avatars, copy-link state and action rows.
+pub fn sheet_detent_share<Msg>(mut v: ui.View<Msg>, key: str, item_title: str, item_url: str,
+    contacts: [SheetShareContact], actions: [SheetShareAction], copied: bool,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_share_contact: (u64) -> Msg, on_action: (u64) -> Msg, move on_copy_link: Msg, move on_dismiss: Msg) {
+    let sa_bottom = env.safe_area.sanitized().bottom
+    let m = mobile_metrics(t, env, .Sm)
+    let scrim_st = mobile_overlay_scrim(mut v, t, true)
+    v.col(key, ui.Box { w: .Fill, h: .Fill, justify: .End, style: scrim_st }) { mut v =>
+        mobile_sheet_surface(mut v, "sheet", t, env, ui.Box {
+            w: .Fill, gap: bloodlineui.core.SPACE_MD,
+            pad: ui.Insets { top: bloodlineui.core.SPACE_SM, bottom: bloodlineui.core.SPACE_MD + sa_bottom, left: bloodlineui.core.SPACE_LG, right: bloodlineui.core.SPACE_LG, specified: true }
+        }) { mut v =>
+            grab_handle(mut v, "grab", t)
+            v.row("preview", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                v.row("ico", ui.Box {
+                    w: .Fixed { pt: 40.0 }, h: .Fixed { pt: 40.0 }, align: .Center, justify: .Center,
+                    style: v.style(ui.Style { bg: .Some(mobile_color(t.accent_soft)), corners: mobile_corners(t), radius: 10.0 })
+                }) { mut v =>
+                    mobile_icon(mut v, "link", .Link, 18.0, t.accent)
+                }
+                v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                    mobile_text(mut v, "title", item_title, t, env, MobileTextSpec { strong: true, fill: true })
+                    mobile_caption(mut v, "url", item_url, t, env, true)
+                }
+                touch_icon_button(mut v, "close", .Close, bloodlineui.core.tr(t, "Close share sheet", "关闭分享"),
+                    t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, move on_dismiss)
+            }
+
+            if !contacts.is_empty() {
+                v.row("contacts", ui.Box { w: .Fill, align: .Start, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+                    for i in 0..contacts.len() {
+                        let c = contacts[i]
+                        let tile_st = mobile_touch_style(mut v, c.id, t, env, TouchStyleSpec {
+                            bg: .Some(ui.Color.clear()), pressed_bg: .Some(mobile_color(t.accent_soft).with_alpha(0.6)),
+                            radius: 12.0, pad: ui.Insets.all(bloodlineui.core.SPACE_XS)
+                        })
+                        v.col(c.id, ui.Box { w: .Hug, min_w: std.f32.max(60.0, m.min_target), min_h: m.min_target, align: .Center, gap: 4.0, style: tile_st }) { mut v =>
+                            mobile_avatar(mut v, "av", bloodlineui.core.avatar_initials(c.name), 44.0, t, i == 0u64)
+                            mobile_caption(mut v, "name", c.name, t, env)
+                        }
+                        v.on_click(on_share_contact(i))
+                        v.describe_click_label(c.name)
+                    }
+                }
+            }
+
+            touch_button(mut v, "copy-link",
+                if copied { bloodlineui.core.tr(t, "Link copied", "已复制链接") } else { bloodlineui.core.tr(t, "Copy link", "复制链接") },
+                t, env, TouchButtonSpec { kind: if copied { .Secondary } else { .Primary }, size: .Md, full: true, leading_icon: .Some(if copied { .Check } else { .Copy }) },
+                move on_copy_link)
+
+            if !actions.is_empty() {
+                mobile_card_surface(mut v, "actions", t, env, ui.Box { w: .Fill, gap: 0.0, pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }) { mut v =>
+                    for i in 0..actions.len() {
+                        if i > 0u64 { mobile_divider(mut v, "div-$i", t) }
+                        let act = actions[i]
+                        list_row(mut v, act.id, t, env, ListRowSpec {
+                            title: act.label.clone(), leading_icon: .Some(act.icon), show_chevron: false
+                        }, .Some(on_action(i)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Family 2: Action Sheets & System Alerts (4 designs)
+// ============================================================================
+
+/// Action entry inside `action_sheet_ios_android`.
+pub struct ActionSheetOption {
+    pub id: str
+    pub label: str
+    pub icon: Option<bloodlineui.ui_base.IconGlyph> = .None
+    pub destructive: bool = false
+    pub disabled: bool = false
+}
+
+/// Platform-adaptive action sheet: iOS detached Cancel card vs Android Material 3 bottom action list.
+pub fn action_sheet_ios_android<Msg>(mut v: ui.View<Msg>, key: str, title: str, message: str,
+    options: [ActionSheetOption], t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_select: (u64) -> Msg, move on_cancel: Msg) {
+    let sa_bottom = env.safe_area.sanitized().bottom
+    let scrim_st = mobile_overlay_scrim(mut v, t, true)
+    v.col(key, ui.Box {
+        w: .Fill, h: .Fill, justify: .End,
+        pad: if is_ios(env) {
+            ui.Insets { top: bloodlineui.core.SPACE_MD, bottom: bloodlineui.core.SPACE_MD + sa_bottom, left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_MD, specified: true }
+        } else {
+            ui.Insets {}
+        },
+        gap: bloodlineui.core.SPACE_SM,
+        style: scrim_st
+    }) { mut v =>
+        if is_ios(env) {
+            // iOS HIG grouped action group + detached Cancel pill card.
+            let card_st = mobile_sheet_surface_style(mut v, t, env, true)
+            v.col("ios-group", ui.Box { w: .Fill, gap: 0.0, pad: ui.Insets.xy(0.0, bloodlineui.core.SPACE_XS), style: card_st }) { mut v =>
+                if !title.is_empty() || !message.is_empty() {
+                    v.col("hdr", ui.Box { w: .Fill, align: .Center, gap: 2.0, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+                        if !title.is_empty() {
+                            mobile_text(mut v, "title", title, t, env, MobileTextSpec { size: bloodlineui.core.META_SIZE, strong: true, muted: true })
+                        }
+                        if !message.is_empty() {
+                            mobile_caption(mut v, "msg", message, t, env)
+                        }
+                    }
+                }
+                for i in 0..options.len() {
+                    mobile_divider(mut v, "div-$i", t)
+                    let opt = options[i]
+                    let kind: TouchButtonStyle = if opt.destructive { .Danger } else { .Ghost }
+                    touch_button(mut v, opt.id, opt.label, t, env, TouchButtonSpec {
+                        kind, size: .Md, full: true, disabled: opt.disabled, leading_icon: opt.icon
+                    }, on_select(i))
+                }
+            }
+            let cancel_card_st = mobile_sheet_surface_style(mut v, t, env, true)
+            v.col("ios-cancel-card", ui.Box { w: .Fill, pad: ui.Insets.all(bloodlineui.core.SPACE_XS), style: cancel_card_st }) { mut v =>
+                touch_button(mut v, "cancel", bloodlineui.core.tr(t, "Cancel", "取消"), t, env,
+                    TouchButtonSpec { kind: .Ghost, size: .Md, full: true }, move on_cancel)
+            }
+        } else {
+            // Android Material 3 bottom sheet with grab handle and start-aligned icon rows.
+            mobile_sheet_surface(mut v, "android-sheet", t, env, ui.Box {
+                w: .Fill, gap: bloodlineui.core.SPACE_XS,
+                pad: ui.Insets { top: bloodlineui.core.SPACE_SM, bottom: bloodlineui.core.SPACE_MD + sa_bottom, left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_MD, specified: true }
+            }) { mut v =>
+                grab_handle(mut v, "grab", t)
+                v.row("hdr", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, bloodlineui.core.SPACE_XS) }) { mut v =>
+                    v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                        if !title.is_empty() { mobile_heading(mut v, "title", title, t, env) }
+                        if !message.is_empty() { mobile_caption(mut v, "msg", message, t, env, true) }
+                    }
+                    touch_icon_button(mut v, "cancel", .Close, bloodlineui.core.tr(t, "Close", "关闭"),
+                        t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, move on_cancel)
+                }
+                mobile_divider(mut v, "div", t)
+                for i in 0..options.len() {
+                    let opt = options[i]
+                    list_row(mut v, opt.id, t, env, ListRowSpec {
+                        title: opt.label.clone(), leading_icon: opt.icon, destructive: opt.destructive, disabled: opt.disabled
+                    }, .Some(on_select(i)))
+                }
+            }
+        }
+    }
+}
+
+/// Copy configuration for `alert_confirm_destructive`.
+pub struct MobileAlertConfirmSpec {
+    pub title: str
+    pub impact_body: str
+    pub confirm_label: str = ""
+    pub cancel_label: str = ""
+}
+
+/// Single-layer centered destructive confirmation alert with platform-adapted action order.
+pub fn alert_confirm_destructive<Msg>(mut v: ui.View<Msg>, key: str, spec: MobileAlertConfirmSpec,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_confirm: Msg, move on_cancel: Msg) {
+    let dialog_w = std.f32.min(if is_tablet(env) { 400.0 } else { 336.0 }, env.viewport_w - 32.0)
+    let scrim_st = mobile_overlay_scrim(mut v, t, true)
+    let card_st = mobile_sheet_surface_style(mut v, t, env, true)
+    let c_lbl = if spec.cancel_label.is_empty() { bloodlineui.core.tr(t, "Cancel", "取消") } else { spec.cancel_label }
+    let ok_lbl = if spec.confirm_label.is_empty() { bloodlineui.core.tr(t, "Delete", "确认删除") } else { spec.confirm_label }
+    v.col(key, ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: scrim_st }) { mut v =>
+        v.col("dialog", ui.Box {
+            w: .Fixed { pt: std.f32.max(260.0, dialog_w) }, gap: bloodlineui.core.SPACE_MD,
+            pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: card_st
+        }) { mut v =>
+            v.row("hdr", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                v.row("warn-well", ui.Box {
+                    w: .Fixed { pt: 40.0 }, h: .Fixed { pt: 40.0 }, align: .Center, justify: .Center,
+                    style: v.style(ui.Style { bg: .Some(mobile_color(t.danger_soft)), corners: .Circle })
+                }) { mut v =>
+                    mobile_icon(mut v, "warn", .Warning, 20.0, t.danger)
+                }
+                mobile_heading(mut v, "title", spec.title, t, env)
+            }
+            mobile_text(mut v, "body", spec.impact_body, t, env, MobileTextSpec { muted: true, fill: true })
+            if is_ios(env) {
+                let cols: [ui.GridTrack; 2] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
+                v.grid("actions", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM }, cols) { mut v =>
+                    touch_button(mut v, "cancel", c_lbl, t, env, TouchButtonSpec { kind: .Secondary, size: .Md, full: true }, move on_cancel)
+                    touch_button(mut v, "confirm", ok_lbl, t, env, TouchButtonSpec { kind: .Danger, size: .Md, full: true }, move on_confirm)
+                }
+            } else {
+                v.row("actions", ui.Box { w: .Fill, justify: .End, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                    touch_button(mut v, "cancel", c_lbl, t, env, TouchButtonSpec { kind: .Ghost, size: .Md }, move on_cancel)
+                    touch_button(mut v, "confirm", ok_lbl, t, env, TouchButtonSpec { kind: .Danger, size: .Md }, move on_confirm)
+                }
+            }
+        }
+    }
+}
+
+/// System permission category for `alert_permission_prompt`.
+@derive(Copy, Eq)
+pub enum MobileAlertPermissionKind { Camera, Location, Notifications, Microphone }
+
+/// Calm pre-permission rationale dialog offering While Using, Allow Once, and Not Now choices.
+pub fn alert_permission_prompt<Msg>(mut v: ui.View<Msg>, key: str, kind: MobileAlertPermissionKind,
+    title: str, rationale: str, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_allow_once: Msg, move on_allow_while_using: Msg, move on_deny: Msg) {
+    let glyph: bloodlineui.ui_base.IconGlyph = match kind {
+        .Camera => .Camera
+        .Location => .MapPin
+        .Notifications => .Bell
+        .Microphone => .Mic
+    }
+    let dialog_w = std.f32.min(if is_tablet(env) { 400.0 } else { 336.0 }, env.viewport_w - 32.0)
+    let scrim_st = mobile_overlay_scrim(mut v, t, true)
+    let card_st = mobile_sheet_surface_style(mut v, t, env, true)
+    v.col(key, ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: scrim_st }) { mut v =>
+        v.col("dialog", ui.Box {
+            w: .Fixed { pt: std.f32.max(260.0, dialog_w) }, align: .Center, gap: bloodlineui.core.SPACE_MD,
+            pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: card_st
+        }) { mut v =>
+            v.row("well", ui.Box {
+                w: .Fixed { pt: 56.0 }, h: .Fixed { pt: 56.0 }, align: .Center, justify: .Center,
+                style: v.style(ui.Style { bg: .Some(mobile_color(t.accent_soft)), corners: .Circle })
+            }) { mut v =>
+                mobile_icon(mut v, "glyph", glyph, 26.0, t.accent)
+            }
+            mobile_heading(mut v, "title", title, t, env)
+            mobile_caption(mut v, "body", rationale, t, env, true)
+            v.col("choices", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                touch_button(mut v, "while-using", bloodlineui.core.tr(t, "Allow While Using", "使用期间允许"),
+                    t, env, TouchButtonSpec { kind: .Primary, size: .Md, full: true }, move on_allow_while_using)
+                touch_button(mut v, "once", bloodlineui.core.tr(t, "Allow Once", "仅本次允许"),
+                    t, env, TouchButtonSpec { kind: .Secondary, size: .Md, full: true }, move on_allow_once)
+                touch_button(mut v, "deny", bloodlineui.core.tr(t, "Not Now", "暂不允许"),
+                    t, env, TouchButtonSpec { kind: .Ghost, size: .Md, full: true }, move on_deny)
+            }
+        }
+    }
+}
+
+/// Biometric verification status for `alert_biometric_prompt`.
+@derive(Copy, Eq)
+pub enum MobileAlertBiometricStatus { Ready, Verifying, Failed, Verified }
+
+/// Biometric authentication surface emitting host auth intents with explicit passcode fallback.
+pub fn alert_biometric_prompt<Msg>(mut v: ui.View<Msg>, key: str, title: str, subtitle: str,
+    status: MobileAlertBiometricStatus, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_authenticate: Msg, move on_use_passcode: Msg, move on_cancel: Msg) {
+    let dialog_w = std.f32.min(if is_tablet(env) { 380.0 } else { 336.0 }, env.viewport_w - 32.0)
+    let (well_bg, well_ink, status_lbl): (u32, u32, str) = match status {
+        .Ready => (t.accent_soft, t.accent,
+            if is_ios(env) { bloodlineui.core.tr(t, "Tap to verify with Face ID", "轻点使用面容 ID 验证") }
+            else { bloodlineui.core.tr(t, "Touch fingerprint sensor", "请验证指纹以继续") })
+        .Verifying => (t.accent_soft, t.accent, bloodlineui.core.tr(t, "Verifying identity...", "正在核验身份..."))
+        .Failed => (t.danger_soft, t.danger, bloodlineui.core.tr(t, "Not recognized. Try again or use passcode.", "未能识别，请重试或改用密码。"))
+        .Verified => (t.success_soft, t.success, bloodlineui.core.tr(t, "Identity verified", "验证通过"))
+    }
+    let scrim_st = mobile_overlay_scrim(mut v, t, true)
+    let card_st = mobile_sheet_surface_style(mut v, t, env, true)
+    v.col(key, ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: scrim_st }) { mut v =>
+        v.col("dialog", ui.Box {
+            w: .Fixed { pt: std.f32.max(260.0, dialog_w) }, align: .Center, gap: bloodlineui.core.SPACE_MD,
+            pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: card_st
+        }) { mut v =>
+            v.row("sensor", ui.Box {
+                w: .Fixed { pt: 64.0 }, h: .Fixed { pt: 64.0 }, align: .Center, justify: .Center,
+                style: v.style(ui.Style { bg: .Some(mobile_color(well_bg)), border: .Some(mobile_color(well_ink)), border_w: 1.5, corners: .Circle })
+            }) { mut v =>
+                if status == .Verifying {
+                    mobile_spinner(mut v, "spin", 28.0, well_ink)
+                } else if status == .Verified {
+                    mobile_icon(mut v, "ok", .Check, 28.0, well_ink)
+                } else {
+                    mobile_icon(mut v, "bio", .Fingerprint, 30.0, well_ink)
+                }
+            }
+            mobile_heading(mut v, "title", title, t, env)
+            if !subtitle.is_empty() {
+                mobile_caption(mut v, "sub", subtitle, t, env, true)
+            }
+            mobile_text(mut v, "status", status_lbl, t, env, MobileTextSpec {
+                size: bloodlineui.core.META_SIZE, strong: true, ink: .Some(well_ink), fill: true
+            })
+            v.col("actions", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                touch_button(mut v, "auth",
+                    if status == .Failed { bloodlineui.core.tr(t, "Try Again", "重试验证") } else { bloodlineui.core.tr(t, "Authenticate", "立即验证") },
+                    t, env, TouchButtonSpec { kind: .Primary, size: .Md, full: true, disabled: status == .Verifying || status == .Verified, leading_icon: .Some(.Fingerprint) },
+                    move on_authenticate)
+                v.row("secondary", ui.Box { w: .Fill, justify: .SpaceBetween, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                    touch_button(mut v, "passcode", bloodlineui.core.tr(t, "Use Passcode", "改用密码"), t, env,
+                        TouchButtonSpec { kind: .Ghost, size: .Sm }, move on_use_passcode)
+                    touch_button(mut v, "cancel", bloodlineui.core.tr(t, "Cancel", "取消"), t, env,
+                        TouchButtonSpec { kind: .Ghost, size: .Sm }, move on_cancel)
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Family 3: Non-blocking Snackbars & Banners (3 designs)
+// ============================================================================
+
+/// Semantic tone for `snackbar_undo`.
+@derive(Copy, Eq)
+pub enum SnackbarTone { Neutral, Success, Warning, Danger }
+
+/// Non-blocking bottom floating snackbar with high-contrast Undo action and safe-area margin.
+pub fn snackbar_undo<Msg>(mut v: ui.View<Msg>, key: str, message: str, undo_label: str,
+    tone: SnackbarTone, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_undo: Msg, move on_dismiss: Option<Msg> = .None) {
+    let sa_bottom = env.safe_area.sanitized().bottom
+    let (bg_rgb, ink_rgb, glyph): (u32, u32, bloodlineui.ui_base.IconGlyph) = match tone {
+        .Neutral => (if t.dark { t.raised } else { t.text }, if t.dark { t.text } else { t.panel }, .Info)
+        .Success => (t.success_soft, t.success, .Success)
+        .Warning => (t.warning_soft, t.warning, .Warning)
+        .Danger => (t.danger_soft, t.danger, .Error)
+    }
+    let bar_st = v.style(ui.Style {
+        bg: .Some(mobile_color(bg_rgb)),
+        border: .Some(mobile_color(if tone == .Neutral { t.border } else { ink_rgb }).with_alpha(0.5)),
+        border_w: 1.0,
+        corners: mobile_corners(t),
+        radius: platform_radius(t, env, 14.0),
+        shadow_blur: if t.effective_style() == .Editorial { 0.0 } else { 18.0 },
+        shadow_dy: 4.0,
+        shadow_alpha: if t.effective_style() == .Editorial { 0.0 } else { if t.dark { 0.45 } else { 0.18 } },
+        overlay: true,
+        blocks_input: false,
+        direction: mobile_direction(t)
+    })
+    let u_lbl = if undo_label.is_empty() { bloodlineui.core.tr(t, "Undo", "撤销") } else { undo_label }
+    v.col(key, ui.Box {
+        w: .Fill, align: .Center,
+        pad: ui.Insets { top: bloodlineui.core.SPACE_SM, bottom: bloodlineui.core.SPACE_SM + sa_bottom, left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_MD, specified: true }
+    }) { mut v =>
+        v.row("bar", ui.Box {
+            w: .Fill, max_w: 520.0, min_h: 52.0, align: .Center, gap: bloodlineui.core.SPACE_SM,
+            pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, bloodlineui.core.SPACE_XS), style: bar_st
+        }) { mut v =>
+            mobile_icon(mut v, "ico", glyph, 18.0, ink_rgb)
+            mobile_text(mut v, "msg", message, t, env, MobileTextSpec { strong: true, ink: .Some(ink_rgb), fill: true })
+            touch_button(mut v, "undo", u_lbl, t, env, TouchButtonSpec { kind: .Primary, size: .Sm }, move on_undo)
+            if move on_dismiss is .Some(dis_msg) {
+                touch_icon_button(mut v, "dismiss", .Close, bloodlineui.core.tr(t, "Dismiss", "关闭"),
+                    t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, move dis_msg)
+            }
+        }
+    }
+    v.describe_live_polite()
+}
+
+/// Connectivity / sync state for `banner_offline_sync`.
+@derive(Copy, Eq)
+pub enum MobileBannerSyncState { Offline, Syncing, Failed }
+
+/// Persistent non-modal top banner reporting offline queue status and Retry action without blocking reading.
+pub fn banner_offline_sync<Msg>(mut v: ui.View<Msg>, key: str, sync_state: MobileBannerSyncState,
+    pending_count: u64, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_retry: Msg, move on_dismiss: Option<Msg> = .None) {
+    let tone: BannerTone = match sync_state {
+        .Offline => .Warning
+        .Syncing => .Info
+        .Failed => .Danger
+    }
+    let title = match sync_state {
+        .Offline => bloodlineui.core.tr(t, "Offline mode", "当前处于离线模式")
+        .Syncing => bloodlineui.core.tr(t, "Syncing changes...", "正在同步更改...")
+        .Failed => bloodlineui.core.tr(t, "Sync failed", "同步失败")
+    }
+    let body = match sync_state {
+        .Offline => bloodlineui.core.tr(t, "$pending_count edits queued locally until reconnected.", "$pending_count 项本地修改已暂存，联网后自动同步。")
+        .Syncing => bloodlineui.core.tr(t, "Uploading $pending_count pending items...", "正在上传 $pending_count 项待同步内容...")
+        .Failed => bloodlineui.core.tr(t, "Could not sync $pending_count items. Check connection.", "$pending_count 项内容未能同步，请检查网络。")
+    }
+    let action_lbl = if sync_state == .Syncing { "" } else { bloodlineui.core.tr(t, "Retry", "重试") }
+    let retry_opt: Option<Msg> = if sync_state == .Syncing { .None } else { .Some(move on_retry) }
+    inline_banner(mut v, key, tone, title, body, t, env, action_lbl, move retry_opt, move on_dismiss)
+}
+
+/// Compact top-centered floating status capsule HUD below the top safe area (QUAD_GLASS, non-blocking).
+pub fn toast_pill_hud<Msg>(mut v: ui.View<Msg>, key: str, label: str, glyph: bloodlineui.ui_base.IconGlyph,
+    tone: bloodlineui.ui_base.BadgeTone, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv) {
+    let (_, ink) = bloodlineui.ui_base.badge_colors(tone, t)
+    let sa_top = env.safe_area.sanitized().top
+    v.row(key, ui.Box {
+        w: .Fill, align: .Center, justify: .Center,
+        pad: ui.Insets { top: sa_top + bloodlineui.core.SPACE_SM, bottom: bloodlineui.core.SPACE_SM, specified: true }
+    }) { mut v =>
+        mobile_glass_pill(mut v, "pill", t) { mut v =>
+            mobile_icon(mut v, "ico", glyph, 16.0, ink)
+            mobile_text(mut v, "lbl", label, t, env, MobileTextSpec { size: bloodlineui.core.META_SIZE, strong: true, ink: .Some(t.text) })
+        }
+    }
+    v.describe_live_polite()
+}
+
+// ============================================================================
+// Family 4: Empty, Skeleton & Recovery (3 designs)
+// ============================================================================
+
+/// Specification for `mobile_empty_cta`.
+pub struct MobileStateEmptySpec {
+    pub icon: bloodlineui.ui_base.IconGlyph = .Bookmark
+    pub title: str
+    pub body: str
+    pub primary_label: str
+    pub secondary_label: str = ""
+}
+
+/// Centered mobile empty state with icon medallion, copy, primary creation CTA and optional secondary CTA.
+pub fn mobile_empty_cta<Msg>(mut v: ui.View<Msg>, key: str, spec: MobileStateEmptySpec,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_primary: Msg, move on_secondary: Option<Msg> = .None) {
+    v.col(key, ui.Box { w: .Fill, align: .Center, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+        v.col("box", ui.Box { w: .Fill, max_w: 440.0, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+            empty_card(mut v, "card", spec.icon, spec.title, spec.body, t, env, spec.primary_label, .Some(move on_primary))
+            if move on_secondary is .Some(sec_msg) {
+                if !spec.secondary_label.is_empty() {
+                    touch_button(mut v, "secondary", spec.secondary_label, t, env,
+                        TouchButtonSpec { kind: .Ghost, size: .Md, full: true }, move sec_msg)
+                }
+            }
+        }
+    }
+}
+
+/// Layout-matched mobile feed skeleton honoring Reduced Motion and expanding to 2 columns on Tablet.
+pub fn mobile_skeleton_feed<Msg>(mut v: ui.View<Msg>, key: str, card_count: u64,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv) {
+    let n = std.num.clamp(card_count, 1u64, 6u64)
+    let cols: u64 = if is_tablet(env) { 2u64 } else { 1u64 }
+    let tracks: Vec<ui.GridTrack> = []
+    for _ in 0..cols { tracks.push(.Fr { n: 1.0 }) }
+    v.grid(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }, tracks.view_of()) { mut v =>
+        for i in 0..n {
+            mobile_card_surface(mut v, "sk-$i", t, env) { mut v =>
+                v.row("hdr", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                    skeleton_block(mut v, "av", .Fixed { pt: 36.0 }, 36.0, t, env, 18.0)
+                    v.col("lines", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                        skeleton_block(mut v, "l1", .Fixed { pt: 140.0 }, 14.0, t, env, 6.0)
+                        skeleton_block(mut v, "l2", .Fixed { pt: 92.0 }, 11.0, t, env, 5.0)
+                    }
+                }
+                skeleton_block(mut v, "media", .Fill, 88.0, t, env, 10.0)
+                skeleton_block(mut v, "foot", .Fill, 14.0, t, env, 6.0)
+            }
+        }
+    }
+}
+
+/// Specification for `mobile_error_retry`.
+pub struct MobileStateErrorSpec {
+    pub title: str
+    pub message: str
+    pub error_code: str = ""
+    pub last_synced: str = ""
+    pub retry_label: str = ""
+    pub offline_label: str = ""
+}
+
+/// Honest network failure recovery view with error code, last synced timestamp, touch Retry and offline fallback.
+pub fn mobile_error_retry<Msg>(mut v: ui.View<Msg>, key: str, spec: MobileStateErrorSpec,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_retry: Msg, move on_view_offline: Option<Msg> = .None) {
+    let retry_lbl = if spec.retry_label.is_empty() { bloodlineui.core.tr(t, "Try Again", "重试加载") } else { spec.retry_label }
+    let off_lbl = if spec.offline_label.is_empty() { bloodlineui.core.tr(t, "View cached copy", "查看本地缓存") } else { spec.offline_label }
+    v.col(key, ui.Box { w: .Fill, align: .Center, pad: ui.Insets.all(bloodlineui.core.SPACE_MD) }) { mut v =>
+        mobile_card_surface(mut v, "card", t, env, ui.Box {
+            w: .Fill, max_w: 440.0, align: .Center, gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_XL)
+        }) { mut v =>
+            v.row("well", ui.Box {
+                w: .Fixed { pt: 56.0 }, h: .Fixed { pt: 56.0 }, align: .Center, justify: .Center,
+                style: v.style(ui.Style { bg: .Some(mobile_color(t.danger_soft)), corners: .Circle })
+            }) { mut v =>
+                mobile_icon(mut v, "err", .Error, 26.0, t.danger)
+            }
+            mobile_heading(mut v, "title", spec.title, t, env)
+            mobile_caption(mut v, "msg", spec.message, t, env, true)
+            if !spec.error_code.is_empty() || !spec.last_synced.is_empty() {
+                v.row("diag", ui.Box { w: .Hug, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                    if !spec.error_code.is_empty() {
+                        status_pill(mut v, "code", spec.error_code, .Danger, t, env)
+                    }
+                    if !spec.last_synced.is_empty() {
+                        mobile_caption(mut v, "sync", spec.last_synced, t, env)
+                    }
+                }
+            }
+            v.col("actions", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                touch_button(mut v, "retry", retry_lbl, t, env,
+                    TouchButtonSpec { kind: .Primary, size: .Md, full: true, leading_icon: .Some(.Refresh) }, move on_retry)
+                if move on_view_offline is .Some(off_msg) {
+                    touch_button(mut v, "offline", off_lbl, t, env,
+                        TouchButtonSpec { kind: .Outline, size: .Md, full: true }, move off_msg)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,320 @@
+namespace bloodlineui.mobile
+
+@derive(Copy)
+priv enum ColOvlMsg {
+    Hit(u64)
+    FloatHit(f32)
+    DetentHit(bloodlineui.core.SheetDetent)
+}
+
+priv struct CollectionsProbe {
+    scene_id: u64 = 0u64
+    platform: bloodlineui.core.MobilePlatform = .Ios
+    tablet: bool = false
+    preset: bloodlineui.core.StylePreset = .Standard
+    dark: bool = false
+    high_contrast: bool = false
+    rtl: bool = false
+    zh: bool = false
+    swipe_state: bloodlineui.core.SwipeActionState = bloodlineui.core.SwipeActionState { offset_x: -160.0, revealed: .Trailing }
+    pull_state: bloodlineui.core.PullRefreshState = bloodlineui.core.PullRefreshState { phase: .Armed, pull_distance: 84.0 }
+    zoom_state: bloodlineui.core.PinchZoomState = bloodlineui.core.PinchZoomState { scale: 1.0 }
+    carousel_idx: u64 = 0u64
+    hits: u64 = 0u64
+}
+
+impl ui.App<ColOvlMsg> for CollectionsProbe {
+    fn draw(s: CollectionsProbe, mut v: ui.View<ColOvlMsg>) {
+        let loc: bloodlineui.core.Locale = if s.zh { .Zh } else { .En }
+        let base = if s.high_contrast { bloodlineui.core.theme_high_contrast(s.dark, loc) } else { bloodlineui.core.theme(s.dark, loc) }
+        let t = base.with_style(s.preset).with_rtl(s.rtl)
+        let vp = if s.tablet { bloodlineui.core.ipad_portrait() } else if s.platform == .Ios { bloodlineui.core.iphone_portrait() } else { bloodlineui.core.android_phone_portrait() }
+        let env = bloodlineui.core.mobile_env(s.platform, vp)
+
+        let row_items: [MobileListRowItem; 2] = [
+            MobileListRowItem { id: "r0", title: "Wi-Fi", value: "Studio5G", icon: .Some(.Compass) },
+            MobileListRowItem { id: "r1", title: "Privacy", badge: "New", badge_tone: .Accent, icon: .Some(.Lock) }
+        ]
+        let sections: [MobileListSection; 1] = [
+            MobileListSection { id: "s0", title: "Connectivity", footer: "Synced across devices.", items: row_items }
+        ]
+        let meta_items: [MobileListMetaItem; 2] = [
+            MobileListMetaItem { id: "m0", title: "Design Spec v4", detail: "Updated spacing tokens", timestamp: "2m", status: "Review", tone: .Accent, icon: .File, selected: true },
+            MobileListMetaItem { id: "m1", title: "Release Notes", detail: "Ready for QA", timestamp: "1h", status: "Approved", tone: .Success, icon: .Check }
+        ]
+        let exp_sections: [MobileListExpandSection; 2] = [
+            MobileListExpandSection { id: 1u64, key: "e0", title: "Permissions", subtitle: "2 active", items: row_items },
+            MobileListExpandSection { id: 2u64, key: "e1", title: "Billing", items: row_items }
+        ]
+        let open_ids: [u64; 1] = [1u64]
+        let contacts: [MobileListContact; 2] = [
+            MobileListContact { id: "c0", name: "Ada Lovelace", role: "Lead Engineer", section_letter: "A", selected: true },
+            MobileListContact { id: "c1", name: "Grace Hopper", role: "Systems Architect", section_letter: "G" }
+        ]
+        let letters: [str; 3] = ["A", "G", "Z"]
+        let swipe_items: [SwipeListItem; 2] = [
+            SwipeListItem { id: 10u64, key: "sw0", title: "Quarterly Sync", subtitle: "Agenda shared in workspace", meta: "09:40", pinned: true, unread: true },
+            SwipeListItem { id: 20u64, key: "sw1", title: "Invoice #842", subtitle: "Payment confirmed", meta: "Yesterday", flagged: true }
+        ]
+        let sel_ids: [u64; 1] = [10u64]
+        let reorder_items: [SwipeListReorderItem; 3] = [
+            SwipeListReorderItem { id: "ro0", title: "Core Tokens", detail: "Priority 1" },
+            SwipeListReorderItem { id: "ro1", title: "Touch Primitives", detail: "Priority 2" },
+            SwipeListReorderItem { id: "ro2", title: "Tablet Split", detail: "Priority 3" }
+        ]
+        let feed_items: [FeedEntry; 2] = [
+            FeedEntry { id: "f0", author: "Lin Huiyin", title: "Typography audit", body: "Verified Dynamic Type bounds.", timestamp: "5m", tag: "UI" },
+            FeedEntry { id: "f1", author: "Alan Turing", title: "State machine proof", body: "All transitions deterministic.", timestamp: "20m", tag: "Core" }
+        ]
+        let day_groups: [FeedDayGroup; 2] = [
+            FeedDayGroup { id: "g0", day_label: "Today", entries: feed_items },
+            FeedDayGroup { id: "g1", day_label: "Yesterday", entries: feed_items }
+        ]
+        let card_items: [CardsItem; 3] = [
+            CardsItem { id: "cd0", title: "Kyoto Guide", subtitle: "4-day walking route", category: "Travel", price_or_meta: "18 stops", bookmarked: true },
+            CardsItem { id: "cd1", title: "Ceramic Studio", subtitle: "Hand-thrown tableware", category: "Craft", price_or_meta: "$68" },
+            CardsItem { id: "cd2", title: "Nordic Trail", subtitle: "Autumn ridge camp", category: "Outdoor", price_or_meta: "12 km" }
+        ]
+        let hero = CardsHeroItem { category: "Featured", title: "Designing Calm Touch Surfaces", summary: "How clear geometry and >=44pt/48dp hit targets keep mobile tools effortless.", meta: "6 min read", cta_label: "Read now" }
+        let photos: [GalleryPhotoItem; 4] = [
+            GalleryPhotoItem { id: 1u64, key: "p0", label: "IMG_01", duration: "0:42" },
+            GalleryPhotoItem { id: 2u64, key: "p1", label: "IMG_02" },
+            GalleryPhotoItem { id: 3u64, key: "p2", label: "IMG_03" },
+            GalleryPhotoItem { id: 4u64, key: "p3", label: "IMG_04", duration: "1:15" }
+        ]
+        let reel = GalleryReelItem { author: "Studio Lab", caption: "Testing QUAD_GLASS optics at 120Hz.", likes_label: "2.4k", comments_label: "148", duration_label: "0:28" }
+
+        mobile_page(mut v, "page", t, env) { mut v =>
+            match s.scene_id {
+                0u64 => list_inset_grouped(mut v, "c", sections, t, env, { si, ri => .Hit(si * 10u64 + ri + 1u64) })
+                1u64 => list_icon_metadata(mut v, "c", meta_items, t, env, { i => .Hit(i + 1u64) })
+                2u64 => list_expandable_sections(mut v, "c", exp_sections, open_ids, t, env, { id => .Hit(id) }, { si, ri => .Hit(si * 10u64 + ri) })
+                3u64 => list_indexed_contacts(mut v, "c", contacts, "A", letters, t, env, { i => .Hit(i + 1u64) }, { i => .Hit(i + 100u64) })
+                4u64 => list_swipe_actions(mut v, "c", swipe_items, .Some(0u64), s.swipe_state, t, env,
+                    { i => .Hit(i) }, { i => .Hit(i + 10u64) }, { i => .Hit(i + 20u64) }, { i => .Hit(i + 30u64) }, { i => .Hit(i + 40u64) }, .Hit(99u64))
+                5u64 => list_swipe_archive_delete(mut v, "c", swipe_items, .Some(0u64), s.swipe_state, t, env,
+                    { i => .Hit(i) }, { i => .Hit(i + 10u64) }, { i => .Hit(i + 20u64) }, { i => .Hit(i + 30u64) })
+                6u64 => list_multi_select_toolbar(mut v, "c", swipe_items, sel_ids, true, t, env,
+                    .Hit(1u64), { id => .Hit(id) }, .Hit(2u64), .Hit(3u64), .Hit(4u64), .Hit(5u64))
+                7u64 => list_reorder_handles(mut v, "c", reorder_items, t, env, { i => .Hit(i + 1u64) }, { i => .Hit(i + 20u64) })
+                8u64 => feed_pull_refresh(mut v, "c", s.pull_state, feed_items, t, env, .Hit(1u64), { i => .Hit(i + 10u64) })
+                9u64 => feed_load_more(mut v, "c", feed_items, .Ready, 12u64, t, env, .Hit(1u64), { i => .Hit(i + 10u64) })
+                10u64 => feed_sticky_headers(mut v, "c", day_groups, 0u64, t, env, { i => .Hit(i) }, { gi, ei => .Hit(gi * 10u64 + ei) })
+                11u64 => cards_horizontal_carousel(mut v, "c", card_items, s.carousel_idx, t, env, { i => .Hit(i) }, { i => .Hit(i + 10u64) }, { i => .Hit(i + 20u64) })
+                12u64 => cards_two_column_grid(mut v, "c", card_items, t, env, { i => .Hit(i) }, { i => .Hit(i + 10u64) })
+                13u64 => cards_featured_hero(mut v, "c", hero, card_items, t, env, .Hit(1u64), { i => .Hit(i + 10u64) })
+                14u64 => gallery_photo_grid(mut v, "c", photos, open_ids, t, env, { id => .Hit(id) })
+                15u64 => gallery_pinch_viewer(mut v, "c", "Sunset Ridge", "4032 x 3024 · RAW", s.zoom_state, t, env, .Hit(1u64), .Hit(2u64), .Hit(3u64), .Hit(4u64), .Hit(5u64))
+                _ => gallery_video_reel(mut v, "c", reel, GalleryReelPlayback { liked: true, playing: true, progress: 0.45 }, t, env, .Hit(1u64), .Hit(2u64), .Hit(3u64), .Hit(4u64), .Hit(5u64), .Hit(6u64))
+            }
+        }
+    }
+    fn on(mut s: CollectionsProbe, msg: ColOvlMsg, mut _cmds: ui.Cmds<ColOvlMsg>) {
+        match msg {
+            .Hit(v) => {
+                s.hits += 1u64
+                if v == 3u64 && s.scene_id == 15u64 {
+                    s.zoom_state = s.zoom_state.double_tap_toggle(2.0)
+                }
+            }
+            _ => s.hits += 1u64
+        }
+    }
+}
+
+@derive(Copy)
+priv struct OverlaysProbe {
+    scene_id: u64 = 0u64
+    platform: bloodlineui.core.MobilePlatform = .Ios
+    tablet: bool = false
+    preset: bloodlineui.core.StylePreset = .LiquidGlass
+    dark: bool = false
+    high_contrast: bool = false
+    rtl: bool = false
+    zh: bool = false
+    detent_state: bloodlineui.core.SheetDetentState = bloodlineui.core.SheetDetentState { detent: .Half }
+    hits: u64 = 0u64
+}
+
+impl ui.App<ColOvlMsg> for OverlaysProbe {
+    fn draw(s: OverlaysProbe, mut v: ui.View<ColOvlMsg>) {
+        let loc: bloodlineui.core.Locale = if s.zh { .Zh } else { .En }
+        let base = if s.high_contrast { bloodlineui.core.theme_high_contrast(s.dark, loc) } else { bloodlineui.core.theme(s.dark, loc) }
+        let t = base.with_style(s.preset).with_rtl(s.rtl)
+        let vp = if s.tablet { bloodlineui.core.ipad_portrait() } else if s.platform == .Ios { bloodlineui.core.iphone_portrait() } else { bloodlineui.core.android_phone_portrait() }
+        let env = bloodlineui.core.mobile_env(s.platform, vp)
+
+        let scroll_items: [SheetScrollItem; 3] = [
+            SheetScrollItem { id: "si0", title: "Workspace A", detail: "12 active files", badge: "Current" },
+            SheetScrollItem { id: "si1", title: "Workspace B", detail: "4 active files" },
+            SheetScrollItem { id: "si2", title: "Archive", detail: "Read-only" }
+        ]
+        let sort_opts: [str; 3] = ["Popular", "Newest", "Price"]
+        let filter_tags: [SheetFilterOption; 3] = [
+            SheetFilterOption { id: "ft0", label: "In stock" },
+            SheetFilterOption { id: "ft1", label: "Free delivery" },
+            SheetFilterOption { id: "ft2", label: "Top rated" }
+        ]
+        let filter_sel: [bool; 3] = [true, false, true]
+        let share_contacts: [SheetShareContact; 3] = [
+            SheetShareContact { id: "sc0", name: "Maya Lin" },
+            SheetShareContact { id: "sc1", name: "Kenji Sato" },
+            SheetShareContact { id: "sc2", name: "Nora Chen" }
+        ]
+        let share_actions: [SheetShareAction; 2] = [
+            SheetShareAction { id: "sa0", label: "Save to Files", icon: .Download },
+            SheetShareAction { id: "sa1", label: "Export PDF", icon: .File }
+        ]
+        let action_opts: [ActionSheetOption; 3] = [
+            ActionSheetOption { id: "ao0", label: "Duplicate", icon: .Some(.Copy) },
+            ActionSheetOption { id: "ao1", label: "Share", icon: .Some(.Share) },
+            ActionSheetOption { id: "ao2", label: "Delete Item", icon: .Some(.Trash), destructive: true }
+        ]
+        let empty_spec = MobileStateEmptySpec {
+            icon: .Bookmark, title: "No saved places", body: "Tap bookmark on any spot to keep it handy offline.",
+            primary_label: "Explore nearby", secondary_label: "Import list"
+        }
+        let err_spec = MobileStateErrorSpec {
+            title: "Could not reach server", message: "Your changes remain safely stored on this device.",
+            error_code: "ERR_NET_503", last_synced: "Synced 14m ago"
+        }
+
+        mobile_page(mut v, "page", t, env) { mut v =>
+            match s.scene_id {
+                0u64 => sheet_detent_half_full(mut v, "o", "Route Details", "3 stops · 24 min", s.detent_state, t, env,
+                    .Hit(1u64), { d => .DetentHit(d) }, .Hit(2u64))
+                1u64 => sheet_detent_scrollable(mut v, "o", "Switch Workspace", scroll_items, 0u64, s.detent_state, "Apply", t, env,
+                    { i => .Hit(i) }, .Hit(10u64), .Hit(11u64))
+                2u64 => sheet_detent_filter(mut v, "o", sort_opts, 0u64, filter_tags, filter_sel, 180.0, 42u64, t, env,
+                    { i => .Hit(i) }, { i => .Hit(i + 10u64) }, { f => .FloatHit(f) }, .Hit(20u64), .Hit(21u64), .Hit(22u64))
+                3u64 => sheet_detent_share(mut v, "o", "BloodlineUI Spec", "https://bloodline.ui/mobile", share_contacts, share_actions, false, t, env,
+                    { i => .Hit(i) }, { i => .Hit(i + 10u64) }, .Hit(20u64), .Hit(21u64))
+                4u64 => action_sheet_ios_android(mut v, "o", "Photo Options", "Choose an action for this item.", action_opts, t, env,
+                    { i => .Hit(i) }, .Hit(99u64))
+                5u64 => alert_confirm_destructive(mut v, "o", MobileAlertConfirmSpec {
+                    title: "Delete Workspace?", impact_body: "All 12 local drafts will be permanently removed.",
+                    confirm_label: "Delete", cancel_label: "Cancel"
+                }, t, env, .Hit(1u64), .Hit(2u64))
+                6u64 => alert_permission_prompt(mut v, "o", .Location, "Share location while navigating", "Used to compute turn-by-turn transit ETAs.", t, env,
+                    .Hit(1u64), .Hit(2u64), .Hit(3u64))
+                7u64 => alert_biometric_prompt(mut v, "o", "Approve Transfer", "$240.00 to Studio Account", .Ready, t, env,
+                    .Hit(1u64), .Hit(2u64), .Hit(3u64))
+                8u64 => snackbar_undo(mut v, "o", "Archived 2 messages", "Undo", .Neutral, t, env, .Hit(1u64), .Some(.Hit(2u64)))
+                9u64 => banner_offline_sync(mut v, "o", .Offline, 3u64, t, env, .Hit(1u64), .Some(.Hit(2u64)))
+                10u64 => toast_pill_hud(mut v, "o", "Link copied", .Check, .Success, t, env)
+                11u64 => mobile_empty_cta(mut v, "o", empty_spec, t, env, .Hit(1u64), .Some(.Hit(2u64)))
+                12u64 => mobile_skeleton_feed(mut v, "o", 3u64, t, env)
+                _ => mobile_error_retry(mut v, "o", err_spec, t, env, .Hit(1u64), .Some(.Hit(2u64)))
+            }
+        }
+    }
+    fn on(mut s: OverlaysProbe, msg: ColOvlMsg, mut _cmds: ui.Cmds<ColOvlMsg>) {
+        match msg {
+            .DetentHit(d) => {
+                s.detent_state = s.detent_state.open(d)
+                s.hits += 1u64
+            }
+            .Hit(1u64) => {
+                if s.scene_id == 0u64 { s.detent_state = s.detent_state.next_detent() }
+                s.hits += 1u64
+            }
+            _ => s.hits += 1u64
+        }
+    }
+}
+
+priv fn assert_scene_mobile_invariants<Msg>(scene: ui.Scene<Msg>) {
+    for i in 0..scene.slab.v.decl.id.len() {
+        let st = scene.slab.v.decl.styles[scene.slab.v.decl.style[i].to_u64()]
+        assert st.frost == 0.0
+        assert st.hover_bg.is_none()
+        assert st.hover_border.is_none()
+    }
+}
+
+test "all 17 collections designs render across Phone/Tablet, iOS/Android, LiquidGlass/AAA, RTL, En/Zh with zero frost and hover" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<ColOvlMsg>(2048, 412.0, 915.0)
+    scene.prefer(.Instant)
+
+    for sid in 0u64..17u64 {
+        let m = CollectionsProbe {
+            scene_id: sid,
+            platform: if sid % 2u64 == 0u64 { .Ios } else { .Android },
+            tablet: sid % 3u64 == 0u64,
+            preset: if sid % 4u64 == 1u64 { .LiquidGlass } else if sid % 4u64 == 2u64 { .Editorial } else if sid % 4u64 == 3u64 { .Elevated } else { .Standard },
+            dark: sid % 2u64 == 1u64,
+            high_contrast: sid == 5u64 || sid == 13u64,
+            rtl: sid == 3u64 || sid == 11u64,
+            zh: sid % 3u64 == 1u64
+        }
+        scene.invalidate()
+        let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+        assert scene.rect_of(ui.key("page").child("c")).is_some()
+        assert_scene_mobile_invariants(scene)
+    }
+
+    // Exercise pinch-viewer double-tap zoom toggle interaction.
+    let pz = CollectionsProbe { scene_id: 15u64, platform: .Ios }
+    scene.invalidate()
+    let _ = scene.step_outline(pz, mut shell, ui.OutlineText {})
+    scene.input(mut pz, .Activate { id: ui.key("page").child("c").child("stage") })
+    assert pz.zoom_state.is_zoomed() && pz.zoom_state.scale == 2.0
+    assert pz.hits == 1u64
+
+    // Exercise swipe archive/delete button tap.
+    let sw = CollectionsProbe { scene_id: 5u64, platform: .Android }
+    scene.invalidate()
+    let _ = scene.step_outline(sw, mut shell, ui.OutlineText {})
+    let del_id = ui.key("page").child("c").child("sw0").child("delete")
+    let .Some(del_r) = scene.rect_of(del_id) else { assert false; return }
+    assert del_r.h >= 48.0
+    scene.input(mut sw, .Activate { id: del_id })
+    assert sw.hits == 1u64
+}
+
+test "all 14 overlays designs render across iOS/Android platform branches, Phone/Tablet, LiquidGlass/AAA, RTL, En/Zh" {
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.open<ColOvlMsg>(2048, 412.0, 915.0)
+    scene.prefer(.Instant)
+
+    for sid in 0u64..14u64 {
+        let m = OverlaysProbe {
+            scene_id: sid,
+            platform: if sid % 2u64 == 0u64 { .Ios } else { .Android },
+            tablet: sid % 3u64 == 0u64,
+            preset: if sid % 4u64 == 0u64 { .LiquidGlass } else if sid % 4u64 == 1u64 { .Standard } else if sid % 4u64 == 2u64 { .Editorial } else { .Elevated },
+            dark: sid % 2u64 == 1u64,
+            high_contrast: sid == 0u64 || sid == 8u64,
+            rtl: sid == 4u64 || sid == 10u64,
+            zh: sid % 2u64 == 1u64
+        }
+        scene.invalidate()
+        let _ = scene.step_outline(m, mut shell, ui.OutlineText {})
+        assert scene.rect_of(ui.key("page").child("o")).is_some()
+        assert_scene_mobile_invariants(scene)
+    }
+
+    // Verify genuine iOS vs Android platform branching in action_sheet_ios_android.
+    let ios_as = OverlaysProbe { scene_id: 4u64, platform: .Ios }
+    scene.invalidate()
+    let _ = scene.step_outline(ios_as, mut shell, ui.OutlineText {})
+    assert scene.rect_of(ui.key("page").child("o").child("ios-cancel-card")).is_some()
+    assert scene.rect_of(ui.key("page").child("o").child("android-sheet")).is_none()
+
+    let and_as = OverlaysProbe { scene_id: 4u64, platform: .Android }
+    scene.invalidate()
+    let _ = scene.step_outline(and_as, mut shell, ui.OutlineText {})
+    assert scene.rect_of(ui.key("page").child("o").child("android-sheet")).is_some()
+    assert scene.rect_of(ui.key("page").child("o").child("ios-cancel-card")).is_none()
+
+    // Verify detent cycling via grab handle in sheet_detent_half_full.
+    let sh = OverlaysProbe { scene_id: 0u64, platform: .Ios, detent_state: bloodlineui.core.SheetDetentState { detent: .Half } }
+    scene.invalidate()
+    let _ = scene.step_outline(sh, mut shell, ui.OutlineText {})
+    let grab_id = ui.key("page").child("o").child("sheet").child("grab-btn")
+    let .Some(grab_r) = scene.rect_of(grab_id) else { assert false; return }
+    assert grab_r.h >= 44.0
+    scene.input(mut sh, .Activate { id: grab_id })
+    assert sh.detent_state.detent == .Full && sh.hits == 1u64
+}

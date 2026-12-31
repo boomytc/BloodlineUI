@@ -1,0 +1,1139 @@
+namespace bloodlineui.mobile
+
+// Category 3: Mobile Collections — Grouped Settings & Lists, Swipe Actions & Multi-Select,
+// Pull-to-Refresh & Infinite Feed, Card Feeds & Carousels, and Media Gallery & Pinch Zoom.
+// All 17 designs are stateless in `draw`, frost-free, zero-hover, >= 44pt iOS / >= 48dp Android.
+
+// ============================================================================
+// Family 1: Grouped Settings & Lists (4 designs)
+// ============================================================================
+
+/// Row entry inside a `MobileListSection`.
+pub struct MobileListRowItem {
+    pub id: str
+    pub title: str
+    pub subtitle: str = ""
+    pub value: str = ""
+    pub badge: str = ""
+    pub badge_tone: bloodlineui.ui_base.BadgeTone = .Neutral
+    pub icon: Option<bloodlineui.ui_base.IconGlyph> = .None
+    pub show_chevron: bool = true
+    pub destructive: bool = false
+}
+
+/// Section grouping for `list_inset_grouped`.
+pub struct MobileListSection {
+    pub id: str
+    pub title: str
+    pub footer: str = ""
+    pub items: [MobileListRowItem]
+}
+
+/// Rounded inset grouped settings list with section headers, hairline inner dividers and disclosure chevrons.
+pub fn list_inset_grouped<Msg>(mut v: ui.View<Msg>, key: str, sections: [MobileListSection],
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, on_select: (u64, u64) -> Msg) {
+    let dir = mobile_direction(t)
+    let pad_x: f32 = if is_ios(env) { bloodlineui.core.SPACE_MD } else { bloodlineui.core.SPACE_SM }
+    v.col(key, ui.Box {
+        w: .Fill, gap: bloodlineui.core.SPACE_LG, pad: ui.Insets.xy(pad_x, bloodlineui.core.SPACE_SM),
+        style: v.style(ui.Style { direction: dir })
+    }) { mut v =>
+        for si in 0..sections.len() {
+            let sec = sections[si]
+            v.col(sec.id, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                if !sec.title.is_empty() {
+                    section_header(mut v, "header", sec.title, t, env)
+                }
+                let card_st = mobile_surface_style(mut v, t, .Panel, true)
+                v.col("group", ui.Box {
+                    w: .Fill, pad: ui.Insets.xy(0.0, bloodlineui.core.SPACE_XS), style: card_st
+                }) { mut v =>
+                    for ri in 0..sec.items.len() {
+                        if ri > 0u64 {
+                            v.row("div-$ri", ui.Box { w: .Fill, pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, 0.0) }) { mut v =>
+                                mobile_divider(mut v, "line", t)
+                            }
+                        }
+                        let row = sec.items[ri]
+                        list_row(mut v, row.id, t, env, ListRowSpec {
+                            title: row.title.clone(),
+                            subtitle: row.subtitle.clone(),
+                            trailing_value: row.value.clone(),
+                            badge_label: row.badge.clone(),
+                            badge_tone: row.badge_tone,
+                            leading_icon: row.icon,
+                            show_chevron: row.show_chevron,
+                            destructive: row.destructive
+                        }, .Some(on_select(si, ri)))
+                    }
+                }
+                if !sec.footer.is_empty() {
+                    v.row("footer-wrap", ui.Box { w: .Fill, pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, 0.0) }) { mut v =>
+                        mobile_caption(mut v, "footer", sec.footer, t, env, true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Rich metadata list entry with tinted icon badge, status pill and timestamp.
+pub struct MobileListMetaItem {
+    pub id: str
+    pub title: str
+    pub detail: str
+    pub timestamp: str
+    pub status: str
+    pub tone: bloodlineui.ui_base.BadgeTone = .Accent
+    pub icon: bloodlineui.ui_base.IconGlyph = .File
+    pub selected: bool = false
+}
+
+/// Multi-line list rows combining tinted icon badges, primary/secondary hierarchy, status pills and timestamps.
+pub fn list_icon_metadata<Msg>(mut v: ui.View<Msg>, key: str, items: [MobileListMetaItem],
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv, on_select: (u64) -> Msg) {
+    let m = mobile_metrics(t, env, .Md)
+    let row_h = std.f32.max(64.0, m.control_h + 12.0)
+    let dir = mobile_direction(t)
+    mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: 0.0, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, bloodlineui.core.SPACE_XS) }) { mut v =>
+        for i in 0..items.len() {
+            if i > 0u64 {
+                mobile_divider(mut v, "div-$i", t)
+            }
+            let item = items[i]
+            let (badge_bg, badge_ink) = bloodlineui.ui_base.badge_colors(item.tone, t)
+            let row_bg = if item.selected { mobile_color(t.accent_soft).with_alpha(0.55) } else { ui.Color.clear() }
+            let row_st = mobile_touch_style(mut v, item.id, t, env, TouchStyleSpec {
+                bg: .Some(row_bg),
+                pressed_bg: .Some(mobile_color(t.accent_soft)),
+                radius: m.radius,
+                pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, bloodlineui.core.SPACE_SM)
+            })
+            v.row(item.id, ui.Box {
+                w: .Fill, min_h: row_h, align: .Center, gap: bloodlineui.core.SPACE_MD, style: row_st
+            }) { mut v =>
+                v.row("icon-well", ui.Box {
+                    w: .Fixed { pt: 40.0 }, h: .Fixed { pt: 40.0 }, align: .Center, justify: .Center,
+                    style: v.style(ui.Style {
+                        bg: .Some(mobile_color(badge_bg)),
+                        corners: mobile_corners(t),
+                        radius: platform_radius(t, env, 10.0)
+                    })
+                }) { mut v =>
+                    mobile_icon(mut v, "glyph", item.icon, 20.0, badge_ink)
+                }
+                v.col("copy", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                    v.row("top-line", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                        mobile_text(mut v, "title", item.title, t, env, MobileTextSpec {
+                            size: m.font_pt, strong: true, fill: true
+                        })
+                        if !item.timestamp.is_empty() {
+                            mobile_caption(mut v, "ts", item.timestamp, t, env)
+                        }
+                    }
+                    if !item.detail.is_empty() {
+                        mobile_caption(mut v, "detail", item.detail, t, env, true)
+                    }
+                    if !item.status.is_empty() {
+                        v.row("meta-row", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                            status_pill(mut v, "status", item.status, item.tone, t, env)
+                        }
+                    }
+                }
+            }
+            v.on_click(on_select(i))
+            v.describe(if item.selected { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, item.title)
+            v.describe_click_label(item.title)
+        }
+    }
+}
+
+/// Expandable section definition for `list_expandable_sections`.
+pub struct MobileListExpandSection {
+    pub id: u64
+    pub key: str
+    pub title: str
+    pub subtitle: str = ""
+    pub items: [MobileListRowItem]
+}
+
+/// Touch-sized collapsible section accordion expanding nested rows in place.
+pub fn list_expandable_sections<Msg>(mut v: ui.View<Msg>, key: str, sections: [MobileListExpandSection],
+    open_ids: [u64], t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_toggle_section: (u64) -> Msg, on_select_item: (u64, u64) -> Msg) {
+    let m = mobile_metrics(t, env, .Md)
+    let hdr_h = std.f32.max(m.min_target, m.control_h + 4.0)
+    v.col(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        for si in 0..sections.len() {
+            let sec = sections[si]
+            let is_open = bloodlineui.core.id_set_contains(open_ids, sec.id)
+            let chev: bloodlineui.ui_base.IconGlyph = if is_open {
+                .ChevronDown
+            } else if t.is_rtl() {
+                .ChevronLeft
+            } else {
+                .ChevronRight
+            }
+            mobile_card_surface(mut v, sec.key, t, env, ui.Box { w: .Fill, gap: 0.0, pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }) { mut v =>
+                let hdr_st = mobile_touch_style(mut v, "toggle", t, env, TouchStyleSpec {
+                    bg: .Some(ui.Color.clear()),
+                    pressed_bg: .Some(mobile_color(t.accent_soft)),
+                    radius: m.radius,
+                    pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, bloodlineui.core.SPACE_XS)
+                })
+                v.row("toggle", ui.Box {
+                    w: .Fill, min_h: hdr_h, align: .Center, gap: bloodlineui.core.SPACE_MD, style: hdr_st
+                }) { mut v =>
+                    v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                        mobile_text(mut v, "title", sec.title, t, env, MobileTextSpec {
+                            size: m.font_pt, strong: true, fill: true
+                        })
+                        if !sec.subtitle.is_empty() {
+                            mobile_caption(mut v, "sub", sec.subtitle, t, env, true)
+                        }
+                    }
+                    mobile_badge(mut v, "count", "${sec.items.len()}", if is_open { .Accent } else { .Neutral }, t)
+                    mobile_icon(mut v, "chev", chev, 18.0, if is_open { t.accent } else { t.muted })
+                }
+                v.on_click(on_toggle_section(sec.id))
+                v.describe(if is_open { ui.EXPANDED } else { 0u8 }, sec.title)
+                v.describe_click_label(sec.title)
+
+                if is_open {
+                    for ri in 0..sec.items.len() {
+                        mobile_divider(mut v, "div-$ri", t)
+                        let item = sec.items[ri]
+                        list_row(mut v, item.id, t, env, ListRowSpec {
+                            title: item.title.clone(),
+                            subtitle: item.subtitle.clone(),
+                            trailing_value: item.value.clone(),
+                            badge_label: item.badge.clone(),
+                            badge_tone: item.badge_tone,
+                            leading_icon: item.icon,
+                            show_chevron: item.show_chevron,
+                            destructive: item.destructive
+                        }, .Some(on_select_item(si, ri)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Contact directory entry for `list_indexed_contacts`.
+pub struct MobileListContact {
+    pub id: str
+    pub name: str
+    pub role: str
+    pub section_letter: str
+    pub selected: bool = false
+}
+
+/// Alphabetically grouped directory list paired with a trailing quick-jump letter index strip.
+pub fn list_indexed_contacts<Msg>(mut v: ui.View<Msg>, key: str, contacts: [MobileListContact],
+    active_letter: str, letters: [str], t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_select_contact: (u64) -> Msg, on_jump_letter: (u64) -> Msg) {
+    let dir = mobile_direction(t)
+    let m = mobile_metrics(t, env, .Sm)
+    v.row(key, ui.Box {
+        w: .Fill, align: .Start, gap: bloodlineui.core.SPACE_SM,
+        style: v.style(ui.Style { direction: dir })
+    }) { mut v =>
+        v.col("directory", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+            let prev_letter = ""
+            for i in 0..contacts.len() {
+                let c = contacts[i]
+                if c.section_letter != prev_letter {
+                    prev_letter = c.section_letter.clone()
+                    let active_hdr = c.section_letter == active_letter
+                    v.row("sec-$i", ui.Box {
+                        w: .Fill, min_h: 28.0, align: .Center,
+                        pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, 2.0),
+                        style: v.style(ui.Style {
+                            bg: .Some(mobile_color(if active_hdr { t.accent_soft } else { t.raised })),
+                            corners: mobile_corners(t), radius: 6.0
+                        })
+                    }) { mut v =>
+                        mobile_text(mut v, "letter", c.section_letter, t, env, MobileTextSpec {
+                            size: bloodlineui.core.META_SIZE, strong: true,
+                            ink: .Some(if active_hdr { t.accent } else { t.muted })
+                        })
+                    }
+                }
+                list_row(mut v, c.id, t, env, ListRowSpec {
+                    title: c.name.clone(),
+                    subtitle: c.role.clone(),
+                    avatar_name: c.name.clone(),
+                    show_chevron: true,
+                    selected: c.selected
+                }, .Some(on_select_contact(i)))
+            }
+        }
+        if !letters.is_empty() {
+            let strip_st = mobile_surface_style(mut v, t, .Raised, true)
+            v.col("index-strip", ui.Box {
+                w: .Fixed { pt: m.min_target }, align: .Center, gap: 2.0,
+                pad: ui.Insets.xy(2.0, bloodlineui.core.SPACE_XS), style: strip_st
+            }) { mut v =>
+                for li in 0..letters.len() {
+                    let letter = letters[li]
+                    let is_act = letter == active_letter
+                    let lt_st = mobile_touch_style(mut v, "idx-$li", t, env, TouchStyleSpec {
+                        bg: .Some(if is_act { mobile_color(t.accent) } else { ui.Color.clear() }),
+                        pressed_bg: .Some(mobile_color(t.accent_soft)),
+                        capsule: true
+                    })
+                    v.row("idx-$li", ui.Box {
+                        w: .Fixed { pt: m.min_target - 4.0 }, h: .Fixed { pt: m.min_target },
+                        align: .Center, justify: .Center, style: lt_st
+                    }) { mut v =>
+                        mobile_text(mut v, "ch", letter, t, env, MobileTextSpec {
+                            size: bloodlineui.core.META_SIZE, strong: true,
+                            ink: .Some(if is_act { t.on_accent } else { t.accent })
+                        })
+                    }
+                    v.on_click(on_jump_letter(li))
+                    v.describe(ui.SELECTABLE | (if is_act { ui.SELECTED } else { 0u8 }), letter)
+                    v.describe_click_label(letter)
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Family 2: Swipe Actions & Multi-Select (4 designs)
+// ============================================================================
+
+/// Row data for swipeable and multi-select inbox lists.
+pub struct SwipeListItem {
+    pub id: u64
+    pub key: str
+    pub title: str
+    pub subtitle: str
+    pub meta: str = ""
+    pub pinned: bool = false
+    pub unread: bool = false
+    pub flagged: bool = false
+}
+
+/// Bidirectional swipe action row list powered by `bloodlineui.core.SwipeActionState`.
+pub fn list_swipe_actions<Msg>(mut v: ui.View<Msg>, key: str, items: [SwipeListItem],
+    active_index: Option<u64>, swipe: bloodlineui.core.SwipeActionState,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_tap: (u64) -> Msg, on_reveal_leading: (u64) -> Msg, on_reveal_trailing: (u64) -> Msg,
+    on_leading_action: (u64) -> Msg, on_trailing_action: (u64) -> Msg, move on_reset: Msg) {
+    let m = mobile_metrics(t, env, .Md)
+    let row_h = std.f32.max(56.0, m.control_h + 8.0)
+    let dir = mobile_direction(t)
+    let revealed = swipe.revealed_side()
+    v.col(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        if revealed != .None {
+            v.row("swipe-hint", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+                let side_lbl = if revealed == .Leading {
+                    bloodlineui.core.tr(t, "Leading actions open", "已展开右侧滑出动作")
+                } else {
+                    bloodlineui.core.tr(t, "Trailing actions open", "已展开左侧滑出动作")
+                }
+                status_pill(mut v, "side", side_lbl, .Accent, t, env)
+                v.spacer("gap", .Fill, .Fixed { pt: 1.0 })
+                touch_button(mut v, "reset", bloodlineui.core.tr(t, "Close", "收起"), t, env,
+                    TouchButtonSpec { kind: .Ghost, size: .Sm }, move on_reset)
+            }
+        }
+        for i in 0..items.len() {
+            let item = items[i]
+            let is_active = active_index == .Some(i)
+            let show_leading = is_active && revealed == .Leading
+            let show_trailing = is_active && revealed == .Trailing
+            let card_st = mobile_surface_style(mut v, t, .Panel, true)
+            v.row(item.key, ui.Box {
+                w: .Fill, min_h: row_h, align: .Center, gap: bloodlineui.core.SPACE_XS,
+                pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, bloodlineui.core.SPACE_XS), style: card_st
+            }) { mut v =>
+                if show_leading {
+                    touch_button(mut v, "lead-act",
+                        if item.pinned { bloodlineui.core.tr(t, "Unpin", "取消置顶") } else { bloodlineui.core.tr(t, "Pin", "置顶") },
+                        t, env, TouchButtonSpec { kind: .Primary, size: .Sm, leading_icon: .Some(.Bookmark) },
+                        on_leading_action(i))
+                }
+                let body_st = mobile_touch_style(mut v, "body", t, env, TouchStyleSpec {
+                    bg: .Some(ui.Color.clear()),
+                    pressed_bg: .Some(mobile_color(t.accent_soft).with_alpha(0.5)),
+                    radius: m.radius,
+                    pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, bloodlineui.core.SPACE_XS)
+                })
+                v.row("body", ui.Box { w: .Fill, min_h: m.min_target, align: .Center, gap: bloodlineui.core.SPACE_SM, style: body_st }) { mut v =>
+                    if item.unread {
+                        v.rect("dot", ui.Box { w: .Fixed { pt: 8.0 }, h: .Fixed { pt: 8.0 }, style: v.style(ui.Style { bg: .Some(mobile_color(t.accent)), corners: .Circle }) })
+                    }
+                    v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                        mobile_text(mut v, "title", item.title, t, env, MobileTextSpec {
+                            size: m.font_pt, strong: item.unread || item.pinned, fill: true
+                        })
+                        mobile_caption(mut v, "sub", item.subtitle, t, env, true)
+                    }
+                    if !item.meta.is_empty() {
+                        mobile_caption(mut v, "meta", item.meta, t, env)
+                    }
+                }
+                v.on_click(on_tap(i))
+                v.describe_click_label(item.title)
+
+                if !show_leading && !show_trailing {
+                    touch_icon_button(mut v, "rev-lead", .Bookmark, bloodlineui.core.tr(t, "Reveal leading", "展开置顶"),
+                        t, env, TouchButtonSpec { kind: .Ghost, size: .Sm, selected: item.pinned }, on_reveal_leading(i))
+                    touch_icon_button(mut v, "rev-trail", .Star, bloodlineui.core.tr(t, "Reveal trailing", "展开标星"),
+                        t, env, TouchButtonSpec { kind: .Ghost, size: .Sm, selected: item.flagged }, on_reveal_trailing(i))
+                }
+                if show_trailing {
+                    touch_button(mut v, "trail-act",
+                        if item.flagged { bloodlineui.core.tr(t, "Unflag", "取消标星") } else { bloodlineui.core.tr(t, "Flag", "标星") },
+                        t, env, TouchButtonSpec { kind: .Secondary, size: .Sm, leading_icon: .Some(.Star) },
+                        on_trailing_action(i))
+                }
+            }
+        }
+    }
+}
+
+/// Inbox-style trailing swipe tray pairing non-destructive Archive with Danger Delete.
+pub fn list_swipe_archive_delete<Msg>(mut v: ui.View<Msg>, key: str, items: [SwipeListItem],
+    active_index: Option<u64>, swipe: bloodlineui.core.SwipeActionState,
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_tap: (u64) -> Msg, on_toggle_tray: (u64) -> Msg, on_archive: (u64) -> Msg, on_delete: (u64) -> Msg) {
+    let m = mobile_metrics(t, env, .Md)
+    let row_h = std.f32.max(56.0, m.control_h + 8.0)
+    let revealed = swipe.revealed_side()
+    v.col(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        for i in 0..items.len() {
+            let item = items[i]
+            let open_tray = active_index == .Some(i) && revealed == .Trailing
+            let card_st = mobile_surface_style(mut v, t, .Panel, true)
+            v.row(item.key, ui.Box {
+                w: .Fill, min_h: row_h, align: .Center, gap: bloodlineui.core.SPACE_XS,
+                pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, bloodlineui.core.SPACE_XS), style: card_st
+            }) { mut v =>
+                let body_st = mobile_touch_style(mut v, "body", t, env, TouchStyleSpec {
+                    bg: .Some(ui.Color.clear()),
+                    pressed_bg: .Some(mobile_color(t.accent_soft).with_alpha(0.5)),
+                    radius: m.radius,
+                    pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, bloodlineui.core.SPACE_XS)
+                })
+                v.row("body", ui.Box { w: .Fill, min_h: m.min_target, align: .Center, gap: bloodlineui.core.SPACE_SM, style: body_st }) { mut v =>
+                    v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                        mobile_text(mut v, "title", item.title, t, env, MobileTextSpec {
+                            size: m.font_pt, strong: item.unread, fill: true
+                        })
+                        mobile_caption(mut v, "sub", item.subtitle, t, env, true)
+                    }
+                    if !item.meta.is_empty() {
+                        mobile_caption(mut v, "meta", item.meta, t, env)
+                    }
+                }
+                v.on_click(on_tap(i))
+                v.describe_click_label(item.title)
+
+                if open_tray {
+                    touch_button(mut v, "archive", bloodlineui.core.tr(t, "Archive", "归档"), t, env,
+                        TouchButtonSpec { kind: .Secondary, size: .Sm, leading_icon: .Some(.Folder) }, on_archive(i))
+                    touch_button(mut v, "delete", bloodlineui.core.tr(t, "Delete", "删除"), t, env,
+                        TouchButtonSpec { kind: .Danger, size: .Sm, leading_icon: .Some(.Trash) }, on_delete(i))
+                } else {
+                    touch_icon_button(mut v, "tray", .MoreVert, bloodlineui.core.tr(t, "Swipe actions", "展开操作"),
+                        t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, on_toggle_tray(i))
+                }
+            }
+        }
+    }
+}
+
+/// Multi-select edit-mode list with header selection count and bottom batch action toolbar.
+pub fn list_multi_select_toolbar<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, items: [SwipeListItem],
+    selected_ids: [u64], editing: bool, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_toggle_edit: Msg, on_toggle_select: (u64) -> Msg, move on_select_all: Msg,
+    move on_batch_archive: Msg, move on_batch_share: Msg, move on_batch_delete: Msg) {
+    let dir = mobile_direction(t)
+    let sel_count = selected_ids.len()
+    v.col(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        v.row("bar", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+            let title = if editing {
+                bloodlineui.core.tr(t, "$sel_count selected", "已选 $sel_count 项")
+            } else {
+                bloodlineui.core.tr(t, "Inbox (${items.len()})", "收件箱 (${items.len()})")
+            }
+            mobile_heading(mut v, "title", title, t, env)
+            v.spacer("gap", .Fill, .Fixed { pt: 1.0 })
+            if editing {
+                touch_button(mut v, "all", bloodlineui.core.tr(t, "Select All", "全选"), t, env,
+                    TouchButtonSpec { kind: .Ghost, size: .Sm }, move on_select_all)
+            }
+            touch_button(mut v, "edit",
+                if editing { bloodlineui.core.tr(t, "Done", "完成") } else { bloodlineui.core.tr(t, "Edit", "编辑") },
+                t, env, TouchButtonSpec { kind: if editing { .Primary } else { .Secondary }, size: .Sm },
+                move on_toggle_edit)
+        }
+
+        mobile_card_surface(mut v, "list", t, env, ui.Box { w: .Fill, gap: 0.0, pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }) { mut v =>
+            for i in 0..items.len() {
+                if i > 0u64 { mobile_divider(mut v, "div-$i", t) }
+                let item = items[i]
+                let is_sel = bloodlineui.core.id_set_contains(selected_ids, item.id)
+                if editing {
+                    let chk: TouchCheckState = if is_sel { .Checked } else { .Unchecked }
+                    touch_checkbox(mut v, item.key, "${item.title} · ${item.subtitle}", chk, t, env, on_toggle_select(item.id))
+                } else {
+                    list_row(mut v, item.key, t, env, ListRowSpec {
+                        title: item.title.clone(), subtitle: item.subtitle.clone(), trailing_value: item.meta.clone(), show_chevron: true
+                    }, .Some(on_toggle_select(item.id)))
+                }
+            }
+        }
+
+        if editing {
+            let has_sel = sel_count > 0u64
+            let sa_bottom = env.safe_area.sanitized().bottom
+            let bar_st = mobile_surface_style(mut v, t, .Bar, true)
+            v.row("batch-bar", ui.Box {
+                w: .Fill, align: .Center, justify: .SpaceBetween, gap: bloodlineui.core.SPACE_SM,
+                pad: ui.Insets { top: bloodlineui.core.SPACE_SM, bottom: bloodlineui.core.SPACE_SM + sa_bottom, left: bloodlineui.core.SPACE_MD, right: bloodlineui.core.SPACE_MD, specified: true },
+                style: bar_st
+            }) { mut v =>
+                touch_button(mut v, "archive", bloodlineui.core.tr(t, "Archive", "归档"), t, env,
+                    TouchButtonSpec { kind: .Secondary, size: .Sm, disabled: !has_sel, leading_icon: .Some(.Folder) }, move on_batch_archive)
+                touch_button(mut v, "share", bloodlineui.core.tr(t, "Share", "分享"), t, env,
+                    TouchButtonSpec { kind: .Secondary, size: .Sm, disabled: !has_sel, leading_icon: .Some(.Share) }, move on_batch_share)
+                touch_button(mut v, "delete", bloodlineui.core.tr(t, "Delete", "删除"), t, env,
+                    TouchButtonSpec { kind: .Danger, size: .Sm, disabled: !has_sel, leading_icon: .Some(.Trash) }, move on_batch_delete)
+            }
+        }
+    }
+}
+
+/// Queue entry for `list_reorder_handles`.
+pub struct SwipeListReorderItem {
+    pub id: str
+    pub title: str
+    pub detail: str = ""
+}
+
+/// Priority queue with dedicated touch move-up/move-down reorder handles backed by `core.reorder_vec`.
+pub fn list_reorder_handles<Msg>(mut v: ui.View<Msg>, key: str, items: [SwipeListReorderItem],
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_move_up: (u64) -> Msg, on_move_down: (u64) -> Msg) {
+    let m = mobile_metrics(t, env, .Md)
+    let count = items.len()
+    mobile_card_surface(mut v, key, t, env, ui.Box { w: .Fill, gap: 0.0, pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }) { mut v =>
+        for i in 0..count {
+            if i > 0u64 { mobile_divider(mut v, "div-$i", t) }
+            let item = items[i]
+            let rank = i + 1u64
+            v.row(item.id, ui.Box {
+                w: .Fill, min_h: std.f32.max(52.0, m.control_h), align: .Center,
+                gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, bloodlineui.core.SPACE_XS)
+            }) { mut v =>
+                mobile_icon(mut v, "grip", .GripVertical, 18.0, t.muted)
+                mobile_badge(mut v, "rank", "#$rank", .Neutral, t)
+                v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                    mobile_text(mut v, "title", item.title, t, env, MobileTextSpec { size: m.font_pt, strong: true, fill: true })
+                    if !item.detail.is_empty() {
+                        mobile_caption(mut v, "detail", item.detail, t, env, true)
+                    }
+                }
+                touch_icon_button(mut v, "up", .ChevronUp, bloodlineui.core.tr(t, "Move up", "上移"),
+                    t, env, TouchButtonSpec { kind: .Ghost, size: .Sm, disabled: i == 0u64 }, on_move_up(i))
+                touch_icon_button(mut v, "down", .ChevronDown, bloodlineui.core.tr(t, "Move down", "下移"),
+                    t, env, TouchButtonSpec { kind: .Ghost, size: .Sm, disabled: i + 1u64 >= count }, on_move_down(i))
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Family 3: Pull-to-Refresh & Infinite Feed (3 designs)
+// ============================================================================
+
+/// Activity or stream entry for feed components.
+pub struct FeedEntry {
+    pub id: str
+    pub author: str
+    pub title: str
+    pub body: str
+    pub timestamp: str
+    pub tag: str = ""
+}
+
+/// Pull-to-refresh feed driven by `bloodlineui.core.PullRefreshState`.
+pub fn feed_pull_refresh<Msg>(mut v: ui.View<Msg>, key: str, state: bloodlineui.core.PullRefreshState,
+    items: [FeedEntry], t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_pull_trigger: Msg, on_select: (u64) -> Msg) {
+    let dir = mobile_direction(t)
+    let prog = state.progress()
+    let phase_label = match state.phase {
+        .Idle => bloodlineui.core.tr(t, "Pull down to refresh", "下拉刷新动态")
+        .Pulling => bloodlineui.core.tr(t, "Keep pulling...", "继续下拉...")
+        .Armed => bloodlineui.core.tr(t, "Release to refresh", "松手立即刷新")
+        .Refreshing => bloodlineui.core.tr(t, "Refreshing feed...", "正在刷新...")
+    }
+    v.col(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        let hdr_st = mobile_surface_style(mut v, t, .Raised, true)
+        v.col("pull-hdr", ui.Box {
+            w: .Fill, gap: bloodlineui.core.SPACE_XS, pad: ui.Insets.all(bloodlineui.core.SPACE_MD), style: hdr_st
+        }) { mut v =>
+            v.row("top", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                if state.phase == .Refreshing {
+                    mobile_spinner(mut v, "spin", 18.0, t.accent)
+                } else {
+                    mobile_icon(mut v, "ico", .Refresh, 18.0, if state.phase == .Armed { t.accent } else { t.muted })
+                }
+                mobile_text(mut v, "phase", phase_label, t, env, MobileTextSpec {
+                    strong: state.phase == .Armed || state.phase == .Refreshing,
+                    ink: .Some(if state.phase == .Armed || state.phase == .Refreshing { t.accent } else { t.muted }),
+                    fill: true
+                })
+                touch_button(mut v, "refresh", bloodlineui.core.tr(t, "Refresh", "刷新"), t, env,
+                    TouchButtonSpec { kind: .Ghost, size: .Sm, disabled: state.phase == .Refreshing }, move on_pull_trigger)
+            }
+            if state.phase == .Pulling || state.phase == .Armed {
+                mobile_progress(mut v, "prog", prog, t, 0.0, if state.phase == .Armed { .Success } else { .Accent })
+            }
+        }
+
+        for i in 0..items.len() {
+            let entry = items[i]
+            mobile_card_surface(mut v, entry.id, t, env) { mut v =>
+                v.row("head", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                    mobile_avatar(mut v, "av", bloodlineui.core.avatar_initials(entry.author), 32.0, t)
+                    v.col("meta", ui.Box { w: .Fill, gap: 1.0 }) { mut v =>
+                        mobile_text(mut v, "author", entry.author, t, env, MobileTextSpec { strong: true })
+                        mobile_caption(mut v, "ts", entry.timestamp, t, env)
+                    }
+                    if !entry.tag.is_empty() {
+                        mobile_badge(mut v, "tag", entry.tag, .Neutral, t)
+                    }
+                }
+                mobile_heading(mut v, "title", entry.title, t, env, bloodlineui.core.BODY_SIZE + 1.0)
+                mobile_caption(mut v, "body", entry.body, t, env, true)
+                v.row("act", ui.Box { w: .Fill, justify: .End }) { mut v =>
+                    touch_button(mut v, "open", bloodlineui.core.tr(t, "Open", "查看"), t, env,
+                        TouchButtonSpec { kind: .Ghost, size: .Sm }, on_select(i))
+                }
+            }
+        }
+    }
+}
+
+/// Footer load state for `feed_load_more`.
+@derive(Copy, Eq)
+pub enum FeedLoadPhase { Ready, Loading, Error, EndReached }
+
+/// Paginated stream with incremental Load More button, inline loading spinner, retry and end marker.
+pub fn feed_load_more<Msg>(mut v: ui.View<Msg>, key: str, items: [FeedEntry], phase: FeedLoadPhase,
+    total_count: u64, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_load_more: Msg, on_select: (u64) -> Msg) {
+    let shown = items.len()
+    let total = std.num.max(shown, total_count)
+    v.col(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+        v.row("summary", ui.Box { w: .Fill, align: .Center, pad: ui.Insets.xy(bloodlineui.core.SPACE_XS, 0.0) }) { mut v =>
+            mobile_caption(mut v, "cnt",
+                bloodlineui.core.tr(t, "Showing $shown of $total updates", "已显示 $shown / $total 条动态"),
+                t, env, true)
+        }
+        mobile_card_surface(mut v, "rows", t, env, ui.Box { w: .Fill, gap: 0.0, pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }) { mut v =>
+            for i in 0..shown {
+                if i > 0u64 { mobile_divider(mut v, "div-$i", t) }
+                let entry = items[i]
+                list_row(mut v, entry.id, t, env, ListRowSpec {
+                    title: entry.title.clone(),
+                    subtitle: "${entry.author} · ${entry.body}",
+                    trailing_value: entry.timestamp.clone(),
+                    badge_label: entry.tag.clone(),
+                    badge_tone: .Neutral,
+                    show_chevron: true
+                }, .Some(on_select(i)))
+            }
+        }
+        v.row("footer", ui.Box { w: .Fill, align: .Center, justify: .Center, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.xy(0.0, bloodlineui.core.SPACE_SM) }) { mut v =>
+            match phase {
+                .Ready => touch_button(mut v, "more", bloodlineui.core.tr(t, "Load more", "加载更多"),
+                    t, env, TouchButtonSpec { kind: .Secondary, size: .Md, full: true }, move on_load_more)
+                .Loading => {
+                    mobile_spinner(mut v, "spin", 18.0, t.accent)
+                    mobile_caption(mut v, "lbl", bloodlineui.core.tr(t, "Loading older items...", "正在加载更多..."), t, env)
+                }
+                .Error => touch_button(mut v, "retry", bloodlineui.core.tr(t, "Retry loading", "重试加载"),
+                    t, env, TouchButtonSpec { kind: .Outline, size: .Md, full: true, leading_icon: .Some(.Refresh) }, move on_load_more)
+                .EndReached => mobile_caption(mut v, "end",
+                    bloodlineui.core.tr(t, "You are all caught up", "已展示全部内容"), t, env)
+            }
+        }
+    }
+}
+
+/// Chronological day group for `feed_sticky_headers`.
+pub struct FeedDayGroup {
+    pub id: str
+    pub day_label: str
+    pub entries: [FeedEntry]
+}
+
+/// Timeline feed grouped under pinned date headers with quick-jump group chips.
+pub fn feed_sticky_headers<Msg>(mut v: ui.View<Msg>, key: str, groups: [FeedDayGroup],
+    active_group: u64, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_jump_group: (u64) -> Msg, on_select_item: (u64, u64) -> Msg) {
+    v.col(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+        if !groups.is_empty() {
+            v.row("jump-bar", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                for gi in 0..groups.len() {
+                    let g = groups[gi]
+                    pill_chip(mut v, "jump-$gi", g.day_label, t, env, on_jump_group(gi),
+                        ChipSpec { selected: gi == active_group })
+                }
+            }
+        }
+        for gi in 0..groups.len() {
+            let g = groups[gi]
+            let is_act = gi == active_group
+            v.col(g.id, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                let hdr_st = v.style(ui.Style {
+                    bg: .Some(mobile_color(if is_act { t.accent_soft } else { t.raised })),
+                    border: .Some(mobile_color(if is_act { t.accent } else { t.border })),
+                    border_w: 1.0,
+                    corners: mobile_corners(t),
+                    radius: platform_radius(t, env, 10.0)
+                })
+                v.row("sticky", ui.Box {
+                    w: .Fill, min_h: 36.0, align: .Center, gap: bloodlineui.core.SPACE_SM,
+                    pad: ui.Insets.xy(bloodlineui.core.SPACE_MD, bloodlineui.core.SPACE_XS), style: hdr_st
+                }) { mut v =>
+                    mobile_icon(mut v, "cal", .Calendar, 15.0, if is_act { t.accent } else { t.muted })
+                    mobile_text(mut v, "day", g.day_label, t, env, MobileTextSpec {
+                        size: bloodlineui.core.META_SIZE, strong: true,
+                        ink: .Some(if is_act { t.accent } else { t.text }), fill: true
+                    })
+                    mobile_badge(mut v, "cnt", "${g.entries.len()}", if is_act { .Accent } else { .Neutral }, t)
+                }
+                mobile_card_surface(mut v, "items", t, env, ui.Box { w: .Fill, gap: 0.0, pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }) { mut v =>
+                    for ei in 0..g.entries.len() {
+                        if ei > 0u64 { mobile_divider(mut v, "div-$ei", t) }
+                        let e = g.entries[ei]
+                        list_row(mut v, e.id, t, env, ListRowSpec {
+                            title: e.title.clone(), subtitle: e.body.clone(), trailing_value: e.timestamp.clone(),
+                            avatar_name: e.author.clone(), show_chevron: true
+                        }, .Some(on_select_item(gi, ei)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Family 4: Card Feeds & Carousels (3 designs)
+// ============================================================================
+
+/// Card model shared across carousels, grids and secondary editorial stories.
+pub struct CardsItem {
+    pub id: str
+    pub title: str
+    pub subtitle: str
+    pub category: str
+    pub price_or_meta: str = ""
+    pub bookmarked: bool = false
+    pub accent_tint: u32 = 0u32
+}
+
+/// Editorial hero card data for `cards_featured_hero`.
+pub struct CardsHeroItem {
+    pub category: str
+    pub title: str
+    pub summary: str
+    pub meta: str
+    pub cta_label: str
+}
+
+priv fn card_cover_banner<Msg>(mut v: ui.View<Msg>, key: str, category: str, height: f32,
+    tint_rgb: u32, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv) {
+    let bg_rgb = if tint_rgb != 0u32 { tint_rgb } else { t.accent_soft }
+    let bg_col = if t.is_high_contrast() { mobile_color(t.raised) } else { mobile_color(bg_rgb) }
+    v.row(key, ui.Box {
+        w: .Fill, h: .Fixed { pt: height }, align: .End,
+        pad: ui.Insets.all(bloodlineui.core.SPACE_SM),
+        style: v.style(ui.Style {
+            bg: .Some(bg_col),
+            border: .Some(mobile_color(t.border)),
+            border_w: 1.0,
+            corners: mobile_corners(t),
+            radius: platform_radius(t, env, 10.0)
+        })
+    }) { mut v =>
+        if !category.is_empty() {
+            status_pill(mut v, "cat", category, .Accent, t, env)
+        }
+    }
+}
+
+/// Peeking horizontal card carousel showing the next card edge with bookmark toggle and pager dots.
+pub fn cards_horizontal_carousel<Msg>(mut v: ui.View<Msg>, key: str, items: [CardsItem],
+    active_index: u64, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_select: (u64) -> Msg, on_bookmark: (u64) -> Msg, on_step_page: (u64) -> Msg) {
+    if items.is_empty() { return }
+    let n = items.len()
+    let cur = std.num.min(active_index, n - 1u64)
+    let next = (cur + 1u64) % n
+    let prev = if cur == 0u64 { n - 1u64 } else { cur - 1u64 }
+    let dir = mobile_direction(t)
+    v.col(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, style: v.style(ui.Style { direction: dir }) }) { mut v =>
+        let tracks: [ui.GridTrack; 2] = if is_tablet(env) {
+            [.Fr { n: 2.2 }, .Fr { n: 1.0 }]
+        } else {
+            [.Fr { n: 3.4 }, .Fr { n: 1.0 }]
+        }
+        v.grid("shelf", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD, style: v.style(ui.Style { direction: dir }) }, tracks) { mut v =>
+            let main = items[cur]
+            mobile_card_surface(mut v, "active", t, env) { mut v =>
+                card_cover_banner(mut v, "cover", main.category, if is_tablet(env) { 140.0 } else { 112.0 }, main.accent_tint, t, env)
+                v.row("head", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                    v.col("copy", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                        mobile_heading(mut v, "title", main.title, t, env, bloodlineui.core.SECTION_SIZE)
+                        mobile_caption(mut v, "sub", main.subtitle, t, env, true)
+                    }
+                    touch_icon_button(mut v, "bm", .Bookmark,
+                        if main.bookmarked { bloodlineui.core.tr(t, "Remove bookmark", "取消收藏") } else { bloodlineui.core.tr(t, "Bookmark", "收藏") },
+                        t, env, TouchButtonSpec { kind: .Secondary, size: .Sm, selected: main.bookmarked }, on_bookmark(cur))
+                }
+                v.row("foot", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                    if !main.price_or_meta.is_empty() {
+                        mobile_text(mut v, "meta", main.price_or_meta, t, env, MobileTextSpec { strong: true, ink: .Some(t.accent), fill: true })
+                    }
+                    touch_button(mut v, "open", bloodlineui.core.tr(t, "Explore", "查看"), t, env,
+                        TouchButtonSpec { kind: .Primary, size: .Sm }, on_select(cur))
+                }
+            }
+
+            if n > 1u64 {
+                let peek = items[next]
+                mobile_card_surface(mut v, "peek", t, env, ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                    card_cover_banner(mut v, "cover", peek.category, if is_tablet(env) { 140.0 } else { 112.0 }, peek.accent_tint, t, env)
+                    mobile_text(mut v, "title", peek.title, t, env, MobileTextSpec { strong: true, fill: true })
+                    touch_button(mut v, "jump", bloodlineui.core.tr(t, "Next", "下一项"), t, env,
+                        TouchButtonSpec { kind: .Ghost, size: .Sm }, on_step_page(next))
+                }
+            }
+        }
+
+        v.row("pager", ui.Box { w: .Fill, align: .Center, justify: .SpaceBetween, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+            touch_icon_button(mut v, "prev", if t.is_rtl() { .ChevronRight } else { .ChevronLeft },
+                bloodlineui.core.tr(t, "Previous card", "上一张"), t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, on_step_page(prev))
+            v.row("dots", ui.Box { w: .Hug, align: .Center, gap: 6.0 }) { mut v =>
+                for i in 0..n {
+                    let act = i == cur
+                    v.rect("d-$i", ui.Box {
+                        w: .Fixed { pt: if act { 20.0 } else { 8.0 } }, h: .Fixed { pt: 8.0 },
+                        style: v.style(ui.Style { bg: .Some(mobile_color(if act { t.accent } else { t.border })), corners: .Capsule })
+                    })
+                }
+            }
+            touch_icon_button(mut v, "next", if t.is_rtl() { .ChevronLeft } else { .ChevronRight },
+                bloodlineui.core.tr(t, "Next card", "下一张"), t, env, TouchButtonSpec { kind: .Ghost, size: .Sm }, on_step_page(next))
+        }
+    }
+}
+
+/// Adaptive 2-column (Phone) / 3-column (Tablet) product & story card grid.
+pub fn cards_two_column_grid<Msg>(mut v: ui.View<Msg>, key: str, items: [CardsItem],
+    t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_select: (u64) -> Msg, on_bookmark: (u64) -> Msg) {
+    if items.is_empty() { return }
+    let cols: u64 = if is_tablet(env) { 3u64 } else { 2u64 }
+    let dir = mobile_direction(t)
+    let tracks: Vec<ui.GridTrack> = []
+    for _ in 0..cols { tracks.push(.Fr { n: 1.0 }) }
+    v.grid(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD, style: v.style(ui.Style { direction: dir }) }, tracks.view_of()) { mut v =>
+        for i in 0..items.len() {
+            let item = items[i]
+            mobile_card_surface(mut v, item.id, t, env) { mut v =>
+                card_cover_banner(mut v, "cover", item.category, 84.0, item.accent_tint, t, env)
+                mobile_text(mut v, "title", item.title, t, env, MobileTextSpec { strong: true, fill: true })
+                if !item.subtitle.is_empty() {
+                    mobile_caption(mut v, "sub", item.subtitle, t, env, true)
+                }
+                v.row("foot", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                    if !item.price_or_meta.is_empty() {
+                        mobile_text(mut v, "price", item.price_or_meta, t, env, MobileTextSpec {
+                            size: bloodlineui.core.META_SIZE, strong: true, mono: true, ink: .Some(t.accent), fill: true
+                        })
+                    }
+                    touch_icon_button(mut v, "bm", .Bookmark, bloodlineui.core.tr(t, "Save", "收藏"),
+                        t, env, TouchButtonSpec { kind: .Ghost, size: .Sm, selected: item.bookmarked }, on_bookmark(i))
+                }
+                touch_button(mut v, "open", bloodlineui.core.tr(t, "View", "详情"), t, env,
+                    TouchButtonSpec { kind: .Secondary, size: .Sm, full: true }, on_select(i))
+            }
+        }
+    }
+}
+
+/// Editorial featured hero card paired with secondary compact story rows beneath.
+pub fn cards_featured_hero<Msg>(mut v: ui.View<Msg>, key: str, hero: CardsHeroItem,
+    stories: [CardsItem], t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_open_hero: Msg, on_select_story: (u64) -> Msg) {
+    v.col(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+        let hero_bg = if t.is_high_contrast() { mobile_color(t.panel) } else { mobile_color(t.accent_soft) }
+        let hero_st = v.style(ui.Style {
+            bg: .Some(hero_bg),
+            border: .Some(mobile_color(if t.is_high_contrast() { t.text } else { t.accent }).with_alpha(0.45)),
+            border_w: 1.0,
+            corners: mobile_corners(t),
+            radius: platform_radius(t, env, bloodlineui.core.preset_surface_radius(t)),
+            direction: mobile_direction(t)
+        })
+        v.col("hero", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_SM, pad: ui.Insets.all(bloodlineui.core.SPACE_LG), style: hero_st }) { mut v =>
+            v.row("eyebrow", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                status_pill(mut v, "cat", hero.category, .Accent, t, env)
+                if !hero.meta.is_empty() {
+                    mobile_caption(mut v, "meta", hero.meta, t, env)
+                }
+            }
+            mobile_heading(mut v, "title", hero.title, t, env, bloodlineui.core.TITLE_SIZE - 2.0)
+            mobile_text(mut v, "summary", hero.summary, t, env, MobileTextSpec { muted: true, fill: true })
+            v.row("cta-row", ui.Box { w: .Fill, pad: ui.Insets { top: bloodlineui.core.SPACE_XS, specified: true } }) { mut v =>
+                let cta = if hero.cta_label.is_empty() { bloodlineui.core.tr(t, "Read story", "阅读全文") } else { hero.cta_label }
+                touch_button(mut v, "cta", cta, t, env, TouchButtonSpec { kind: .Primary, size: .Md }, move on_open_hero)
+            }
+        }
+
+        if !stories.is_empty() {
+            mobile_card_surface(mut v, "stories", t, env, ui.Box { w: .Fill, gap: 0.0, pad: ui.Insets.all(bloodlineui.core.SPACE_XS) }) { mut v =>
+                for i in 0..stories.len() {
+                    if i > 0u64 { mobile_divider(mut v, "div-$i", t) }
+                    let s = stories[i]
+                    list_row(mut v, s.id, t, env, ListRowSpec {
+                        title: s.title.clone(),
+                        subtitle: s.subtitle.clone(),
+                        badge_label: s.category.clone(),
+                        badge_tone: .Neutral,
+                        trailing_value: s.price_or_meta.clone(),
+                        show_chevron: true
+                    }, .Some(on_select_story(i)))
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// Family 5: Media Gallery & Pinch Zoom (3 designs)
+// ============================================================================
+
+/// Photo or clip tile inside `gallery_photo_grid`.
+pub struct GalleryPhotoItem {
+    pub id: u64
+    pub key: str
+    pub label: str
+    pub duration: str = ""
+    pub tint_rgb: u32 = 0u32
+}
+
+/// Square photo/album grid (3 columns on Phone, 5 on Tablet) with selection badges and clip durations.
+pub fn gallery_photo_grid<Msg>(mut v: ui.View<Msg>, key: str, photos: [GalleryPhotoItem],
+    selected_ids: [u64], t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    on_toggle_photo: (u64) -> Msg) {
+    if photos.is_empty() { return }
+    let cols: u64 = if is_tablet(env) { 5u64 } else { 3u64 }
+    let tile_h: f32 = if is_tablet(env) { 128.0 } else { 104.0 }
+    let tracks: Vec<ui.GridTrack> = []
+    for _ in 0..cols { tracks.push(.Fr { n: 1.0 }) }
+    v.grid(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS, style: v.style(ui.Style { direction: mobile_direction(t) }) }, tracks.view_of()) { mut v =>
+        for i in 0..photos.len() {
+            let p = photos[i]
+            let is_sel = bloodlineui.core.id_set_contains(selected_ids, p.id)
+            let tile_rgb = if p.tint_rgb != 0u32 && !t.is_high_contrast() { p.tint_rgb } else { t.raised }
+            let tile_st = mobile_touch_style(mut v, p.key, t, env, TouchStyleSpec {
+                bg: .Some(mobile_color(tile_rgb)),
+                pressed_bg: .Some(mobile_color(t.accent_soft)),
+                border: .Some(mobile_color(if is_sel { t.accent } else { t.border })),
+                border_w: if is_sel { 2.0 } else { 1.0 },
+                radius: 8.0,
+                pad: ui.Insets.all(bloodlineui.core.SPACE_XS)
+            })
+            v.col(p.key, ui.Box { w: .Fill, h: .Fixed { pt: tile_h }, justify: .SpaceBetween, style: tile_st }) { mut v =>
+                v.row("top", ui.Box { w: .Fill, justify: .End }) { mut v =>
+                    v.row("sel-dot", ui.Box {
+                        w: .Fixed { pt: 22.0 }, h: .Fixed { pt: 22.0 }, align: .Center, justify: .Center,
+                        style: v.style(ui.Style {
+                            bg: .Some(mobile_color(if is_sel { t.accent } else { t.panel }).with_alpha(if is_sel { 1.0 } else { 0.80 })),
+                            border: .Some(mobile_color(if is_sel { t.on_accent } else { t.border })),
+                            border_w: 1.5, corners: .Circle
+                        })
+                    }) { mut v =>
+                        if is_sel {
+                            mobile_icon(mut v, "chk", .Check, 13.0, t.on_accent)
+                        }
+                    }
+                }
+                v.row("bot", ui.Box { w: .Fill, align: .Center, justify: .SpaceBetween, gap: 4.0 }) { mut v =>
+                    mobile_caption(mut v, "lbl", p.label, t, env, true)
+                    if !p.duration.is_empty() {
+                        mobile_badge(mut v, "dur", p.duration, .Neutral, t)
+                    }
+                }
+            }
+            v.on_click(on_toggle_photo(p.id))
+            v.describe(ui.SELECTABLE | (if is_sel { ui.SELECTED | ui.CHECKED } else { 0u8 }), p.label)
+            v.describe_click_label(p.label)
+        }
+    }
+}
+
+/// Lightbox media viewer powered by `bloodlineui.core.PinchZoomState` with zoom HUD and double-tap toggle.
+pub fn gallery_pinch_viewer<Msg>(mut v: ui.View<Msg>, key: str, title: str, meta: str,
+    zoom: bloodlineui.core.PinchZoomState, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_zoom_in: Msg, move on_zoom_out: Msg, move on_double_tap: Msg, move on_share: Msg, move on_close: Msg) {
+    let clamped = zoom.clamp()
+    let pct = (clamped.scale * 100.0).round().to_i64()
+    let stage_h: f32 = if is_tablet(env) { 260.0 } else { 200.0 }
+    let frame_w: f32 = std.f32.min(env.viewport_w - 48.0, 140.0 * clamped.scale)
+    let frame_h: f32 = std.f32.min(stage_h - 16.0, 96.0 * clamped.scale)
+    let dark_bg = if t.is_high_contrast() { t.page } else { 0x10131au32 }
+    let dark_ink = if t.is_high_contrast() { t.text } else { 0xf4f7fbu32 }
+    let root_st = v.style(ui.Style {
+        bg: .Some(mobile_color(dark_bg)),
+        border: .Some(mobile_color(t.border)),
+        border_w: 1.0,
+        corners: mobile_corners(t),
+        radius: platform_radius(t, env, 16.0),
+        direction: mobile_direction(t)
+    })
+    v.col(key, ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_MD, pad: ui.Insets.all(bloodlineui.core.SPACE_MD), style: root_st }) { mut v =>
+        v.row("top", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+            touch_icon_button(mut v, "close", .Close, bloodlineui.core.tr(t, "Close viewer", "关闭预览"),
+                t, env, TouchButtonSpec { kind: .Secondary, size: .Sm }, move on_close)
+            v.col("meta", ui.Box { w: .Fill, gap: 1.0 }) { mut v =>
+                mobile_text(mut v, "title", title, t, env, MobileTextSpec { strong: true, ink: .Some(dark_ink), fill: true })
+                if !meta.is_empty() {
+                    mobile_text(mut v, "sub", meta, t, env, MobileTextSpec { size: bloodlineui.core.META_SIZE, ink: .Some(t.muted), fill: true })
+                }
+            }
+            status_pill(mut v, "hud", "$pct%", if clamped.is_zoomed() { .Accent } else { .Neutral }, t, env)
+        }
+
+        let stage_st = mobile_touch_style(mut v, "stage", t, env, TouchStyleSpec {
+            bg: .Some(mobile_color(t.raised).with_alpha(if t.is_high_contrast() { 1.0 } else { 0.25 })),
+            pressed_bg: .Some(mobile_color(t.accent_soft).with_alpha(0.35)),
+            border: .Some(mobile_color(t.border)),
+            border_w: 1.0,
+            radius: 12.0
+        })
+        v.row("stage", ui.Box { w: .Fill, h: .Fixed { pt: stage_h }, align: .Center, justify: .Center, style: stage_st }) { mut v =>
+            v.col("media-frame", ui.Box {
+                w: .Fixed { pt: std.f32.max(100.0, frame_w) }, h: .Fixed { pt: std.f32.max(72.0, frame_h) },
+                align: .Center, justify: .Center, gap: bloodlineui.core.SPACE_XS,
+                style: v.style(ui.Style {
+                    bg: .Some(mobile_color(t.accent_soft)),
+                    border: .Some(mobile_color(t.accent)),
+                    border_w: 1.5, corners: mobile_corners(t), radius: 10.0
+                })
+            }) { mut v =>
+                mobile_icon(mut v, "cam", .Camera, 24.0, t.accent)
+                mobile_text(mut v, "zoom-lbl",
+                    if clamped.is_zoomed() { bloodlineui.core.tr(t, "Tap to reset 100%", "点击还原 100%") } else { bloodlineui.core.tr(t, "Double-tap to zoom", "双击放大预览") },
+                    t, env, MobileTextSpec { size: bloodlineui.core.META_SIZE, strong: true, ink: .Some(t.accent) })
+            }
+        }
+        v.on_click(move on_double_tap)
+        v.describe_click_label(bloodlineui.core.tr(t, "Toggle zoom", "切换缩放"))
+
+        v.row("controls", ui.Box { w: .Fill, align: .Center, justify: .SpaceBetween, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+            v.row("zoom-btns", ui.Box { w: .Hug, align: .Center, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                touch_icon_button(mut v, "z-out", .Minus, bloodlineui.core.tr(t, "Zoom out", "缩小"),
+                    t, env, TouchButtonSpec { kind: .Secondary, size: .Sm, disabled: clamped.scale <= clamped.min_scale + 0.01 }, move on_zoom_out)
+                touch_icon_button(mut v, "z-in", .Plus, bloodlineui.core.tr(t, "Zoom in", "放大"),
+                    t, env, TouchButtonSpec { kind: .Secondary, size: .Sm, disabled: clamped.scale >= clamped.max_scale - 0.01 }, move on_zoom_in)
+            }
+            touch_button(mut v, "share", bloodlineui.core.tr(t, "Share", "分享"), t, env,
+                TouchButtonSpec { kind: .Primary, size: .Sm, leading_icon: .Some(.Share) }, move on_share)
+        }
+    }
+}
+
+/// Metadata for `gallery_video_reel`.
+pub struct GalleryReelItem {
+    pub author: str
+    pub caption: str
+    pub likes_label: str
+    pub comments_label: str
+    pub duration_label: str
+}
+
+/// Playback and reaction state for `gallery_video_reel`.
+@derive(Copy, Eq)
+pub struct GalleryReelPlayback {
+    pub liked: bool = false
+    pub bookmarked: bool = false
+    pub muted: bool = false
+    pub playing: bool = true
+    pub progress: f32 = 0.0
+}
+
+/// Full-bleed vertical video reel player with right-edge thumb reaction stack and scrubber.
+pub fn gallery_video_reel<Msg>(mut v: ui.View<Msg>, key: str, reel: GalleryReelItem,
+    playback: GalleryReelPlayback, t: bloodlineui.core.Theme, env: bloodlineui.core.MobileEnv,
+    move on_toggle_play: Msg, move on_toggle_like: Msg, move on_comment: Msg,
+    move on_toggle_bookmark: Msg, move on_share: Msg, move on_toggle_mute: Msg) {
+    let dark_bg = if t.is_high_contrast() { t.page } else { 0x121622u32 }
+    let dark_ink = if t.is_high_contrast() { t.text } else { 0xf4f7fbu32 }
+    let dir = mobile_direction(t)
+    let reel_st = v.style(ui.Style {
+        bg: .Some(mobile_color(dark_bg)),
+        border: .Some(mobile_color(t.border)),
+        border_w: 1.0,
+        corners: mobile_corners(t),
+        radius: platform_radius(t, env, 18.0),
+        direction: dir
+    })
+    v.col(key, ui.Box {
+        w: .Fill, min_h: 340.0, justify: .SpaceBetween, gap: bloodlineui.core.SPACE_MD,
+        pad: ui.Insets.all(bloodlineui.core.SPACE_MD), style: reel_st
+    }) { mut v =>
+        v.row("top", ui.Box { w: .Fill, align: .Center, justify: .SpaceBetween }) { mut v =>
+            status_pill(mut v, "live", if playback.playing { bloodlineui.core.tr(t, "Playing", "播放中") } else { bloodlineui.core.tr(t, "Paused", "已暂停") },
+                if playback.playing { .Accent } else { .Neutral }, t, env)
+            touch_button(mut v, "mute",
+                if playback.muted { bloodlineui.core.tr(t, "Muted", "已静音") } else { bloodlineui.core.tr(t, "Sound On", "开启声音") },
+                t, env, TouchButtonSpec { kind: .Glass, size: .Sm, selected: !playback.muted, leading_icon: .Some(.Mic) }, move on_toggle_mute)
+        }
+
+        v.row("middle", ui.Box { w: .Fill, align: .End, gap: bloodlineui.core.SPACE_MD }) { mut v =>
+            v.col("caption-col", ui.Box { w: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
+                v.row("author-row", ui.Box { w: .Fill, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                    mobile_avatar(mut v, "av", bloodlineui.core.avatar_initials(reel.author), 32.0, t, true)
+                    mobile_text(mut v, "author", reel.author, t, env, MobileTextSpec { strong: true, ink: .Some(dark_ink) })
+                }
+                mobile_text(mut v, "cap", reel.caption, t, env, MobileTextSpec { size: bloodlineui.core.META_SIZE, ink: .Some(dark_ink), fill: true })
+                touch_button(mut v, "play",
+                    if playback.playing { bloodlineui.core.tr(t, "Pause · ${reel.duration_label}", "暂停 · ${reel.duration_label}") } else { bloodlineui.core.tr(t, "Play · ${reel.duration_label}", "播放 · ${reel.duration_label}") },
+                    t, env, TouchButtonSpec { kind: .Glass, size: .Sm }, move on_toggle_play)
+            }
+
+            v.col("rail", ui.Box { w: .Hug, align: .Center, gap: bloodlineui.core.SPACE_SM }) { mut v =>
+                v.col("like-wrap", ui.Box { w: .Hug, align: .Center, gap: 2.0 }) { mut v =>
+                    touch_icon_button(mut v, "like", .Heart, bloodlineui.core.tr(t, "Like", "点赞"),
+                        t, env, TouchButtonSpec { kind: .Glass, size: .Sm, selected: playback.liked }, move on_toggle_like)
+                    mobile_text(mut v, "like-cnt", reel.likes_label, t, env, MobileTextSpec { size: 12.0, ink: .Some(dark_ink) })
+                }
+                v.col("cmt-wrap", ui.Box { w: .Hug, align: .Center, gap: 2.0 }) { mut v =>
+                    touch_icon_button(mut v, "comment", .Send, bloodlineui.core.tr(t, "Comments", "评论"),
+                        t, env, TouchButtonSpec { kind: .Glass, size: .Sm }, move on_comment)
+                    mobile_text(mut v, "cmt-cnt", reel.comments_label, t, env, MobileTextSpec { size: 12.0, ink: .Some(dark_ink) })
+                }
+                touch_icon_button(mut v, "bookmark", .Bookmark, bloodlineui.core.tr(t, "Save", "收藏"),
+                    t, env, TouchButtonSpec { kind: .Glass, size: .Sm, selected: playback.bookmarked }, move on_toggle_bookmark)
+                touch_icon_button(mut v, "share", .Share, bloodlineui.core.tr(t, "Share", "分享"),
+                    t, env, TouchButtonSpec { kind: .Glass, size: .Sm }, move on_share)
+            }
+        }
+
+        mobile_progress(mut v, "scrubber", playback.progress, t, 0.0, .Accent)
+    }
+}
