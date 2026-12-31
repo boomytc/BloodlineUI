@@ -24,14 +24,14 @@
 | `python3 scripts/contrast.py` | **10 套调色板 × 33 组 = 330 组** WCAG AA/AAA 色对全通过（真源 `packages/core/theme.blood`） |
 | `blood pkg fetch --offline` | 通过（22 个已锁定依赖，含 `ui.android`，离线可复现） |
 | `blood check` & `blood lint` | 全工作区 **18 个成员** `ok: check` & **0 lint findings** |
-| `blood test --engine native` | **269 / 269** 通过（`core` 15、`ui_base` 3、`desktop` 104、`mobile` 9、`studio` 18、`studio_mobile` 2、`studio_mobile.ios` 2、`studio_mobile.android` 1、`web` 13、`studio_web` 3、`web_runtime*` 99；0 失败） |
+| `blood test --engine native` | **271 / 271** 通过（`core` 15、`ui_base` 3、`desktop` 106、`mobile` 9、`studio` 18、`studio_mobile` 2、`studio_mobile.ios` 2、`studio_mobile.android` 1、`web` 13、`studio_web` 3、`web_runtime*` 99；0 失败） |
 | 桌面原生构建、探针与 Metal 截图 | `./start.sh --build-only` 通过；`scripts/interactions.py` **120 / 120**；`scripts/verify.py` **313 / 313** 张有效 Metal PNG（零回归） |
 | 网页 JS 运行时单测（`bun`） | `test-v4.mjs` **18 / 18**、`test-worker.mjs` **4 / 4**（`.js` + `.min.js`）、`test.mjs` **5 / 5** 全部通过 |
 | 网页构建、`--dev` 与 Playwright 实机验收 | `./start_web.sh --build-only`（154 路由 + 零导入 `studio-web.wasm`）；`scripts/web_qa/verify_web.mjs` **154 / 154** 路由零报错与严格分层预算、**22 / 22** 活体探针、四风格/AAA/OS/RTL/ZH/390px 零溢出矩阵全绿、12 张 Chromium PNG 目视复核 |
 | 移动端轨道 A：macOS 无头构建、探针与全矩阵 | `./start_mobile.sh --build-only` 通过；`scripts/interactions_mobile.py` **52 / 52** 触控/手势/IME/返回/平板分栏探针全量真实像素变化通过；`scripts/verify_mobile.py --headless` **104 / 104** 张非空白 PNG（全 89 场景 + 壳层 + 4 风格/AAA/RTL/ZH/IME/折叠屏矩阵，目视抽查无裁切与空白） |
 | 移动端轨道 B：真实 iOS Simulator 闭环 | `scripts/verify_mobile.py --ios-sim` 编译 `studio_mobile.ios`（`ios-sim-arm64` 静态库 + 4/4 `blood_ios_*` 符号）并打包 `BloodlineMobileStudio.app`，在 **iPhone 18 Pro Max** 与 **iPad Pro 11-inch (M5)** 模拟器实机安装启动且存活（`2 / 2` 实机 Metal PNG 目视核验通过） |
 | 移动端轨道 C：Android NDK `android-arm64` 构建与 JNI 校验 | `scripts/verify_mobile.py --android-build` 编译 `build/android/libbloodlineui_mobile.so`（AArch64 ELF 动态库）+ `build/android/bloodlineui_mobile_android.h`（**9 / 9** `bl_mobile_*` 动态符号导出），并通过 Android NDK 27.3 `aarch64-linux-android28-clang -c -Wall -Wextra -Werror` 双分支（生成头文件 + `#else` 回退声明）严格编译校验 `apps/studio_mobile/android/jni/bloodlineui_jni.c` |
-| 独立外部清单消费（`/tmp` 隔离目录） | `scripts/manifest.py` 桌面、`--web` 与 `--mobile`（14 依赖）在 `BLOOD_PKG_ALLOW_LOCAL=1` 下均通过 `blood pkg lock && blood check && blood lint`（0 findings） |
+| 独立外部清单消费（`/tmp` 隔离目录） | `scripts/manifest.py` 桌面、`--web` 与 `--mobile`（分别声明 5 / 3 / 5 项直接依赖，其中 `--mobile` 锁定解析共 14 项传递依赖）在 `BLOOD_PKG_ALLOW_LOCAL=1` 下均通过 `blood pkg lock && blood check && blood lint`（0 findings） |
 
 ## 验证边界与上游约束
 

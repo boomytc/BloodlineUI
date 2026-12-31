@@ -66,7 +66,7 @@ p = root / "apps" / "studio_desktop" / "catalog.blood"
 data = {"scene_count": len(rows), "families": len({r["family"] for r in rows}), "groups": list(groups), "patterns": rows}
 j = root / "docs" / "catalog.json"
 json_data = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
-md = ["# BloodlineUI 场景索引", "", f"共 {data['families']} 类场景、{len(rows)} 种设计。每一种设计可在原生 Studio 运行，或查看相应 API。", ""]
+md = ["# BloodlineUI 桌面端场景索引 (`bloodlineui.desktop`)", "", f"共 {len(groups)} 组、{data['families']} 类场景、{len(rows)} 种设计。每一种设计可在桌面端 Studio（`./start.sh`）运行，或查看相应 API。", ""]
 for group in groups:
     md += [f"## {group.title()}", "", "| 场景 | 设计 | API / 变体 | 适用时机 |", "|---|---|---|---|"]
     for r in rows:

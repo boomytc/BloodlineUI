@@ -14,6 +14,8 @@ flowchart TD
     Web["packages/web (bloodlineui.web)<br/>caps: [] · 3类别/21类/76设计 (T0/T1/T2)"]
 
     Core --> UIBase
+    Core --> Desktop
+    Core --> Mobile
     Core --> Web
     UIBase --> Desktop
     UIBase --> Mobile
@@ -54,7 +56,7 @@ scripts/                         catalog / web_catalog / mobile_catalog / contra
 ## 工具链与缓存隔离
 
 - 工作区在 `workspace.blood` 固定 Blood `0.0.26`。启动脚本（`start.sh`、`start_web.sh`、`start_mobile.sh`）按优先级查找可执行文件：`BLOOD=/absolute/path/blood` → `.blood/toolchains/0.0.26/blood` → `~/.local/share/blood-toolchains/0.0.26/blood`。
-- 三个启动脚本均会自动清理外部 `BLOOD_TOOLCHAIN` / `BLOOD_STD_STORE` / `BLOOD_OBJ_CACHE` / `BLOOD_PKG_CACHE`，并将缓存和数据库隔离至 `${XDG_CACHE_HOME:-$HOME/.cache}/bloodlineui-{native,web}-0.0.26/`（不污染工作区）。
+- 三个启动脚本均会自动清理外部 `BLOOD_TOOLCHAIN` / `BLOOD_STD_STORE` / `BLOOD_OBJ_CACHE` / `BLOOD_PKG_CACHE`，并将缓存和数据库隔离至 `${XDG_CACHE_HOME:-$HOME/.cache}/bloodlineui-{native,web}-0.0.26/`（不污染工作区；直接调用 `apps/studio_mobile/ios/build_sim.sh` 时默认隔离至 `/tmp/blood-db-ios-sim` 与 `bloodlineui-ios-sim-0.0.26/cache`）。
 - 网页端 `wasm32-unknown-unknown` 编译依赖 `wasm-ld`（如 macOS 执行 `brew install lld`），`start_web.sh` 自动探测 `BLOOD_WASM_LD`、`PATH` 或 `/opt/homebrew/opt/lld/bin/wasm-ld`。
 - 移动端真实 iOS Simulator 构建依赖 Xcode iPhoneSimulator SDK 与 `xcrun simctl`；Android `android-arm64` `cdylib` 编译与 JNI 检查依赖 Android NDK 27（通过 `ANDROID_NDK_HOME` 或默认 `$HOME/Library/Android/sdk/ndk/*` 自动定位）。
 - 冷启动复现：将 `XDG_CACHE_HOME` 指向工作区外的全新绝对路径完成首次构建后，再设置 `BLOOD_OFFLINE=1` 复跑离线核验。
@@ -180,7 +182,7 @@ pub fn render_header<M: std.Storable>(mut v: web_runtime.View<M>) {
    ./start_mobile.sh --scene mobile:tab-three-column --platform android --device ipad-landscape --dark --lang zh --snap tab.png
    ```
 2. **真实 iOS Simulator（`studio_mobile.ios` + `apps/studio_mobile/ios/`）**：
-   - `apps/studio_mobile/ios_lib/ios_entry.blood` 基于 `ui.ios.Surface<studio_mobile.Msg>` 导出 `BloodViewController.m` 所需的 4 个符号（`blood_ios_open`、`blood_ios_close`、`blood_ios_event`、`blood_ios_snapshot`），解析 `BLOODLINE_{SCENE,STYLE,DARK,LANG,HC,RTL,DENSITY,IME}` 启动参数并在 `EV_RESIZE` 动态更新 Phone / Tablet 形态。
+   - `apps/studio_mobile/ios_lib/ios_entry.blood` 基于 `ui.ios.Surface<studio_mobile.Msg>` 导出 `BloodViewController.m` 所需的 4 个符号（`blood_ios_open`、`blood_ios_close`、`blood_ios_event`、`blood_ios_snapshot`），解析 `BLOODLINE_{SCENE,STYLE,DARK,LANG,HC,RTL,REDUCED_MOTION,DENSITY,IME}` 启动参数并在 `EV_RESIZE` 动态更新 Phone / Tablet 形态。
    - 一键编译 `ios-sim-arm64` 静态库并打包 `BloodlineMobileStudio.app` 启动至当前模拟器：
      ```sh
      ./start_mobile.sh --ios-sim
@@ -208,7 +210,7 @@ python3 scripts/contrast.py                       # 10 套调色板 × 33 组 = 
 # 2. 全工作区静态检查、零告警 lint 与原生无头单测（18 个工作区成员）
 blood check
 blood lint                                        # ok: 0 lint findings
-blood test --engine native                        # 269 / 269 passed
+blood test --engine native                        # 271 / 271 passed
 
 # 3. 桌面端原生 Metal 构建、交互探针与离屏截图
 ./start.sh --build-only                           # build/bloodlineui-studio

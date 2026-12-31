@@ -1,6 +1,6 @@
-# BloodlineUI 场景索引
+# BloodlineUI 桌面端场景索引 (`bloodlineui.desktop`)
 
-共 39 类场景、136 种设计。每一种设计可在原生 Studio 运行，或查看相应 API。
+共 6 组、39 类场景、136 种设计。每一种设计可在桌面端 Studio（`./start.sh`）运行，或查看相应 API。
 
 ## Navigation
 

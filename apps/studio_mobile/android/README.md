@@ -6,9 +6,18 @@ Minimal Android host integration template connecting `libbloodlineui_mobile.so` 
 
 ## Build Native Library & C ABI Header
 
+Use the convenience launcher from the repository root:
+
 ```bash
+./start_mobile.sh --android-lib
+```
+
+Or invoke Blood `0.0.26` directly with isolated cache/DB paths outside the workspace:
+
+```bash
+unset BLOOD_TOOLCHAIN BLOOD_STD_STORE BLOOD_OBJ_CACHE BLOOD_PKG_CACHE
 BLOOD_DB="/tmp/blood-db-android" \
-BLOOD_CACHE="$HOME/.cache/bloodlineui-native-0.0.26/cache" \
+BLOOD_CACHE_DIR="$HOME/.cache/bloodlineui-native-0.0.26/cache" \
 .blood/toolchains/0.0.26/blood build studio_mobile.android \
   --target android-arm64 \
   --emit cdylib \
@@ -36,11 +45,12 @@ Copy the resulting artifacts into your Android Studio module:
 | `bl_mobile_frame(handle, surface_handle)` | Step state and paint the next frame on the bound Android surface |
 | `bl_mobile_requests(handle)` | Poll Blood `ui.android` request bitmask (`REQ_WANTS_FRAME`, `REQ_WANTS_KEYBOARD`, `REQ_BACK`, `REQ_BACK_PREVIEW`) |
 | `bl_mobile_set_scene(handle, scene_utf8, len)` | Switch to any of the 89 catalog scenes (e.g. `mobile:col-list-swipe-actions`) |
-| `bl_mobile_set_theme(handle, style_id, flags)` | Update `StylePreset` (`0..3`) and appearance flags (dark, high-contrast AAA, RTL, reduced motion, ZH) |
+| `bl_mobile_set_theme(handle, style_id, flags)` | Update `StylePreset` (`0=Standard`, `1=LiquidGlass`, `2=Editorial`, `3=Elevated`) and appearance bit flags (`1=dark`, `2=high-contrast AAA`, `4=RTL`, `8=reduced-motion`, `16=ZH`) |
 
 ## Blood `ui.android` Event Constants
 
-All event discriminants match Blood 0.0.26 `ui.android` (system insets use `bl_mobile_set_edges` directly):
-- `EV_PINCH = 259`, `EV_TEXT_SCALE = 266`, `EV_BACK = 267`, `EV_IME = 268`
+All event discriminants match Blood 0.0.26 `ui.engine` / `ui.android` (system insets use `bl_mobile_set_edges` directly):
+- Pointer / touch events: `EV_POINTER_MOVE = 3`, `EV_POINTER_DOWN = 4`, `EV_POINTER_UP = 5`, `EV_POINTER_CANCEL = 258` (local cancel code routed to `ui.android.cancel(...)`)
+- Android platform events: `EV_PINCH = 259`, `EV_TEXT_SCALE = 266`, `EV_BACK = 267`, `EV_IME = 268`
 - Predictive back phases: `BACK_START = 2`, `BACK_PROGRESS = 3`, `BACK_COMMIT = 5`, `BACK_CANCEL = 6`
-- Request flags: `REQ_WANTS_FRAME = 1`, `REQ_WANTS_KEYBOARD = 2`, `REQ_HANDLED = 8`, `REQ_BACK = 32`, `REQ_BACK_PREVIEW = 128`
+- Request flags: `REQ_WANTS_FRAME = 1`, `REQ_WANTS_KEYBOARD = 2`, `REQ_SNAPSHOT = 4`, `REQ_HANDLED = 8`, `REQ_BACK = 32`, `REQ_CAPTURE = 64`, `REQ_BACK_PREVIEW = 128`

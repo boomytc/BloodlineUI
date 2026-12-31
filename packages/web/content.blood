@@ -127,8 +127,8 @@ pub fn hero_split<M: std.Storable>(t: bloodlineui.core.Theme, props: HeroSplitPr
     v.section(web_runtime.Attrs { class: "bl-surface-panel bl-card" }) { v =>
         v.div(web_runtime.Attrs { class: "bl-grid-2" }) { v =>
             v.div(web_runtime.Attrs { class: "bl-stack" }) { v =>
-                badge(t, mut v, bloodlineui.core.tr(t, "Dual-client architecture", "双端共享架构"), .Success)
-                v.h1(web_runtime.Attrs { class: "bl-title" }) { v => v.text(bloodlineui.core.tr(t, "One token system for native desktop and modern web.", "一套设计令牌，贯通原生桌面与现代 Web。")) }
+                badge(t, mut v, bloodlineui.core.tr(t, "Tri-client architecture", "三端共享架构"), .Success)
+                v.h1(web_runtime.Attrs { class: "bl-title" }) { v => v.text(bloodlineui.core.tr(t, "One token system for Desktop, Mobile, and Web.", "一套设计令牌，贯通桌面端、移动端与网页端。")) }
                 v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Share verified WCAG AA/AAA palettes and headless logic while emitting native DOM semantics.", "共享经验证的 WCAG AA/AAA 色板与无头逻辑，同时输出地道 Web 语义标签。")) }
                 v.div(web_runtime.Attrs { class: "bl-row" }) { v =>
                     button_tap(t, mut v, "hs-t1", bloodlineui.core.tr(t, "SSR Output", "SSR 输出"), .Tab { group: g.clone(), panel: "ssr", selected: true }, ButtonSpec { tone: .Secondary, size: .Sm })
@@ -519,7 +519,7 @@ pub fn faq_searchable(t: bloodlineui.core.Theme, state: FaqSearchableState, mut 
 pub fn testimonials_grid<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_runtime.View<M>) {
     let quotes: [(str, str, str, str); 3] = [
         ("Elena Vance", bloodlineui.core.tr(t, "VP Engineering, Helio", "工程副总裁 · Helio"), bloodlineui.core.tr(t, "Cutting our marketing pages to Tier 0 shaved 180KB of client JavaScript overnight.", "将营销页迁移至 Tier 0 后，客户端 JS 体积直接减少了 180KB。"), "-180KB JS"),
-        ("Wei Zhang", bloodlineui.core.tr(t, "Design Systems Lead, Arc", "设计系统负责人 · Arc"), bloodlineui.core.tr(t, "Sharing one verified palette between desktop and web eliminated every contrast regression.", "桌面端与网页端共享同一套经验证色板，彻底消除了对比度回归。"), "330 WCAG"),
+        ("Wei Zhang", bloodlineui.core.tr(t, "Design Systems Lead, Arc", "设计系统负责人 · Arc"), bloodlineui.core.tr(t, "Sharing one verified palette across Desktop, Mobile, and Web eliminated every contrast regression.", "桌面端、移动端与网页端共享同一套经验证色板，彻底消除了对比度回归。"), "330 WCAG"),
         ("Priya Nair", bloodlineui.core.tr(t, "Staff Frontend, Kestrel", "资深前端 · Kestrel"), bloodlineui.core.tr(t, "Built-in logical RTL and keyboard roving cut our localization QA cycle in half.", "内置逻辑 RTL 与键盘漫游将我们的国际化验收周期缩短了一半。"), "2x faster QA"),
     ]
     v.section(web_runtime.Attrs { class: "bl-grid-3" }) { v =>
@@ -764,8 +764,8 @@ pub struct ArticleIndexProps {
 pub fn article_index<M: std.Storable>(t: bloodlineui.core.Theme, props: ArticleIndexProps, mut v: web_runtime.View<M>) {
     let g = props.group_id
     v.section(web_runtime.Attrs { class: "bl-stack" }) { v =>
-        card(t, mut v, bloodlineui.core.tr(t, "Featured: Building Dual-Client UI Systems in Blood", "头条：用 Blood 构建桌面与 Web 双端设计系统"), .Raised) { v =>
-            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "How shared core tokens drive Metal native views and WCAG AAA web pages without drift.", "揭秘共享核心令牌如何同时驱动原生 Metal 与 WCAG AAA 网页而零漂移。")) }
+        card(t, mut v, bloodlineui.core.tr(t, "Featured: Building Tri-Client UI Systems in Blood", "头条：用 Blood 构建三端设计系统"), .Raised) { v =>
+            v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "How shared core tokens drive native Desktop, Mobile (iOS/Android), and WCAG AAA Web pages without drift.", "揭秘共享核心令牌如何同时驱动原生桌面、移动端（iOS/Android）与 WCAG AAA 网页而零漂移。")) }
             link(t, mut v, "#featured-post", bloodlineui.core.tr(t, "Read essay", "阅读全文"))
         }
         v.div(web_runtime.Attrs { class: "bl-tabs-bar", role: "tablist" }) { v =>
@@ -835,7 +835,7 @@ pub fn footer_columns<M: std.Storable>(t: bloodlineui.core.Theme, mut v: web_run
         v.div(web_runtime.Attrs { class: "bl-grid-4" }) { v =>
             v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
                 v.el("strong") { v => v.text("BloodlineUI") }
-                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Independent dual-client UI library for Blood.", "基于 Blood 构建的独立双端组件库。")) }
+                v.p(web_runtime.Attrs { class: "bl-muted" }) { v => v.text(bloodlineui.core.tr(t, "Independent tri-client UI library for Blood.", "基于 Blood 构建的独立三端组件库。")) }
             }
             v.div(web_runtime.Attrs { class: "bl-stack-sm" }) { v =>
                 v.el("strong") { v => v.text(bloodlineui.core.tr(t, "Product", "产品")) }

@@ -50,11 +50,11 @@ cd BloodlineUI
 ```
 
 - `--platform <ios|android>` / `--device <iphone|android|ipad|ipad-landscape|foldable>`：切换平台语义（44pt / 48dp 触控热区、标题对齐、手势返回）与手机/平板/折叠屏视口
-- `--ime`：模拟软键盘弹起与安全区避让；同样支持 `--style`、`--dark`、`--high-contrast`、`--density`、`--rtl`、`--reduced-motion`、`--lang` 与 `--snap`
+- `--ime`：模拟软键盘弹起与安全区避让；同样支持 `--style`、`--dark`、`--high-contrast`、`--density`、`--rtl`、`--reduced-motion`、`--lang`、`--width <pt>`、`--height <pt>` 与 `--snap`
 
 ### 网页端组件工作室 / Web Studio
 
-前置环境：Blood 0.0.26、`wasm-ld`（如 macOS 执行 `brew install lld`）、Node.js 或 Bun。
+前置环境：Blood 0.0.26、`wasm-ld`（如 macOS 执行 `brew install lld`）与 Bun（开发者运行 Playwright 浏览器回归验收还需 Node.js）。
 
 ```sh
 ./start_web.sh                 # 构建静态站点与 WASM 孤岛并在本地预览
