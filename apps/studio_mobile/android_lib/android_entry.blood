@@ -1,0 +1,291 @@
+namespace studio_mobile.android
+
+// Android NDK C ABI entrypoints (`libbloodlineui_mobile.so`, `android-arm64` cdylib)
+// driving `studio_mobile` via `ui.android.Surface<studio_mobile.Msg>` and `std.hot` handles.
+
+priv const EV_POINTER_CANCEL: u32 = 258u32
+priv const THEME_FLAG_DARK: u32 = 1u32
+priv const THEME_FLAG_HIGH_CONTRAST: u32 = 2u32
+priv const THEME_FLAG_RTL: u32 = 4u32
+priv const THEME_FLAG_REDUCED_MOTION: u32 = 8u32
+priv const THEME_FLAG_LOCALE_ZH: u32 = 16u32
+
+priv struct AndroidMobileState {
+    surface: ui.android.Surface<studio_mobile.Msg>
+    model: studio_mobile.Model
+    shell: ui.FakeShell = ui.FakeShell {}
+    density: f32 = 2.0
+    dirty: bool = true
+}
+
+priv fn sanitize_dim(v: f32, fallback: f32) -> f32 {
+    if v.is_finite() && v > 0.0 { v } else { fallback }
+}
+
+priv fn sanitize_inset(v: f32) -> f32 {
+    if v.is_finite() && v > 0.0 { v } else { 0.0 }
+}
+
+priv fn device_preset_for_size(w: f32, h: f32) -> str {
+    if bloodlineui.core.form_factor_for(w, h) == .Tablet {
+        if w > h { "ipad-landscape" } else { "ipad" }
+    } else {
+        "android"
+    }
+}
+
+priv fn requests_mask(st: AndroidMobileState) -> u32 {
+    let base = st.surface.requests(0u32, st.dirty)
+    let can_back = st.model.nav_stack.can_pop() || (!st.model.scene.is_empty() && !st.model.standalone)
+    if can_back {
+        base | ui.android.REQ_BACK | ui.android.REQ_BACK_PREVIEW
+    } else {
+        base
+    }
+}
+
+priv fn decode_utf8_bytes(bytes: [u8]) -> str {
+    if bytes.is_empty() { return "" }
+    let buf: Vec<u8> = []
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        if b == 0u8 { break }
+        buf.push(b)
+    }
+    std.text.from_utf8_lossy(buf.view_of())
+}
+
+/// Create an Android Studio Mobile instance and return an opaque handle (0 on allocation failure).
+@export("bl_mobile_create")
+pub fn bl_mobile_create(width_dp: f32, height_dp: f32, density: f32) -> u64 {
+    let w = sanitize_dim(width_dp, 412.0)
+    let h = sanitize_dim(height_dp, 915.0)
+    let d = sanitize_dim(density, 2.5)
+    let surface = ui.android.Surface.new<studio_mobile.Msg>(4096u64, ui.tokens.Theme.Light)
+    surface.inner.window.set_pixel_scale(d)
+    surface.inner.window.prefer(.Instant)
+    let dev = device_preset_for_size(w, h)
+    let model = studio_mobile.studio_mobile_model(false, "", .En, .Android, dev)
+    let ff = bloodlineui.core.form_factor_for(w, h)
+    let sa = bloodlineui.core.safe_area_for(.Android, ff)
+    model.env = bloodlineui.core.MobileEnv {
+        platform: .Android,
+        form_factor: ff,
+        safe_area: sa,
+        ime_bottom: 0.0,
+        text_scale: 1.0,
+        predictive_back: 0.0,
+        viewport_w: w,
+        viewport_h: h
+    }
+    let _ = surface.set_insets(ui.android.Insets { left: sa.left, top: sa.top, right: sa.right, bottom: sa.bottom })
+    let resize_ev = ui.engine.HostEvent { kind: ui.engine.EV_RESIZE, mods: 0u32, a: w.round().to_i32(), b: h.round().to_i32(), t_ns: 0u64 }
+    ui.android.route(mut surface.inner.window, mut model, resize_ev)
+    let state = AndroidMobileState {
+        surface: move surface,
+        model: move model,
+        density: d,
+        dirty: true
+    }
+    match std.hot.try_box_new(move state) {
+        .Ok(handle) => handle
+        .Err(_) => 0u64
+    }
+}
+
+/// Destroy an Android Studio Mobile instance and release its native resources.
+@export("bl_mobile_destroy")
+pub fn bl_mobile_destroy(handle: u64) {
+    if handle == 0u64 { return }
+    let _ = std.hot.try_box_drop<AndroidMobileState>(handle)
+}
+
+/// Resize the Android viewport in logical dp and recompute Phone/Tablet form factor.
+@export("bl_mobile_resize")
+pub fn bl_mobile_resize(handle: u64, width_dp: f32, height_dp: f32, density: f32) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let w = sanitize_dim(width_dp, 412.0)
+    let h = sanitize_dim(height_dp, 915.0)
+    let d = sanitize_dim(density, 2.5)
+    let res = std.hot.try_with_box_mut<AndroidMobileState, u32>(handle) { mut st =>
+        st.density = d
+        st.surface.inner.window.set_pixel_scale(d)
+        let resize_ev = ui.engine.HostEvent { kind: ui.engine.EV_RESIZE, mods: 0u32, a: w.round().to_i32(), b: h.round().to_i32(), t_ns: 0u64 }
+        ui.android.route(mut st.surface.inner.window, mut st.model, resize_ev)
+        let ff = bloodlineui.core.form_factor_for(w, h)
+        st.model.env = bloodlineui.core.MobileEnv {
+            form_factor: ff,
+            viewport_w: w,
+            viewport_h: h,
+            ..st.model.env
+        }
+        st.model.device_preset = device_preset_for_size(w, h)
+        st.dirty = true
+        requests_mask(st)
+    }
+    res ?? 0u32
+}
+
+/// Apply Android WindowInsetsCompat system bars, display cutout and software keyboard height.
+@export("bl_mobile_set_edges")
+pub fn bl_mobile_set_edges(
+    handle: u64,
+    top_dp: f32,
+    bottom_dp: f32,
+    left_dp: f32,
+    right_dp: f32,
+    ime_bottom_dp: f32
+) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let top = sanitize_inset(top_dp)
+    let bottom = sanitize_inset(bottom_dp)
+    let left = sanitize_inset(left_dp)
+    let right = sanitize_inset(right_dp)
+    let ime_b = sanitize_inset(ime_bottom_dp)
+    let edges = ui.android.Edges {
+        status: ui.android.Insets { left: 0.0, top, right: 0.0, bottom: 0.0 },
+        navigation: ui.android.Insets { left: 0.0, top: 0.0, right: 0.0, bottom },
+        cutout: ui.android.Insets { left, top: 0.0, right, bottom: 0.0 },
+        ime: ui.android.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: ime_b }
+    }
+    let combined = edges.combined()
+    let res = std.hot.try_with_box_mut<AndroidMobileState, u32>(handle) { mut st =>
+        let _ = st.surface.set_insets(combined)
+        let sa = bloodlineui.core.SafeAreaInsets { top, bottom, left, right }
+        st.model.env = st.model.env.with_safe_area(sa).with_ime(ime_b)
+        st.dirty = true
+        requests_mask(st)
+    }
+    res ?? 0u32
+}
+
+/// Route Android touch, pinch (`EV_PINCH`), predictive back (`EV_BACK`), text scale (`EV_TEXT_SCALE`), and IME (`EV_IME`) events.
+@export("bl_mobile_route_event")
+pub fn bl_mobile_route_event(handle: u64, kind: u32, arg_a: u32, x: f32, y: f32, extra: f32) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let res = std.hot.try_with_box_mut<AndroidMobileState, u32>(handle) { mut st =>
+        let cmds = ui.Cmds.new<studio_mobile.Msg>()
+        let handled = false
+        if kind == ui.android.EV_BACK {
+            if arg_a == ui.android.BACK_START {
+                let prog = if x.is_finite() { std.f32.clamp(x, 0.0, 1.0) } else { 0.0 }
+                st.model.predictive_back = bloodlineui.core.PredictiveBackState {}.start(y >= 0.5).progress(prog)
+                st.model.env = st.model.env.with_predictive_back(prog)
+                st.dirty = true
+                handled = true
+            } else if arg_a == ui.android.BACK_PROGRESS {
+                let prog = if x.is_finite() { std.f32.clamp(x, 0.0, 1.0) } else { 0.0 }
+                studio_mobile.on(mut st.model, .SetBackProgress(prog), mut cmds)
+                st.dirty = true
+                handled = true
+            } else if arg_a == ui.android.BACK_COMMIT {
+                if st.model.nav_stack.can_pop() {
+                    studio_mobile.on(mut st.model, .CommitBack, mut cmds)
+                    handled = true
+                } else if !st.model.scene.is_empty() && !st.model.standalone {
+                    studio_mobile.on(mut st.model, .BackToCatalog, mut cmds)
+                    handled = true
+                }
+                st.dirty = true
+            } else if arg_a == ui.android.BACK_CANCEL {
+                studio_mobile.on(mut st.model, .CancelBack, mut cmds)
+                st.dirty = true
+                handled = true
+            }
+        } else if kind == ui.android.EV_PINCH {
+            let factor = if extra.is_finite() && extra > 0.0 { extra } else { 1.0 }
+            studio_mobile.on(mut st.model, .PinchApply(factor), mut cmds)
+            st.dirty = true
+            handled = true
+        } else if kind == ui.android.EV_TEXT_SCALE {
+            st.model.env = st.model.env.with_text_scale(x)
+            st.dirty = true
+            handled = true
+        } else if kind == ui.android.EV_IME {
+            let ime_h: f32 = if arg_a != 0u32 { sanitize_inset(y) } else { 0.0 }
+            st.model.env = st.model.env.with_ime(ime_h)
+            st.dirty = true
+            handled = true
+        } else if kind == EV_POINTER_CANCEL {
+            ui.android.cancel(mut st.surface.inner.window)
+            st.dirty = true
+            handled = true
+        } else if kind == ui.engine.EV_MOVE || kind == ui.engine.EV_DOWN || kind == ui.engine.EV_UP {
+            let ax = if x.is_finite() { (x * 16.0).round().to_i32() } else { 0i32 }
+            let by = if y.is_finite() { (y * 16.0).round().to_i32() } else { 0i32 }
+            let ev = ui.engine.HostEvent { kind, mods: arg_a, a: ax, b: by, t_ns: 0u64 }
+            ui.android.route(mut st.surface.inner.window, mut st.model, ev)
+            st.dirty = true
+            handled = true
+        }
+        let mask = requests_mask(st)
+        if handled { mask | ui.android.REQ_HANDLED } else { mask }
+    }
+    res ?? 0u32
+}
+
+/// Step layout and paint state for one Android frame, returning the updated `ui.android.REQ_*` mask.
+@export("bl_mobile_frame")
+pub fn bl_mobile_frame(handle: u64, surface_handle: u64) -> u32 {
+    if handle == 0u64 || surface_handle == 0u64 { return 0u32 }
+    let res = std.hot.try_with_box_mut<AndroidMobileState, u32>(handle) { mut st =>
+        let _ = st.surface.inner.window.step_outline(st.model, mut st.shell, ui.OutlineText {})
+        st.dirty = false
+        requests_mask(st)
+    }
+    res ?? 0u32
+}
+
+/// Query pending Android host requests (`REQ_WANTS_FRAME`, `REQ_WANTS_KEYBOARD`, `REQ_BACK`, `REQ_BACK_PREVIEW`).
+@export("bl_mobile_requests")
+pub fn bl_mobile_requests(handle: u64) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let res = std.hot.try_with_box<AndroidMobileState, u32>(handle) { st =>
+        requests_mask(st)
+    }
+    res ?? 0u32
+}
+
+/// Select one of the 89 mobile catalog scenes by UTF-8 slug (or empty string to return to catalog browser).
+@export("bl_mobile_set_scene")
+pub fn bl_mobile_set_scene(handle: u64, scene_utf8: [u8]) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let slug = decode_utf8_bytes(scene_utf8)
+    let res = std.hot.try_with_box_mut<AndroidMobileState, u32>(handle) { mut st =>
+        let cmds = ui.Cmds.new<studio_mobile.Msg>()
+        studio_mobile.on(mut st.model, .OpenScene(slug.clone()), mut cmds)
+        st.model.standalone = !slug.is_empty()
+        st.dirty = true
+        requests_mask(st)
+    }
+    res ?? 0u32
+}
+
+/// Update BloodlineUI StylePreset (`0..3`) and appearance bit flags (dark/AAA/RTL/reduced-motion/ZH).
+@export("bl_mobile_set_theme")
+pub fn bl_mobile_set_theme(handle: u64, style_id: u32, flags: u32) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let dark = (flags & THEME_FLAG_DARK) != 0u32
+    let hc = (flags & THEME_FLAG_HIGH_CONTRAST) != 0u32
+    let rtl = (flags & THEME_FLAG_RTL) != 0u32
+    let reduced = (flags & THEME_FLAG_REDUCED_MOTION) != 0u32
+    let loc: bloodlineui.core.Locale = if (flags & THEME_FLAG_LOCALE_ZH) != 0u32 { .Zh } else { .En }
+    let preset: bloodlineui.core.StylePreset = match style_id {
+        1u32 => .LiquidGlass
+        2u32 => .Editorial
+        3u32 => .Elevated
+        _ => .Standard
+    }
+    let base = if hc { bloodlineui.core.theme_high_contrast(dark, loc) } else { bloodlineui.core.theme(dark, loc) }
+    let res = std.hot.try_with_box_mut<AndroidMobileState, u32>(handle) { mut st =>
+        let next = base
+            .with_density(st.model.theme.density)
+            .with_style(preset)
+            .with_rtl(rtl)
+            .with_reduced_motion(reduced)
+        st.model.theme = next
+        st.dirty = true
+        requests_mask(st)
+    }
+    res ?? 0u32
+}

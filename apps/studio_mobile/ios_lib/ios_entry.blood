@@ -1,0 +1,230 @@
+namespace studio_mobile.ios
+
+// Native iOS / iOS Simulator staticlib entrypoint exporting the exact BloodApp.h
+// C ABI consumed by Blood 0.0.26's ios/BloodViewController.m + mac/metal_mac.m.
+
+priv struct IosSession {
+    surface: ui.ios.Surface<studio_mobile.Msg>
+    app: studio_mobile.Model
+    dirty: bool = false
+    explicit_reduced_motion: bool = false
+}
+
+priv fn parse_bool(val: str) -> bool {
+    let v = val.trim().lower()
+    v == "1" || v == "true" || v == "yes" || v == "on"
+}
+
+priv fn parse_style(val: str) -> bloodlineui.core.StylePreset {
+    match val.trim().lower() {
+        "glass" | "liquidglass" | "liquid_glass" => .LiquidGlass
+        "editorial" => .Editorial
+        "elevated" => .Elevated
+        _ => .Standard
+    }
+}
+
+priv fn parse_density(val: str) -> bloodlineui.core.Density {
+    match val.trim().lower() {
+        "compact" => .Compact
+        "comfortable" => .Comfortable
+        _ => .Default
+    }
+}
+
+priv fn parse_kv(line: str, prefix: str) -> Option<str> {
+    try { .Some(line.strip_prefix(prefix)?.trim().clone()) } catch { std.NotFound { .. } => .None }
+}
+
+priv fn apply_launch_config(mut app: studio_mobile.Model, mut explicit_rm: bool, raw: str) {
+    let scene_val: str = ""
+    let dark_val = false
+    let dark_set = false
+    let hc_val = false
+    let rtl_val = false
+    let rm_val = false
+    let lang_zh = false
+    let style_val: bloodlineui.core.StylePreset = .Standard
+    let style_set = false
+    let density_val: bloodlineui.core.Density = .Default
+    let ime_val: f32 = 0.0
+
+    for line in raw.lines() {
+        let trimmed = line.trim()
+        if trimmed.is_empty() { continue }
+        if parse_kv(trimmed, "BLOODLINE_SCENE=") is .Some(val) {
+            scene_val = val.clone()
+        } else if parse_kv(trimmed, "BLOODLINE_STYLE=") is .Some(val) {
+            style_val = parse_style(val)
+            style_set = true
+        } else if parse_kv(trimmed, "BLOODLINE_DARK=") is .Some(val) {
+            dark_val = parse_bool(val)
+            dark_set = true
+        } else if parse_kv(trimmed, "BLOODLINE_LANG=") is .Some(val) {
+            lang_zh = val.lower() == "zh"
+        } else if parse_kv(trimmed, "BLOODLINE_HC=") is .Some(val) {
+            hc_val = parse_bool(val)
+        } else if parse_kv(trimmed, "BLOODLINE_RTL=") is .Some(val) {
+            rtl_val = parse_bool(val)
+        } else if parse_kv(trimmed, "BLOODLINE_REDUCED_MOTION=") is .Some(val) {
+            rm_val = parse_bool(val)
+            explicit_rm = true
+        } else if parse_kv(trimmed, "BLOODLINE_DENSITY=") is .Some(val) {
+            density_val = parse_density(val)
+        } else if parse_kv(trimmed, "BLOODLINE_IME=") is .Some(val) {
+            if parse_bool(val) { ime_val = 260.0 }
+        }
+    }
+
+    let loc: bloodlineui.core.Locale = if lang_zh { .Zh } else { .En }
+    let use_dark = if dark_set { dark_val } else { false }
+    let next = studio_mobile.studio_mobile_model(use_dark, scene_val, loc, .Ios, "iphone")
+    let base = if hc_val {
+        bloodlineui.core.theme_high_contrast(use_dark, loc)
+    } else {
+        bloodlineui.core.theme(use_dark, loc)
+    }
+    let styled = if style_set { base.with_style(style_val) } else { base }
+    next.theme = styled.with_density(density_val).with_rtl(rtl_val).with_reduced_motion(rm_val)
+    // BloodViewController constrains BloodSurface to UIKit's safeAreaLayoutGuide, so avoid duplicating edge insets.
+    next.env = next.env.with_safe_area(bloodlineui.core.SafeAreaInsets {}).with_ime(ime_val)
+    app = move next
+}
+
+priv fn decode_utf8(bytes: [u8]) -> Option<str> {
+    if bytes.is_empty() { return .None }
+    let buf: Vec<u8> = []
+    for i in 0..bytes.len() { buf.push(bytes[i]) }
+    try { .Some(std.text.from_utf8(buf)?) } catch { std.Malformed { .. } => .None }
+}
+
+priv fn focused_editor_budget(w: ui.Scene<studio_mobile.Msg>) -> u32 {
+    if w.eph.focus.is_none() { return 0u32 }
+    match ui.engine.current_field(w, w.eph.focus) {
+        .Some(f) => if !f.read_only { 1024u32 } else { 0u32 }
+        .None => 0u32
+    }
+}
+
+priv fn encode_snapshot(app: studio_mobile.Model) -> str {
+    let style_s = match app.theme.style_preset() {
+        .LiquidGlass => "glass"
+        .Editorial => "editorial"
+        .Elevated => "elevated"
+        .Standard => "standard"
+    }
+    let dark_s = if app.theme.dark { "1" } else { "0" }
+    let lang_s = if app.theme.locale == .Zh { "zh" } else { "en" }
+    let hc_s = if app.theme.is_high_contrast() { "1" } else { "0" }
+    let rtl_s = if app.theme.is_rtl() { "1" } else { "0" }
+    let dens_s = match app.theme.density {
+        .Compact => "compact"
+        .Comfortable => "comfortable"
+        .Default => "default"
+    }
+    "BLOODLINE_SCENE=${app.scene}\nBLOODLINE_STYLE=$style_s\nBLOODLINE_DARK=$dark_s\nBLOODLINE_LANG=$lang_s\nBLOODLINE_HC=$hc_s\nBLOODLINE_RTL=$rtl_s\nBLOODLINE_DENSITY=$dens_s\n"
+}
+
+@export("blood_ios_open")
+pub fn blood_ios_open(data: [u8]) -> u64 {
+    let app = studio_mobile.studio_mobile_model(false, "", .En, .Ios, "iphone")
+    app.env = app.env.with_safe_area(bloodlineui.core.SafeAreaInsets {})
+    let explicit_rm = false
+    if decode_utf8(data) is .Some(cfg) {
+        if !cfg.is_empty() {
+            apply_launch_config(mut app, mut explicit_rm, cfg)
+        }
+    }
+    let ui_theme: ui.tokens.Theme = if app.theme.dark { .Dark } else { .Light }
+    let surface = ui.ios.Surface.new<studio_mobile.Msg>(2048u64, ui_theme)
+    let session = IosSession { surface: move surface, app: move app, dirty: false, explicit_reduced_motion: explicit_rm }
+    match std.hot.try_box_new<IosSession>(move session) {
+        .Ok(h) => h
+        .Err(_) => 0u64
+    }
+}
+
+@export("blood_ios_close")
+pub fn blood_ios_close(handle: u64) -> bool {
+    if handle == 0u64 { return false }
+    std.hot.try_box_drop<IosSession>(handle)
+}
+
+@export("blood_ios_event")
+pub fn blood_ios_event(
+    handle: u64,
+    kind: u32,
+    mods: u32,
+    a: i32,
+    b: i32,
+    now_ns: u64,
+    reduced_motion: bool,
+    text: [u8],
+) -> u32 {
+    if handle == 0u64 { return 0u32 }
+    let .Some(sess) = std.hot.try_box_take<IosSession>(handle) else { return 0u32 }
+
+    if !sess.explicit_reduced_motion && sess.app.theme.is_reduced_motion() != reduced_motion {
+        sess.app.theme = sess.app.theme.with_reduced_motion(reduced_motion)
+        sess.surface.window.invalidate()
+    }
+
+    if kind == ui.engine.EV_RESIZE {
+        let w = a.to_f32() / 16.0
+        let h = b.to_f32() / 16.0
+        if w > 0.0 && h > 0.0 {
+            let ff = bloodlineui.core.form_factor_for(w, h)
+            let ime = sess.app.env.ime_bottom
+            let scale = sess.app.env.text_scale
+            sess.app.env = bloodlineui.core.MobileEnv {
+                platform: .Ios,
+                form_factor: ff,
+                safe_area: bloodlineui.core.SafeAreaInsets {},
+                ime_bottom: ime,
+                text_scale: scale,
+                predictive_back: 0.0,
+                viewport_w: w,
+                viewport_h: h
+            }
+            sess.surface.window.invalidate()
+        }
+    }
+
+    if kind == ui.engine.EV_COMMIT {
+        let s_txt = match decode_utf8(text) { .Some(v) => v, .None => "" }
+        sess.surface.window.input(mut sess.app, .Commit { text: s_txt, composed: false })
+        sess.dirty = true
+    } else if kind == ui.engine.EV_PREEDIT {
+        let s_txt = match decode_utf8(text) { .Some(v) => v, .None => "" }
+        sess.surface.window.input(mut sess.app, .Preedit { text: s_txt })
+    } else {
+        let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
+        ui.ios.route(mut sess.surface.window, mut sess.app, ev)
+    }
+
+    provide { ui.WindowHost } {
+        sess.surface.frame(sess.app, handle)
+    }
+
+    let budget = focused_editor_budget(sess.surface.window)
+    let req = sess.surface.requests(budget, sess.dirty)
+    sess.dirty = false
+    let _ = std.hot.try_box_put<IosSession>(handle, move sess)
+    req
+}
+
+@export("blood_ios_snapshot")
+pub fn blood_ios_snapshot(handle: u64, mut out: [u8]) -> u64 {
+    if handle == 0u64 { return 0u64 }
+    let .Some(sess) = std.hot.try_box_take<IosSession>(handle) else { return 0u64 }
+    let snap = encode_snapshot(sess.app)
+    let bytes = std.bytes.of_str(snap)
+    let n = bytes.len()
+    if n <= out.len() {
+        for i in 0..n {
+            out[i] = bytes[i]
+        }
+    }
+    let _ = std.hot.try_box_put<IosSession>(handle, move sess)
+    n
+}

@@ -98,16 +98,19 @@ priv fn draw_catalog_list(s: Model, mut v: ui.View<Msg>) {
     let t = s.theme
     let env = s.env
     let cat_key = CATEGORY_KEYS[if s.category < 6u64 { s.category } else { 0u64 }]
-    let cat_tabs = [
-        bloodlineui.mobile.TopTabsItem { id: "c0", label: category_label(t, 0u64) },
-        bloodlineui.mobile.TopTabsItem { id: "c1", label: category_label(t, 1u64) },
-        bloodlineui.mobile.TopTabsItem { id: "c2", label: category_label(t, 2u64) },
-        bloodlineui.mobile.TopTabsItem { id: "c3", label: category_label(t, 3u64) },
-        bloodlineui.mobile.TopTabsItem { id: "c4", label: category_label(t, 4u64) },
-        bloodlineui.mobile.TopTabsItem { id: "c5", label: category_label(t, 5u64) }
-    ]
+    let cat_ids = ["c0", "c1", "c2", "c3", "c4", "c5"]
     v.col("catalog", ui.Box { w: .Fill, h: .Fill, gap: bloodlineui.core.SPACE_XS }) { mut v =>
-        bloodlineui.mobile.top_tabs_pills(mut v, "cat-tabs", cat_tabs, s.category, t, env, { i => .SelectCategory(i) })
+        let cols: [ui.GridTrack; 2] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
+        v.grid("cat-tabs", ui.Box {
+            w: .Fill, gap: bloodlineui.core.SPACE_XS,
+            pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 4.0),
+            style: v.style(ui.Style { direction: bloodlineui.mobile.mobile_direction(t) })
+        }, cols) { mut v =>
+            for c in 0u64..6u64 {
+                bloodlineui.mobile.pill_chip(mut v, cat_ids[c], category_label(t, c), t, env,
+                    .SelectCategory(c), bloodlineui.mobile.ChipSpec { selected: s.category == c, tone: .Accent })
+            }
+        }
         v.scroll("list-scroll", ui.Box { w: .Fill, h: .Fill, gap: 2.0, pad: ui.Insets.xy(bloodlineui.core.SPACE_SM, 4.0) }) { mut v =>
             for i in 0..SLUGS.len() {
                 if CATEGORIES[i] == cat_key {

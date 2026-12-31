@@ -1,0 +1,46 @@
+namespace studio_mobile.android
+
+test "android C ABI exports manage handle lifecycle, edges, IME, predictive back, pinch, scene and theme" {
+    // Zero handle safely returns 0 without trapping.
+    assert bl_mobile_requests(0u64) == 0u32
+    assert bl_mobile_frame(0u64, 1u64) == 0u32
+    bl_mobile_destroy(0u64)
+
+    let h = bl_mobile_create(412.0, 915.0, 2.75)
+    assert h != 0u64
+    let r0 = bl_mobile_requests(h)
+    assert (r0 & ui.android.REQ_WANTS_FRAME) != 0u32
+
+    // Select a collection scene, set theme, and paint initial frame.
+    let slug_bytes = std.bytes.of_str("mobile:col-gallery-pinch-viewer")
+    let _ = bl_mobile_set_scene(h, slug_bytes.view_of())
+    let _ = bl_mobile_set_theme(h, 1u32, THEME_FLAG_DARK | THEME_FLAG_LOCALE_ZH)
+    let _ = bl_mobile_set_edges(h, 36.0, 24.0, 0.0, 0.0, 280.0)
+    let f1 = bl_mobile_frame(h, 1u64)
+    assert (f1 & ui.android.REQ_BACK) != 0u32
+
+    // Route pinch, text scale, IME, touch, and predictive back gestures.
+    let pinch_r = bl_mobile_route_event(h, ui.android.EV_PINCH, 0u32, 200.0, 400.0, 1.5)
+    assert (pinch_r & ui.android.REQ_HANDLED) != 0u32
+    let scale_r = bl_mobile_route_event(h, ui.android.EV_TEXT_SCALE, 0u32, 1.25, 0.0, 0.0)
+    assert (scale_r & ui.android.REQ_HANDLED) != 0u32
+    let ime_r = bl_mobile_route_event(h, ui.android.EV_IME, 0u32, 0.0, 0.0, 0.0)
+    assert (ime_r & ui.android.REQ_HANDLED) != 0u32
+    let back_s = bl_mobile_route_event(h, ui.android.EV_BACK, ui.android.BACK_START, 0.1, 1.0, 0.0)
+    assert (back_s & ui.android.REQ_HANDLED) != 0u32
+    let back_p = bl_mobile_route_event(h, ui.android.EV_BACK, ui.android.BACK_PROGRESS, 0.6, 1.0, 0.0)
+    assert (back_p & ui.android.REQ_HANDLED) != 0u32
+    let back_c = bl_mobile_route_event(h, ui.android.EV_BACK, ui.android.BACK_COMMIT, 1.0, 1.0, 0.0)
+    assert (back_c & ui.android.REQ_HANDLED) != 0u32
+    let touch_d = bl_mobile_route_event(h, ui.engine.EV_DOWN, 0u32, 100.0, 200.0, 0.0)
+    assert (touch_d & ui.android.REQ_HANDLED) != 0u32
+    let touch_u = bl_mobile_route_event(h, ui.engine.EV_UP, 0u32, 100.0, 200.0, 0.0)
+    assert (touch_u & ui.android.REQ_HANDLED) != 0u32
+
+    // Resize to Tablet landscape and render another frame cleanly.
+    let _ = bl_mobile_resize(h, 1194.0, 834.0, 2.0)
+    let _ = bl_mobile_frame(h, 1u64)
+
+    bl_mobile_destroy(h)
+    assert bl_mobile_requests(h) == 0u32
+}

@@ -1,4 +1,4 @@
-namespace studio_mobile
+namespace studio_mobile.cli
 
 // Headless macOS deterministic CLI capture, probe harness, and interactive desktop-hosted
 // mobile preview runner for BloodlineUI Mobile Studio.
@@ -29,11 +29,11 @@ priv struct CaptureOptions {
     pointer: bool
 }
 
-priv fn capture(mut s: Model, opts: CaptureOptions) -> u8 needs { ui.WindowHost, std.sys.Stdio } {
+priv fn capture(mut s: studio_mobile.Model, opts: CaptureOptions) -> u8 needs { ui.WindowHost, std.sys.Stdio } {
     let w = ui.Window.open(opts.width, opts.height, "BloodlineUI Mobile Studio", theme_mode(s.theme.dark), .Headless { scale: .Scale1x })
     if !w.is_open() { return 3u8 }
     defer w.close()
-    let scene = ui.Scene.open<Msg>(4096, opts.width, opts.height)
+    let scene = ui.Scene.open<studio_mobile.Msg>(4096, opts.width, opts.height)
     scene.prefer(if s.theme.is_reduced_motion() { bloodlineui.mobile.mobile_motion_pref(s.theme) } else { .Instant })
     let kind = scene.step_host(s, mut w)
     let _ = w.present_offscreen(mut scene, kind, true)
@@ -108,7 +108,8 @@ pub fn main() -> u8 {
         while i < args.len() {
             match args[i] {
                 "--list-scenes" => {
-                    for name in SLUGS {
+                    for idx in 0..studio_mobile.catalog_count() {
+                        let name = studio_mobile.catalog_slug(idx)
                         std.sys.Stdio.write_out("$name\n") catch { _ => { std.sys.Stdio.eprintln("Unable to list scenes"); return 2u8 } }
                     }
                     return 0u8
@@ -172,12 +173,12 @@ pub fn main() -> u8 {
             }
             i += 1
         }
-        let model = studio_mobile_model(dark, id, locale, platform, device)
+        let model = studio_mobile.studio_mobile_model(dark, id, locale, platform, device)
         if !id.is_empty() && model.scene != id {
             std.sys.Stdio.eprintln("Unknown scene: $id")
             return 2u8
         }
-        if high_contrast { model.theme = toggle_high_contrast_theme(model.theme) }
+        if high_contrast { model.theme = studio_mobile.toggle_high_contrast_theme(model.theme) }
         model.theme = model.theme.with_density(density).with_style(style_preset).with_rtl(rtl).with_reduced_motion(reduced_motion)
         let width = if custom_w > 0.0 { custom_w } else { model.env.viewport_w }
         let height = if custom_h > 0.0 { custom_h } else { model.env.viewport_h }
@@ -189,6 +190,6 @@ pub fn main() -> u8 {
                 input: input.clone(), follow: follow.clone(), pointer
             })
         }
-        ui.app.run("BloodlineUI Mobile Studio", width, height, move model, draw, on)
+        ui.app.run("BloodlineUI Mobile Studio", width, height, move model, studio_mobile.draw, studio_mobile.on)
     }
 }

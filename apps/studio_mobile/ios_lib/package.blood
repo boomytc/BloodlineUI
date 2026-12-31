@@ -1,0 +1,17 @@
+Package {
+    name: "studio_mobile.ios"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "studio_mobile" }
+        Dep { name: "bloodlineui.core" }
+        Dep { name: "bloodlineui.ui_base" }
+        Dep { name: "bloodlineui.mobile" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "motion", source: .Blood }
+    ]
+    ffi: .Some { value: Ffi {
+        symbols: ["blood_ios_*"]
+    } }
+}

@@ -95,6 +95,14 @@ pub fn device_viewport_for(device: str) -> bloodlineui.core.DeviceViewport {
     }
 }
 
+/// Total number of registered mobile designs in the catalog.
+pub fn catalog_count() -> u64 { SLUGS.len() }
+
+/// Return the catalog slug at index `i`, or empty string if out of range.
+pub fn catalog_slug(i: u64) -> str {
+    if i < SLUGS.len() { SLUGS[i].clone() } else { "" }
+}
+
 /// Look up a scene slug's index inside the generated 89-design mobile catalog.
 pub fn scene_index_of(id: str) -> Option<u64> {
     for i in 0..SLUGS.len() {
