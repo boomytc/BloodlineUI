@@ -178,10 +178,10 @@ pub fn multi_split_adjust(fractions: [f32], handle: u64, delta: f32, min_fractio
 
 /// Clamp a floating menu origin so a menu of `(menu_w, menu_h)` stays inside `(stage_w, stage_h)`.
 pub fn context_menu_position(anchor_x: f32, anchor_y: f32, menu_w: f32, menu_h: f32, stage_w: f32, stage_h: f32) -> Point {
-    let sw = if stage_w.is_finite() && stage_w > 0.0 { stage_w } else { menu_w }
-    let sh = if stage_h.is_finite() && stage_h > 0.0 { stage_h } else { menu_h }
     let mw = if menu_w.is_finite() && menu_w > 0.0 { menu_w } else { 0.0 }
     let mh = if menu_h.is_finite() && menu_h > 0.0 { menu_h } else { 0.0 }
+    let sw = if stage_w.is_finite() && stage_w > 0.0 { stage_w } else { mw }
+    let sh = if stage_h.is_finite() && stage_h > 0.0 { stage_h } else { mh }
     let ax = if anchor_x.is_finite() { anchor_x } else { 0.0 }
     let ay = if anchor_y.is_finite() { anchor_y } else { 0.0 }
     Point {

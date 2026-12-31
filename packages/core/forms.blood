@@ -8,10 +8,14 @@ namespace bloodlineui.core
 pub struct FormRange { pub low: f32, pub high: f32 }
 
 pub fn form_range_edit(range: FormRange, lower: bool, value: f32, min: f32, max: f32) -> FormRange {
-    let floor = std.f32.min(min, max)
-    let ceil = std.f32.max(min, max)
-    let start = std.f32.clamp(std.f32.min(range.low, range.high), floor, ceil)
-    let end = std.f32.clamp(std.f32.max(range.low, range.high), start, ceil)
+    let lo = if min.is_finite() { min } else { 0.0 }
+    let hi = if max.is_finite() { max } else { lo }
+    let floor = std.f32.min(lo, hi)
+    let ceil = std.f32.max(lo, hi)
+    let raw_lo = if range.low.is_finite() { range.low } else { floor }
+    let raw_hi = if range.high.is_finite() { range.high } else { ceil }
+    let start = std.f32.clamp(std.f32.min(raw_lo, raw_hi), floor, ceil)
+    let end = std.f32.clamp(std.f32.max(raw_lo, raw_hi), start, ceil)
     if !value.is_finite() { return FormRange { low: start, high: end } }
     if lower { FormRange { low: std.f32.clamp(value, floor, end), high: end } }
     else { FormRange { low: start, high: std.f32.clamp(value, start, ceil) } }

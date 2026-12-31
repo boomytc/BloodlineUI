@@ -1,7 +1,7 @@
 namespace bloodlineui.core
 
 // Pure headless roving-focus, submenu geometry, toast queue, open-set and reorder helpers.
-// Stateless and platform-independent so both desktop and web packages share identical behavior.
+// Stateless and platform-independent so desktop, mobile, and web packages share identical behavior.
 
 /// Return the first enabled index in a slice of disabled flags.
 pub fn roving_first(disabled: [bool]) -> Option<u64> {
@@ -44,7 +44,7 @@ pub fn roving_prev(current: u64, disabled: [bool], wrap: bool = true) -> Option<
     let n = disabled.len()
     if n == 0 { return .None }
     if current >= n {
-        return roving_last(disabled)
+        return if wrap { roving_last(disabled) } else { .None }
     }
     for k in 0..current {
         let i = current - 1 - k

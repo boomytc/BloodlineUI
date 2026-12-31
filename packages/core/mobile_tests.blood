@@ -19,6 +19,9 @@ test "mobile viewports, form factors, safe areas and MobileEnv defaults" {
     assert form_factor_for(600.0, 600.0) == .Tablet
     let nan = 0.0 / 0.0
     assert form_factor_for(nan, 844.0) == .Phone
+    assert !(DeviceViewport { width: 0.0, height: -10.0 }).is_landscape()
+    assert !(DeviceViewport { width: 400.0, height: 0.0 }).is_landscape()
+    assert !(DeviceViewport { width: nan, height: 100.0 }).is_landscape()
 
     // Safe area presets and sanitization.
     let ios_sa = ios_phone_safe_area()
@@ -50,6 +53,15 @@ test "mobile viewports, form factors, safe areas and MobileEnv defaults" {
 
     let env_tab = mobile_env(.Android, ipad_l)
     assert env_tab.platform == .Android && env_tab.is_tablet() && env_tab.safe_area == tab_sa
+
+    // MobileEnv.with_viewport preserves custom safe_area on same form factor and updates on Phone<->Tablet transition.
+    let custom_sa = SafeAreaInsets { top: 44.0, bottom: 20.0, left: 0.0, right: 0.0 }
+    let env_custom = env_ios.with_safe_area(custom_sa).with_ime(280.0).with_text_scale(1.25)
+    let env_rotated_phone = env_custom.with_viewport(DeviceViewport { width: 844.0, height: 390.0 })
+    assert !env_rotated_phone.is_tablet() && env_rotated_phone.safe_area == custom_sa
+    assert env_rotated_phone.ime_bottom == 280.0 && env_rotated_phone.text_scale == 1.25
+    let env_unfolded = env_custom.with_viewport(ipad_portrait())
+    assert env_unfolded.is_tablet() && env_unfolded.safe_area == tab_sa && env_unfolded.ime_bottom == 280.0
 }
 
 test "touch_metrics_for enforces >= 44pt iOS and >= 48dp Android invariants across all densities and sizes" {
@@ -117,6 +129,10 @@ test "NavStackState push, pop, pop_to_root, capacity protection and predictive b
     let committed = s2.predictive_back_commit(0.40)
     assert committed.depth() == 2u64 && committed.top_index() == 20u64
 
+    // Popping and pop_to_root zero vacated slots so structural Eq holds canonically.
+    assert s0.push(20u64).pop() == s0
+    assert s2.pop_to_root() == s0
+
     // Pop to root preserves root route index.
     let root = s2.pop_to_root()
     assert root.depth() == 1u64 && !root.can_pop() && root.top_index() == 10u64
@@ -158,6 +174,15 @@ test "SheetDetentState fractions, drag snapping, velocity flick, cycling and dis
 
     // Dismissible sheet hides cleanly.
     assert h.dismiss().detent == .Hidden
+
+    // Live drag tracking via drag_offset_y: update_drag records offset, commit_drag snaps and clears offset.
+    let dragging_up = h.update_drag(-280.0)
+    assert dragging_up.detent == .Half && dragging_up.drag_offset_y == -280.0
+    let snapped_full = dragging_up.commit_drag(844.0)
+    assert snapped_full.detent == .Full && snapped_full.drag_offset_y == 0.0
+    let nan = 0.0 / 0.0
+    assert h.update_drag(nan).drag_offset_y == 0.0
+    assert locked.update_drag(500.0).commit_drag(844.0).detent == .Peek
 }
 
 test "SwipeActionState leading/trailing snap, disabled edge and reset" {
@@ -182,6 +207,18 @@ test "SwipeActionState leading/trailing snap, disabled edge and reset" {
     let trailing_only = SwipeActionState { leading_width: 0.0, trailing_width: 140.0 }
     assert trailing_only.snap_swipe(80.0).revealed_side() == .None
     assert trailing_only.snap_swipe(-80.0).revealed_side() == .Trailing
+
+    // Live clamped drag + RTL mirroring via update_drag / snap_for_direction.
+    let nan = 0.0 / 0.0
+    assert row.update_drag(200.0, .LeftToRight).offset_x == row.leading_width
+    assert row.update_drag(-300.0, .LeftToRight).offset_x == -row.trailing_width
+    assert row.update_drag(nan, .LeftToRight).offset_x == 0.0
+    assert row.update_drag(-200.0, .RightToLeft).offset_x == -row.leading_width
+    assert row.update_drag(300.0, .RightToLeft).offset_x == row.trailing_width
+    let rtl_lead = row.snap_for_direction(-52.0, .RightToLeft)
+    assert rtl_lead.revealed_side() == .Leading && rtl_lead.offset_x == -row.leading_width
+    let rtl_trail = row.snap_for_direction(96.0, .RightToLeft)
+    assert rtl_trail.revealed_side() == .Trailing && rtl_trail.offset_x == row.trailing_width
 }
 
 test "PullRefreshState lifecycle transitions, progress math and refreshing lock" {
@@ -243,6 +280,14 @@ test "PredictiveBackState and PinchZoomState transitions and geometry" {
     assert dt_in.scale == 2.25 && dt_in.is_zoomed()
     let dt_out = dt_in.double_tap_toggle(2.25)
     assert dt_out.scale == 1.0 && !dt_out.is_zoomed()
+
+    // Non-finite progress_ratio on PredictiveBackState stays finite; huge pinch factor clamps to max_scale.
+    let nan = 0.0 / 0.0
+    let pb_nan = PredictiveBackState { active: true, from_left_edge: true, progress_ratio: nan, committed: false }
+    assert pb_nan.translate_x(400.0, .Android) == 0.0 && pb_nan.scale_factor(.Android) == 1.0
+    assert pb_nan.translate_x(400.0, .Ios) == 0.0 && pb_nan.scale_factor(.Ios) == 1.0
+    let z_overflow = z1.apply_pinch(1.0e38)
+    assert z_overflow.scale == z1.max_scale
 }
 
 test "TabletSplitSpec and compute_tablet_split preserve exact width conservation and graceful degradation" {
@@ -271,4 +316,17 @@ test "TabletSplitSpec and compute_tablet_split preserve exact width conservation
     // Explicit Single stays single even on large landscape tablet.
     let (m_s, d_s, i_s) = compute_tablet_split(1194.0, .Single, 300.0, 280.0)
     assert m_s == 0.0 && d_s == 1194.0 && i_s == 0.0
+
+    // Tight ThreeColumn at 960pt shrinks master/inspector proportionally toward min_side (220pt) instead of collapsing early.
+    let tight = TabletSplitSpec { preferred_mode: .ThreeColumn, master_w: 340.0, inspector_w: 300.0, min_detail_w: 340.0 }
+    let (m_t, d_t, i_t) = tight.compute(960.0)
+    assert m_t >= 220.0 && i_t >= 220.0 && d_t >= 339.99
+    assert std.f32.abs(m_t + d_t + i_t - 960.0) < 0.001
+    assert tight.effective_mode(960.0) == .ThreeColumn
+
+    // Custom min_detail_w that leaves < 440pt for two side panes degrades to TwoColumn consistently in compute and effective_mode.
+    let wide_detail = TabletSplitSpec { preferred_mode: .ThreeColumn, master_w: 300.0, inspector_w: 280.0, min_detail_w: 550.0 }
+    let (m_w, d_w, i_w) = wide_detail.compute(960.0)
+    assert m_w > 0.0 && i_w == 0.0 && d_w >= 550.0
+    assert wide_detail.effective_mode(960.0) == .TwoColumn
 }

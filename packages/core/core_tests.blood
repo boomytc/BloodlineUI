@@ -111,6 +111,8 @@ test "roving focus handles wrapping, disabled skipping, all-disabled, RTL mirror
     assert roving_prev(3, mixed, true) == .Some(1u64)
     assert roving_prev(1, mixed, true) == .Some(3u64)
     assert roving_prev(1, mixed, false).is_none()
+    assert roving_prev(99, mixed, false).is_none()
+    assert roving_prev(99, mixed, true) == .Some(3u64)
 
     let all_on: [bool; 4] = [false, false, false, false]
     assert roving_horizontal(1, .Right, .LeftToRight, all_on, true) == .Some(2u64)
@@ -194,6 +196,12 @@ test "forms core math: calendar, date range, validation, otp, textarea, number, 
     assert avatar_initials("Ada Lovelace") == "AL"
     assert avatar_initials("林徽因") == "林"
     assert avatar_initials("   ") == "?"
+
+    let nan = 0.0 / 0.0
+    let fr = form_range_edit(FormRange { low: nan, high: nan }, true, 5.0, nan, 10.0)
+    assert fr.low == 5.0 && fr.high == 10.0
+    let fr_nan_bounds = form_range_edit(FormRange { low: 2.0, high: 8.0 }, false, nan, nan, nan)
+    assert fr_nan_bounds.low == 0.0 && fr_nan_bounds.high == 0.0
 }
 
 test "logic core math: pagination, accordion, table, toast timer, split, submenu, diff, markdown and log" {
@@ -227,6 +235,9 @@ test "logic core math: pagination, accordion, table, toast timer, split, submenu
 
     let pos = context_menu_position(950.0, 750.0, 200.0, 150.0, 1000.0, 800.0)
     assert pos.x == 800.0 && pos.y == 650.0
+    let nan = 0.0 / 0.0
+    let pos_nan = context_menu_position(10.0, 20.0, nan, nan, nan, nan)
+    assert pos_nan.x == 0.0 && pos_nan.y == 0.0
 
     let sm = submenu_reduce(SubmenuState {}, .OpenSubmenu { index: 1, x: 50.0, y: 80.0, from_pointer: true })
     assert sm.open_parent == .Some(1u64)

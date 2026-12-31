@@ -48,9 +48,9 @@ pub fn DeviceViewport.form_factor(v: DeviceViewport) -> FormFactor {
     form_factor_for(v.width, v.height)
 }
 
-/// Return true when viewport width strictly exceeds viewport height.
+/// Return true when viewport width strictly exceeds viewport height (both positive & finite).
 pub fn DeviceViewport.is_landscape(v: DeviceViewport) -> bool {
-    v.width.is_finite() && v.height.is_finite() && v.width > v.height
+    v.width.is_finite() && v.height.is_finite() && v.width > 0.0 && v.height > 0.0 && v.width > v.height
 }
 
 /// Preset portrait iPhone logical viewport (390 x 844 pt).
@@ -177,6 +177,16 @@ pub fn MobileEnv.with_predictive_back(env: MobileEnv, progress: f32) -> MobileEn
 /// Return a copy of MobileEnv with sanitized custom safe-area insets.
 pub fn MobileEnv.with_safe_area(env: MobileEnv, safe_area: SafeAreaInsets) -> MobileEnv {
     MobileEnv { safe_area: safe_area.sanitized(), ..env }
+}
+
+/// Return a copy of MobileEnv with updated viewport dimensions and recomputed form factor.
+/// Preserves custom safe-area insets while form factor stays unchanged; updates to form-factor defaults on Phone<->Tablet transitions.
+pub fn MobileEnv.with_viewport(env: MobileEnv, viewport: DeviceViewport) -> MobileEnv {
+    let w = non_negative_f32(viewport.width)
+    let h = non_negative_f32(viewport.height)
+    let ff = form_factor_for(w, h)
+    let sa = if ff == env.form_factor { env.safe_area } else { safe_area_for(env.platform, ff) }
+    MobileEnv { form_factor: ff, safe_area: sa, viewport_w: w, viewport_h: h, ..env }
 }
 
 /// Return the effective bottom clearance, choosing whichever is larger of home indicator and active IME.
@@ -323,18 +333,24 @@ pub fn NavStackState.push(s: NavStackState, route_index: u64) -> NavStackState {
     NavStackState { entries: next, len: (d + 1u64).to_u32() }
 }
 
-/// Pop the top route while preserving the root entry.
+/// Pop the top route while preserving the root entry and zeroing the vacated slot for canonical Eq.
 pub fn NavStackState.pop(s: NavStackState) -> NavStackState {
     let d = s.depth()
     if d <= 1u64 { return NavStackState { len: d.to_u32(), ..s } }
-    NavStackState { len: (d - 1u64).to_u32(), ..s }
+    let next = s.entries
+    next[d - 1u64] = 0u32
+    NavStackState { entries: next, len: (d - 1u64).to_u32() }
 }
 
-/// Collapse the navigation stack directly back to its root route.
+/// Collapse the navigation stack directly back to its root route, zeroing vacated slots for canonical Eq.
 pub fn NavStackState.pop_to_root(s: NavStackState) -> NavStackState {
     let d = s.depth()
     if d == 0u64 { return NavStackState { len: 0u32, ..s } }
-    NavStackState { len: 1u32, ..s }
+    let next = s.entries
+    for i in 1u64..NAV_STACK_CAPACITY {
+        next[i] = 0u32
+    }
+    NavStackState { entries: next, len: 1u32 }
 }
 
 /// Commit a predictive-back or edge-swipe pop when progress meets or exceeds threshold.
@@ -434,6 +450,17 @@ pub fn SheetDetentState.snap_from_drag_y(s: SheetDetentState, drag_y: f32, viewp
     SheetDetentState { detent: best, drag_offset_y: 0.0, ..s }
 }
 
+/// Record an in-flight vertical drag offset (`drag_y > 0` drags downward) without changing resting detent.
+pub fn SheetDetentState.update_drag(s: SheetDetentState, drag_y: f32) -> SheetDetentState {
+    let dy = if drag_y.is_finite() { drag_y } else { 0.0 }
+    SheetDetentState { drag_offset_y: dy, ..s }
+}
+
+/// Commit the recorded `drag_offset_y` (plus optional release velocity) to the nearest allowed detent.
+pub fn SheetDetentState.commit_drag(s: SheetDetentState, viewport_h: f32, velocity_y: f32 = 0.0) -> SheetDetentState {
+    s.snap_from_drag_y(s.drag_offset_y, viewport_h, velocity_y)
+}
+
 /// Advance the sheet to the next visible detent (`Hidden -> Peek -> Half -> Full -> Peek`).
 pub fn SheetDetentState.next_detent(s: SheetDetentState) -> SheetDetentState {
     let next: SheetDetent = match s.detent {
@@ -464,21 +491,43 @@ pub struct SwipeActionState {
     pub revealed: SwipeActionSide = .None
 }
 
-/// Snap a swipeable row open to Leading/Trailing or closed based on raw horizontal offset.
-pub fn SwipeActionState.snap_swipe(s: SwipeActionState, raw_offset_x: f32, threshold_ratio: f32 = 0.45) -> SwipeActionState {
+/// Clamp an in-flight horizontal drag offset cleanly within leading/trailing action bounds.
+pub fn SwipeActionState.update_drag(s: SwipeActionState, raw_offset_x: f32, dir: LayoutDirection = .LeftToRight) -> SwipeActionState {
+    let lw = non_negative_f32(s.leading_width)
+    let tw = non_negative_f32(s.trailing_width)
+    if !raw_offset_x.is_finite() {
+        return SwipeActionState { offset_x: 0.0, ..s }
+    }
+    let clamped = if dir == .RightToLeft {
+        std.f32.clamp(raw_offset_x, -lw, tw)
+    } else {
+        std.f32.clamp(raw_offset_x, -tw, lw)
+    }
+    SwipeActionState { offset_x: clamped, ..s }
+}
+
+/// Snap a swipeable row open to Leading/Trailing or closed, mirroring horizontal drag in RightToLeft.
+pub fn SwipeActionState.snap_for_direction(s: SwipeActionState, raw_offset_x: f32, dir: LayoutDirection, threshold_ratio: f32 = 0.45) -> SwipeActionState {
     let lw = non_negative_f32(s.leading_width)
     let tw = non_negative_f32(s.trailing_width)
     if !raw_offset_x.is_finite() {
         return SwipeActionState { offset_x: 0.0, revealed: .None, ..s }
     }
     let ratio = std.f32.clamp(if threshold_ratio.is_finite() { threshold_ratio } else { 0.45 }, 0.1, 0.9)
-    if lw > 0.0 && raw_offset_x >= lw * ratio {
-        SwipeActionState { offset_x: lw, revealed: .Leading, ..s }
-    } else if tw > 0.0 && raw_offset_x <= -tw * ratio {
-        SwipeActionState { offset_x: -tw, revealed: .Trailing, ..s }
+    let logical_x = if dir == .RightToLeft { -raw_offset_x } else { raw_offset_x }
+    let sign: f32 = if dir == .RightToLeft { -1.0 } else { 1.0 }
+    if lw > 0.0 && logical_x >= lw * ratio {
+        SwipeActionState { offset_x: sign * lw, revealed: .Leading, ..s }
+    } else if tw > 0.0 && logical_x <= -tw * ratio {
+        SwipeActionState { offset_x: -sign * tw, revealed: .Trailing, ..s }
     } else {
         SwipeActionState { offset_x: 0.0, revealed: .None, ..s }
     }
+}
+
+/// Snap a swipeable row open to Leading/Trailing or closed based on raw horizontal offset.
+pub fn SwipeActionState.snap_swipe(s: SwipeActionState, raw_offset_x: f32, threshold_ratio: f32 = 0.45) -> SwipeActionState {
+    s.snap_for_direction(raw_offset_x, .LeftToRight, threshold_ratio)
 }
 
 /// Reset a swipeable row back to its closed resting position.
@@ -589,7 +638,7 @@ pub fn PredictiveBackState.cancel(s: PredictiveBackState) -> PredictiveBackState
 /// Horizontal translation offset (pt/dp) for the active predictive-back or edge-swipe frame.
 pub fn PredictiveBackState.translate_x(s: PredictiveBackState, viewport_w: f32, platform: MobilePlatform = .Android) -> f32 {
     if !s.active || !viewport_w.is_finite() || viewport_w <= 0.0 { return 0.0 }
-    let p = std.f32.clamp(s.progress_ratio, 0.0, 1.0)
+    let p = if s.progress_ratio.is_finite() { std.f32.clamp(s.progress_ratio, 0.0, 1.0) } else { 0.0 }
     let dir: f32 = if s.from_left_edge { 1.0 } else { -1.0 }
     match platform {
         .Ios => dir * viewport_w * p
@@ -600,7 +649,7 @@ pub fn PredictiveBackState.translate_x(s: PredictiveBackState, viewport_w: f32, 
 /// Scale factor for the active predictive-back frame (Android shrinks 1.0 -> 0.90; iOS stays 1.0).
 pub fn PredictiveBackState.scale_factor(s: PredictiveBackState, platform: MobilePlatform = .Android) -> f32 {
     if !s.active { return 1.0 }
-    let p = std.f32.clamp(s.progress_ratio, 0.0, 1.0)
+    let p = if s.progress_ratio.is_finite() { std.f32.clamp(s.progress_ratio, 0.0, 1.0) } else { 0.0 }
     match platform {
         .Ios => 1.0
         .Android => 1.0 - 0.10 * p
@@ -627,7 +676,9 @@ pub fn PinchZoomState.clamp(s: PinchZoomState) -> PinchZoomState {
 pub fn PinchZoomState.apply_pinch(s: PinchZoomState, factor: f32) -> PinchZoomState {
     let base = s.clamp()
     if !factor.is_finite() || factor <= 0.0 { return base }
-    PinchZoomState { scale: base.scale * factor, ..base }.clamp()
+    let prod = base.scale * factor
+    let next = if prod.is_finite() { std.f32.clamp(prod, base.min_scale, base.max_scale) } else { base.max_scale }
+    PinchZoomState { scale: next, ..base }
 }
 
 /// Toggle between resting min_scale and an enlarged zoom_scale on double tap.
@@ -685,7 +736,19 @@ priv fn compute_tablet_split_with_min(
         let max_i = std.f32.max(min_side, viewport_w * 0.30)
         let mw = std.f32.clamp(req_m, min_side, max_m)
         let iw = std.f32.clamp(req_i, min_side, max_i)
-        if mw + iw + min_detail <= viewport_w {
+        let budget = viewport_w - min_detail
+        if budget >= min_side * 2.0 {
+            if mw + iw > budget {
+                let excess = mw + iw - budget
+                let slack_m = mw - min_side
+                let slack_i = iw - min_side
+                let total_slack = slack_m + slack_i
+                if total_slack > 0.0 {
+                    let ratio = std.f32.min(1.0, excess / total_slack)
+                    mw -= slack_m * ratio
+                    iw -= slack_i * ratio
+                }
+            }
             return (mw, viewport_w - mw - iw, iw)
         }
     }
@@ -714,10 +777,15 @@ pub fn TabletSplitSpec.compute(spec: TabletSplitSpec, viewport_w: f32) -> (f32, 
     compute_tablet_split_with_min(viewport_w, spec.preferred_mode, spec.master_w, spec.inspector_w, spec.min_detail_w)
 }
 
-/// Determine the effective active split mode given resolved column widths.
-pub fn effective_tablet_split_mode(viewport_w: f32, preferred_mode: TabletSplitMode, master_w: f32 = 300.0, inspector_w: f32 = 280.0) -> TabletSplitMode {
-    let (mw, _, iw) = compute_tablet_split(viewport_w, preferred_mode, master_w, inspector_w)
+/// Determine the effective active split mode honoring this spec's `min_detail_w`.
+pub fn TabletSplitSpec.effective_mode(spec: TabletSplitSpec, viewport_w: f32) -> TabletSplitMode {
+    let (mw, _, iw) = spec.compute(viewport_w)
     if mw > 0.0 && iw > 0.0 { .ThreeColumn }
     else if mw > 0.0 { .TwoColumn }
     else { .Single }
+}
+
+/// Determine the effective active split mode given resolved column widths.
+pub fn effective_tablet_split_mode(viewport_w: f32, preferred_mode: TabletSplitMode, master_w: f32 = 300.0, inspector_w: f32 = 280.0) -> TabletSplitMode {
+    TabletSplitSpec { preferred_mode, master_w, inspector_w }.effective_mode(viewport_w)
 }
