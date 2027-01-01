@@ -1,11 +1,11 @@
 # BloodlineUI
 
 > Machine-readable index for AI agents and LLMs. For mandatory rules and boundaries, read `AGENTS.md`.
-> Tri-client Blood 0.0.26 UI design system: **Desktop** (`bloodlineui.desktop`, 6 groups / 39 families / 136 designs) + **Native Mobile** (`bloodlineui.mobile`, iOS & Android, Phone & Tablet/Foldable, 6 categories / 26 families / 89 designs) + **Web** (`bloodlineui.web`, 3 categories / 21 families / 76 designs across 3-tier Islands), sharing zero-dep `bloodlineui.core`, native base `bloodlineui.ui_base`, 4 `StylePreset`s, 10 WCAG AA/AAA palettes (330 contrast pairs), RTL, Density, Reduced Motion, and EN/ZH. MIT licensed.
+> Tri-client Blood 0.0.30 UI design system: **Desktop** (`bloodlineui.desktop`, 6 groups / 39 families / 136 designs) + **Native Mobile** (`bloodlineui.mobile`, iOS & Android, Phone & Tablet/Foldable, 6 categories / 26 families / 89 designs) + **Web** (`bloodlineui.web`, 3 categories / 21 families / 76 designs across 3-tier Islands), sharing zero-dep `bloodlineui.core`, native base `bloodlineui.ui_base`, 4 `StylePreset`s, 10 WCAG AA/AAA palettes (330 contrast pairs), RTL, Density, Reduced Motion, and EN/ZH. MIT licensed.
 
 ## Workspace Packages & Toolchain
 
-- **Pinned toolchain**: Blood `0.0.26` (`workspace.blood`, 18 members). Verified host: macOS arm64 (Metal + `ui.Scene` for Desktop & headless Mobile; Xcode iOS Simulator arm64 Metal for iOS; Android NDK 27.3 `android-arm64` cdylib + JNI C11 for Android; `wasm-ld` + Playwright Chromium for Web).
+- **Pinned toolchain**: Blood `0.0.30` (`workspace.blood`, 18 members). Verified host: macOS arm64 (Metal + `ui.Scene` for Desktop & headless Mobile; Xcode iOS Simulator arm64 Metal for iOS; Android NDK 27.3 `android-arm64` cdylib + JNI C11 for Android; `wasm-ld` + Playwright Chromium for Web).
 - `packages/core/` (`bloodlineui.core`, `caps: []`, `deps: []`): Pure data/tokens/palettes/metrics/roving/domain/mobile state machines (`theme.blood`, `roving.blood`, `forms.blood`, `logic.blood`, `mobile.blood`). Native + `wasm32` + iOS + Android.
 - `packages/ui_base/` (`bloodlineui.ui_base`, `caps: []`, `deps: [bloodlineui.core, ui, ui.tokens, motion]`): Shared native `Theme -> ui.Style` mapping, platform-gated `frost` (`FrostPolicy` / `allow_frost`), glass optics, typography/divider/progress, and 65-glyph vector `IconGlyph` (`theme_ui.blood`, `typography.blood`, `icons.blood`).
 - `packages/desktop/` (`bloodlineui.desktop`, `caps: []`, `deps: [bloodlineui.core, bloodlineui.ui_base, ui, ui.tokens, motion]`): Native desktop primitives and 136 designs. Stateless `draw`.
@@ -70,10 +70,10 @@ python3 scripts/catalog.py --check          # Desktop: 6 groups, 39 families, 13
 python3 scripts/mobile_catalog.py --check   # Mobile: 6 categories, 26 families, 89 designs (phone=80, tablet=85)
 python3 scripts/web_catalog.py --check      # Web: 3 categories, 21 families, 76 designs (T0=15, T1=19, T2=42)
 python3 scripts/contrast.py                 # 10 palettes x 33 = 330 WCAG pairs
-blood check && blood lint                   # 0 lint findings across all 18 workspace members
-blood test --engine native                  # 271 / 271 passed
-./start.sh --build-only && python3 scripts/interactions.py && python3 scripts/verify.py   # Desktop: 120 probes, 313 PNGs
-./start_mobile.sh --build-only && python3 scripts/interactions_mobile.py && python3 scripts/verify_mobile.py --all  # Mobile: 52 probes, 104 headless PNGs, 2 iOS Sim PNGs, Android arm64 cdylib/JNI
+blood pkg fetch && blood check --frozen && blood lint --frozen  # 18 members; exit 0, one advisory on existing public bool flags
+blood test --engine native --frozen         # 271 / 271 passed
+./start.sh --build-only && python3 scripts/interactions.py && python3 scripts/verify.py   # Desktop: 120 probes; 313 PNGs
+./start_mobile.sh --build-only && python3 scripts/interactions_mobile.py && python3 scripts/verify_mobile.py --all  # Mobile: 52 probes, 2 iOS Sim PNGs, Android arm64 cdylib/JNI; 104 headless PNGs
 bun packages/web_runtime/js/test-v4.mjs && bun packages/web_runtime/js/test-worker.mjs && bun packages/web_runtime/js/test.mjs
 ./start_web.sh --build-only && node scripts/web_qa/verify_web.mjs                         # Web: 154 routes, 22 probes, 12 PNGs
 ```

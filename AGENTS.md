@@ -1,5 +1,5 @@
 # BloodlineUI
-Independent original tri-client design system written in Blood 0.0.26 for native Desktop (`bloodlineui.desktop`), native Mobile iOS/Android (`bloodlineui.mobile`, sharing `bloodlineui.ui_base` on the official Blood `ui` API), and Web (`bloodlineui.web` on the self-contained `web_runtime` DOM + CSS / SSR / SSG / WASM Islands engine).
+Independent original tri-client design system written in Blood 0.0.30 for native Desktop (`bloodlineui.desktop`), native Mobile iOS/Android (`bloodlineui.mobile`, sharing `bloodlineui.ui_base` on the official Blood `ui` API), and Web (`bloodlineui.web` on the self-contained `web_runtime` DOM + CSS / SSR / SSG / WASM Islands engine).
 
 ## Architecture & Package Boundaries
 - `packages/core/` (`bloodlineui.core`): Pure data, design tokens, verified WCAG AA/AAA palettes, density/metric math, localization helpers, headless interaction state machines (`roving`, `mobile` — `MobileEnv`, `TouchMetrics`, `NavStackState`, `SheetDetentState`, `SwipeActionState`, `PullRefreshState`, `PredictiveBackState`, `PinchZoomState`, `TabletSplitSpec`), and domain utilities (calendar, date range, pagination window, validation, diff/Markdown/log parsing). Must keep `caps: []`, zero `ui`/DOM/FFI dependencies, and compile cleanly for native, `wasm32`, iOS, and Android.
@@ -22,7 +22,7 @@ Independent original tri-client design system written in Blood 0.0.26 for native
 - Support all 4 `StylePreset`s (`Standard`, `LiquidGlass`, `Editorial`, `Elevated`), Light/Dark, WCAG AAA High Contrast (`>= 7.0:1`, automatically degrading `LiquidGlass` to opaque solid surfaces and honoring `prefers-reduced-transparency`), Density (`Compact`/`Default`/`Comfortable`), RTL (`ui.Direction.RightToLeft` / `dir="rtl"` + CSS logical properties), Reduced Motion, and EN/ZH locales.
 
 ## Verification, Docs & Git Policy
-- Build, lint, and test on the pinned Blood 0.0.26 toolchain (`.blood/toolchains/0.0.26/blood`) using isolated cache/DB paths outside the workspace.
+- Build, lint, and test on the pinned Blood 0.0.30 toolchain (`.blood/toolchains/0.0.30/blood`) using isolated cache/DB paths outside the workspace.
 - Verify real native Metal captures and interactions on Desktop (`scripts/verify.py`, `scripts/interactions.py`), Mobile headless captures + touch/state probes + real iOS Simulator Metal captures + Android arm64 NDK cdylib/JNI build (`scripts/interactions_mobile.py`, `scripts/verify_mobile.py --all`), real browser behavior, hydration tiers, computed tokens, and captures on Web (`scripts/web_qa/verify_web.mjs`), plus catalog parity (`scripts/catalog.py --check`, `scripts/mobile_catalog.py --check`, `scripts/web_catalog.py --check`) and palette contrast (`scripts/contrast.py`).
 - Keep documentation split by audience: `README.md` (end users), `docs/developer.md` + `docs/design.md` + `docs/verification.md` (developers), `AGENTS.md` + `docs/llms.txt` (AI agents), and `docs/archive/` (read-only historical logs). For full public API signatures and commands, read `docs/llms.txt`.
 - Main workspace only — no git worktree and no remote push without explicit user approval.

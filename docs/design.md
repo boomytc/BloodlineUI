@@ -6,7 +6,7 @@ BloodlineUI 围绕一份零依赖共享核心（`packages/core`，包名 `bloodl
 
 - **共享核心（`packages/core` / `bloodlineui.core`）**：仅包含纯数据、设计令牌、10 套 WCAG 色板（330 组色对）、控件度量、圆角计算、本地化文案、键盘漫游与几何状态机（`roving.blood`）、表单校验与日历/时间/数值/颜色/grapheme 计算（`forms.blood`）、分页窗口/手风琴/表格/Toast/分栏/Diff/Markdown/日志纯逻辑（`logic.blood`），以及移动平台/设备形态/安全区/触控度量与 7 套无头移动状态机（`mobile.blood`：`NavStackState`、`SheetDetentState`、`SwipeActionState`、`PullRefreshState`、`PredictiveBackState`、`PinchZoomState`、`TabletSplitSpec`）。保持 `caps: []`，零 `ui` / DOM / FFI 依赖，原生桌面、iOS、Android 与 `wasm32` 共用同一实现。
 - **原生图形底座（`packages/ui_base` / `bloodlineui.ui_base`）**：抽离 `Theme -> ui.Style` 映射、显式平台受控的 `FrostPolicy` / `allow_frost` 玻璃光学、基础排版/分割线/进度条与 65 枚矢量图标（`IconGlyph`，含完整 RTL 镜像方向箭头），供 `bloodlineui.desktop` 与 `bloodlineui.mobile` 共同复用。保持 `caps: []`，无状态绘制。
-- **桌面端（`packages/desktop` / `bloodlineui.desktop`）**：基于 `bloodlineui.ui_base` 与 Blood 0.0.26 官方 `ui` / `ui.tokens` / `motion` 的原生桌面组件库（**6 组、39 类场景、136 种设计**）。聚焦原生桌面工作流与操作系统能力（`ui.MenuNode` 应用菜单栏、一体化标题栏、多窗口切换与浮动面板、后台伴随浮窗、显示缩放与防录屏隐私、原生偏好设置与钥匙串、原生文件面板与剪贴板桥接、专业属性检查器、可拖拽数值矩阵、系统通知与程序坞角标），保持 100% 公开 API 向后兼容。
+- **桌面端（`packages/desktop` / `bloodlineui.desktop`）**：基于 `bloodlineui.ui_base` 与 Blood 0.0.30 官方 `ui` / `ui.tokens` / `motion` 的原生桌面组件库（**6 组、39 类场景、136 种设计**）。聚焦原生桌面工作流与操作系统能力（`ui.MenuNode` 应用菜单栏、一体化标题栏、多窗口切换与浮动面板、后台伴随浮窗、显示缩放与防录屏隐私、原生偏好设置与钥匙串、原生文件面板与剪贴板桥接、专业属性检查器、可拖拽数值矩阵、系统通知与程序坞角标），保持 100% 公开 API 向后兼容。
 - **网页端（`packages/web` / `bloodlineui.web` + `packages/web_runtime`）**：从零按真实网页产品场景设计（**3 大产品类别、21 类场景、76 种设计**，含响应式移动 Web 布局），运行于自实现的 `web_runtime` DOM + CSS / SSR / SSG / 三层 Islands WASM 引擎之上，涵盖登录后应用/SaaS、内容/营销/文档、交易/消费三类场景，而非桌面组件的换皮。
 - **原生移动端（`packages/mobile` / `bloodlineui.mobile`）**：基于 `bloodlineui.ui_base` 与 `bloodlineui.core` 面向原生 **iOS + Android** 的触控优先组件库（**6 大类、26 类场景、89 种设计**），同时覆盖 **手机（Phone）与平板/折叠屏（Tablet / Foldable）** 形态，而非桌面或网页端缩屏套壳。
 
@@ -34,7 +34,7 @@ BloodlineUI 围绕一份零依赖共享核心（`packages/core`，包名 `bloodl
 
 ## 桌面端 Apple Liquid Glass 与静谧铬准则
 
-1. **硬件光学分工**：常规面板、工具栏、胶囊与玻璃按钮使用无帧上限的 `QUAD_GLASS`（高光描边 + 半透明着色）；实时背景模糊 `frost`（Blood 0.0.26 macOS-only `MAX_FROSTED = 8`/帧）**仅限桌面端瞬态真浮层（`overlay: true && frosted: true`）**，通知与提示框使用 `overlay_surface_unfrosted_style` 保护模糊槽位；密集正文、表格单元与代码差异行绝不使用玻璃材质。
+1. **硬件光学分工**：常规面板、工具栏、胶囊与玻璃按钮使用无帧上限的 `QUAD_GLASS`（高光描边 + 半透明着色）；实时背景模糊 `frost`（Blood 0.0.30 macOS-only `MAX_FROSTED = 8`/帧）**仅限桌面端瞬态真浮层（`overlay: true && frosted: true`）**，通知与提示框使用 `overlay_surface_unfrosted_style` 保护模糊槽位；密集正文、表格单元与代码差异行绝不使用玻璃材质。
 2. **复合行同心圆角与整行热区**：外层复合行采用统一外轮廓与悬停态（消除双胶囊嵌套重影），内嵌次级图标目标通过 `preset_inset_radius(t, outer, inset)` 计算同心内圆角；`sidebar_group` 与 `form_multi_combobox` 触发条整行承担展开/收起热区。
 3. **无副作用绘制契约**：桌面专属组件均保持 `caps: []` 与纯绘制，通过强类型事件枚举向宿主发出 `ui.desktop.Host` / `CredentialHost` / `ui.Window` / `ui.app.Runner` 意图。
 

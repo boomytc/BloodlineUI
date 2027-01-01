@@ -37,14 +37,14 @@ elif target == "mobile":
     deps = f'''        Dep {{ name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }}
         Dep {{ name: "ui.app", source: .Blood, allow_ffi: true }}
         Dep {{ name: "bloodlineui.core", source: .Git {{ url: "{url}", rev: "{revision}", path: "packages/core" }} }}
-        Dep {{ name: "bloodlineui.ui_base", source: .Git {{ url: "{url}", rev: "{revision}", path: "packages/ui_base" }} }}
-        Dep {{ name: "bloodlineui.mobile", source: .Git {{ url: "{url}", rev: "{revision}", path: "packages/mobile" }} }}'''
+        Dep {{ name: "bloodlineui.ui_base", source: .Git {{ url: "{url}", rev: "{revision}", path: "packages/ui_base" }}, allow_ffi: true }}
+        Dep {{ name: "bloodlineui.mobile", source: .Git {{ url: "{url}", rev: "{revision}", path: "packages/mobile" }}, allow_ffi: true }}'''
 else:
     deps = f'''        Dep {{ name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }}
         Dep {{ name: "ui.app", source: .Blood, allow_ffi: true }}
         Dep {{ name: "bloodlineui.core", source: .Git {{ url: "{url}", rev: "{revision}", path: "packages/core" }} }}
-        Dep {{ name: "bloodlineui.ui_base", source: .Git {{ url: "{url}", rev: "{revision}", path: "packages/ui_base" }} }}
-        Dep {{ name: "bloodlineui.desktop", source: .Git {{ url: "{url}", rev: "{revision}", path: "packages/desktop" }} }}'''
+        Dep {{ name: "bloodlineui.ui_base", source: .Git {{ url: "{url}", rev: "{revision}", path: "packages/ui_base" }}, allow_ffi: true }}
+        Dep {{ name: "bloodlineui.desktop", source: .Git {{ url: "{url}", rev: "{revision}", path: "packages/desktop" }}, allow_ffi: true }}'''
 print(f'''Package {{
     name: "{a.name}"
     entry: "{a.name}.main"

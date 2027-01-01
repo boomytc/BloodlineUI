@@ -1,7 +1,7 @@
 namespace studio_mobile.ios
 
 // Native iOS / iOS Simulator staticlib entrypoint exporting the exact BloodApp.h
-// C ABI consumed by Blood 0.0.26's ios/BloodViewController.m + mac/metal_mac.m.
+// C ABI consumed by Blood 0.0.30's ios/BloodViewController.m + mac/metal_mac.m.
 
 priv struct IosSession {
     surface: ui.ios.Surface<studio_mobile.Msg>

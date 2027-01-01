@@ -569,7 +569,7 @@ test "virtual_list, virtual_table and virtual_tree virtualize 500+ items with st
     let tl = vlist_from_count(550u64, 40.0, 240.0, 80.0)
     let tm = VirtualTableProbe { rows: move trows, list: move tl }
     let tscene = ui.Scene.open<VirtualTableMsg>(512, 680.0, 360.0)
-    tscene.prefer(.Instant)
+    tscene.prefer(.Full)
     let _ = tscene.step_outline(tm, mut shell, ui.OutlineText {})
     let tat = tm.list.shown()
     assert tat.count == 550u64 && (tat.end - tat.first) < 20u64
@@ -579,8 +579,16 @@ test "virtual_list, virtual_table and virtual_tree virtualize 500+ items with st
     tscene.input(mut tm, .Activate { id: vtbl.child("header").child("col-name") })
     assert tm.sort_col == .Some(0u64) && tm.sort_order == .Asc
     let .Some(tr_rect) = tscene.rect_of(vtbl.child("viewport").child("rows")) else { assert false; return }
-    tscene.input(mut tm, .Wheel { x: tr_rect.x + 20.0, y: tr_rect.y + 20.0, dy: 400.0 })
-    assert tm.list.offset() > 0i64
+    // The table owns VList state, so unlike a built-in Scroll it must receive
+    // both discrete-wheel and precise trackpad deltas exactly once.
+    tscene.input(mut tm, .Wheel { x: tr_rect.x + 20.0, y: tr_rect.y + 20.0, dy: 400.0, notch: true })
+    assert tm.list.offset() == ui.engine.units(400.0)
+    let _ = tscene.step_outline(tm, mut shell, ui.OutlineText {})
+    tscene.input(mut tm, .Wheel { x: tr_rect.x + 20.0, y: tr_rect.y + 20.0, dy: 30.0, precise: true, phase: .Changed })
+    assert tm.list.offset() == ui.engine.units(430.0)
+    let _ = tscene.step_outline(tm, mut shell, ui.OutlineText {})
+    tscene.input(mut tm, .Wheel { x: tr_rect.x + 20.0, y: tr_rect.y + 20.0, dy: -10000.0, notch: true })
+    assert tm.list.offset() == 0i64
 
     // 3. virtual_tree with 520 rows + proportional scrollbar + disclosure + Left/Right/Down keys.
     let tree_rows: Vec<VirtualTreeRow> = []

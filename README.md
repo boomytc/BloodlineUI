@@ -1,14 +1,14 @@
 # BloodlineUI
 
-An independent tri-client design system written in Blood 0.0.26 for **native Desktop** (`bloodlineui.desktop` — 6 groups, 39 families, 136 native designs), **native Mobile iOS/Android** (`bloodlineui.mobile` — Phone & Tablet/Foldable, 6 categories, 26 families, 89 native touch designs), and **Web** (`bloodlineui.web` — 3 product categories, 21 families, 76 designs across 3-tier Islands), sharing a zero-dependency pure core (`bloodlineui.core`) and native UI base (`bloodlineui.ui_base`) with 4 unified visual style presets (including Apple Liquid Glass), 10 WCAG-verified AA/AAA palettes (330 contrast pairs), density/RTL/reduced-motion controls, and bilingual (`en`/`zh`) copy. MIT licensed.
+An independent tri-client design system written in Blood 0.0.30 for **native Desktop** (`bloodlineui.desktop` — 6 groups, 39 families, 136 native designs), **native Mobile iOS/Android** (`bloodlineui.mobile` — Phone & Tablet/Foldable, 6 categories, 26 families, 89 native touch designs), and **Web** (`bloodlineui.web` — 3 product categories, 21 families, 76 designs across 3-tier Islands), sharing a zero-dependency pure core (`bloodlineui.core`) and native UI base (`bloodlineui.ui_base`) with 4 unified visual style presets (including Apple Liquid Glass), 10 WCAG-verified AA/AAA palettes (330 contrast pairs), density/RTL/reduced-motion controls, and bilingual (`en`/`zh`) copy. MIT licensed.
 
-BloodlineUI 是面向桌面端、原生移动端（iOS / Android，覆盖手机与平板/折叠屏）与网页端的原创 Blood 三端设计系统：桌面端与移动端基于 Blood 0.0.26 官方标准 `ui` 原生 API 构建（零 WebView），网页端基于仓库内自实现的 `web_runtime`（DOM + CSS / SSR / SSG / 三层 Islands WASM）构建，零外部 UI 框架依赖。
+BloodlineUI 是面向桌面端、原生移动端（iOS / Android，覆盖手机与平板/折叠屏）与网页端的原创 Blood 三端设计系统：桌面端与移动端基于 Blood 0.0.30 官方标准 `ui` 原生 API 构建（零 WebView），网页端基于仓库内自实现的 `web_runtime`（DOM + CSS / SSR / SSG / 三层 Islands WASM）构建，零外部 UI 框架依赖。
 
 ## 快速体验 / Quick Preview
 
 ### 桌面端组件工作室 / Desktop Studio
 
-前置环境：[Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26)、Python 3 与本机原生 UI 编译工具（当前实测平台：macOS arm64）。
+前置环境：[Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30)、Python 3 与本机原生 UI 编译工具（当前实测平台：macOS arm64）。
 
 ```sh
 git clone https://github.com/boomytc/BloodlineUI.git
@@ -32,7 +32,7 @@ cd BloodlineUI
 
 ### 移动端组件工作室 / Mobile Studio (iOS & Android)
 
-前置环境：Blood 0.0.26 与 Python 3；启动真机/模拟器壳还需 Xcode iOS Simulator（`--ios-sim`）或 Android NDK 27.3（`--android-lib`）。
+前置环境：Blood 0.0.30 与 Python 3；启动真机/模拟器壳还需 Xcode iOS Simulator（`--ios-sim`）或 Android NDK 27.3（`--android-lib`）。
 
 ```sh
 ./start_mobile.sh                  # 本机交互预览（支持 iPhone / Android / iPad / Foldable 视口切换）
@@ -54,7 +54,7 @@ cd BloodlineUI
 
 ### 网页端组件工作室 / Web Studio
 
-前置环境：Blood 0.0.26、`wasm-ld`（如 macOS 执行 `brew install lld`）与 Bun（开发者运行 Playwright 浏览器回归验收还需 Node.js）。
+前置环境：Blood 0.0.30、`wasm-ld`（如 macOS 执行 `brew install lld`）与 Bun（开发者运行 Playwright 浏览器回归验收还需 Node.js）。
 
 ```sh
 ./start_web.sh                 # 构建静态站点与 WASM 孤岛并在本地预览
@@ -74,7 +74,7 @@ cd BloodlineUI
 | **普通用户 / 评估者** | [桌面端组件目录](docs/catalog.md) · [移动端组件目录](docs/mobile_catalog.md) · [网页端组件目录](docs/web_catalog.md) | 浏览全部 136 项桌面、89 项移动与 76 项网页设计的用途、分层与 API |
 | **开发者（接入与贡献）** | [开发者指南](docs/developer.md) | 仓库架构、独立应用集成（`manifest.py` 与桌面/移动/网页代码范例）、缓存隔离与全量验证命令 |
 | **开发者（架构与设计）** | [设计与交互准则](docs/design.md) | 三端职责边界、统一主题轴与 `StylePreset`/AAA/RTL 映射、Liquid Glass 与 Islands 纪律 |
-| **开发者（质量与边界）** | [当前验收基线](docs/verification.md) | 最新 Blood 0.0.26 三端实测基线、验证覆盖范围与平台约束 |
+| **开发者（质量与边界）** | [当前验收基线](docs/verification.md) | Blood 0.0.30 迁移验证与既有三端基线、验证覆盖范围与平台约束 |
 | **AI Agent / LLM** | [AGENTS.md](AGENTS.md) | 强制架构边界、原创与依赖红线、组件规范、验证与 Git 纪律 |
 | **AI Agent / LLM** | [llms.txt](docs/llms.txt) | 低熵机器可读索引：包边界、`core`/`ui_base`/`desktop`/`mobile`/`web` 全量公开 API 与验证命令 |
 | **历史归档** | [docs/archive/](docs/archive/acceptance-history.md) | 过往阶段验收流水与 Blood 0.0.24 布局对照截图归档（只读参考） |

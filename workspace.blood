@@ -1,5 +1,5 @@
 Workspace {
-    toolchain: "0.0.26"
+    toolchain: "0.0.30"
     members: [
         "packages/core",
         "packages/ui_base",
@@ -21,9 +21,8 @@ Workspace {
         "apps/studio_web/build",
     ]
     grants: [
-        Grant { via: ["http", "schedule"], caps: [.Clock] }
-        Grant { via: ["http", "tls"], caps: [.Fs] }
-        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
-        Grant { via: ["watch", "walk"], caps: [.Env, .Fs], allow_ffi: true }
+        Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }
+        Grant { source: .Blood, via: ["http", "tls.io"], caps: [.Fs, .Net] }
+        Grant { source: .Blood, via: ["watch", "walk"], caps: [.Env, .Fs], allow_ffi: true }
     ]
 }

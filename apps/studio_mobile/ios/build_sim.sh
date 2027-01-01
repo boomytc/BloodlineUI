@@ -2,14 +2,14 @@
 set -euo pipefail
 
 # Deterministic iOS Simulator (.app) build script for BloodlineUI Studio Mobile.
-# Links Blood 0.0.26's ios-sim-arm64 staticlib with BloodViewController.m + metal_mac.m.
+# Links Blood 0.0.30's ios-sim-arm64 staticlib with BloodViewController.m + metal_mac.m.
 #
 # Usage:
 #   ./apps/studio_mobile/ios/build_sim.sh                  # build real BloodlineMobileStudio.app
 #   ./apps/studio_mobile/ios/build_sim.sh --check-shell    # verify ObjC shell links with stub C ABI
 #
 # Optional env vars:
-#   BLOOD_BIN       path to pinned Blood 0.0.26 binary
+#   BLOOD_BIN       path to pinned Blood 0.0.30 binary
 #   BLOOD_DB        isolated Blood DB dir (default: /tmp/blood-db-ios-sim)
 #   BLOOD_CACHE_DIR isolated Blood cache dir (default: ${XDG_CACHE_HOME:-$HOME/.cache}/bloodlineui-ios-sim-<ver>/cache)
 #   BLOOD_UI_PKG    explicit path to cached Blood `ui` package directory containing ios/BloodViewController.m
@@ -41,7 +41,7 @@ find_ui_pkg() {
         echo "$BLOOD_UI_PKG"
         return 0
     fi
-    local pkg_cache="${BLOOD_PKG_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/blood/v1/pkgs}"
+    local pkg_cache="${BLOOD_PKG_CACHE:-$BLOOD_CACHE_DIR/v1/pkgs}"
     local locked_hash=""
     if [[ -f "$ROOT_DIR/package.lock" ]]; then
         locked_hash="$(python3 - "$ROOT_DIR/package.lock" <<'PY'
@@ -57,33 +57,22 @@ for block in text.split("LockedDep {")[1:]:
 PY
 )"
     fi
-    if [[ -n "$locked_hash" ]]; then
-        local pinned="$pkg_cache/$locked_hash"
-        if [[ ! -f "$pinned/ios/BloodViewController.m" && -x "$BLOOD_BIN" ]]; then
-            (cd "$ROOT_DIR" && BLOOD_DB="$BLOOD_DB" BLOOD_CACHE_DIR="$BLOOD_CACHE_DIR" "$BLOOD_BIN" pkg fetch --offline >/dev/null 2>&1 || \
-                BLOOD_DB="$BLOOD_DB" BLOOD_CACHE_DIR="$BLOOD_CACHE_DIR" "$BLOOD_BIN" pkg fetch >/dev/null 2>&1 || true)
-        fi
-        if [[ -f "$pinned/ios/BloodViewController.m" ]]; then
-            echo "$pinned"
-            return 0
-        fi
-        echo "error: pinned Blood ui package ($locked_hash) not found under $pkg_cache" >&2
+    if [[ -z "$locked_hash" ]]; then
+        echo "error: missing locked ui hash in $ROOT_DIR/package.lock" >&2
         return 1
     fi
-    local candidate
-    for candidate in "$pkg_cache"/*/ios/BloodViewController.m; do
-        if [[ -f "$candidate" ]]; then
-            dirname "$(dirname "$candidate")"
-            return 0
-        fi
-    done
-    return 1
+    local pinned="$pkg_cache/$locked_hash"
+    if [[ ! -f "$pinned/ios/BloodViewController.m" ]]; then
+        (cd "$ROOT_DIR" && BLOOD_CACHE_DIR="$BLOOD_CACHE_DIR" "$BLOOD_BIN" pkg fetch >&2) || return 1
+    fi
+    if [[ ! -f "$pinned/ios/BloodViewController.m" ]]; then
+        echo "error: missing pinned Blood $TOOLCHAIN_VER host in $pinned/ios" >&2
+        return 1
+    fi
+    echo "$pinned"
 }
 
-UI_PKG_DIR="$(find_ui_pkg)" || {
-    echo "error: Blood 0.0.26 cached ui package (ios/BloodViewController.m) not found under ~/.cache/blood/v1/pkgs/" >&2
-    exit 1
-}
+UI_PKG_DIR="$(find_ui_pkg)"
 
 SDK_PATH="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 if [[ ! -d "$SDK_PATH" ]]; then

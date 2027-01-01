@@ -208,11 +208,12 @@ test "studio theme and accessibility toggles update palette, density, RTL and mo
     wide.input(mut m, .Activate { id: wide_panel.child("hc") })
     wide.input(mut m, .Activate { id: wide_panel.child("density-box").child("density").child("compact") })
     wide.input(mut m, .Activate { id: wide_panel.child("rtl") })
+    assert studio_window(m.theme, 1200.0, 800.0).motion == .Full
     wide.input(mut m, .Activate { id: wide_panel.child("motion") })
     let _ = wide.step_outline(m, mut shell, ui.OutlineText {})
     assert m.theme.is_high_contrast() && m.theme.density == .Compact && m.theme.is_rtl() && m.theme.is_reduced_motion()
     assert bloodlineui.desktop.theme_direction(m.theme) == .RightToLeft
-    assert bloodlineui.desktop.motion_pref(m.theme) == .Reduced
+    assert studio_window(m.theme, 1200.0, 800.0).motion == .Reduced
     wide.input(mut m, .Key { key: .Escape })
     let _ = wide.step_outline(m, mut shell, ui.OutlineText {})
     assert !m.a11y_open

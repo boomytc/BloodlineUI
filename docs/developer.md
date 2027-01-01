@@ -55,8 +55,8 @@ scripts/                         catalog / web_catalog / mobile_catalog / contra
 
 ## 工具链与缓存隔离
 
-- 工作区在 `workspace.blood` 固定 Blood `0.0.26`。启动脚本（`start.sh`、`start_web.sh`、`start_mobile.sh`）按优先级查找可执行文件：`BLOOD=/absolute/path/blood` → `.blood/toolchains/0.0.26/blood` → `~/.local/share/blood-toolchains/0.0.26/blood`。
-- 三个启动脚本均会自动清理外部 `BLOOD_TOOLCHAIN` / `BLOOD_STD_STORE` / `BLOOD_OBJ_CACHE` / `BLOOD_PKG_CACHE`，并将缓存和数据库隔离至 `${XDG_CACHE_HOME:-$HOME/.cache}/bloodlineui-{native,web}-0.0.26/`（不污染工作区；直接调用 `apps/studio_mobile/ios/build_sim.sh` 时默认隔离至 `/tmp/blood-db-ios-sim` 与 `bloodlineui-ios-sim-0.0.26/cache`）。
+- 工作区在 `workspace.blood` 固定 Blood `0.0.30`。启动脚本（`start.sh`、`start_web.sh`、`start_mobile.sh`）按优先级查找可执行文件：`BLOOD=/absolute/path/blood` → `.blood/toolchains/0.0.30/blood` → `~/.local/share/blood-toolchains/0.0.30/blood`。
+- 三个启动脚本均会自动清理外部 `BLOOD_TOOLCHAIN` / `BLOOD_STD_STORE` / `BLOOD_OBJ_CACHE` / `BLOOD_PKG_CACHE`，并将缓存和数据库隔离至 `${XDG_CACHE_HOME:-$HOME/.cache}/bloodlineui-{native,web}-0.0.30/`（不污染工作区；直接调用 `apps/studio_mobile/ios/build_sim.sh` 时默认隔离至 `/tmp/blood-db-ios-sim` 与 `bloodlineui-ios-sim-0.0.30/cache`）。
 - 网页端 `wasm32-unknown-unknown` 编译依赖 `wasm-ld`（如 macOS 执行 `brew install lld`），`start_web.sh` 自动探测 `BLOOD_WASM_LD`、`PATH` 或 `/opt/homebrew/opt/lld/bin/wasm-ld`。
 - 移动端真实 iOS Simulator 构建依赖 Xcode iPhoneSimulator SDK 与 `xcrun simctl`；Android `android-arm64` `cdylib` 编译与 JNI 检查依赖 Android NDK 27（通过 `ANDROID_NDK_HOME` 或默认 `$HOME/Library/Android/sdk/ndk/*` 自动定位）。
 - 冷启动复现：将 `XDG_CACHE_HOME` 指向工作区外的全新绝对路径完成首次构建后，再设置 `BLOOD_OFFLINE=1` 复跑离线核验。
@@ -67,16 +67,16 @@ scripts/                         catalog / web_catalog / mobile_catalog / contra
 
 ### 1. 桌面端接入（`bloodlineui.core` + `bloodlineui.ui_base` + `bloodlineui.desktop`）
 
-使用 `scripts/manifest.py` 生成独立应用清单。默认生成指向当前 `HEAD` 的本地 `file://` Git URI，测试本地 URI 时需设置 `BLOOD_PKG_ALLOW_LOCAL=1`；推送至远端后附加 `--public` 生成 HTTPS URI 则无需该环境变量：
+在空目录将对应示例保存为 `main.blood`，再使用 `scripts/manifest.py` 生成独立应用清单。默认生成指向当前 `HEAD` 的本地 `file://` Git URI，测试本地 URI 时需设置 `BLOOD_PKG_ALLOW_LOCAL=1`；推送至远端后附加 `--public` 生成 HTTPS URI 则无需该环境变量：
 
 ```sh
 unset BLOOD_TOOLCHAIN BLOOD_STD_STORE BLOOD_OBJ_CACHE BLOOD_PKG_CACHE
-export BLOOD=/absolute/path/to/0.0.26/blood
+export BLOOD=/absolute/path/to/0.0.30/blood
 export BLOOD_PKG_ALLOW_LOCAL=1   # 仅本地 file:// URI 需要；使用 --public 时可省略
 python3 /absolute/path/BloodlineUI/scripts/manifest.py sample > package.blood
 state="$(mktemp -d)"
 export BLOOD_DB="$state/store" BLOOD_CACHE_DIR="$state/cache"
-"$BLOOD" pkg lock && "$BLOOD" check && "$BLOOD" build -o demo
+"$BLOOD" pkg lock && "$BLOOD" check --frozen && "$BLOOD" build --frozen -o demo
 ```
 
 ```blood
@@ -108,16 +108,16 @@ pub fn main() -> u8 {
 
 ### 2. 原生移动端接入（`bloodlineui.core` + `bloodlineui.ui_base` + `bloodlineui.mobile`）
 
-使用 `scripts/manifest.py --mobile`（或 `--target mobile`）生成原生移动端独立应用清单：
+使用 `scripts/manifest.py --mobile`（或 `--target mobile`）生成原生移动端独立应用清单。示例通过 `ui.app` 在桌面窗口预览手机布局。两个原生清单都只对官方 `ui` 授权 `blood_ui_live_relayout_cb`。
 
 ```sh
 unset BLOOD_TOOLCHAIN BLOOD_STD_STORE BLOOD_OBJ_CACHE BLOOD_PKG_CACHE
-export BLOOD=/absolute/path/to/0.0.26/blood
+export BLOOD=/absolute/path/to/0.0.30/blood
 export BLOOD_PKG_ALLOW_LOCAL=1   # 仅本地 file:// URI 需要；使用 --public 时可省略
 python3 /absolute/path/BloodlineUI/scripts/manifest.py mobile_app --mobile > package.blood
 state="$(mktemp -d)"
 export BLOOD_DB="$state/store" BLOOD_CACHE_DIR="$state/cache"
-"$BLOOD" pkg lock && "$BLOOD" check
+"$BLOOD" pkg lock && "$BLOOD" check --frozen && "$BLOOD" build --frozen -o demo
 ```
 
 ```blood
@@ -140,6 +140,14 @@ priv fn draw(s: Model, mut v: ui.View<Msg>) {
         }
     }
 }
+
+priv fn on(mut s: Model, move _msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    s.count += 1u64
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } { ui.app.run("Mobile preview", 390.0, 844.0, Model {}, draw, on) }
+}
 ```
 
 ### 3. 网页端接入（`bloodlineui.core` + `bloodlineui.web` + `web_runtime`）
@@ -148,12 +156,12 @@ priv fn draw(s: Model, mut v: ui.View<Msg>) {
 
 ```sh
 unset BLOOD_TOOLCHAIN BLOOD_STD_STORE BLOOD_OBJ_CACHE BLOOD_PKG_CACHE
-export BLOOD=/absolute/path/to/0.0.26/blood
+export BLOOD=/absolute/path/to/0.0.30/blood
 export BLOOD_PKG_ALLOW_LOCAL=1   # 仅本地 file:// URI 需要；使用 --public 时可省略
 python3 /absolute/path/BloodlineUI/scripts/manifest.py site --web > package.blood
 state="$(mktemp -d)"
 export BLOOD_DB="$state/store" BLOOD_CACHE_DIR="$state/cache"
-"$BLOOD" pkg lock && "$BLOOD" check
+"$BLOOD" pkg lock && "$BLOOD" check --frozen && "$BLOOD" build --frozen -o demo
 ```
 
 ```blood
@@ -165,6 +173,11 @@ pub fn render_header<M: std.Storable>(mut v: web_runtime.View<M>) {
         brand: "Bloodline",
         cta_href: "#get-started"
     }, mut v)
+}
+
+pub fn main() -> u8 {
+    let html = web_runtime.render_html { v => render_header(mut v) }
+    if html.contains("Bloodline") { 0u8 } else { 1u8 }
 }
 ```
 
@@ -198,7 +211,7 @@ pub fn render_header<M: std.Storable>(mut v: web_runtime.View<M>) {
 
 ## 仓库全量三端验证命令
 
-在仓库根目录使用固定 Blood 0.0.26（配合隔离 `BLOOD_CACHE_DIR` / `BLOOD_DB`）运行：
+在仓库根目录使用固定 Blood 0.0.30（配合隔离 `BLOOD_CACHE_DIR` / `BLOOD_DB`）运行。[验收记录](verification.md)列出实测范围。各目标独立解析依赖，需显式检查每个入口。
 
 ```sh
 # 1. 三端目录一致性与 WCAG 对比度真源核验
@@ -208,9 +221,10 @@ python3 scripts/mobile_catalog.py --check         # 移动端：6 大类 / 26 �
 python3 scripts/contrast.py                       # 10 套调色板 × 33 组 = 330 组 WCAG 色对
 
 # 2. 全工作区静态检查、零告警 lint 与原生无头单测（18 个工作区成员）
-blood check
-blood lint                                        # ok: 0 lint findings
-blood test --engine native                        # 271 / 271 passed
+blood pkg fetch                                  # 首次按锁文件获取包和来源凭据
+blood check --frozen apps/studio_desktop apps/studio_mobile/cli apps/studio_mobile/ios_lib apps/studio_mobile/android_lib apps/studio_web/wasm apps/studio_web/build packages/web_runtime/dev packages/web_runtime/slots
+blood lint --frozen                               # 既有 request_rebuild 布尔参数建议
+blood test --engine native --frozen               # 271 / 271 passed
 
 # 3. 桌面端原生 Metal 构建、交互探针与离屏截图
 ./start.sh --build-only                           # build/bloodlineui-studio
@@ -218,8 +232,8 @@ python3 scripts/interactions.py                   # 120 / 120 原生交互探针
 python3 scripts/verify.py                         # 313 / 313 无头 Metal PNG 截图
 
 # 4. 网页端 JS 运行时单测、SSG + WASM 构建与 Playwright 实机浏览器验收
-bun packages/web_runtime/js/test-v4.mjs           # 18 / 18 组
-bun packages/web_runtime/js/test-worker.mjs       # 4 / 4 组（.js + .min.js）
+bun packages/web_runtime/js/test-v4.mjs           # 19 / 19 组
+bun packages/web_runtime/js/test-worker.mjs       # 8 / 8 组（.js + .min.js）
 bun packages/web_runtime/js/test.mjs              # 5 / 5 组
 ./start_web.sh --build-only                       # 42-island studio-web.wasm + 154 个 SSG 路由
 node scripts/web_qa/verify_web.mjs                # 154 路由、22 活体探针、4 风格/AAA/OS/RTL/ZH/390px 矩阵与 12 张 PNG

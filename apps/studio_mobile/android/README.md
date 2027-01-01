@@ -1,6 +1,6 @@
 # BloodlineUI Android NDK + Kotlin/JNI Host Bridge (`studio_mobile.android`)
 
-Minimal Android host integration template connecting `libbloodlineui_mobile.so` (built from `studio_mobile.android` with Blood 0.0.26 `--target android-arm64 --emit cdylib --emit-header <path>`) to an Android Studio `SurfaceView` Activity.
+Minimal Android host integration template connecting `libbloodlineui_mobile.so` (built from `studio_mobile.android` with Blood 0.0.30 `--target android-arm64 --emit cdylib --emit-header <path>`) to an Android Studio `SurfaceView` Activity.
 
 > **Template Scope**: `studio_mobile.android` (`bl_mobile_frame`) currently steps layout and paint state headlessly via `ui.FakeShell` + `ui.OutlineText` so the `android-arm64` ELF64 cdylib, C ABI header, and JNI bridge compile and verify deterministically without an Android GPU device. Shipping a GPU-rendered Android Activity attaches a Vulkan `ANativeWindow` `ui.WindowHost` swapchain, forwards scroll flings (`EV_SCROLL`), and bridges Android `InputConnection` text commits/preedits.
 
@@ -12,13 +12,13 @@ Use the convenience launcher from the repository root:
 ./start_mobile.sh --android-lib
 ```
 
-Or invoke Blood `0.0.26` directly with isolated cache/DB paths outside the workspace:
+Or invoke Blood `0.0.30` directly with isolated cache/DB paths outside the workspace:
 
 ```bash
 unset BLOOD_TOOLCHAIN BLOOD_STD_STORE BLOOD_OBJ_CACHE BLOOD_PKG_CACHE
 BLOOD_DB="/tmp/blood-db-android" \
-BLOOD_CACHE_DIR="$HOME/.cache/bloodlineui-native-0.0.26/cache" \
-.blood/toolchains/0.0.26/blood build studio_mobile.android \
+BLOOD_CACHE_DIR="$HOME/.cache/bloodlineui-native-0.0.30/cache" \
+.blood/toolchains/0.0.30/blood build studio_mobile.android \
   --target android-arm64 \
   --emit cdylib \
   --emit-header build/android/bloodlineui_mobile_android.h \
@@ -49,7 +49,7 @@ Copy the resulting artifacts into your Android Studio module:
 
 ## Blood `ui.android` Event Constants
 
-All event discriminants match Blood 0.0.26 `ui.engine` / `ui.android` (system insets use `bl_mobile_set_edges` directly):
+The following event discriminants match Blood 0.0.30 `ui.engine` / `ui.android` (system insets use `bl_mobile_set_edges` directly):
 - Pointer / touch events: `EV_POINTER_MOVE = 3`, `EV_POINTER_DOWN = 4`, `EV_POINTER_UP = 5`, `EV_POINTER_CANCEL = 258` (local cancel code routed to `ui.android.cancel(...)`)
 - Android platform events: `EV_PINCH = 259`, `EV_TEXT_SCALE = 266`, `EV_BACK = 267`, `EV_IME = 268`
 - Predictive back phases: `BACK_START = 2`, `BACK_PROGRESS = 3`, `BACK_COMMIT = 5`, `BACK_CANCEL = 6`

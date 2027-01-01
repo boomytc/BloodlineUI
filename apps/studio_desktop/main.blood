@@ -70,6 +70,14 @@ priv fn capture(mut s: Model, opts: CaptureOptions) -> u8 needs { ui.WindowHost,
     0u8
 }
 
+priv fn studio_window(t: bloodlineui.core.Theme, w: f32, h: f32) -> ui.app.WindowSpec {
+    ui.app.WindowSpec {
+        motion: bloodlineui.desktop.motion_pref(t),
+        theme: theme_mode(t.dark),
+        ..ui.app.WindowSpec.standard(w, h)
+    }
+}
+
 /// Live native gallery or deterministic native GPU capture.
 pub fn main() -> u8 {
     provide { std.sys.SystemEnv, std.sys.SystemStdio, ui.WindowHost } {
@@ -144,6 +152,14 @@ pub fn main() -> u8 {
         model.theme = model.theme.with_density(density).with_style(style_preset).with_rtl(rtl).with_reduced_motion(reduced_motion)
         if model.scene != id { std.sys.Stdio.eprintln("Unknown scene: $id"); return 2 }
         if !dest.is_empty() { return capture(mut model, CaptureOptions { width, height, dest: dest.clone(), target: target.clone(), input: input.clone(), follow: follow.clone(), pointer }) }
-        ui.app.run("BloodlineUI Studio", width, height, move model, draw, on)
+        let runner = ui.app.Runner.open<ui.app.Main, Msg>()
+        defer runner.close()
+        loop {
+            let running = runner.next(mut model,
+                { s, mut sh => sh.window_with(ui.app.MAIN, "BloodlineUI Studio", studio_window(s.theme, width, height)) },
+                { _id, s, mut v => draw(s, mut v) }, on)
+            if runner.has_open_error(ui.app.MAIN) { return 2 }
+            if !running { return 0 }
+        }
     }
 }

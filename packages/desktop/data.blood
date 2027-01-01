@@ -1932,7 +1932,7 @@ pub fn virtual_list<Msg: std.Clone + std.Storable>(
         }
         v.on_input { move ev =>
             match ev.kind {
-                .Wheel { dx: _, dy, precise: _ } => .Send(on_scroll(dy))
+                .Wheel { dy, .. } => .Send(on_scroll(dy))
                 _ => .Pass
             }
         }
@@ -2130,7 +2130,7 @@ pub fn virtual_table<Msg: std.Clone + std.Storable>(
             }
             v.on_input { move ev =>
                 match ev.kind {
-                    .Wheel { dx: _, dy, precise: _ } => .Send(on_scroll(dy))
+                    .Wheel { dy, .. } => .Send(on_scroll(dy))
                     _ => .Pass
                 }
             }
@@ -2280,7 +2280,7 @@ pub fn virtual_tree<Msg: std.Clone + std.Storable>(
         }
         v.on_input { move ev =>
             match ev.kind {
-                .Wheel { dx: _, dy, precise: _ } => .Send(on_scroll(dy))
+                .Wheel { dy, .. } => .Send(on_scroll(dy))
                 _ => .Pass
             }
         }

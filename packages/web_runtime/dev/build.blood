@@ -456,6 +456,8 @@ pub fn run(config: Config)
     let cfg_sup = config.clone()
 
     provide {
+        // This local supervisor only proxies loopback HTTP; reject HTTPS explicitly.
+        tls.Disabled,
         http.DnsLookup,
         http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }),
         http.SseHub.Memory(http.SseHubConfig {}),

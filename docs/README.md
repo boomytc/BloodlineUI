@@ -17,7 +17,7 @@
 |---|---|---|
 | [developer.md](developer.md) | 仓库架构、工具链与缓存隔离、桌面/移动/网页独立应用集成示例、全量三端验证命令 | 手写 |
 | [design.md](design.md) | 三端职责划分、统一 `Theme`/`MobileEnv`/`StylePreset`/AAA/RTL 映射、Liquid Glass 与 Islands 纪律 | 手写 |
-| [verification.md](verification.md) | 当前版本（Blood 0.0.26 三端基线）实测数据、平台验证边界与上游约束 | 手写 |
+| [verification.md](verification.md) | Blood 0.0.30 迁移与 0.0.26 三端基线实测数据、平台验证边界与上游约束 | 手写 |
 | [../packages/web_runtime/NOTICE](../packages/web_runtime/NOTICE) | 自实现网页运行时对 MIT 许可 `anomalyco/blood-web` 的归属与来源 SHA 声明 | 手写 |
 
 ## 面向 AI Agent / 自动化工具
