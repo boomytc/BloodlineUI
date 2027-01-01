@@ -94,6 +94,124 @@ async function runSuite(modPath) {
     }
   }
 
+  // A trap retires the instance: no post-trap free/close, original error,
+  // and a subsequent ordinary request gets a fresh instance.
+  {
+    const origInst = WebAssembly.instantiate;
+    const trap = new WebAssembly.RuntimeError("first trap");
+    let boots = 0;
+    let retiredCleanup = 0;
+    WebAssembly.instantiate = async (mod, imports) => {
+      if (mod !== EMPTY_MOD) return origInst(mod, imports);
+      boots++;
+      let trapped = false;
+      const e = makeStubExports(({ lastReq }) => {
+        if (lastReq.includes("/trap")) {
+          trapped = true;
+          throw trap;
+        }
+        return "REPLY 200\n\nok";
+      });
+      e.blood_free = e.bw_http_close = () => {
+        if (trapped) {
+          retiredCleanup++;
+          throw new WebAssembly.RuntimeError("retired instance");
+        }
+      };
+      return { exports: e };
+    };
+    try {
+      const w = createWorker(EMPTY_MOD);
+      const request = (path) => new Request("https://example.test/" + path);
+      assert.equal(await (await w.fetch(request("before"))).text(), "ok");
+      await assert.rejects(w.fetch(request("trap")), (err) => err === trap);
+      assert.equal(retiredCleanup, 0);
+      assert.equal(await (await w.fetch(request("after"))).text(), "ok");
+      assert.equal(boots, 2);
+    } finally {
+      WebAssembly.instantiate = origInst;
+    }
+  }
+
+  // Constructor failures must not cache a rejected boot promise.
+  {
+    const origInst = WebAssembly.instantiate;
+    let boots = 0;
+    WebAssembly.instantiate = async (mod, imports) => {
+      if (mod !== EMPTY_MOD) return origInst(mod, imports);
+      const e = makeStubExports(() => "REPLY 200\n\nok");
+      if (++boots === 1) e.__wasm_call_ctors = () => { throw new WebAssembly.RuntimeError("boot trap"); };
+      return { exports: e };
+    };
+    try {
+      const w = createWorker(EMPTY_MOD);
+      const req = new Request("https://example.test/");
+      await assert.rejects(w.fetch(req), /boot trap/);
+      assert.equal(await (await w.fetch(req)).text(), "ok");
+      assert.equal(boots, 2);
+    } finally {
+      WebAssembly.instantiate = origInst;
+    }
+  }
+
+  // A stream can trap on final close. Its pending read must reject, and a
+  // sibling stream must never resume on the retired instance.
+  {
+    const origInst = WebAssembly.instantiate;
+    const trap = new WebAssembly.RuntimeError("stream close");
+    let boots = 0, resumes = 0;
+    WebAssembly.instantiate = async (mod, imports) => {
+      if (mod !== EMPTY_MOD) return origInst(mod, imports);
+      const first = ++boots === 1;
+      const e = makeStubExports(({ reqId }) => {
+        resumes++;
+        return first && !reqId ? "STREAM 1 200 0\n\n" : "REPLY 200\n\n";
+      });
+      if (first) e.bw_http_close = () => { throw trap; };
+      return { exports: e };
+    };
+    try {
+      const w = createWorker(EMPTY_MOD);
+      const get = () => w.fetch(new Request("https://example.test/"));
+      const [a, b] = await Promise.all([get(), get()]);
+      await assert.rejects(a.text(), (err) => err === trap);
+      assert.equal((await get()).status, 200);
+      await assert.rejects(b.text(), (err) => err === trap);
+      assert.equal((await get()).status, 200);
+      assert.equal(resumes, 5);
+      assert.equal(boots, 2);
+    } finally {
+      WebAssembly.instantiate = origInst;
+    }
+  }
+
+  // A late FETCH must not resume a cancelled stream handle.
+  {
+    const origFetch = globalThis.fetch;
+    let started, finish;
+    const pending = new Promise(resolve => { started = resolve; });
+    let calls = 0;
+    globalThis.fetch = () => new Promise(resolve => { finish = resolve; started(); });
+    try {
+      await withStubWorker(({ reqId }) => {
+        calls++;
+        return reqId ? "FETCH 2 0 GET https://up.test/slow\n\n" : "STREAM 1 200 0\n\n";
+      }, {}, async w => {
+        const response = await w.fetch(new Request("https://example.test/"));
+        const reader = response.body.getReader();
+        const read = reader.read();
+        await pending;
+        await reader.cancel();
+        finish(new Response("late"));
+        await read;
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.equal(calls, 2);
+      });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  }
+
   // 1. maxRequestBytes: explicit 0 rejects non-empty body and allows empty body;
   //    empty/whitespace/null/undefined/boolean env and option values fall back to default.
   {
@@ -394,4 +512,4 @@ async function runSuite(modPath) {
 
 await runSuite("./blood-worker.js");
 await runSuite("./blood-worker.min.js");
-console.log("ok: test-worker.mjs (4/4 groups passed on .js and .min.js)");
+console.log("ok: test-worker.mjs (8/8 groups passed on .js and .min.js)");

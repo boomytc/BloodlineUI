@@ -1780,4 +1780,57 @@ import { attachTap } from "./blood-tap.js";
   }
 }
 
-console.log("ok: test-v4.mjs (18/18 groups passed)");
+// 19. A shared instance traps on OPEN. Both roots can boot again with a
+// single fresh instance, without cleanup calls into the failed one.
+for (const file of ["./blood-boot.js", "./blood-boot.min.js"]) {
+  const { bootAll } = await import(file);
+  const orig = { fetch, instantiate: WebAssembly.instantiate, error: console.error, window: globalThis.window };
+  const errors = [];
+  const trap = new WebAssembly.RuntimeError("open trap");
+  let boots = 0, calls = 0, retiredCalls = 0;
+  const roots = ["a", "b"].map(name => {
+    const attrs = new Map([["data-bw-src", "/shared.wasm"], ["data-bw-island", name]]);
+    return {
+      childNodes: [], getAttribute: k => attrs.get(k), hasAttribute: k => attrs.has(k),
+      setAttribute: (k, v) => attrs.set(k, v), removeAttribute: k => attrs.delete(k),
+    };
+  });
+  const doc = { querySelectorAll: () => roots };
+  try {
+    globalThis.window = {};
+    console.error = (_, err) => errors.push(err);
+    globalThis.fetch = async () => new Response(new Uint8Array([0,97,115,109,1,0,0,0]));
+    WebAssembly.instantiate = async (mod, imports) => {
+      if (!(mod instanceof WebAssembly.Module) || WebAssembly.Module.exports(mod).length) {
+        return orig.instantiate(mod, imports);
+      }
+      boots++;
+      let retired = false;
+      const check = () => { if (retired) retiredCalls++; };
+      return { exports: {
+        memory: new WebAssembly.Memory({ initial: 1 }),
+        blood_alloc() { check(); return 32; },
+        __blood_last_trap_ptr() { check(); return 0; },
+        bw_call(op) {
+          check();
+          if (op === 1 && ++calls === 2) { retired = true; throw trap; }
+          return 0;
+        },
+      } };
+    };
+    await bootAll(doc);
+    assert.deepEqual(errors, [trap]);
+    assert.equal(window.__bwIslands.length, 0);
+    await bootAll(doc);
+    assert.equal(boots, 2);
+    assert.equal(window.__bwIslands.length, 2);
+    assert.equal(retiredCalls, 0);
+  } finally {
+    WebAssembly.instantiate = orig.instantiate;
+    globalThis.fetch = orig.fetch;
+    globalThis.window = orig.window;
+    console.error = orig.error;
+  }
+}
+
+console.log("ok: test-v4.mjs (19/19 groups passed)");

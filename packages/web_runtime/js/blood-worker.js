@@ -559,6 +559,29 @@ async function runFetchAction(action, env, ctx, bodyText, runtime) {
   return formatBody(r.status, r.body, Date.now());
 }
 
+// Blood 0.0.27+ retires a Wasm instance on a trap. Every export (including
+// cleanup) shares one retirement state, even for overlapping asynchronous requests.
+const retiredExports = new WeakMap();
+function guardExports(raw, retire) {
+  const guarded = {};
+  for (const [key, value] of Object.entries(raw)) {
+    guarded[key] = typeof value !== "function" ? value : (...args) => {
+      if (retiredExports.has(guarded)) throw retiredExports.get(guarded);
+      try {
+        return value(...args);
+      } catch (err) {
+        retiredExports.set(guarded, err);
+        retire(guarded);
+        throw err;
+      }
+    };
+  }
+  return guarded;
+}
+function release(ex, ptr, cap) {
+  if (!retiredExports.has(ex)) ex.blood_free(ptr, cap);
+}
+
 function wasmAlloc(ex, cap) {
   if (!Number.isSafeInteger(cap) || cap <= 0) throw new WasmAllocError();
   const ptr = ex.blood_alloc(cap, 16) >>> 0;
@@ -578,7 +601,7 @@ function free(ex, b) {
   if (b && b.ptr) {
     const ptr = b.ptr;
     b.ptr = 0;
-    ex.blood_free(ptr, b.cap);
+    release(ex, ptr, b.cap);
   }
 }
 
@@ -589,7 +612,7 @@ function callOut(ex, fn) {
     ptr = wasmAlloc(ex, cap);
     let need = fn(ptr, cap) >>> 0;
     while (need > cap) {
-      ex.blood_free(ptr, cap);
+      release(ex, ptr, cap);
       ptr = 0;
       cap = Math.max(need, cap * 2);
       ptr = wasmAlloc(ex, cap);
@@ -597,7 +620,7 @@ function callOut(ex, fn) {
     }
     return new Uint8Array(ex.memory.buffer, ptr, need).slice();
   } finally {
-    if (ptr) ex.blood_free(ptr, cap);
+    if (ptr) release(ex, ptr, cap);
   }
 }
 
@@ -609,7 +632,7 @@ function callResume(ex, handle, reqId, status, bodyBytes) {
     ptr = wasmAlloc(ex, cap);
     let need = ex.bw_http_resume(handle, reqId, status, body.ptr, body.len, ptr, cap) >>> 0;
     while (need > cap) {
-      ex.blood_free(ptr, cap);
+      release(ex, ptr, cap);
       ptr = 0;
       cap = Math.max(need, cap * 2);
       ptr = wasmAlloc(ex, cap);
@@ -619,21 +642,22 @@ function callResume(ex, handle, reqId, status, bodyBytes) {
     }
     return new Uint8Array(ex.memory.buffer, ptr, need).slice();
   } finally {
-    if (ptr) ex.blood_free(ptr, cap);
+    if (ptr) release(ex, ptr, cap);
     free(ex, body);
   }
 }
 
 function closeHandle(ex, handle) {
-  if (typeof ex.bw_http_close === "function") ex.bw_http_close(handle);
+  if (!retiredExports.has(ex) && typeof ex.bw_http_close === "function") ex.bw_http_close(handle);
 }
 
 // Runs FETCH steps until the handler returns an action the caller has to act on.
-async function settle(ex, handle, bytes, env, ctx, bodyText, runtime) {
+async function settle(ex, handle, bytes, env, ctx, bodyText, runtime, isOpen) {
   for (let step = 0; step < MAX_STEPS; step++) {
     const action = decodeWorkerAction(bytes);
     if (action.kind !== "FETCH") return action;
     const res = await runFetchAction(action, env, ctx, bodyText, runtime);
+    if (isOpen && !isOpen()) return; // Cancel may have released this handle during FETCH.
     bytes = callResume(ex, handle, action.reqId, res.status, te.encode(res.body));
   }
   throw new Error("blood-worker: too many fetch steps");
@@ -661,9 +685,13 @@ function streamBody(ex, handle, first, env, ctx, bodyText, runtime) {
       try {
         // An empty chunk enqueues nothing, and the stream only pulls again after an enqueue.
         for (;;) {
-          await new Promise((resolve) => { wake = resolve; setTimeout(resolve, action.delayMs); });
+          await new Promise((resolve) => {
+            const timer = setTimeout(resolve, action.delayMs);
+            wake = () => { clearTimeout(timer); resolve(); };
+          });
+          wake = null;
           if (!open) return;
-          action = await settle(ex, handle, callResume(ex, handle, action.reqId, 200, none), env, ctx, bodyText, runtime);
+          action = await settle(ex, handle, callResume(ex, handle, action.reqId, 200, none), env, ctx, bodyText, runtime, () => open);
           if (!open) return;
           if (action.kind !== "STREAM" && action.kind !== "REPLY") {
             throw new Error(`blood-worker: ${action.kind} cannot follow STREAM`);
@@ -678,14 +706,13 @@ function streamBody(ex, handle, first, env, ctx, bodyText, runtime) {
           if (chunk.byteLength > 0) return;
         }
       } catch (e) {
-        if (!open) return;
         close();
         throw e;
       }
     },
     cancel() {
-      close();
       wake?.();
+      close();
     },
   }, { highWaterMark: 0 });
 }
@@ -731,7 +758,16 @@ async function materialize(action, request, env, bodyText) {
   }
   if (action.kind === "STREAM") {
     if (!action.stream) throw new Error("blood-worker: STREAM needs bw_http_start and bw_http_resume");
-    return new Response(action.stream, { status: action.status, headers: pairsToHeaders(action.headers) });
+    if (request.method === "HEAD" || [204, 205, 304].includes(action.status)) {
+      await action.stream.cancel();
+      return new Response(null, { status: action.status, headers: pairsToHeaders(action.headers) });
+    }
+    try {
+      return new Response(action.stream, { status: action.status, headers: pairsToHeaders(action.headers) });
+    } catch (err) {
+      await action.stream.cancel();
+      throw err;
+    }
   }
   if (action.kind === "REDIRECT") {
     return new Response(null, { status: action.status, headers: { location: action.location } });
@@ -800,11 +836,13 @@ export function createWorker(wasmModuleOrBytes, options = {}) {
         const imports = WebAssembly.Module.imports(mod);
         if (imports.length !== 0) throw new Error(`blood-worker: expected 0 imports, got ${imports.length}`);
         const inst = await WebAssembly.instantiate(mod, {});
-        const e = inst.exports;
+        const e = guardExports(inst.exports, (failed) => {
+          if (ex === failed) ex = null;
+        });
         if (e.__wasm_call_ctors) e.__wasm_call_ctors();
         ex = e;
         return e;
-      })();
+      })().finally(() => { booting = null; });
     }
     return booting;
   };

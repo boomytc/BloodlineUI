@@ -183,50 +183,67 @@ export async function loadWasmInstance(url, opts = {}) {
 }
 
 export function createRuntime(ex, wasmBytes = 0) {
-  let inCap = 1024;
-  let inPtr = ex.blood_alloc(inCap, 16) >>> 0;
-  let outCap = 16384;
-  let outPtr = ex.blood_alloc(outCap, 16) >>> 0;
-
+  // Resolve diagnostics before any trap. A failed instance cannot be re-entered,
+  // even to query its trap record, resize buffers or close another island.
+  const trapPtr = ex.__blood_last_trap_ptr?.() >>> 0;
+  const listeners = new Set();
+  let failure;
   function guard(label, fn) {
+    if (failure) throw failure;
     try { return fn(); } catch (err) {
-      if (typeof ex.__blood_last_trap_ptr === "function" && ex.memory) {
-        const ptr = ex.__blood_last_trap_ptr() >>> 0;
-        const buf = ex.memory.buffer;
-        if (ptr && ptr + 16 <= buf.byteLength) {
-          const dv = new DataView(buf, ptr, 16);
-          const kind = dv.getUint32(0, true);
-          const exprId = dv.getInt32(4, true);
-          const name = kind === 255 ? "unhandled_fail" : (TRAP_NAMES[kind] || `trap_${kind}`);
-          throw new Error(`WASM trap [${label}] ${name} (expr=${exprId})`, { cause: err });
-        }
+      failure = err;
+      const buf = ex.memory.buffer;
+      if (trapPtr && trapPtr + 16 <= buf.byteLength) {
+        const dv = new DataView(buf, trapPtr, 16);
+        const kind = dv.getUint32(0, true);
+        const exprId = dv.getInt32(4, true);
+        const name = kind === 255 ? "unhandled_fail" : (TRAP_NAMES[kind] || `trap_${kind}`);
+        failure = new Error(`WASM trap [${label}] ${name} (expr=${exprId})`, { cause: err });
       }
-      throw err;
+      for (const stop of listeners) {
+        try { stop(); } catch { /* Preserve the original trap. */ }
+      }
+      listeners.clear();
+      throw failure;
     }
   }
+  function onRetire(stop) {
+    if (failure) throw failure;
+    listeners.add(stop);
+    return () => listeners.delete(stop);
+  }
+  function alloc(cap) {
+    const ptr = ex.blood_alloc(cap, 16) >>> 0;
+    if (!ptr || ptr + cap > ex.memory.buffer.byteLength) throw new Error("WASM allocation failed");
+    return ptr;
+  }
+  let inCap = 1024;
+  let inPtr = alloc(inCap);
+  let outCap = 16384;
+  let outPtr = alloc(outCap);
 
   function ensureIn(n) {
     if (n <= inCap) return;
     if (inPtr) ex.blood_free(inPtr, inCap);
     inCap = Math.max(n, inCap * 2);
-    inPtr = ex.blood_alloc(inCap, 16) >>> 0;
+    inPtr = alloc(inCap);
   }
 
   function ensureOut(n) {
     if (n <= outCap) return;
     if (outPtr) ex.blood_free(outPtr, outCap);
     outCap = Math.max(n, outCap * 2);
-    outPtr = ex.blood_alloc(outCap, 16) >>> 0;
+    outPtr = alloc(outCap);
   }
 
   const h = guard("INIT", () => ex.bw_call(ABI.INIT, 0n, 0, 0, 0, 0, 0));
 
   function call(op, arg, input = EMPTY, label = `op_${op}`, copy = false) {
-    ensureIn(input.byteLength);
+    guard(label, () => ensureIn(input.byteLength));
     if (input.byteLength > 0) new Uint8Array(ex.memory.buffer, inPtr, input.byteLength).set(input);
     let need = Number(guard(label, () => ex.bw_call(op, h, arg, inPtr, input.byteLength, outPtr, outCap)));
     if (need > outCap) {
-      ensureOut(need);
+      guard("READ", () => ensureOut(need));
       need = Number(guard("READ", () => ex.bw_call(ABI.READ, h, arg, 0, 0, outPtr, outCap)));
     }
     if (need === 0) return EMPTY;
@@ -234,7 +251,7 @@ export function createRuntime(ex, wasmBytes = 0) {
     return copy ? view.slice() : view;
   }
 
-  return { ex, h, wasmBytes, call };
+  return { ex, h, wasmBytes, call, onRetire };
 }
 
 export function mountIsland(root, runtime, islandId, partName, propBytes = EMPTY) {
@@ -1168,6 +1185,7 @@ export function mountIsland(root, runtime, islandId, partName, propBytes = EMPTY
     const mountPatch = rt.call(ABI.COMMIT, islandId, EMPTY, "COMMIT:mount");
     bootRes = applyPatch(mountPatch, "mount");
   }
+  let unsubscribe = rt.onRetire?.(unmount);
   root.setAttribute("data-bw-hydrated", "1");
   emitTrace("hydrated", () => ({
     part: partName, adopted: bootRes.adopted, created: bootRes.created, wasmBytes: rt.wasmBytes,
@@ -1175,8 +1193,10 @@ export function mountIsland(root, runtime, islandId, partName, propBytes = EMPTY
 
   // Atomic, rollback-safe WASM HMR swap: SNAPSHOT -> new instance -> RESTORE -> COMMIT.
   async function swap(url, meta = {}) {
+    const startGen = gen;
     const t0 = performance.now();
     const nextRt = await loadWasmInstance(url, { noStore: true });
+    if (!mounted || startGen !== gen) throw new Error("stale WASM swap");
     const instMs = Math.round(performance.now() - t0);
 
     const active = document.activeElement;
@@ -1214,7 +1234,9 @@ export function mountIsland(root, runtime, islandId, partName, propBytes = EMPTY
     if (status === 2) net?.stopAll();
     else net?.stopSubs();
     templates.clear();
+    unsubscribe?.();
     rt = nextRt;
+    unsubscribe = rt.onRetire(unmount);
     try { oldRt.call(ABI.CLOSE, islandId, EMPTY, "CLOSE"); } catch {}
 
     const res = applyPatch(commitPatch, "hmr-swap");
@@ -1237,7 +1259,13 @@ export function mountIsland(root, runtime, islandId, partName, propBytes = EMPTY
   }
 
   function unmount() {
+    if (!mounted) return;
     mounted = false;
+    unsubscribe?.();
+    root.__bwScheduled = false;
+    const registry = typeof window !== "undefined" && window.__bwIslands;
+    const index = registry ? registry.findIndex((h) => h.unmount === unmount) : -1;
+    if (index >= 0) registry.splice(index, 1);
     gen += 1;
     motionQ = [];
     netQ = [];

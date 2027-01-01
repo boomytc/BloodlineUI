@@ -26,12 +26,15 @@ export async function bootIsland(root) {
     if (!p) {
       p = loadWasmInstance(src, { noStore: root.hasAttribute("data-bw-dev") });
       rtCache.set(src, p);
+      const evict = () => { if (rtCache.get(src) === p) rtCache.delete(src); };
+      p.then((rt) => rt.onRetire(evict), evict);
     }
     const [rt] = await Promise.all([p, preloadFeatures(feat)]);
     const handle = mountIsland(root, rt, nextId++, name, props);
     getRegistry().push(handle);
     return handle;
   } catch (err) {
+    root.__bwScheduled = false;
     console.error(`blood-boot: failed to hydrate "${name}"`, err);
     return null;
   } finally {
